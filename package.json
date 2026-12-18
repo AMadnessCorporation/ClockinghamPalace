@@ -11,6 +11,7 @@
 		"build": "npm run build --workspaces",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
+		"scenario": "node scripts/scenario.mjs",
 		"test:unit": "vitest run",
 		"test:e2e": "playwright test",
 		"test": "npm run test:unit && npm run test:e2e"

@@ -1,14 +1,23 @@
+import { type FSWatcher, readFileSync, watch } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CharacterToken } from "@clockingham/palace-engine";
 import {
 	createTable,
 	MAX_SEATS,
 	MIN_SEATS,
+	type Table,
 	type TokenRole,
 } from "./index.js";
+import {
+	parseScenario,
+	resolveScenarioPath,
+	type ScenarioDefinition,
+	type SeededScenario,
+	seedTableFromScenario,
+} from "./scenario.js";
 import {
 	upgradeWebSocket,
 	type WebSocketConnection,
@@ -64,14 +73,76 @@ function seatsFromArgs(): number | undefined {
 	return seats;
 }
 
-const table = createTable({
-	name: nameFromArgs(),
-	seatCount: seatsFromArgs(),
-});
+function scenarioFromArgs(): string | undefined {
+	const index = process.argv.indexOf("--scenario");
+	if (index < 0) return undefined;
+	const value = process.argv[index + 1];
+	if (!value || value.startsWith("--")) {
+		throw new Error("Missing path after --scenario");
+	}
+	return value;
+}
+
+function resolveScenarioFile(arg: string): string {
+	const direct = resolve(arg);
+	try {
+		readFileSync(direct);
+		return direct;
+	} catch {
+		// Try a named scenario under scenarios/.
+	}
+	if (!arg.includes("/") && !arg.includes("\\")) {
+		try {
+			return resolveScenarioPath(arg, process.cwd());
+		} catch {
+			// Fall through to the direct path error.
+		}
+	}
+	return direct;
+}
+
+const scenarioArg = scenarioFromArgs();
+if (
+	scenarioArg !== undefined &&
+	(process.env.NODE_ENV === "production" ||
+		process.env.CLOCKINGHAM_RELEASE === "1")
+) {
+	process.stderr.write(
+		"Scenario mode is not available in production or release builds.\n",
+	);
+	process.exit(1);
+}
+
+let scenarioDefinition: ScenarioDefinition | null = null;
+let scenarioFilePath: string | null = null;
+let seededScenario: SeededScenario | null = null;
+let table: Table;
+if (scenarioArg !== undefined) {
+	scenarioFilePath = resolveScenarioFile(scenarioArg);
+	try {
+		const raw = JSON.parse(
+			readFileSync(scenarioFilePath, "utf8"),
+		) as unknown;
+		scenarioDefinition = parseScenario(raw);
+		seededScenario = seedTableFromScenario(scenarioDefinition, 0);
+		table = seededScenario.table;
+	} catch (error) {
+		process.stderr.write(
+			`Could not load scenario: ${error instanceof Error ? error.message : String(error)}\n`,
+		);
+		process.exit(1);
+	}
+} else {
+	table = createTable({
+		name: nameFromArgs(),
+		seatCount: seatsFromArgs(),
+	});
+}
 
 type SocketClient = { token: string; ws: WebSocketConnection };
 const clients = new Set<SocketClient>();
 const sockets = new Set<WebSocketConnection>();
+const sseClients = new Set<ServerResponse>();
 let seq = 0;
 
 function broadcast(): void {
@@ -85,6 +156,340 @@ function broadcast(): void {
 		}
 		client.ws.send(JSON.stringify({ type: "event", seq, view }));
 	}
+}
+
+function scenarioMeta() {
+	if (!scenarioDefinition || !seededScenario) return null;
+	return {
+		name: scenarioDefinition.name,
+		scriptName: scenarioDefinition.scriptName ?? "Issues Arising",
+		seed: scenarioDefinition.seed ?? scenarioDefinition.name,
+		tableId: table.tableId,
+		gameId: table.gameId,
+		stepIndex: seededScenario.stepIndex,
+		stepCount: seededScenario.stepCount,
+		stepLabel: seededScenario.stepLabel,
+		stepLabels: [
+			"Initial state",
+			...(scenarioDefinition.steps ?? []).map((step) => step.label),
+		],
+		viewers: seededScenario.viewers,
+	};
+}
+
+function broadcastScenarioEvent(): void {
+	const meta = scenarioMeta();
+	if (!meta) return;
+	const payload = `data: ${JSON.stringify(meta)}\n\n`;
+	for (const res of [...sseClients]) {
+		try {
+			res.write(payload);
+		} catch {
+			sseClients.delete(res);
+		}
+	}
+}
+
+function applyScenarioStep(stepIndex: number): void {
+	if (!scenarioDefinition) return;
+	const next = seedTableFromScenario(scenarioDefinition, stepIndex);
+	seededScenario = next;
+	table = next.table;
+	broadcast();
+	broadcastScenarioEvent();
+}
+
+let scenarioWatcher: FSWatcher | null = null;
+let scenarioReloadTimer: NodeJS.Timeout | null = null;
+
+function reloadScenarioFile(): void {
+	if (!scenarioFilePath || !scenarioDefinition) return;
+	try {
+		const raw = JSON.parse(readFileSync(scenarioFilePath, "utf8")) as unknown;
+		const next = parseScenario(raw);
+		const nextStep = Math.min(
+			seededScenario?.stepIndex ?? 0,
+			next.steps?.length ?? 0,
+		);
+		const nextSeeded = seedTableFromScenario(next, nextStep);
+		scenarioDefinition = next;
+		seededScenario = nextSeeded;
+		table = nextSeeded.table;
+		broadcast();
+		broadcastScenarioEvent();
+	} catch {
+		// Transient invalid JSON while an editor saves; keep the last good state.
+	}
+}
+
+function startScenarioWatching(filePath: string): void {
+	const directory = dirname(filePath);
+	const fileName = basename(filePath);
+	try {
+		scenarioWatcher = watch(directory, (_event, filename) => {
+			if (filename && String(filename) !== fileName) return;
+			if (scenarioReloadTimer) clearTimeout(scenarioReloadTimer);
+			scenarioReloadTimer = setTimeout(() => {
+				scenarioReloadTimer = null;
+				reloadScenarioFile();
+			}, 150);
+		});
+	} catch {
+		// Watching is best-effort; the runner still works without hot reload.
+	}
+}
+
+function tableViewHtml(): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Table view</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+	font-family: "Inter", "Space Grotesk", system-ui, sans-serif;
+	background: #0c0814;
+	color: #efe8f7;
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	overflow: hidden;
+}
+.toolbar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 10px 14px;
+	background: #0e0917;
+	border-bottom: 1px solid #241a35;
+}
+.title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.toolbar h1 {
+	margin: 0;
+	font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+	font-size: 17px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.step-label { color: #cbbfe0; font-size: 12.5px; white-space: nowrap; }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+button, select {
+	min-height: 36px;
+	padding: 0 12px;
+	border-radius: 8px;
+	border: 1px solid #3a2c52;
+	background: #241a35;
+	color: #efe8f7;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+}
+button { cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button[data-action="reset-scenario"] { border-color: #f0b45a; }
+button:focus-visible, select:focus-visible { outline: 2px solid #f0b45a; outline-offset: 2px; }
+.panes {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 8px;
+	padding: 10px;
+	overflow: auto;
+}
+.pane {
+	min-width: 0;
+	min-height: 180px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: 1px solid #241a35;
+	border-radius: 10px;
+	background: #120c1c;
+}
+.pane-header {
+	flex: 0 0 auto;
+	padding: 6px 10px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #cbbfe0;
+	background: #0e0917;
+	border-bottom: 1px solid #241a35;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pane iframe {
+	flex: 1 1 auto;
+	width: 100%;
+	min-height: 140px;
+	border: 0;
+	background: #0c0814;
+}
+</style>
+</head>
+<body>
+<header class="toolbar" data-testid="scenario-toolbar">
+	<div class="title">
+		<h1 id="scenario-name">Scenario</h1>
+		<span class="step-label" id="step-label"></span>
+	</div>
+	<div class="controls">
+		<button type="button" data-action="prev-step">Previous</button>
+		<select data-action="jump-step" aria-label="Jump to step"></select>
+		<button type="button" data-action="next-step">Next</button>
+		<button type="button" data-action="reset-scenario">Reset</button>
+	</div>
+</header>
+<main class="panes" id="panes"></main>
+<script>
+(function () {
+	var panes = document.getElementById("panes");
+	var nameEl = document.getElementById("scenario-name");
+	var stepLabelEl = document.getElementById("step-label");
+	var prevBtn = document.querySelector('[data-action="prev-step"]');
+	var nextBtn = document.querySelector('[data-action="next-step"]');
+	var jumpSelect = document.querySelector('[data-action="jump-step"]');
+	var resetBtn = document.querySelector('[data-action="reset-scenario"]');
+	var currentMeta = null;
+	var paneSignature = "";
+
+	function signature(meta) {
+		return JSON.stringify({
+			tableId: meta.tableId,
+			gameId: meta.gameId,
+			viewers: meta.viewers.map(function (viewer) {
+				return {
+					token: viewer.token,
+					role: viewer.role,
+					name: viewer.name,
+					seatNumber: viewer.seatNumber
+				};
+			})
+		});
+	}
+
+	function paneTitle(viewer) {
+		if (viewer.role === "storyteller") return "Storyteller · " + viewer.name;
+		if (viewer.role === "player") {
+			return "Seat " + viewer.seatNumber + " · " + viewer.name;
+		}
+		return "Spectator · " + viewer.name;
+	}
+
+	function frameUrl(meta, token) {
+		var url = new URL("/t/" + encodeURIComponent(meta.tableId), window.location.origin);
+		url.searchParams.set("scenario", "1");
+		url.hash = "token=" + encodeURIComponent(token);
+		return url.toString();
+	}
+
+	function renderPanes(meta) {
+		panes.replaceChildren();
+		for (var i = 0; i < meta.viewers.length; i += 1) {
+			var viewer = meta.viewers[i];
+			var pane = document.createElement("section");
+			pane.className = "pane";
+			pane.dataset.testid = "scenario-pane";
+			pane.dataset.role = viewer.role;
+			if (viewer.role === "player" && viewer.seatNumber !== null) {
+				pane.dataset.seat = String(viewer.seatNumber);
+			}
+			var header = document.createElement("div");
+			header.className = "pane-header";
+			header.textContent = paneTitle(viewer);
+			var frame = document.createElement("iframe");
+			frame.title = paneTitle(viewer);
+			frame.src = frameUrl(meta, viewer.token);
+			pane.append(header, frame);
+			panes.append(pane);
+		}
+	}
+
+	function renderSteps(meta) {
+		var labels = meta.stepLabels || [];
+		jumpSelect.replaceChildren();
+		for (var i = 0; i < labels.length; i += 1) {
+			var option = document.createElement("option");
+			option.value = String(i);
+			option.textContent = labels[i];
+			jumpSelect.append(option);
+		}
+		jumpSelect.value = String(meta.stepIndex);
+	}
+
+	function applyMeta(meta) {
+		if (!meta) return;
+		currentMeta = meta;
+		nameEl.textContent = meta.name;
+		stepLabelEl.textContent = meta.stepLabel || "";
+		renderSteps(meta);
+		prevBtn.disabled = meta.stepIndex <= 0;
+		nextBtn.disabled = meta.stepIndex >= meta.stepCount - 1;
+		var nextSignature = signature(meta);
+		if (nextSignature !== paneSignature) {
+			paneSignature = nextSignature;
+			renderPanes(meta);
+		}
+	}
+
+	async function post(url, body) {
+		try {
+			var res = await fetch(url, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body || {})
+			});
+			if (res.ok) applyMeta(await res.json());
+		} catch {
+			// The next event or reload resyncs the view.
+		}
+	}
+
+	prevBtn.addEventListener("click", function () {
+		if (!currentMeta) return;
+		post("/api/dev/scenario/step", { stepIndex: currentMeta.stepIndex - 1 });
+	});
+	nextBtn.addEventListener("click", function () {
+		if (!currentMeta) return;
+		post("/api/dev/scenario/step", { stepIndex: currentMeta.stepIndex + 1 });
+	});
+	jumpSelect.addEventListener("change", function () {
+		post("/api/dev/scenario/step", { stepIndex: Number(jumpSelect.value) });
+	});
+	resetBtn.addEventListener("click", function () {
+		post("/api/dev/scenario/reset", {});
+	});
+
+	fetch("/api/dev/scenario")
+		.then(function (res) { return res.ok ? res.json() : null; })
+		.then(applyMeta)
+		.catch(function () {});
+
+	try {
+		var events = new EventSource("/api/dev/scenario/events");
+		events.onmessage = function (event) {
+			try {
+				applyMeta(JSON.parse(event.data));
+			} catch {
+				// Ignore malformed frames.
+			}
+		};
+	} catch {
+		// SSE is unavailable; controls still work through POST responses.
+	}
+})();
+</script>
+</body>
+</html>`;
 }
 
 function bearerToken(req: IncomingMessage): string {
@@ -208,7 +613,86 @@ async function handler(
 	const rawPath = (req.url ?? "/").split("?")[0];
 	const method = req.method ?? "GET";
 
+	if (rawPath === "/scenario" || rawPath === "/scenario/") {
+		if (!scenarioDefinition) {
+			res.writeHead(404).end();
+			return;
+		}
+		if (method !== "GET" && method !== "HEAD") {
+			res.writeHead(405).end();
+			return;
+		}
+		const body = tableViewHtml();
+		res.writeHead(200, {
+			"Content-Type": "text/html; charset=utf-8",
+			"Content-Length": Buffer.byteLength(body),
+		});
+		res.end(method === "HEAD" ? undefined : body);
+		return;
+	}
+
 	if (rawPath.startsWith("/api/")) {
+		if (rawPath.startsWith("/api/dev/")) {
+			if (!scenarioDefinition) {
+				sendJson(res, 404, { error: "Not found" });
+				return;
+			}
+			if (method === "GET" && rawPath === "/api/dev/scenario") {
+				sendJson(res, 200, scenarioMeta());
+				return;
+			}
+			if (method === "GET" && rawPath === "/api/dev/scenario/events") {
+				res.writeHead(200, {
+					"Content-Type": "text/event-stream; charset=utf-8",
+					"Cache-Control": "no-cache",
+					Connection: "keep-alive",
+				});
+				res.write(`data: ${JSON.stringify(scenarioMeta())}\n\n`);
+				sseClients.add(res);
+				const cleanup = () => {
+					sseClients.delete(res);
+				};
+				req.on("close", cleanup);
+				req.on("aborted", cleanup);
+				return;
+			}
+			if (method === "POST" && rawPath === "/api/dev/scenario/reset") {
+				applyScenarioStep(0);
+				sendJson(res, 200, scenarioMeta());
+				return;
+			}
+			if (method === "POST" && rawPath === "/api/dev/scenario/step") {
+				const body = await readJsonObject(req, res, true);
+				if (body === undefined) return;
+				const current = seededScenario?.stepIndex ?? 0;
+				const count = seededScenario?.stepCount ?? 1;
+				let target: number;
+				if (typeof body.stepIndex === "number") {
+					target = body.stepIndex;
+				} else if (typeof body.delta === "number") {
+					target = current + body.delta;
+				} else {
+					target = current + 1;
+				}
+				if (
+					!Number.isInteger(target) ||
+					target < 0 ||
+					target >= count
+				) {
+					sendJson(res, 400, {
+						error: "INVALID_STEP",
+						message: "Step is out of range.",
+					});
+					return;
+				}
+				applyScenarioStep(target);
+				sendJson(res, 200, scenarioMeta());
+				return;
+			}
+			sendJson(res, 404, { error: "Not found" });
+			return;
+		}
+
 		let segments: string[];
 		try {
 			segments = rawPath
@@ -546,12 +1030,15 @@ server.on("upgrade", (req, socket, head) => {
 	});
 });
 
+if (scenarioFilePath) startScenarioWatching(scenarioFilePath);
+
 server.listen(portFromArgs(), "127.0.0.1", () => {
 	const address = server.address();
 	const port = typeof address === "object" && address ? address.port : 0;
 	const base = `http://127.0.0.1:${port}`;
+	const links = `${base}\nJoin link: ${base}/t/${table.tableId}\nHost link: ${base}/t/${table.tableId}?hostToken=${table.hostToken}\n`;
 	process.stdout.write(
-		`${base}\nJoin link: ${base}/t/${table.tableId}\nHost link: ${base}/t/${table.tableId}?hostToken=${table.hostToken}\n`,
+		scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
 	);
 });
 
@@ -559,6 +1046,16 @@ let stopping = false;
 function shutdown() {
 	if (stopping) return;
 	stopping = true;
+	scenarioWatcher?.close();
+	if (scenarioReloadTimer) clearTimeout(scenarioReloadTimer);
+	for (const res of [...sseClients]) {
+		try {
+			res.end();
+		} catch {
+			// Already closed.
+		}
+	}
+	sseClients.clear();
 	for (const ws of [...sockets]) ws.close(1001);
 	clients.clear();
 	sockets.clear();
