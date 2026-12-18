@@ -158,8 +158,10 @@ test.describe("M0.3 tables and tokens", () => {
 			await expect(joinScreen).toBeHidden();
 			const table = page.getByTestId("table");
 			await expect(table).toBeVisible();
-			await expect(table.getByTestId("seat")).toHaveCount(1);
-			await expect(table.getByTestId("seat").first()).toContainText("Ada");
+			const seat1 = table.locator('[data-testid="seat"][data-seat="1"]');
+			await seat1.getByRole("button").click();
+			await expect(seat1).toHaveAttribute("data-occupied", "true");
+			await expect(seat1).toContainText("Ada");
 
 			const storedToken = await readStoredToken(page);
 			expect(storedToken).toBeTruthy();
@@ -167,8 +169,8 @@ test.describe("M0.3 tables and tokens", () => {
 			await page.reload();
 
 			await expect(page.getByTestId("join-screen")).toBeHidden();
-			await expect(table.getByTestId("seat")).toHaveCount(1);
-			await expect(table.getByTestId("seat").first()).toContainText("Ada");
+			await expect(seat1).toHaveAttribute("data-occupied", "true");
+			await expect(seat1).toContainText("Ada");
 			expect(await readStoredToken(page)).toBe(storedToken);
 
 			expect(pageErrors).toEqual([]);
@@ -218,8 +220,8 @@ test.describe("M0.3 tables and tokens", () => {
 				.getByRole("button", { name: /join without microphone/i })
 				.click();
 			await expect(joinScreenB).toBeHidden();
-			await expect(pageB.getByTestId("seat")).toHaveCount(2);
 			await expect(pageB.getByTestId("table")).toContainText("Bram");
+			await expect(pageB.getByTestId("table")).toContainText("Kit");
 
 			// Public table state must never expose tokens, seatIds, or hostToken
 			const res = await fetch(`${host.url}/api/tables/${host.tableId}`);
@@ -320,13 +322,17 @@ test.describe("M0.3 tables and tokens", () => {
 			const table = page.getByTestId("table");
 			await expect(table).toContainText(/spectator/i);
 			await expect(table).toContainText("Sora");
-			await expect(table.getByTestId("seat")).toHaveCount(0);
+			await expect(
+				table.locator('[data-testid="seat"][data-occupied="true"]'),
+			).toHaveCount(0);
 
 			await page.reload();
 			await expect(page.getByTestId("join-screen")).toBeHidden();
 			await expect(table).toContainText(/spectator/i);
 			await expect(table).toContainText("Sora");
-			await expect(table.getByTestId("seat")).toHaveCount(0);
+			await expect(
+				table.locator('[data-testid="seat"][data-occupied="true"]'),
+			).toHaveCount(0);
 		} finally {
 			await host.stop();
 		}

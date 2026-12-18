@@ -114,7 +114,7 @@ describe("M0.3 table creation, unique names, and sessions", () => {
 		expect(kit.ok).toBe(true);
 		if (!kit.ok) return;
 		expect(kit.participant.seatId).toBeTruthy();
-		expect(kit.participant.seatNumber).toBe(1);
+		expect(kit.participant.seatNumber).toBeNull();
 
 		const dup = table.join({ name: "  kit ", role: "player" });
 		expect(dup.ok).toBe(false);
@@ -145,7 +145,7 @@ describe("M0.3 table creation, unique names, and sessions", () => {
 			pronouns: "he/him",
 			role: "player",
 			seatId: kit.participant.seatId,
-			seatNumber: 1,
+			seatNumber: null,
 		});
 		expect(table.verifySession(st.token)).toMatchObject({
 			name: "Rae",
@@ -168,6 +168,6 @@ describe("M0.3 table creation, unique names, and sessions", () => {
 		expect(serialized).not.toContain(spec.participant.seatId);
 		expect(serialized).not.toContain(table.hostToken);
 		expect(pub.storytellerName).toBe("Rae");
-		expect(pub.seatCount).toBe(1);
+		expect(pub.seatCount).toBe(12);
 	});
 });
