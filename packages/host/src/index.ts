@@ -1,1 +1,251 @@
+import {
+	createHmac,
+	randomBytes,
+	timingSafeEqual,
+} from "node:crypto";
+
 export const packageName = "@clockingham/palace-host";
+
+export type TokenRole = "storyteller" | "player" | "spectator";
+
+export type TokenPayload = {
+	tableId: string;
+	seatId: string;
+	role: TokenRole;
+};
+
+const roles: readonly TokenRole[] = ["storyteller", "player", "spectator"];
+
+function isRole(value: unknown): value is TokenRole {
+	return typeof value === "string" && roles.includes(value as TokenRole);
+}
+
+export function createSigningKey(): Buffer {
+	return randomBytes(32);
+}
+
+function sign(encodedPayload: string, signingKey: Buffer): string {
+	return createHmac("sha256", signingKey)
+		.update(encodedPayload)
+		.digest("base64url");
+}
+
+export function issueToken(
+	payload: TokenPayload,
+	signingKey: Buffer,
+): string {
+	const encodedPayload = Buffer.from(JSON.stringify(payload)).toString(
+		"base64url",
+	);
+	return `${encodedPayload}.${sign(encodedPayload, signingKey)}`;
+}
+
+export function verifyToken(
+	token: string,
+	signingKey: Buffer,
+	expectedTableId?: string,
+): TokenPayload | null {
+	if (typeof token !== "string") return null;
+	const parts = token.split(".");
+	if (parts.length !== 2) return null;
+	const [encodedPayload, signature] = parts;
+	if (
+		!/^[A-Za-z0-9_-]+$/.test(encodedPayload) ||
+		!/^[A-Za-z0-9_-]+$/.test(signature)
+	) {
+		return null;
+	}
+	try {
+		const expected = sign(encodedPayload, signingKey);
+		const provided = Buffer.from(signature, "base64url");
+		const expectedBytes = Buffer.from(expected, "base64url");
+		if (
+			provided.length !== expectedBytes.length ||
+			!timingSafeEqual(provided, expectedBytes)
+		) {
+			return null;
+		}
+		const parsed: unknown = JSON.parse(
+			Buffer.from(encodedPayload, "base64url").toString("utf8"),
+		);
+		if (typeof parsed !== "object" || parsed === null) return null;
+		const { tableId, seatId, role } = parsed as Record<string, unknown>;
+		if (
+			typeof tableId !== "string" ||
+			typeof seatId !== "string" ||
+			!isRole(role)
+		) {
+			return null;
+		}
+		if (expectedTableId !== undefined && tableId !== expectedTableId) {
+			return null;
+		}
+		return { tableId, seatId, role };
+	} catch {
+		return null;
+	}
+}
+
+export type Participant = {
+	seatId: string;
+	name: string;
+	pronouns?: string;
+	role: TokenRole;
+	seatNumber: number | null;
+};
+
+export type PublicParticipant = {
+	name: string;
+	pronouns?: string;
+	role: TokenRole;
+	seatNumber: number | null;
+};
+
+export type PublicTableState = {
+	tableId: string;
+	name: string;
+	scriptName: string;
+	storytellerName: string | null;
+	seatCount: number;
+	participants: PublicParticipant[];
+};
+
+export type JoinOptions = {
+	name: string;
+	pronouns?: string;
+	role: TokenRole;
+	hostToken?: string;
+};
+
+export type JoinResult =
+	| { ok: true; token: string; participant: Participant }
+	| {
+			ok: false;
+			code: "INVALID_NAME" | "NAME_TAKEN" | "FORBIDDEN" | "INVALID_ROLE";
+			message: string;
+	  };
+
+export type Session = Participant & { tableId: string };
+
+export type TableOptions = {
+	name?: string;
+	scriptName?: string;
+};
+
+export type Table = {
+	tableId: string;
+	name: string;
+	scriptName: string;
+	hostToken: string;
+	join: (options: JoinOptions) => JoinResult;
+	verifySession: (token: string) => Session | null;
+	publicState: () => PublicTableState;
+};
+
+function sameSecret(a: string, b: string): boolean {
+	const left = Buffer.from(a);
+	const right = Buffer.from(b);
+	return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function createTable(options: TableOptions = {}): Table {
+	const tableId = randomBytes(9).toString("base64url");
+	const signingKey = createSigningKey();
+	const hostToken = randomBytes(24).toString("base64url");
+	const name = options.name ?? "Clockingham Palace";
+	const scriptName = options.scriptName ?? "Issues Arising";
+	const participants: Participant[] = [];
+
+	const findParticipant = (seatId: string, role: TokenRole) =>
+		participants.find((p) => p.seatId === seatId && p.role === role);
+
+	return {
+		tableId,
+		name,
+		scriptName,
+		hostToken,
+		join(joinOptions) {
+			const trimmedName = joinOptions.name.trim();
+			if (!trimmedName) {
+				return {
+					ok: false,
+					code: "INVALID_NAME",
+					message: "Enter a display name.",
+				};
+			}
+			if (!isRole(joinOptions.role)) {
+				return {
+					ok: false,
+					code: "INVALID_ROLE",
+					message: "Unknown role.",
+				};
+			}
+			if (joinOptions.role === "storyteller") {
+				if (
+					typeof joinOptions.hostToken !== "string" ||
+					!sameSecret(joinOptions.hostToken, hostToken)
+				) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "Only the host can join as storyteller.",
+					};
+				}
+			}
+			const lowered = trimmedName.toLowerCase();
+			if (participants.some((p) => p.name.toLowerCase() === lowered)) {
+				return {
+					ok: false,
+					code: "NAME_TAKEN",
+					message: `${trimmedName} is already at this table. Pick another name.`,
+				};
+			}
+			const pronouns = joinOptions.pronouns?.trim() || undefined;
+			let seatNumber: number | null = null;
+			if (joinOptions.role === "player") {
+				const highest = participants.reduce(
+					(max, p) => (p.seatNumber && p.seatNumber > max ? p.seatNumber : max),
+					0,
+				);
+				seatNumber = highest + 1;
+			}
+			const participant: Participant = {
+				seatId: randomBytes(12).toString("base64url"),
+				name: trimmedName,
+				...(pronouns ? { pronouns } : {}),
+				role: joinOptions.role,
+				seatNumber,
+			};
+			participants.push(participant);
+			const token = issueToken(
+				{ tableId, seatId: participant.seatId, role: participant.role },
+				signingKey,
+			);
+			return { ok: true, token, participant };
+		},
+		verifySession(token) {
+			if (typeof token !== "string" || !token) return null;
+			const payload = verifyToken(token, signingKey, tableId);
+			if (!payload) return null;
+			const participant = findParticipant(payload.seatId, payload.role);
+			if (!participant) return null;
+			return { ...participant, tableId };
+		},
+		publicState() {
+			return {
+				tableId,
+				name,
+				scriptName,
+				storytellerName:
+					participants.find((p) => p.role === "storyteller")?.name ?? null,
+				seatCount: participants.filter((p) => p.role === "player").length,
+				participants: participants.map((p) => ({
+					name: p.name,
+					...(p.pronouns ? { pronouns: p.pronouns } : {}),
+					role: p.role,
+					seatNumber: p.seatNumber,
+				})),
+			};
+		},
+	};
+}
