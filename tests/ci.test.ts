@@ -65,6 +65,7 @@ describe("CI workflow", () => {
 		expect(runs).toMatch(/vitest|test:unit/);
 		expect(runs).toMatch(/playwright|test:e2e/);
 		expect(runs).toContain("check-tests-changed");
+		expect(runs).toContain("name-scan");
 	});
 
 	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
