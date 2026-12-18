@@ -27,6 +27,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+      - run: node scripts/name-scan.mjs
 
   smoke:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
