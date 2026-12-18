@@ -2,7 +2,17 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createTable, MAX_SEATS, MIN_SEATS, type TokenRole } from "./index.js";
+import type { CharacterToken } from "@clockingham/palace-engine";
+import {
+	createTable,
+	MAX_SEATS,
+	MIN_SEATS,
+	type TokenRole,
+} from "./index.js";
+import {
+	upgradeWebSocket,
+	type WebSocketConnection,
+} from "./ws.js";
 
 const distDir = fileURLToPath(new URL("../../client/dist", import.meta.url));
 const MAX_BODY_BYTES = 16 * 1024;
@@ -59,34 +69,21 @@ const table = createTable({
 	seatCount: seatsFromArgs(),
 });
 
-const listeners = new Set<ServerResponse>();
+type SocketClient = { token: string; ws: WebSocketConnection };
+const clients = new Set<SocketClient>();
+const sockets = new Set<WebSocketConnection>();
+let seq = 0;
 
 function broadcast(): void {
-	const frame = `data: ${JSON.stringify(table.publicState())}\n\n`;
-	for (const listener of listeners) {
-		if (
-			listener.writableEnded ||
-			listener.destroyed ||
-			listener.writableLength > 64 * 1024
-		) {
-			listeners.delete(listener);
-			try {
-				listener.destroy();
-			} catch {
-				// Already closed.
-			}
+	seq += 1;
+	for (const client of [...clients]) {
+		const view = table.viewFor(client.token);
+		if (!view) {
+			clients.delete(client);
+			client.ws.close(4401);
 			continue;
 		}
-		try {
-			listener.write(frame);
-		} catch {
-			listeners.delete(listener);
-			try {
-				listener.destroy();
-			} catch {
-				// Already closed.
-			}
-		}
+		client.ws.send(JSON.stringify({ type: "event", seq, view }));
 	}
 }
 
@@ -262,7 +259,7 @@ async function handler(
 				sendJson(res, 200, {
 					token: result.token,
 					participant: result.participant,
-					table: table.publicState(),
+					table: table.viewFor(result.token) ?? table.publicState(),
 				});
 				return;
 			}
@@ -271,28 +268,13 @@ async function handler(
 				segments.length === 4 &&
 				segments[3] === "session"
 			) {
-				const auth = req.headers.authorization ?? "";
-				const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+				const token = bearerToken(req);
 				const session = token ? table.verifySession(token) : null;
-				sendJson(res, 200, { session, table: table.publicState() });
-				return;
-			}
-			if (
-				method === "GET" &&
-				segments.length === 4 &&
-				segments[3] === "events"
-			) {
-				res.writeHead(200, {
-					"Content-Type": "text/event-stream",
-					"Cache-Control": "no-cache",
-					Connection: "keep-alive",
+				const view = session ? table.viewFor(token) : null;
+				sendJson(res, 200, {
+					session,
+					table: view ?? table.publicState(),
 				});
-				listeners.add(res);
-				res.write(`data: ${JSON.stringify(table.publicState())}\n\n`);
-				const remove = () => listeners.delete(res);
-				req.on("close", remove);
-				res.on("close", remove);
-				res.on("error", remove);
 				return;
 			}
 			if (
@@ -303,10 +285,8 @@ async function handler(
 			) {
 				const body = await readJsonObject(req, res, false);
 				if (body === undefined) return;
-				const result = table.claimSeat(
-					bearerToken(req),
-					body.seatNumber as number,
-				);
+				const token = bearerToken(req);
+				const result = table.claimSeat(token, body.seatNumber as number);
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -323,7 +303,7 @@ async function handler(
 						role: p?.role,
 						seatNumber: p?.seatNumber ?? null,
 					},
-					table: table.publicState(),
+					table: table.viewFor(token) ?? table.publicState(),
 				});
 				return;
 			}
@@ -335,7 +315,8 @@ async function handler(
 			) {
 				const body = await readJsonObject(req, res, true);
 				if (body === undefined) return;
-				const result = table.addSeat(bearerToken(req));
+				const token = bearerToken(req);
+				const result = table.addSeat(token);
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -344,7 +325,9 @@ async function handler(
 					return;
 				}
 				broadcast();
-				sendJson(res, 200, { table: table.publicState() });
+				sendJson(res, 200, {
+					table: table.viewFor(token) ?? table.publicState(),
+				});
 				return;
 			}
 			if (
@@ -355,8 +338,9 @@ async function handler(
 			) {
 				const body = await readJsonObject(req, res, true);
 				if (body === undefined) return;
+				const token = bearerToken(req);
 				const result = table.removeSeat(
-					bearerToken(req),
+					token,
 					body.seatNumber as number | undefined,
 				);
 				if (!result.ok) {
@@ -367,7 +351,37 @@ async function handler(
 					return;
 				}
 				broadcast();
-				sendJson(res, 200, { table: table.publicState() });
+				sendJson(res, 200, {
+					table: table.viewFor(token) ?? table.publicState(),
+				});
+				return;
+			}
+			if (
+				method === "POST" &&
+				segments.length === 5 &&
+				segments[3] === "seats" &&
+				segments[4] === "character"
+			) {
+				const body = await readJsonObject(req, res, false);
+				if (body === undefined) return;
+				const token = bearerToken(req);
+				const result = table.assignCharacter(
+					token,
+					body.seatNumber as number,
+					body.character as CharacterToken | null,
+					body.shownCharacter as CharacterToken | null | undefined,
+				);
+				if (!result.ok) {
+					sendJson(res, seatErrorStatus(result.code), {
+						error: result.code,
+						message: result.message,
+					});
+					return;
+				}
+				broadcast();
+				sendJson(res, 200, {
+					table: table.viewFor(token) ?? table.publicState(),
+				});
 				return;
 			}
 		}
@@ -445,6 +459,93 @@ const server = createServer((req, res) => {
 	});
 });
 
+const AUTH_TIMEOUT_MS = 5000;
+
+server.on("upgrade", (req, socket, head) => {
+	socket.on("error", () => {
+		socket.destroy();
+	});
+	const rawPath = (req.url ?? "/").split("?")[0];
+	const match = rawPath.match(/^\/api\/tables\/([^/]+)\/ws$/);
+	let tableId: string | null = null;
+	if (match) {
+		try {
+			tableId = decodeURIComponent(match[1]);
+		} catch {
+			tableId = null;
+		}
+	}
+	if (
+		req.method !== "GET" ||
+		req.headers.upgrade?.toLowerCase() !== "websocket" ||
+		tableId !== table.tableId
+	) {
+		socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
+		socket.destroy();
+		return;
+	}
+	const ws = upgradeWebSocket(req, socket, head);
+	if (!ws) return;
+	sockets.add(ws);
+	let authed = false;
+	let client: SocketClient | null = null;
+	const authTimer = setTimeout(() => {
+		if (!authed) ws.close(4401);
+	}, AUTH_TIMEOUT_MS);
+
+	ws.onClose(() => {
+		clearTimeout(authTimer);
+		sockets.delete(ws);
+		if (client) clients.delete(client);
+	});
+
+	ws.onMessage((text) => {
+		if (ws.isClosed()) return;
+		let message: unknown;
+		try {
+			message = JSON.parse(text);
+		} catch {
+			return;
+		}
+		if (typeof message !== "object" || message === null) return;
+		const record = message as Record<string, unknown>;
+		if (!authed) {
+			if (
+				record.type !== "auth" ||
+				typeof record.token !== "string"
+			) {
+				ws.close(4401);
+				return;
+			}
+			const session = table.verifySession(record.token);
+			const view = table.viewFor(record.token);
+			if (!session || !view) {
+				ws.close(4401);
+				return;
+			}
+			if (ws.isClosed()) return;
+			clearTimeout(authTimer);
+			authed = true;
+			client = { token: record.token, ws };
+			clients.add(client);
+			ws.send(
+				JSON.stringify({
+					type: "welcome",
+					role: session.role,
+					tableId: table.tableId,
+					gameId: table.gameId,
+					seq,
+					view,
+				}),
+			);
+			return;
+		}
+		if (record.type === "ping") {
+			ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+		}
+	});
+});
+
 server.listen(portFromArgs(), "127.0.0.1", () => {
 	const address = server.address();
 	const port = typeof address === "object" && address ? address.port : 0;
@@ -458,8 +559,9 @@ let stopping = false;
 function shutdown() {
 	if (stopping) return;
 	stopping = true;
-	for (const listener of listeners) listener.end();
-	listeners.clear();
+	for (const ws of [...sockets]) ws.close(1001);
+	clients.clear();
+	sockets.clear();
 	server.close(() => process.exit(0));
 	server.closeAllConnections();
 }

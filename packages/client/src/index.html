@@ -490,6 +490,25 @@
 				z-index: 2;
 				pointer-events: none;
 			}
+			.seat-token.has-character {
+				display: grid;
+				place-items: center;
+				padding: 5px;
+				overflow: hidden;
+				text-align: center;
+				background: linear-gradient(145deg, #3a2c52, #241a35);
+				border-color: #f0b45a;
+			}
+			.seat-character {
+				font-size: 9px;
+				font-weight: 600;
+				line-height: 1.05;
+				color: #efe8f7;
+				word-break: break-word;
+			}
+			.seat.dense .seat-character {
+				font-size: 7px;
+			}
 			.seat-nameplate {
 				position: absolute;
 				left: 50%;
@@ -704,6 +723,9 @@
 				}
 				.seat-initials {
 					font-size: 16px;
+				}
+				.seat-character {
+					font-size: 7.5px;
 				}
 				.seat-nameplate {
 					padding: 2px 5px;

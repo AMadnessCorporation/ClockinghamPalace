@@ -3,6 +3,14 @@ import {
 	randomBytes,
 	timingSafeEqual,
 } from "node:crypto";
+import {
+	type CharacterToken,
+	type CharacterType,
+	type FullTableState,
+	type ProjectedTableView,
+	projectTableView,
+	type SeatAssignment,
+} from "@clockingham/palace-engine";
 
 export const packageName = "@clockingham/palace-host";
 
@@ -145,7 +153,8 @@ type SeatError = {
 		| "INVALID_SEAT"
 		| "SEAT_TAKEN"
 		| "MIN_SEATS"
-		| "MAX_SEATS";
+		| "MAX_SEATS"
+		| "INVALID_CHARACTER";
 	message: string;
 };
 
@@ -157,8 +166,11 @@ export type SeatActionResult =
 	| { ok: true; participant?: Participant; seatCount?: number }
 	| SeatError;
 
+export type AssignCharacterResult = { ok: true } | SeatError;
+
 export type Table = {
 	tableId: string;
+	gameId: string;
 	name: string;
 	scriptName: string;
 	hostToken: string;
@@ -166,9 +178,36 @@ export type Table = {
 	claimSeat: (token: string, seatNumber: number) => ClaimSeatResult;
 	addSeat: (token: string) => SeatActionResult;
 	removeSeat: (token: string, seatNumber?: number) => SeatActionResult;
+	assignCharacter: (
+		token: string,
+		seatNumber: number,
+		officialToken: CharacterToken | null,
+		shownToken?: CharacterToken | null,
+	) => AssignCharacterResult;
 	verifySession: (token: string) => Session | null;
+	viewFor: (token: string) => ProjectedTableView | null;
 	publicState: () => PublicTableState;
 };
+
+const characterTypes: readonly CharacterType[] = [
+	"innocent",
+	"stranger",
+	"henchman",
+	"boss-monster",
+];
+
+function isCharacterToken(value: unknown): value is CharacterToken {
+	if (typeof value !== "object" || value === null) return false;
+	const token = value as Record<string, unknown>;
+	return (
+		typeof token.id === "string" &&
+		token.id.trim().length > 0 &&
+		typeof token.name === "string" &&
+		token.name.trim().length > 0 &&
+		typeof token.type === "string" &&
+		characterTypes.includes(token.type as CharacterType)
+	);
+}
 
 function sameSecret(a: string, b: string): boolean {
 	const left = Buffer.from(a);
@@ -178,6 +217,7 @@ function sameSecret(a: string, b: string): boolean {
 
 export function createTable(options: TableOptions = {}): Table {
 	const tableId = randomBytes(9).toString("base64url");
+	const gameId = randomBytes(9).toString("base64url");
 	const signingKey = createSigningKey();
 	const hostToken = randomBytes(24).toString("base64url");
 	const name = options.name ?? "Clockingham Palace";
@@ -193,6 +233,7 @@ export function createTable(options: TableOptions = {}): Table {
 		);
 	}
 	const participants: Participant[] = [];
+	let seatTokens = new Map<number, SeatAssignment>();
 
 	const findParticipant = (seatId: string, role: TokenRole) =>
 		participants.find((p) => p.seatId === seatId && p.role === role);
@@ -237,6 +278,7 @@ export function createTable(options: TableOptions = {}): Table {
 
 	return {
 		tableId,
+		gameId,
 		name,
 		scriptName,
 		hostToken,
@@ -367,9 +409,85 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			}
 			seatCount -= 1;
+			const nextTokens = new Map<number, SeatAssignment>();
+			for (const [number, assignment] of seatTokens) {
+				if (number === target) continue;
+				nextTokens.set(number > target ? number - 1 : number, assignment);
+			}
+			seatTokens = nextTokens;
 			return { ok: true, seatCount };
 		},
+		assignCharacter(token, seatNumber, officialToken, shownToken) {
+			const auth = authorize(token, "storyteller");
+			if (!auth.ok) return auth;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			if (officialToken === null) {
+				seatTokens.delete(seatNumber);
+				return { ok: true };
+			}
+			if (!isCharacterToken(officialToken)) {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			if (
+				shownToken !== undefined &&
+				shownToken !== null &&
+				!isCharacterToken(shownToken)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			const official: CharacterToken = {
+				id: officialToken.id,
+				name: officialToken.name,
+				type: officialToken.type,
+			};
+			const shown: CharacterToken | undefined = shownToken
+				? { id: shownToken.id, name: shownToken.name, type: shownToken.type }
+				: undefined;
+			seatTokens.set(
+				seatNumber,
+				shown
+					? { officialToken: official, shownToken: shown }
+					: { officialToken: official },
+			);
+			return { ok: true };
+		},
 		verifySession,
+		viewFor(token) {
+			const session = verifySession(token);
+			if (!session) return null;
+			const state: FullTableState = {
+				tableId,
+				gameId,
+				name,
+				scriptName,
+				seatCount,
+				participants,
+				seatTokens,
+			};
+			return projectTableView(state, {
+				role: session.role,
+				seatId: session.seatId,
+				seatNumber: session.seatNumber,
+			});
+		},
 		publicState() {
 			return {
 				tableId,

@@ -5,7 +5,10 @@
 		"moduleResolution": "NodeNext",
 		"strict": true,
 		"noEmit": true,
-		"skipLibCheck": true
+		"skipLibCheck": true,
+		"paths": {
+			"@clockingham/palace-engine": ["./packages/engine/src/index.ts"]
+		}
 	},
 	"include": ["tests/**/*.ts", "*.ts", "packages/*/src/**/*.ts"],
 	"exclude": ["node_modules", "packages/*/dist"]

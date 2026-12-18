@@ -9,13 +9,27 @@ type PublicParticipant = {
 	seatNumber: number | null;
 };
 
+type CharacterToken = {
+	id: string;
+	name: string;
+	type: string;
+};
+
+type ProjectedSeat = {
+	seatNumber: number;
+	character?: CharacterToken;
+	shownCharacter?: CharacterToken;
+};
+
 type PublicTableState = {
 	tableId: string;
+	gameId?: string;
 	name: string;
 	scriptName: string;
 	storytellerName: string | null;
 	seatCount: number;
 	participants: PublicParticipant[];
+	seats?: ProjectedSeat[];
 };
 
 type Session = PublicParticipant & { tableId: string; seatId: string };
@@ -97,7 +111,9 @@ let current: {
 	name: string;
 	role: TokenRole;
 } | null = null;
-let events: EventSource | null = null;
+let socket: WebSocket | null = null;
+let reconnectTimer: number | null = null;
+let reconnectAttempt = 0;
 let boardObserver: ResizeObserver | null = null;
 let sidebarHidden = false;
 let sheetOpen = false;
@@ -113,27 +129,69 @@ function clearTable(): void {
 	table.replaceChildren();
 }
 
-function closeEvents(): void {
-	events?.close();
-	events = null;
+function closeSocket(): void {
+	if (reconnectTimer !== null) {
+		window.clearTimeout(reconnectTimer);
+		reconnectTimer = null;
+	}
+	const previous = socket;
+	socket = null;
+	if (previous) {
+		previous.onopen = null;
+		previous.onmessage = null;
+		previous.onclose = null;
+		previous.onerror = null;
+		previous.close();
+	}
 }
 
-function subscribe(tableId: string): void {
-	closeEvents();
-	events = new EventSource(
-		`/api/tables/${encodeURIComponent(tableId)}/events`,
-	);
-	events.onmessage = (event) => {
-		if (!current) return;
-		try {
-			const next = JSON.parse(event.data as string) as PublicTableState;
-			if (next.tableId !== current.state.tableId) return;
-			current.state = next;
-			renderJoinedView();
-		} catch {
-			// Ignore a malformed frame; the next event resyncs.
-		}
+function subscribe(tableId: string, token: string): void {
+	closeSocket();
+	const connect = () => {
+		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+		const ws = new WebSocket(
+			`${protocol}//${window.location.host}/api/tables/${encodeURIComponent(tableId)}/ws`,
+		);
+		socket = ws;
+		ws.onopen = () => {
+			if (socket !== ws) return;
+			ws.send(JSON.stringify({ type: "auth", token }));
+		};
+		ws.onmessage = (event) => {
+			if (socket !== ws || !current) return;
+			try {
+				const message = JSON.parse(String(event.data)) as {
+					type?: string;
+					view?: PublicTableState;
+				};
+				if (
+					(message.type === "welcome" || message.type === "event") &&
+					message.view?.tableId === current.state.tableId
+				) {
+					reconnectAttempt = 0;
+					current.state = message.view;
+					renderJoinedView();
+				}
+			} catch {
+				// Ignore a malformed frame; the next event resyncs.
+			}
+		};
+		ws.onclose = (event) => {
+			if (socket !== ws) return;
+			socket = null;
+			if (!current || current.state.tableId !== tableId) return;
+			if (event.code === 4401) return;
+			const delay =
+				Math.min(5000, 250 * 2 ** Math.min(reconnectAttempt, 5)) +
+				Math.random() * 250;
+			reconnectAttempt += 1;
+			reconnectTimer = window.setTimeout(() => {
+				reconnectTimer = null;
+				if (current?.state.tableId === tableId) connect();
+			}, delay);
+		};
 	};
+	connect();
 }
 
 function startJoined(
@@ -153,7 +211,7 @@ function startJoined(
 	noticeTimer = null;
 	mutating = false;
 	renderJoinedView();
-	subscribe(state.tableId);
+	subscribe(state.tableId, token);
 }
 
 function renderJoinScreen(
@@ -728,6 +786,7 @@ function renderJoinedView(): void {
 		const occupant = state.participants.find(
 			(p) => p.role === "player" && p.seatNumber === seatNumber,
 		);
+		const seatData = state.seats?.find((s) => s.seatNumber === seatNumber);
 		const seat = el("div", "seat");
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
@@ -749,6 +808,12 @@ function renderJoinedView(): void {
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			const token = el("div", "seat-token");
+			if (seatData?.character) {
+				token.classList.add("has-character");
+				token.append(
+					el("span", "seat-character", seatData.character.name),
+				);
+			}
 			tile.append(token);
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.append(el("span", "seat-name", occupant.name));
