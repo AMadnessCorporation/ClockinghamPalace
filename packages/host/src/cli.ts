@@ -18,6 +18,7 @@ import {
 	type SeededScenario,
 	seedTableFromScenario,
 } from "./scenario.js";
+import { startQuickTunnel } from "./tunnel.js";
 import {
 	upgradeWebSocket,
 	type WebSocketConnection,
@@ -83,6 +84,16 @@ function scenarioFromArgs(): string | undefined {
 	return value;
 }
 
+function tunnelBinFromArgs(): string | undefined {
+	const index = process.argv.indexOf("--tunnel-bin");
+	if (index < 0) return undefined;
+	const value = process.argv[index + 1];
+	if (!value || value.startsWith("--")) {
+		throw new Error("Missing path after --tunnel-bin");
+	}
+	return value;
+}
+
 function resolveScenarioFile(arg: string): string {
 	const direct = resolve(arg);
 	try {
@@ -102,6 +113,8 @@ function resolveScenarioFile(arg: string): string {
 }
 
 const scenarioArg = scenarioFromArgs();
+const tunnelEnabled = process.argv.includes("--tunnel");
+const tunnelBin = tunnelBinFromArgs();
 if (
 	scenarioArg !== undefined &&
 	(process.env.NODE_ENV === "production" ||
@@ -144,11 +157,26 @@ const clients = new Set<SocketClient>();
 const sockets = new Set<WebSocketConnection>();
 const sseClients = new Set<ServerResponse>();
 let seq = 0;
+let joinUrl: string | undefined;
+let activeTunnel: { url: string; stop: () => Promise<void> } | null = null;
+
+function withJoinUrl<T extends object>(state: T): T & { joinUrl?: string } {
+	return joinUrl ? { ...state, joinUrl } : state;
+}
+
+function publicTableState() {
+	return withJoinUrl(table.publicState());
+}
+
+function tableViewFor(token: string) {
+	const view = table.viewFor(token);
+	return view ? withJoinUrl(view) : null;
+}
 
 function broadcast(): void {
 	seq += 1;
 	for (const client of [...clients]) {
-		const view = table.viewFor(client.token);
+		const view = tableViewFor(client.token);
 		if (!view) {
 			clients.delete(client);
 			client.ws.close(4401);
@@ -606,12 +634,48 @@ function readBody(req: IncomingMessage): Promise<BodyResult> {
 	});
 }
 
+function escapeHtml(value: string): string {
+	return value.replace(
+		/[&<>"']/g,
+		(ch) =>
+			({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+				ch
+			] ?? ch,
+	);
+}
+
+function injectTableMeta(html: string, record: Table): string {
+	const name = escapeHtml(record.name);
+	const script = escapeHtml(record.scriptName);
+	const title = `${name} · Clockingham Palace`;
+	const tags = `<title>${title}</title>
+<meta property="og:title" content="${title}" />
+<meta property="og:description" content="${script} · Clockingham Palace" />`;
+	return /<title>[\s\S]*?<\/title>/i.test(html)
+		? html.replace(/<title>[\s\S]*?<\/title>/i, () => tags)
+		: html.replace(/<\/head>/i, () => `${tags}\n</head>`);
+}
+
 async function handler(
 	req: IncomingMessage,
 	res: ServerResponse,
 ): Promise<void> {
 	const rawPath = (req.url ?? "/").split("?")[0];
 	const method = req.method ?? "GET";
+
+	if (rawPath === "/health") {
+		if (method !== "GET" && method !== "HEAD") {
+			res.writeHead(405).end();
+			return;
+		}
+		const data = Buffer.from(JSON.stringify({ ok: true }));
+		res.writeHead(200, {
+			"Content-Type": "application/json; charset=utf-8",
+			"Content-Length": data.length,
+		});
+		res.end(method === "HEAD" ? undefined : data);
+		return;
+	}
 
 	if (rawPath === "/scenario" || rawPath === "/scenario/") {
 		if (!scenarioDefinition) {
@@ -705,7 +769,7 @@ async function handler(
 		}
 
 		if (method === "GET" && rawPath === "/api/table") {
-			sendJson(res, 200, table.publicState());
+			sendJson(res, 200, publicTableState());
 			return;
 		}
 
@@ -716,7 +780,7 @@ async function handler(
 				return;
 			}
 			if (method === "GET" && segments.length === 3) {
-				sendJson(res, 200, table.publicState());
+				sendJson(res, 200, publicTableState());
 				return;
 			}
 			if (method === "POST" && segments.length === 4 && segments[3] === "join") {
@@ -743,7 +807,7 @@ async function handler(
 				sendJson(res, 200, {
 					token: result.token,
 					participant: result.participant,
-					table: table.viewFor(result.token) ?? table.publicState(),
+					table: tableViewFor(result.token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -754,10 +818,10 @@ async function handler(
 			) {
 				const token = bearerToken(req);
 				const session = token ? table.verifySession(token) : null;
-				const view = session ? table.viewFor(token) : null;
+				const view = session ? tableViewFor(token) : null;
 				sendJson(res, 200, {
 					session,
-					table: view ?? table.publicState(),
+					table: view ?? publicTableState(),
 				});
 				return;
 			}
@@ -787,7 +851,7 @@ async function handler(
 						role: p?.role,
 						seatNumber: p?.seatNumber ?? null,
 					},
-					table: table.viewFor(token) ?? table.publicState(),
+					table: tableViewFor(token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -810,7 +874,7 @@ async function handler(
 				}
 				broadcast();
 				sendJson(res, 200, {
-					table: table.viewFor(token) ?? table.publicState(),
+					table: tableViewFor(token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -836,7 +900,7 @@ async function handler(
 				}
 				broadcast();
 				sendJson(res, 200, {
-					table: table.viewFor(token) ?? table.publicState(),
+					table: tableViewFor(token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -864,7 +928,7 @@ async function handler(
 				}
 				broadcast();
 				sendJson(res, 200, {
-					table: table.viewFor(token) ?? table.publicState(),
+					table: tableViewFor(token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -923,7 +987,10 @@ async function handler(
 			res.writeHead(404).end();
 			return;
 		}
-		const body = await readFile(realPath);
+		let body = await readFile(realPath);
+		if (tableRoute && relative === "index.html") {
+			body = Buffer.from(injectTableMeta(body.toString("utf8"), table));
+		}
 		res.writeHead(200, {
 			"Content-Type": types[extname(filePath)] ?? "application/octet-stream",
 			"Content-Length": body.length,
@@ -1002,7 +1069,7 @@ server.on("upgrade", (req, socket, head) => {
 				return;
 			}
 			const session = table.verifySession(record.token);
-			const view = table.viewFor(record.token);
+			const view = tableViewFor(record.token);
 			if (!session || !view) {
 				ws.close(4401);
 				return;
@@ -1032,18 +1099,51 @@ server.on("upgrade", (req, socket, head) => {
 
 if (scenarioFilePath) startScenarioWatching(scenarioFilePath);
 
+let stopping = false;
+const tunnelAbort = new AbortController();
+
 server.listen(portFromArgs(), "127.0.0.1", () => {
-	const address = server.address();
-	const port = typeof address === "object" && address ? address.port : 0;
-	const base = `http://127.0.0.1:${port}`;
-	const links = `${base}\nJoin link: ${base}/t/${table.tableId}\nHost link: ${base}/t/${table.tableId}?hostToken=${table.hostToken}\n`;
-	process.stdout.write(
-		scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
-	);
+	void (async () => {
+		const address = server.address();
+		const port = typeof address === "object" && address ? address.port : 0;
+		const base = `http://127.0.0.1:${port}`;
+		const hostLink = `${base}/t/${table.tableId}?hostToken=${table.hostToken}`;
+		if (!tunnelEnabled) {
+			const links = `${base}\nJoin link: ${base}/t/${table.tableId}\nHost link: ${hostLink}\n`;
+			process.stdout.write(
+				scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
+			);
+			return;
+		}
+		try {
+			activeTunnel = await startQuickTunnel({
+				targetUrl: base,
+				command: tunnelBin,
+				signal: tunnelAbort.signal,
+			});
+		} catch (error) {
+			if (stopping) return;
+			process.stderr.write(
+				`${error instanceof Error ? error.message : String(error)}\n`,
+			);
+			server.close();
+			process.exit(1);
+			return;
+		}
+		if (stopping) {
+			await activeTunnel.stop();
+			activeTunnel = null;
+			return;
+		}
+		joinUrl = `${activeTunnel.url}/t/${table.tableId}`;
+		const links = `${base}\nTunnel: ${activeTunnel.url}\nJoin link: ${joinUrl}\nHost link: ${hostLink}\n`;
+		process.stdout.write(
+			scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
+		);
+	})();
 });
 
-let stopping = false;
-function shutdown() {
+async function shutdown() {
 	if (stopping) return;
 	stopping = true;
 	scenarioWatcher?.close();
@@ -1059,8 +1159,16 @@ function shutdown() {
 	for (const ws of [...sockets]) ws.close(1001);
 	clients.clear();
 	sockets.clear();
+	tunnelAbort.abort();
+	if (activeTunnel) {
+		try {
+			await activeTunnel.stop();
+		} catch {
+			// Best-effort cleanup; still exit.
+		}
+	}
 	server.close(() => process.exit(0));
 	server.closeAllConnections();
 }
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
