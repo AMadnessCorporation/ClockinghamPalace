@@ -220,10 +220,14 @@ function renderJoinScreen(
 
 	const spectator = document.createElement("button");
 	spectator.type = "button";
-	spectator.className = "secondary";
+	spectator.className = "secondary outline";
 	spectator.textContent = "Watch as spectator";
 	spectator.addEventListener("click", () => void join("spectator"));
 	joinButtons.push(spectator);
+
+	const secondaryRow = document.createElement("div");
+	secondaryRow.className = "secondary-row";
+	secondaryRow.append(noMic, spectator);
 
 	form.append(
 		nameLabel,
@@ -232,8 +236,7 @@ function renderJoinScreen(
 		pronounsInput,
 		primary,
 		micNote,
-		noMic,
-		spectator,
+		secondaryRow,
 	);
 
 	if (hostToken) {
@@ -248,7 +251,8 @@ function renderJoinScreen(
 
 	const footer = document.createElement("p");
 	footer.className = "note";
-	footer.textContent = "This browser remembers your name and seat for this link.";
+	footer.textContent =
+		"After joining you pick a seat. This browser remembers your name and seat for this link.";
 
 	panel.append(heading, subtitle, form, footer);
 	table.append(panel);
