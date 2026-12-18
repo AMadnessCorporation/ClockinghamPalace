@@ -77,13 +77,16 @@ function makeRepo(options: {
 }
 
 function runScan(cwd: string, hashesPath: string, base = "main") {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		NAME_HASHES_PATH: hashesPath,
+		NAME_SCAN_BASE: base,
+	};
+	delete env.GITHUB_HEAD_REF;
+	delete env.GITHUB_BASE_REF;
 	return spawnSync(process.execPath, [scriptPath], {
 		cwd,
-		env: {
-			...process.env,
-			NAME_HASHES_PATH: hashesPath,
-			NAME_SCAN_BASE: base,
-		},
+		env,
 		encoding: "utf8",
 	});
 }
