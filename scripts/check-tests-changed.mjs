@@ -5,9 +5,11 @@ if (changed === undefined) {
 	const base = process.env.GITHUB_BASE_REF
 		? `origin/${process.env.GITHUB_BASE_REF}`
 		: "HEAD~1";
-	changed = execFileSync("git", ["diff", "--name-only", `${base}...HEAD`], {
-		encoding: "utf8",
-	})
+	changed = execFileSync(
+		"git",
+		["-c", "safe.directory=*", "diff", "--name-only", `${base}...HEAD`],
+		{ encoding: "utf8" },
+	)
 		.split("\n")
 		.filter(Boolean);
 }
