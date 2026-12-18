@@ -42,8 +42,23 @@ type StoredSession = {
 };
 
 const storageKey = `clockingham:${window.location.origin}`;
+const scenarioMode =
+	new URLSearchParams(window.location.search).get("scenario") === "1";
+
+if (scenarioMode) {
+	document.documentElement.classList.add("scenario-mode");
+}
+
+function readHashToken(): string | null {
+	if (!scenarioMode) return null;
+	const raw = window.location.hash.replace(/^#/, "");
+	if (!raw) return null;
+	const token = new URLSearchParams(raw).get("token");
+	return token ? token : null;
+}
 
 function readStored(): StoredSession | null {
+	if (scenarioMode) return null;
 	try {
 		const raw = window.localStorage.getItem(storageKey);
 		if (!raw) return null;
@@ -68,6 +83,7 @@ function readStored(): StoredSession | null {
 }
 
 function writeStored(value: StoredSession): void {
+	if (scenarioMode) return;
 	try {
 		window.localStorage.setItem(storageKey, JSON.stringify(value));
 	} catch {
@@ -921,6 +937,34 @@ async function boot(): Promise<void> {
 		error.textContent = "This table could not be found.";
 		table.append(error);
 		return;
+	}
+
+	const embeddedToken = readHashToken();
+	if (embeddedToken) {
+		try {
+			const res = await fetch(
+				`/api/tables/${encodeURIComponent(state.tableId)}/session`,
+				{ headers: { Authorization: `Bearer ${embeddedToken}` } },
+			);
+			if (res.ok) {
+				const body = (await res.json()) as {
+					session: Session | null;
+					table: PublicTableState;
+				};
+				if (body.session) {
+					stripHostToken();
+					startJoined(
+						body.table,
+						embeddedToken,
+						body.session.name,
+						body.session.role,
+					);
+					return;
+				}
+			}
+		} catch {
+			// Fall through to stored sessions or the join screen.
+		}
 	}
 
 	const stored = readStored();

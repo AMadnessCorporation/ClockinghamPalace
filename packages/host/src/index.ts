@@ -1,4 +1,5 @@
 import {
+	createHash,
 	createHmac,
 	randomBytes,
 	timingSafeEqual,
@@ -139,6 +140,7 @@ export type TableOptions = {
 	name?: string;
 	scriptName?: string;
 	seatCount?: number;
+	seed?: string | number;
 };
 
 export const DEFAULT_SEAT_COUNT = 12;
@@ -216,10 +218,20 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 export function createTable(options: TableOptions = {}): Table {
-	const tableId = randomBytes(9).toString("base64url");
-	const gameId = randomBytes(9).toString("base64url");
-	const signingKey = createSigningKey();
-	const hostToken = randomBytes(24).toString("base64url");
+	const seed = options.seed === undefined ? null : String(options.seed);
+	let seedCounter = 0;
+	const bytes = (size: number): Buffer => {
+		if (seed === null) return randomBytes(size);
+		const digest = createHash("sha256")
+			.update(`${seed}:${seedCounter}`)
+			.digest();
+		seedCounter += 1;
+		return digest.subarray(0, size);
+	};
+	const tableId = bytes(9).toString("base64url");
+	const gameId = bytes(9).toString("base64url");
+	const signingKey = bytes(32);
+	const hostToken = bytes(24).toString("base64url");
 	const name = options.name ?? "Clockingham Palace";
 	const scriptName = options.scriptName ?? "Issues Arising";
 	let seatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
@@ -320,7 +332,7 @@ export function createTable(options: TableOptions = {}): Table {
 			}
 			const pronouns = joinOptions.pronouns?.trim() || undefined;
 			const participant: Participant = {
-				seatId: randomBytes(12).toString("base64url"),
+				seatId: bytes(12).toString("base64url"),
 				name: trimmedName,
 				...(pronouns ? { pronouns } : {}),
 				role: joinOptions.role,

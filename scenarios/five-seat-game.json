@@ -1,0 +1,54 @@
+{
+	"name": "Thornfield",
+	"scriptName": "Issues Arising",
+	"seed": "thornfield-five-seat-v1",
+	"seatCount": 5,
+	"storyteller": { "name": "Rae" },
+	"seats": [
+		{
+			"seatNumber": 1,
+			"player": { "name": "Ines", "pronouns": "she/her" },
+			"character": {
+				"id": "laundry-attendant",
+				"name": "Laundry Attendant",
+				"type": "innocent"
+			}
+		},
+		{
+			"seatNumber": 2,
+			"player": { "name": "Teo" },
+			"character": {
+				"id": "bookkeeper",
+				"name": "Bookkeeper",
+				"type": "innocent"
+			}
+		},
+		{
+			"seatNumber": 3,
+			"player": { "name": "Juno" },
+			"character": {
+				"id": "detective",
+				"name": "Detective",
+				"type": "innocent"
+			}
+		},
+		{
+			"seatNumber": 4,
+			"player": { "name": "Bram" },
+			"character": {
+				"id": "toxin-mixer",
+				"name": "Toxin Mixer",
+				"type": "henchman"
+			}
+		},
+		{
+			"seatNumber": 5,
+			"player": { "name": "Odile" },
+			"character": {
+				"id": "devil",
+				"name": "Devil",
+				"type": "boss-monster"
+			}
+		}
+	]
+}
