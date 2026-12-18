@@ -130,7 +130,32 @@ export type Session = Participant & { tableId: string };
 export type TableOptions = {
 	name?: string;
 	scriptName?: string;
+	seatCount?: number;
 };
+
+export const DEFAULT_SEAT_COUNT = 12;
+export const MIN_SEATS = 5;
+export const MAX_SEATS = 20;
+
+type SeatError = {
+	ok: false;
+	code:
+		| "UNAUTHORIZED"
+		| "FORBIDDEN"
+		| "INVALID_SEAT"
+		| "SEAT_TAKEN"
+		| "MIN_SEATS"
+		| "MAX_SEATS";
+	message: string;
+};
+
+export type ClaimSeatResult =
+	| { ok: true; participant: Participant }
+	| SeatError;
+
+export type SeatActionResult =
+	| { ok: true; participant?: Participant; seatCount?: number }
+	| SeatError;
 
 export type Table = {
 	tableId: string;
@@ -138,6 +163,9 @@ export type Table = {
 	scriptName: string;
 	hostToken: string;
 	join: (options: JoinOptions) => JoinResult;
+	claimSeat: (token: string, seatNumber: number) => ClaimSeatResult;
+	addSeat: (token: string) => SeatActionResult;
+	removeSeat: (token: string, seatNumber?: number) => SeatActionResult;
 	verifySession: (token: string) => Session | null;
 	publicState: () => PublicTableState;
 };
@@ -154,10 +182,58 @@ export function createTable(options: TableOptions = {}): Table {
 	const hostToken = randomBytes(24).toString("base64url");
 	const name = options.name ?? "Clockingham Palace";
 	const scriptName = options.scriptName ?? "Issues Arising";
+	let seatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
+	if (
+		!Number.isInteger(seatCount) ||
+		seatCount < MIN_SEATS ||
+		seatCount > MAX_SEATS
+	) {
+		throw new RangeError(
+			`seatCount must be an integer from ${MIN_SEATS} to ${MAX_SEATS}`,
+		);
+	}
 	const participants: Participant[] = [];
 
 	const findParticipant = (seatId: string, role: TokenRole) =>
 		participants.find((p) => p.seatId === seatId && p.role === role);
+
+	const verifySession = (token: string): Session | null => {
+		if (typeof token !== "string" || !token) return null;
+		const payload = verifyToken(token, signingKey, tableId);
+		if (!payload) return null;
+		const participant = findParticipant(payload.seatId, payload.role);
+		if (!participant) return null;
+		return { ...participant, tableId };
+	};
+
+	const authorize = (token: string, role?: TokenRole) => {
+		const session = verifySession(token);
+		if (!session) {
+			return {
+				ok: false as const,
+				code: "UNAUTHORIZED" as const,
+				message: "Join the table first.",
+			};
+		}
+		if (role && session.role !== role) {
+			return {
+				ok: false as const,
+				code: "FORBIDDEN" as const,
+				message: "You cannot do that.",
+			};
+		}
+		const participant = participants.find(
+			(p) => p.seatId === session.seatId && p.role === session.role,
+		);
+		if (!participant) {
+			return {
+				ok: false as const,
+				code: "UNAUTHORIZED" as const,
+				message: "Join the table first.",
+			};
+		}
+		return { ok: true as const, participant };
+	};
 
 	return {
 		tableId,
@@ -201,20 +277,12 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 			}
 			const pronouns = joinOptions.pronouns?.trim() || undefined;
-			let seatNumber: number | null = null;
-			if (joinOptions.role === "player") {
-				const highest = participants.reduce(
-					(max, p) => (p.seatNumber && p.seatNumber > max ? p.seatNumber : max),
-					0,
-				);
-				seatNumber = highest + 1;
-			}
 			const participant: Participant = {
 				seatId: randomBytes(12).toString("base64url"),
 				name: trimmedName,
 				...(pronouns ? { pronouns } : {}),
 				role: joinOptions.role,
-				seatNumber,
+				seatNumber: null,
 			};
 			participants.push(participant);
 			const token = issueToken(
@@ -223,14 +291,85 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true, token, participant };
 		},
-		verifySession(token) {
-			if (typeof token !== "string" || !token) return null;
-			const payload = verifyToken(token, signingKey, tableId);
-			if (!payload) return null;
-			const participant = findParticipant(payload.seatId, payload.role);
-			if (!participant) return null;
-			return { ...participant, tableId };
+		claimSeat(token, seatNumber) {
+			const auth = authorize(token, "player");
+			if (!auth.ok) return auth;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const taken = participants.some(
+				(p) =>
+					p.role === "player" &&
+					p.seatNumber === seatNumber &&
+					p.seatId !== auth.participant.seatId,
+			);
+			if (taken) {
+				return {
+					ok: false,
+					code: "SEAT_TAKEN",
+					message: "Someone already took that seat.",
+				};
+			}
+			auth.participant.seatNumber = seatNumber;
+			return { ok: true, participant: auth.participant };
 		},
+		addSeat(token) {
+			const auth = authorize(token, "storyteller");
+			if (!auth.ok) return auth;
+			if (seatCount >= MAX_SEATS) {
+				return {
+					ok: false,
+					code: "MAX_SEATS",
+					message: `A table can have at most ${MAX_SEATS} seats.`,
+				};
+			}
+			seatCount += 1;
+			return { ok: true, seatCount };
+		},
+		removeSeat(token, seatNumber) {
+			const auth = authorize(token, "storyteller");
+			if (!auth.ok) return auth;
+			if (seatCount <= MIN_SEATS) {
+				return {
+					ok: false,
+					code: "MIN_SEATS",
+					message: `A table needs at least ${MIN_SEATS} seats.`,
+				};
+			}
+			const target = seatNumber ?? seatCount;
+			if (
+				!Number.isInteger(target) ||
+				target < 1 ||
+				target > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			for (const participant of participants) {
+				if (participant.seatNumber === target) {
+					participant.seatNumber = null;
+				} else if (
+					participant.seatNumber !== null &&
+					participant.seatNumber > target
+				) {
+					participant.seatNumber -= 1;
+				}
+			}
+			seatCount -= 1;
+			return { ok: true, seatCount };
+		},
+		verifySession,
 		publicState() {
 			return {
 				tableId,
@@ -238,7 +377,7 @@ export function createTable(options: TableOptions = {}): Table {
 				scriptName,
 				storytellerName:
 					participants.find((p) => p.role === "storyteller")?.name ?? null,
-				seatCount: participants.filter((p) => p.role === "player").length,
+				seatCount,
 				participants: participants.map((p) => ({
 					name: p.name,
 					...(p.pronouns ? { pronouns: p.pronouns } : {}),

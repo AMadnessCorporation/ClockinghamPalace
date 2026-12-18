@@ -68,24 +68,92 @@ function stripHostToken(): void {
 	window.history.replaceState(null, "", url.pathname + url.search + url.hash);
 }
 
-function roleLabel(role: TokenRole): string {
-	if (role === "storyteller") return "Storyteller";
-	if (role === "spectator") return "Spectator";
-	return "Seated";
+function initials(name: string): string {
+	const words = name.trim().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return "?";
+	if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+	return (words[0][0] + words[1][0]).toUpperCase();
 }
 
-function seatSummary(seatCount: number): string {
-	if (seatCount === 0) return "Empty table — no seats yet";
-	if (seatCount === 1) return "1 seat taken";
-	return `${seatCount} seats taken`;
+function seatedCount(state: PublicTableState): number {
+	return state.participants.filter(
+		(p) => p.role === "player" && p.seatNumber !== null,
+	).length;
+}
+
+function seatSummary(state: PublicTableState): string {
+	const seated = seatedCount(state);
+	if (seated === 0) return `Empty table — ${state.seatCount} seats open`;
+	return `${seated} seated · ${state.seatCount - seated} seats open`;
 }
 
 const table = document.createElement("div");
 table.dataset.testid = "table";
 table.setAttribute("aria-label", "Table");
 
+let current: {
+	state: PublicTableState;
+	token: string;
+	name: string;
+	role: TokenRole;
+} | null = null;
+let events: EventSource | null = null;
+let boardObserver: ResizeObserver | null = null;
+let sidebarHidden = false;
+let sheetOpen = false;
+let copyFeedback = false;
+let copyTimer: number | null = null;
+let notice: string | null = null;
+let noticeTimer: number | null = null;
+let mutating = false;
+
 function clearTable(): void {
+	boardObserver?.disconnect();
+	boardObserver = null;
 	table.replaceChildren();
+}
+
+function closeEvents(): void {
+	events?.close();
+	events = null;
+}
+
+function subscribe(tableId: string): void {
+	closeEvents();
+	events = new EventSource(
+		`/api/tables/${encodeURIComponent(tableId)}/events`,
+	);
+	events.onmessage = (event) => {
+		if (!current) return;
+		try {
+			const next = JSON.parse(event.data as string) as PublicTableState;
+			if (next.tableId !== current.state.tableId) return;
+			current.state = next;
+			renderJoinedView();
+		} catch {
+			// Ignore a malformed frame; the next event resyncs.
+		}
+	};
+}
+
+function startJoined(
+	state: PublicTableState,
+	token: string,
+	name: string,
+	role: TokenRole,
+): void {
+	current = { state, token, name, role };
+	sidebarHidden = false;
+	sheetOpen = false;
+	copyFeedback = false;
+	if (copyTimer !== null) window.clearTimeout(copyTimer);
+	copyTimer = null;
+	notice = null;
+	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+	noticeTimer = null;
+	mutating = false;
+	renderJoinedView();
+	subscribe(state.tableId);
 }
 
 function renderJoinScreen(
@@ -106,7 +174,7 @@ function renderJoinScreen(
 	const parts: string[] = [];
 	if (state.storytellerName) parts.push(`Storyteller: ${state.storytellerName}`);
 	parts.push(state.scriptName);
-	parts.push(seatSummary(state.seatCount));
+	parts.push(seatSummary(state));
 	subtitle.textContent = parts.join(" · ");
 
 	const form = document.createElement("form");
@@ -188,7 +256,12 @@ function renderJoinScreen(
 				pronouns: body.participant.pronouns ?? "",
 			});
 			stripHostToken();
-			renderJoinedView(body.table, body.participant);
+			startJoined(
+				body.table,
+				body.token,
+				body.participant.name,
+				body.participant.role,
+			);
 		} catch {
 			showError("Could not reach the host. Check the link and try again.");
 		} finally {
@@ -258,88 +331,503 @@ function renderJoinScreen(
 	table.append(panel);
 }
 
-function renderJoinedView(
-	state: PublicTableState,
-	me: PublicParticipant,
-): void {
+function showNotice(message: string): void {
+	notice = message;
+	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+	noticeTimer = window.setTimeout(() => {
+		noticeTimer = null;
+		notice = null;
+		if (current) renderJoinedView();
+	}, 4000);
+	renderJoinedView();
+}
+
+function clearNotice(): void {
+	notice = null;
+	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
+	noticeTimer = null;
+}
+
+async function seatAction(
+	path: "claim" | "add" | "remove",
+	body?: Record<string, unknown>,
+): Promise<{ participant?: PublicParticipant; table?: PublicTableState } | null> {
+	if (!current || mutating) return null;
+	mutating = true;
+	try {
+		const res = await fetch(
+			`/api/tables/${encodeURIComponent(current.state.tableId)}/seats/${path}`,
+			{
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${current.token}`,
+				},
+				body: JSON.stringify(body ?? {}),
+			},
+		);
+		if (!res.ok) {
+			let message = "That action could not be completed.";
+			try {
+				const errorBody = (await res.json()) as { message?: string };
+				if (errorBody.message) message = errorBody.message;
+			} catch {
+				// Use the fallback message.
+			}
+			showNotice(message);
+			return null;
+		}
+		const data = (await res.json()) as {
+			participant?: PublicParticipant;
+			table?: PublicTableState;
+		};
+		if (data.table) {
+			clearNotice();
+			current.state = data.table;
+			renderJoinedView();
+		}
+		return data;
+	} catch {
+		showNotice("Could not reach the host. Try again.");
+		return null;
+	} finally {
+		mutating = false;
+	}
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+	tag: K,
+	className?: string,
+	text?: string,
+): HTMLElementTagNameMap[K] {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	if (text !== undefined) node.textContent = text;
+	return node;
+}
+
+function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
+	const panel = el("aside", "voice-panel");
+	panel.dataset.testid = "voice-panel";
+
+	const header = el("div", "voice-header");
+	header.append(el("h2", undefined, "Voice"));
+	const hide = el("button", "icon-button", "‹");
+	hide.type = "button";
+	hide.dataset.action = "hide-panel";
+	hide.setAttribute("aria-label", "Hide panel");
+	hide.addEventListener("click", () => {
+		sidebarHidden = true;
+		sheetOpen = false;
+		renderJoinedView();
+	});
+	header.append(hide);
+	panel.append(header);
+
+	const square = el("div", "square-card");
+	square.append(
+		el("strong", undefined, "You're in the town square"),
+		el("span", undefined, "Everyone in the square hears you"),
+	);
+	panel.append(square);
+
+	panel.append(el("h3", "section-title", "Private Conversations"));
+	panel.append(el("p", "muted", "None yet"));
+
+	panel.append(el("h3", "section-title", "Rooms"));
+	const rooms = el("div", "rooms");
+	for (const room of ["Tavern", "Orchard", "Mill", "Chapel"]) {
+		const row = el("button", "room-row");
+		row.type = "button";
+		row.dataset.action = `room-${room}`;
+		row.append(el("span", undefined, room), el("span", "muted", "empty"));
+		rooms.append(row);
+	}
+	panel.append(rooms);
+
+	const players = el("div", "players-card");
+	const playersHeader = el("div", "players-header");
+	playersHeader.append(el("strong", undefined, "Players"));
+	playersHeader.append(el("span", "muted", "▾"));
+	players.append(playersHeader);
+
+	const storytellers = state.participants.filter(
+		(p) => p.role === "storyteller",
+	);
+	const seatedPlayers = state.participants.filter(
+		(p) => p.role === "player" && p.seatNumber !== null,
+	);
+	const unseatedPlayers = state.participants.filter(
+		(p) => p.role === "player" && p.seatNumber === null,
+	);
+	const spectators = state.participants.filter((p) => p.role === "spectator");
+
+	const line = (label: string, names: string): HTMLElement => {
+		const row = el("div", "player-line");
+		row.append(el("span", "player-label", label));
+		row.append(el("span", "player-names", names || "—"));
+		return row;
+	};
+	players.append(
+		line(
+			"Storytellers",
+			storytellers.map((p) => p.name).join(", "),
+		),
+		line(
+			`Seated (${seatedPlayers.length})`,
+			seatedPlayers.map((p) => p.name).join(", "),
+		),
+		line(
+			"Not seated",
+			unseatedPlayers
+				.map((p) => (p.name === me.name ? `${p.name} (you)` : p.name))
+				.join(", "),
+		),
+		line(
+			"Spectators",
+			spectators
+				.map((p) => (p.name === me.name ? `${p.name} (you)` : p.name))
+				.join(", "),
+		),
+	);
+	panel.append(players);
+
+	const text = el("div", "text-section");
+	text.append(el("h3", "section-title", "Text"));
+	text.append(
+		el(
+			"p",
+			"muted",
+			"Whispers go to a neighbour; everyone sees the envelope.",
+		),
+	);
+	const chips = el("div", "chips");
+	chips.append(el("span", "chip", "Public"));
+	text.append(chips);
+	panel.append(text);
+
+	return panel;
+}
+
+function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
+	const width = board.clientWidth;
+	const height = board.clientHeight;
+	const n = seats.length;
+	const ellipse = board.querySelector<HTMLElement>(".ellipse");
+	if (!width || !height || n === 0) return;
+
+	const phone = window.innerWidth <= 768;
+	const dense = n >= 14;
+	const tile = phone
+		? n <= 5
+			? 60
+			: n <= 7
+				? 56
+				: n <= 12
+					? 52
+					: 45
+		: n <= 5
+			? 84
+			: n <= 7
+				? 80
+				: n <= 12
+					? 68
+					: n <= 16
+						? 58
+						: 54;
+	const half = tile / 2;
+	const gapX = 12;
+	const verticalMargin = phone
+		? dense
+			? 34
+			: 46
+		: dense
+			? 38
+			: 52;
+	const maxRx = Math.max(40, width / 2 - half - gapX);
+	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
+	const cx = width / 2;
+	const cy = height / 2;
+	let rx: number;
+	let ry: number;
+	if (phone) {
+		rx = maxRx;
+		ry = maxRy;
+	} else {
+		rx = Math.min(maxRx, width * 0.36);
+		ry = Math.min(maxRy, height * 0.42);
+	}
+	if (ellipse) {
+		ellipse.style.width = `${rx * 2}px`;
+		ellipse.style.height = `${ry * 2}px`;
+		ellipse.style.left = `${cx}px`;
+		ellipse.style.top = `${cy}px`;
+	}
+
+	seats.forEach((seat, index) => {
+		const angle = (index / n) * Math.PI * 2;
+		const x = cx + rx * Math.sin(angle);
+		const y = cy - ry * Math.cos(angle);
+		seat.style.width = `${tile}px`;
+		seat.style.height = `${tile}px`;
+		seat.style.transform = `translate(${x - half}px, ${y - half}px)`;
+		seat.dataset.half = y < cy ? "top" : "bottom";
+		const dx = cx - x;
+		const dy = cy - y;
+		const dist = Math.hypot(dx, dy) || 1;
+		const token = seat.querySelector<HTMLElement>(".seat-token");
+		if (token) {
+			token.style.width = `${tile * 0.72}px`;
+			token.style.height = `${tile * 0.72}px`;
+			token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * 0.46}px, ${(dy / dist) * tile * 0.46}px)`;
+		}
+	});
+}
+
+function focusSelectorFor(node: Element | null): string | null {
+	if (!(node instanceof HTMLElement) || !table.contains(node)) return null;
+	const action = node.dataset.action;
+	if (action) {
+		const seat = node.dataset.seat;
+		return seat
+			? `[data-action="${action}"][data-seat="${seat}"]`
+			: `[data-action="${action}"]`;
+	}
+	if (node.dataset.tab) return `[data-tab="${node.dataset.tab}"]`;
+	return null;
+}
+
+function renderJoinedView(): void {
+	if (!current) return;
+	const state = current.state;
+	const me =
+		state.participants.find(
+			(p) => p.name === current?.name && p.role === current?.role,
+		) ?? {
+			name: current.name,
+			role: current.role,
+			seatNumber: null,
+		};
+	const focusSelector = focusSelectorFor(document.activeElement);
+
 	clearTable();
-	const panel = document.createElement("div");
-	panel.className = "panel table-view";
+	const view = el("div", "table-view");
+	if (sidebarHidden) view.classList.add("sidebar-hidden");
+	if (sheetOpen) view.classList.add("sheet-open");
 
-	const heading = document.createElement("h1");
-	heading.textContent = state.name;
+	const panel = renderVoicePanel(state, me);
+	view.append(panel);
 
-	const subtitle = document.createElement("p");
-	subtitle.className = "subtitle";
-	subtitle.textContent = `${state.scriptName} · ${seatSummary(state.seatCount)}`;
+	const restore = el("button", "restore-panel", "›");
+	restore.type = "button";
+	restore.dataset.action = "show-panel";
+	restore.setAttribute("aria-label", "Show panel");
+	restore.addEventListener("click", () => {
+		sidebarHidden = false;
+		renderJoinedView();
+	});
+	view.append(restore);
 
-	const you = document.createElement("p");
-	you.className = "you";
-	const youName = document.createElement("strong");
-	youName.textContent = me.name;
-	const badge = document.createElement("span");
-	badge.className = "badge";
-	badge.textContent = roleLabel(me.role);
-	you.append(youName);
-	if (me.pronouns) you.append(` (${me.pronouns})`);
-	you.append(" ", badge);
+	const topbar = el("header", "topbar");
+	const titleGroup = el("div", "title-group");
+	titleGroup.append(el("h1", undefined, state.name));
+	titleGroup.append(el("span", "status-pill", "Setup · waiting for players"));
+	topbar.append(titleGroup);
 
-	const seats = document.createElement("div");
-	seats.className = "seats";
-
-	if (state.seatCount === 0) {
-		const empty = document.createElement("p");
-		empty.className = "note";
-		empty.textContent = "Empty table — no seats yet";
-		seats.append(empty);
-	}
-
-	for (const participant of state.participants) {
-		if (participant.role !== "player") continue;
-		const seat = document.createElement("div");
-		seat.className = "seat";
-		seat.dataset.testid = "seat";
-		const name = document.createElement("span");
-		name.className = "seat-name";
-		name.textContent = participant.name;
-		seat.append(name);
-		if (participant.pronouns) {
-			const pronouns = document.createElement("span");
-			pronouns.className = "seat-pronouns";
-			pronouns.textContent = participant.pronouns;
-			seat.append(pronouns);
-		}
-		if (participant.seatNumber !== null) {
-			const number = document.createElement("span");
-			number.className = "seat-number";
-			number.textContent = `Seat ${participant.seatNumber}`;
-			seat.append(number);
-		}
-		seats.append(seat);
-	}
-
-	panel.append(heading, subtitle, you, seats);
-
+	const right = el("div", "topbar-right");
+	const seated = seatedCount(state);
+	right.append(
+		el(
+			"span",
+			"seat-count",
+			`${seated} seated · ${state.seatCount - seated} seats open`,
+		),
+	);
 	if (me.role === "storyteller") {
-		const copy = document.createElement("button");
+		const remove = el("button", "topbar-button", "Remove seat");
+		remove.type = "button";
+		remove.dataset.action = "remove-seat";
+		remove.disabled = state.seatCount <= 5;
+		remove.addEventListener("click", () => void seatAction("remove"));
+		const add = el("button", "topbar-button", "Add seat");
+		add.type = "button";
+		add.dataset.action = "add-seat";
+		add.disabled = state.seatCount >= 20;
+		add.addEventListener("click", () => void seatAction("add"));
+		right.append(remove, add);
+
+		const copy = el(
+			"button",
+			"topbar-button",
+			copyFeedback ? "Copied join link" : "Copy join link",
+		);
 		copy.type = "button";
-		copy.className = "secondary";
-		copy.textContent = "Copy join link";
+		copy.dataset.action = "copy-link";
 		copy.addEventListener("click", () => {
 			const link = `${window.location.origin}/t/${state.tableId}`;
-			const done = () => {
-				copy.textContent = "Copied join link";
-			};
 			if (navigator.clipboard?.writeText) {
-				navigator.clipboard.writeText(link).then(done, () => {
+				void navigator.clipboard.writeText(link).catch(() => {
 					// Clipboard blocked; the link stays available in the address bar.
 				});
 			}
+			copyFeedback = true;
+			if (copyTimer !== null) window.clearTimeout(copyTimer);
+			copyTimer = window.setTimeout(() => {
+				copyTimer = null;
+				copyFeedback = false;
+				if (current) renderJoinedView();
+			}, 2000);
+			renderJoinedView();
 		});
-		panel.append(copy);
+		right.append(copy);
+	}
+	topbar.append(right);
+	view.append(topbar);
+
+	const board = el("main", "board");
+	board.dataset.testid = "board";
+
+	const storytellers = state.participants.filter(
+		(p) => p.role === "storyteller",
+	);
+	const stRow = el("div", "storyteller-row");
+	for (const st of storytellers) {
+		const stTile = el("div", "storyteller-tile");
+		const square = el("div", "storyteller-square", initials(st.name));
+		const name = el("div", "storyteller-name", st.name);
+		const role = el("div", "storyteller-role", "Storyteller");
+		stTile.append(square, name, role);
+		stRow.append(stTile);
+	}
+	board.append(stRow);
+
+	const ellipse = el("div", "ellipse");
+	board.append(ellipse);
+
+	const prompt = el("div", "center-prompt");
+	if (me.role === "player" && me.seatNumber === null) {
+		prompt.append(el("h2", undefined, "Pick a seat"));
+		prompt.append(
+			el(
+				"p",
+				undefined,
+				"Click an empty seat to take it. You can move until the storyteller locks seating.",
+			),
+		);
+	} else if (me.role === "player" && me.seatNumber !== null) {
+		prompt.append(el("h2", undefined, `Seat ${me.seatNumber}`));
+	} else if (me.role === "spectator") {
+		prompt.append(el("h2", undefined, "Watching"));
+	}
+	board.append(prompt);
+
+	const seatElements: HTMLElement[] = [];
+	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+		const occupant = state.participants.find(
+			(p) => p.role === "player" && p.seatNumber === seatNumber,
+		);
+		const seat = el("div", "seat");
+		seat.dataset.testid = "seat";
+		seat.dataset.seat = String(seatNumber);
+		seat.dataset.occupied = occupant ? "true" : "false";
+		seat.setAttribute("role", "group");
+		seat.setAttribute(
+			"aria-label",
+			occupant
+				? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}`
+				: `Seat ${seatNumber}: empty`,
+		);
+		if (state.seatCount >= 14) seat.classList.add("dense");
+
+		if (occupant) {
+			const tile = el("div", "seat-tile occupied");
+			tile.dataset.testid = "seat-tile";
+			if (occupant.name === me.name && me.role === "player") {
+				tile.classList.add("mine");
+			}
+			tile.append(el("span", "seat-initials", initials(occupant.name)));
+			const token = el("div", "seat-token");
+			tile.append(token);
+			const nameplate = el("div", "seat-nameplate");
+			nameplate.append(el("span", "seat-name", occupant.name));
+			if (occupant.pronouns) {
+				nameplate.append(
+					el("span", "seat-pronouns", occupant.pronouns),
+				);
+			}
+			tile.append(nameplate);
+			seat.append(tile);
+		} else {
+			const content = [el("span", "seat-label", `Seat ${seatNumber}`), el("span", "seat-claim", "click to claim")];
+			if (me.role === "player") {
+				const tile = el("button", "seat-tile empty");
+				tile.dataset.testid = "seat-tile";
+				tile.dataset.action = "claim";
+				tile.dataset.seat = String(seatNumber);
+				tile.type = "button";
+				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
+				for (const node of content) tile.append(node);
+				tile.addEventListener("click", () => void seatAction("claim", { seatNumber }));
+				seat.append(tile);
+			} else {
+				const tile = el("div", "seat-tile empty");
+				tile.dataset.testid = "seat-tile";
+				for (const node of content) tile.append(node);
+				seat.append(tile);
+			}
+		}
+		board.append(seat);
+		seatElements.push(seat);
+	}
+	view.append(board);
+
+	const tabs = el("nav", "bottom-tabs");
+	tabs.dataset.testid = "bottom-tabs";
+	const tabDefs: Array<[string, boolean]> = [
+		["Board", !sheetOpen],
+		["Voice", sheetOpen],
+		["Text", false],
+		["Night order", false],
+		["Character", false],
+	];
+	for (const [label, active] of tabDefs) {
+		const tab = el("button", active ? "bottom-tab active" : "bottom-tab", label);
+		tab.type = "button";
+		tab.dataset.tab = label;
+		tab.addEventListener("click", () => {
+			if (label === "Voice") {
+				sheetOpen = true;
+				sidebarHidden = false;
+			} else if (label === "Board") {
+				sheetOpen = false;
+			}
+			renderJoinedView();
+		});
+		tabs.append(tab);
+	}
+	view.append(tabs);
+
+	if (notice) {
+		const toast = el("div", "notice", notice);
+		toast.setAttribute("role", "alert");
+		view.append(toast);
 	}
 
-	table.append(panel);
+	table.append(view);
+	layoutSeats(board, seatElements);
+	boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
+	boardObserver.observe(board);
+	if (focusSelector) {
+		let next = table.querySelector<HTMLElement>(focusSelector);
+		if (!next && focusSelector === '[data-action="hide-panel"]') {
+			next = table.querySelector<HTMLElement>('[data-action="show-panel"]');
+		} else if (!next && focusSelector === '[data-action="show-panel"]') {
+			next = table.querySelector<HTMLElement>('[data-action="hide-panel"]');
+		}
+		if (next && !(next instanceof HTMLButtonElement && next.disabled)) {
+			next.focus({ preventScroll: true });
+		}
+	}
 }
 
 async function boot(): Promise<void> {
@@ -386,7 +874,12 @@ async function boot(): Promise<void> {
 				};
 				if (body.session) {
 					stripHostToken();
-					renderJoinedView(body.table, body.session);
+					startJoined(
+						body.table,
+						stored.token,
+						body.session.name,
+						body.session.role,
+					);
 					return;
 				}
 			}
