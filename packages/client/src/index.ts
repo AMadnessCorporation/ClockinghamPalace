@@ -493,7 +493,7 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	panel.append(players);
 
 	const text = el("div", "text-section");
-	text.append(el("h3", "section-title", "Text"));
+	text.append(el("h3", "text-title", "Text"));
 	text.append(
 		el(
 			"p",
@@ -577,9 +577,11 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		const dist = Math.hypot(dx, dy) || 1;
 		const token = seat.querySelector<HTMLElement>(".seat-token");
 		if (token) {
-			token.style.width = `${tile * 0.72}px`;
-			token.style.height = `${tile * 0.72}px`;
-			token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * 0.46}px, ${(dy / dist) * tile * 0.46}px)`;
+			const tokenSize = phone ? 0.56 : 0.72;
+			const tokenOffset = phone ? 0.64 : 0.46;
+			token.style.width = `${tile * tokenSize}px`;
+			token.style.height = `${tile * tokenSize}px`;
+			token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 		}
 	});
 }
