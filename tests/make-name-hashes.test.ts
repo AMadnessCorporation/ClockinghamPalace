@@ -84,12 +84,12 @@ describe("make-name-hashes script", () => {
 		const roles = [
 			{ id: "zorblax", name: "Zorblax", edition: "glim_edition" },
 			{ id: "kettle", name: "Kettle", edition: "glim_edition" },
-			{ id: "quux_florb", name: "Quux Florb", edition: "glim_edition" },
+			{ id: "quuxflorb", name: "Quux Florb", edition: "glim_edition" },
 		];
 
 		await withMockRolesServer(roles, async (url) => {
 			const extra = JSON.stringify({
-				always: ["Extra Term"],
+				always: ["Extra Term", "   ", ""],
 				packOnly: ["Kettle", "Lantern"],
 			});
 
@@ -119,7 +119,9 @@ describe("make-name-hashes script", () => {
 			};
 			expect(parsed.always).toContain(sha256("zorblax"));
 			expect(parsed.always).toContain(sha256("quux florb"));
+			expect(parsed.always).toContain(sha256("quuxflorb"));
 			expect(parsed.always).toContain(sha256("extra term"));
+			expect(parsed.always).not.toContain(sha256(""));
 			expect(parsed.always).not.toContain(sha256("kettle"));
 			expect(parsed.packOnly).toContain(sha256("kettle"));
 			expect(parsed.packOnly).toContain(sha256("lantern"));
@@ -135,7 +137,7 @@ describe("make-name-hashes script", () => {
 		tempDirs.push(dir);
 		const outPath = join(dir, "name-hashes.json");
 
-		const env = { ...process.env, OUTPUT_PATH: outPath };
+		const env: NodeJS.ProcessEnv = { ...process.env, OUTPUT_PATH: outPath };
 		delete env.OFFICIAL_ROLES_URL;
 
 		const res = await runMakeHashes({ env });
