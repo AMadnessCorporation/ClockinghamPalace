@@ -120,6 +120,37 @@ describe("name-scan script", () => {
 		expect(res.stderr + res.stdout).toContain("src/camel.ts:2");
 	});
 
+	it("matches multi-word runs wrapped across line breaks and reports starting line", () => {
+		const { dir, hashesPath } = makeRepo({
+			branch: "chunk/test",
+			files: {
+				"src/wrap.ts": "const a = 1;\n// glim blox\n// quux florb\n",
+			},
+			hashes: {
+				always: [sha256("glim blox quux florb")],
+				packOnly: [],
+			},
+		});
+
+		const res = runScan(dir, hashesPath);
+		expect(res.status).not.toBe(0);
+		expect(res.stderr + res.stdout).toContain("src/wrap.ts:2");
+	});
+
+	it("fails when a committed file name matches an always hash", () => {
+		const { dir, hashesPath } = makeRepo({
+			branch: "chunk/test",
+			files: {
+				"src/zorblax.ts": "export const ok = true;\n",
+			},
+			hashes: { always: [sha256("zorblax")], packOnly: [] },
+		});
+
+		const res = runScan(dir, hashesPath);
+		expect(res.status).not.toBe(0);
+		expect(res.stderr + res.stdout).toContain("src/zorblax.ts");
+	});
+
 	it("fails when a PR commit message matches an always hash", () => {
 		const { dir, hashesPath } = makeRepo({
 			branch: "chunk/test",
