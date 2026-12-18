@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { createTable } from "../packages/host/src/index.js";
+
+describe("M0.4 seats: claiming, moving, and storyteller add/remove", () => {
+	it("defaults to 12 seats, accepts 5 to 20, and rejects out-of-range seat counts", () => {
+		const defaultTable = createTable({ name: "Thornfield" });
+		expect(defaultTable.publicState().seatCount).toBe(12);
+
+		for (const count of [5, 7, 12, 20]) {
+			const t = createTable({ name: "Thornfield", seatCount: count });
+			expect(t.publicState().seatCount).toBe(count);
+		}
+
+		for (const bad of [0, 4, 21, 7.5, -1]) {
+			expect(() =>
+				createTable({ name: "Thornfield", seatCount: bad }),
+			).toThrow();
+		}
+	});
+
+	it("lets players claim an empty seat, move to another empty seat, and rejects contention", () => {
+		const table = createTable({ name: "Thornfield", seatCount: 7 });
+
+		const ines = table.join({
+			name: "Ines",
+			pronouns: "she/her",
+			role: "player",
+		});
+		const teo = table.join({
+			name: "Teo",
+			pronouns: "he/him",
+			role: "player",
+		});
+		expect(ines.ok).toBe(true);
+		expect(teo.ok).toBe(true);
+		if (!ines.ok || !teo.ok) return;
+
+		// New joiners start unseated
+		expect(ines.participant.seatNumber).toBeNull();
+		expect(teo.participant.seatNumber).toBeNull();
+
+		// Ines claims seat 3
+		const claim1 = table.claimSeat(ines.token, 3);
+		expect(claim1.ok).toBe(true);
+		if (!claim1.ok) return;
+		expect(claim1.participant.seatNumber).toBe(3);
+		expect(table.verifySession(ines.token)?.seatNumber).toBe(3);
+
+		// First click wins: Teo cannot claim seat 3
+		const contention = table.claimSeat(teo.token, 3);
+		expect(contention.ok).toBe(false);
+		if (!contention.ok) expect(contention.code).toBe("SEAT_TAKEN");
+		expect(table.verifySession(teo.token)?.seatNumber).toBeNull();
+
+		// Ines moves to seat 6; seat 3 becomes free for Teo
+		const move = table.claimSeat(ines.token, 6);
+		expect(move.ok).toBe(true);
+		if (!move.ok) return;
+		expect(move.participant.seatNumber).toBe(6);
+
+		const teoClaim = table.claimSeat(teo.token, 3);
+		expect(teoClaim.ok).toBe(true);
+		if (!teoClaim.ok) return;
+		expect(teoClaim.participant.seatNumber).toBe(3);
+
+		// Claiming the seat you already hold is a safe no-op
+		const same = table.claimSeat(ines.token, 6);
+		expect(same.ok).toBe(true);
+		if (!same.ok) return;
+		expect(same.participant.seatNumber).toBe(6);
+
+		// Out-of-range seat numbers fail cleanly
+		for (const badSeat of [0, 8, -2, 2.5]) {
+			const bad = table.claimSeat(ines.token, badSeat);
+			expect(bad.ok).toBe(false);
+			if (!bad.ok) expect(bad.code).toBe("INVALID_SEAT");
+		}
+	});
+
+	it("blocks storytellers, spectators, and invalid tokens from claiming player seats", () => {
+		const table = createTable({ name: "Thornfield", seatCount: 7 });
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		const spec = table.join({ name: "Sora", role: "spectator" });
+		expect(st.ok).toBe(true);
+		expect(spec.ok).toBe(true);
+		if (!st.ok || !spec.ok) return;
+
+		const stClaim = table.claimSeat(st.token, 1);
+		expect(stClaim.ok).toBe(false);
+		if (!stClaim.ok) expect(stClaim.code).toBe("FORBIDDEN");
+
+		const specClaim = table.claimSeat(spec.token, 1);
+		expect(specClaim.ok).toBe(false);
+		if (!specClaim.ok) expect(specClaim.code).toBe("FORBIDDEN");
+
+		const badToken = table.claimSeat("not-a-valid-token", 1);
+		expect(badToken.ok).toBe(false);
+		if (!badToken.ok) expect(badToken.code).toBe("UNAUTHORIZED");
+	});
+
+	it("lets storytellers add and remove seats within 5 to 20, unseating removed occupants", () => {
+		const table = createTable({ name: "Thornfield", seatCount: 6 });
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		const juno = table.join({ name: "Juno", role: "player" });
+		const bram = table.join({ name: "Bram", role: "player" });
+		const spec = table.join({ name: "Tal", role: "spectator" });
+		expect(st.ok && juno.ok && bram.ok && spec.ok).toBe(true);
+		if (!st.ok || !juno.ok || !bram.ok || !spec.ok) return;
+
+		// Non-storytellers and invalid tokens cannot add/remove seats
+		expect(table.addSeat(juno.token)).toMatchObject({
+			ok: false,
+			code: "FORBIDDEN",
+		});
+		expect(table.removeSeat(juno.token)).toMatchObject({
+			ok: false,
+			code: "FORBIDDEN",
+		});
+		expect(table.addSeat(spec.token)).toMatchObject({
+			ok: false,
+			code: "FORBIDDEN",
+		});
+		expect(table.addSeat("bad-token")).toMatchObject({
+			ok: false,
+			code: "UNAUTHORIZED",
+		});
+
+		// Juno sits in seat 6, Bram sits in seat 5
+		expect(table.claimSeat(juno.token, 6).ok).toBe(true);
+		expect(table.claimSeat(bram.token, 5).ok).toBe(true);
+
+		// Remove default (last) seat -> seat 6 removed, Juno unseated, Bram stays in 5
+		const removed = table.removeSeat(st.token);
+		expect(removed.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(5);
+		expect(table.verifySession(juno.token)?.seatNumber).toBeNull();
+		expect(table.verifySession(bram.token)?.seatNumber).toBe(5);
+
+		// Cannot go below 5 seats
+		const tooFew = table.removeSeat(st.token);
+		expect(tooFew.ok).toBe(false);
+		if (!tooFew.ok) expect(tooFew.code).toBe("MIN_SEATS");
+		expect(table.publicState().seatCount).toBe(5);
+
+		// Add seats up to 20
+		for (let expected = 6; expected <= 20; expected += 1) {
+			const added = table.addSeat(st.token);
+			expect(added.ok).toBe(true);
+			expect(table.publicState().seatCount).toBe(expected);
+		}
+
+		// Cannot go above 20 seats
+		const tooMany = table.addSeat(st.token);
+		expect(tooMany.ok).toBe(false);
+		if (!tooMany.ok) expect(tooMany.code).toBe("MAX_SEATS");
+		expect(table.publicState().seatCount).toBe(20);
+	});
+});
