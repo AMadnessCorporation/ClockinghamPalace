@@ -7,9 +7,38 @@
 		<style>
 			body {
 				margin: 0;
+				font-family: system-ui, sans-serif;
 			}
 			[data-testid="table"] {
 				min-height: 100vh;
+				display: grid;
+				place-items: center;
+				background: radial-gradient(circle at 50% 40%, #1b3a2e, #0b1713 70%);
+				color: #f4efe3;
+			}
+			.surface {
+				width: min(70vmin, 420px);
+				aspect-ratio: 1;
+				border-radius: 50%;
+				box-sizing: border-box;
+				padding: 2rem;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 0.75rem;
+				text-align: center;
+				background: #2f6b52;
+				border: 8px solid #1f4737;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.surface h1 {
+				margin: 0;
+				font-size: clamp(1.25rem, 4vmin, 2rem);
+			}
+			.surface p {
+				margin: 0;
+				opacity: 0.85;
 			}
 		</style>
 	</head>
