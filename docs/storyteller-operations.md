@@ -1,0 +1,97 @@
+# Storyteller Operations
+
+Storytellers run the game through manual table operations. The software never adjudicates rules and never blocks an unusual action, because some character on some script will require it. All storyteller actions flow through one command list with role permission checks so the seat menu, night order, shortcuts and panels stay consistent.
+
+## Building the bag
+
+- Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters).
+- Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
+- Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived token in the bag and setting the true token at assignment.
+- Storytellers pick three Boss Monster bluffs here or later from any characters.
+- Travellers pick from the Traveller list; the storyteller sets their alignment privately.
+
+## Assigning characters
+
+- Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor).
+- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Altruist).
+- **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically.
+- Each player privately sees and acknowledges their shown token.
+- Storytellers can change either token or a player's alignment at any time during play and choose whether to notify the player.
+
+## Storyteller view, seat menu and timer
+
+- **Grimoire toggle:** shows true tokens, shown tokens, statuses and reminders.
+- **Seat menu (clicking a seat):** follows the official app: **Wake** (opens the player's night card), **Change character**, **Change alignment**, **Follow player** (V1.1), plus **Add reminder**, **Message**, **Kill**, **Execute**, **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. Characters with special flags (e.g., pointing) add their action at the top.
+- **Shrouds:** hovering a token previews a faint shroud (storyteller-only). Clicking toggles the shroud (alive/dead). Shroud changes made at night appear immediately for storytellers and publish to everyone at dawn (or earlier via the seat menu).
+- **Night order tab:** lists First night and Other nights wakes with true holders beside each role, greyed-out not-in-play roles, completion markers, and current-step highlight. Clicking a seat in the night order wakes that player.
+- **Timer (`Z`):** host-run countdown (up to 60 minutes, optional title, sound at zero, pauses during nominations/votes by default). Survives reloads and host transfers; cancelled by grimoire reveal.
+- **Undo:** reverts the latest action by any storyteller (confirmation names who took it) by appending a revert marker and rebuilding state.
+
+## Nominations and votes
+
+- **Opening a nomination:** storyteller clicks the nominator's seat, chooses **Nominate**, then clicks the nominee's seat. (Optional player "I nominate" button only sends a request for storyteller confirmation.)
+- **Before the count:** two clock hands appear in the center — short hand on nominator, long hand on nominee. Until **Countdown** starts, the storyteller can drag either hand or change nominator/nominee in the panel, toggle **No nominator** (hides short hand for storyteller-opened nominations or exiles), and edit the **Majority** threshold.
+- **Vote sweep:** starting Countdown locks the hands. The long hand sweeps clockwise starting at the seat to the nominee's left and ending on the nominee, at the storyteller's voting speed (adjustable in 0.25 s steps, synced across co-storytellers). Players raise/lower hands freely (`Space`, clicking their own token, or **Hand up** / **Hand down** buttons) until the long hand reaches them, locking their choice.
+- **Visuals during vote:** no center panel obscures the clock. A compact bottom-right card shows nominator, nominee and votes needed (storytellers also see **Pause**, **Restart**, **Mark** and **Close** underneath). Waiting seats show a gold raised hand or nothing; counted seats show an orange badge with the running count (`1`, `2`, ...) or a purple `X`.
+- **Ghost votes:** dead players with an unused white vote token on their shroud can vote once; the token is automatically removed afterward. Storytellers can restore one, restore all (ghost-votes action), or move a token.
+- **Vote modifiers and overrides:** reminders with a vote-multiplier flag (e.g., `3` or `-1`) adjust that seat's count while placed. Storytellers can change thresholds, change who may vote, or correct counts by hand.
+- **Marking for execution:** **Mark** (or storyteller `Space`) marks the nominee "about to die" and ends the vote; the day's highest count and nominee are shown (ties mark nobody; storyteller decides). Only the current day's nominations are shown; no long-term vote history is stored. Storytellers can execute or kill at any time.
+- **Secret votes:** when the script includes a character with the secret-vote flag, the storyteller's vote panel shows a **Secret vote** toggle. While enabled, players see the clock hand sweep with no raised hands, no vote badges and no tally; storytellers and grimoire-access spectators still see both. Dead players' ghost tokens are removed at end of day rather than after each vote.
+- **Exile mode:** uses the same screen for Travellers; any player (alive or dead) may support, dead players do not spend ghost tokens, and threshold is half of all players.
+
+## Pointing countdown
+
+Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to the top of their seat menu) or started from the storyteller toolbar.
+
+1. Storyteller sets up any board state by hand first, then opens pointing mode (optionally narrowing eligible seats, defaulting to everyone seated).
+2. Eligible seats show an `X` until they click a target seat; pointing seats show a hand rotated toward their target and can change or withdraw until freeze.
+3. Everyone sees the live **Current selection** line (leader or tied leaders). Storytellers also have **Countdown** and **Close**.
+4. **Countdown** shows `3`, `2`, `1` (configurable Game setting, default 3 s) then **FREEZE**, locking choices and showing **Chosen player(s)**.
+5. Storyteller resolves the outcome by hand and presses **Close** (Close before freeze cancels with no result).
+
+## Grimoire reveal
+
+Unlike the official app's instant reveal, pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable):
+
+- Pressing `G` again or `Esc` during the countdown cancels it and exposes nothing.
+- When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
+- Storytellers can **halt** at any point, reveal seats in any order by clicking them (hovering peeks), **resume** clockwise reveal (`Remaining players`), or reveal all at once.
+- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Any seat with an "Is the X" reminder reveals its true token.
+
+## Victory reveal
+
+Separate from the grimoire reveal (can be shown before, during or after it, and dismissed). Triggered by a storyteller hotkey or the **Game result** button, showing a full-board **Good Wins** (blue) or **Evil Wins** (red) banner. Packs can customize wording, not colors.
+
+## Team colors
+
+| Type | Color |
+| --- | --- |
+| Innocent | blue |
+| Stranger | light blue |
+| Henchman | red |
+| Boss Monster | red |
+| Traveller | split blue and red |
+| Storyteller-side rule characters (V2) | gold |
+
+Themes may adjust shades, not this color mapping.
+
+## Small games (5–6 players)
+
+- First-night Henchman/Boss Monster info steps remain in the night order at every player count; storytellers choose whether to skip or run them.
+- Seat tiles and tokens scale up to fill the board comfortably at 5–6 seats.
+- Public day actions (claims, pointing countdowns, rock-paper-scissors hand icons, storyteller visits) all work in audio-only mode.
+
+## Multiple storytellers
+
+- Multiple storytellers have equal permissions: shared board, shared setup (bag, bluffs, voting speed), shared night cards, and live-synced actions applied in host receipt order.
+- Each storyteller can wake and talk to a different player simultaneously to split the night; the night order indicates which storyteller woke each seat.
+- Each storyteller has their own tile and their own private text threads with players.
+
+## New game
+
+A table outlives individual games. Clicking **New game** (optionally picking a different script/pack):
+
+1. Archives the finished game's event log to compressed replays.
+2. Creates a new `gameId` at sequence `0`, resetting tokens, reminders, shrouds, ghost votes, night cards and timers.
+3. Keeps seats, names, storyteller roles, join URL and mesh audio intact.
+4. Broadcasts `new_game` with pack id and manifest hash so clients hot-swap pack assets without reloading.

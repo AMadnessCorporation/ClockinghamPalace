@@ -1,0 +1,45 @@
+# CI Pipeline and Tooling
+
+CI runs on GitHub Actions at zero cost on a public repository using GitHub's free runners (Linux, macOS, Windows). No payment method is attached to the account.
+
+## Tooling
+
+- **Monorepo:** npm workspaces (`packages/engine`, `packages/host`, `packages/client`)
+- **Type checking:** TypeScript (`npm run typecheck`)
+- **Lint & format:** Biome (`npm run lint`)
+- **Unit & property tests:** Vitest (`npm run test:unit`)
+- **Browser functional & visual tests:** Playwright (`npm run test:e2e`)
+- **Full local test suite:** `npm test` (runs unit + e2e)
+
+## Workflows
+
+CI is kept to two workflow files:
+
+### `.github/workflows/ci.yml`
+
+| Job | Runs on | Trigger | Steps | Required to merge |
+| --- | --- | --- | --- | --- |
+| `test` | `ubuntu-latest` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `smoke` | `macos-latest`, `windows-latest` | push to `main` | checkout, Node 22, `npm ci`, `npm run build` (later chunks expand this to start the host binary, join via Playwright, claim a seat, restart and verify SQLite recovery) | no (failures become the next chunk) |
+
+### `.github/workflows/release.yml` (added in M3)
+
+Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/`.exe` installers with Tauri and attaches them to a GitHub Release. Windows builds sign via the free SignPath Foundation open-source program; macOS builds ship unsigned.
+
+## Enforcement scripts
+
+- **`scripts/check-tests-changed.mjs`:** runs on pull requests and fails if any file under `packages/` changed without changes under `tests/` or `*.test.*` / `*.spec.*`, unless the PR has the `no-test` label.
+- **`scripts/name-scan.mjs`:** enforces Principle 4 (no official names anywhere). Normalizes text to lowercase words, hashes every 1–4 word run with SHA-256, and compares against `scripts/name-hashes.json` (`always` across all tracked files, commit messages and branch names; `packOnly` inside packs, fixtures and interface strings).
+- **`scripts/make-name-hashes.mjs`:** regenerates `scripts/name-hashes.json` from the official list downloaded at runtime via `OFFICIAL_ROLES_URL`. Contains no official names itself.
+
+## Visual baselines and repository settings
+
+- **Visual baselines:** compared only on Linux inside the same Playwright Docker image CI uses so font rendering matches. A `CODEOWNERS` entry requires Ethan's review on the baseline folder so no baseline merges unapproved.
+- **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
+- **Intentionally left out of CI for now:** WebKit (iPhone Safari) joins before M4; the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
+
+## Known CI gotchas already fixed in the repo
+
+1. **Git `safe.directory` inside the Playwright container:** the `test` job runs in `mcr.microsoft.com/playwright:v1.66.1-noble` where the checked-out workspace is owned by a different UID than the container user, causing plain `git` commands to fail with `dubious ownership`. Every script that invokes `git` (`scripts/check-tests-changed.mjs`, `scripts/name-scan.mjs`) must pass `-c safe.directory=*`.
+2. **GitHub Actions env vars leaking into unit tests:** `scripts/name-scan.mjs` reads `GITHUB_BASE_REF` and `GITHUB_HEAD_REF` when running in CI. Tests that spawn `scripts/name-scan.mjs` against temporary git repos (`tests/name-scan.test.ts`) must clear or override `GITHUB_BASE_REF`, `GITHUB_HEAD_REF` and `NAME_SCAN_BASE` in the child environment so PR metadata from Actions does not break isolated test cases.
+3. **`name-scan.mjs` scans committed `HEAD` state:** it reads tracked files via `git ls-files` and `git show HEAD:<file>`. To catch forbidden terms before committing, either commit on your feature branch and run `node scripts/name-scan.mjs` or scan working-tree files directly before committing.
