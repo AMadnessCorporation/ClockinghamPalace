@@ -1,0 +1,26 @@
+{
+	"name": "clockingham-palace",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"packages/engine",
+		"packages/host",
+		"packages/client"
+	],
+	"scripts": {
+		"build": "npm run build --workspaces",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"test:unit": "vitest run",
+		"test:e2e": "playwright test",
+		"test": "npm run test:unit && npm run test:e2e"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.11",
+		"@playwright/test": "1.66.1",
+		"@types/node": "^26.6.12",
+		"typescript": "^7.1.2",
+		"vitest": "^3.2.7",
+		"yaml": "^2.9.1"
+	}
+}
