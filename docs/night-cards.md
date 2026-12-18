@@ -1,0 +1,70 @@
+# Night Cards and Running the Night
+
+Night interactions follow the official app's messaging model: storytellers compose and send night cards, and players read and reply using the same chip-based composer. Because cards are treated as structured messages rather than rule commands, the software never adjudicates what a card means.
+
+## Running the night
+
+- The **Night order** tab lists every wake step for First night and Other nights with the true holders under each role. It is a reference, not a strict checklist: storytellers can wake any player at any time (alive or dead), or wake multiple players at once.
+- When a player is woken, their screen shows a banner reading **"You are a woke"** (an intentional Easter egg — keep this exact wording through copy edits and translations).
+- Nobody except storytellers and grimoire-access spectators sees who is awake.
+
+## Shared night card model
+
+- Each player has **one persistent night card** holding the chronological history of everything storytellers sent them and every reply they sent back, grouped under a heading per night.
+- The card is shared table state: all co-storytellers see the same card live and can add to it, so storytellers splitting a night never lose track of sends or answers.
+- Closing a card does not delete or end it; clicking the player's seat reopens it at any time.
+- Unlike text whispers, night cards do not fade. Players can reopen tonight's cards at any time with `N` until the next dusk.
+
+## Seven-step night card flow
+
+1. **Wake:** storyteller wakes one or more seats from the seat menu, night order tab, or shortcut. Storytellers see an eye icon on woken seats.
+2. **Compose:** clicking a woken seat opens its night card; selecting multiple seats composes one entry for all of them.
+   - **Header:** `Wake` + recipient chips, with a `+` button to add more recipients to the same card.
+   - **Night reminder line (gold):** the current character's night reminder text from the script with keywords highlighted.
+   - **Drunk/poisoned warning (red):** shown automatically under the reminder line whenever a reminder token on that seat carries a drunk or poisoned tag. Never blocks sending.
+   - **History:** `Sent` and `Received` rows showing earlier messages and replies.
+   - **New message row:** ordered chips built by clicking icons/cards, with a trash button to clear.
+   - **Icon row:** `Got it`, `Yes`, `No`, `Good`, `Evil`, `Clockwise`, `Anticlockwise`, `0`–`5`, `Player`, `Character`, `Custom`.
+   - **Card row (default headings):** `Use your ability?`, `Make a choice`, `These characters are not in play`, `This is the Boss Monster`, `These are your Henchmen`, `You are`, `This player is`, `This character selected you`. Packs can add custom `card` signals, and headings automatically use the pack's type names.
+   - **Special signal button:** characters with the grimoire signal flag add `"<Character>: Show Grimoire"` beside `Player` / `Character` / `Custom`.
+3. **Pre-fill:** certain headings auto-fill suggested chips that the storyteller can edit before sending (`These are your Henchmen` pre-selects Henchman seats, `This is the Boss Monster` selects the Boss Monster seat, `These characters are not in play` fills from the bluffs, `You are` fills the player's shown token). Nothing is sent until **Send** is clicked.
+4. **Send:** sends to one or multiple recipients simultaneously. The host logs recipients by **player id** (not seat number) so mid-night seat swaps never misroute cards. Storytellers cannot send cards to empty seats.
+5. **Receive (player view):**
+   - Opens a bottom-center panel (or bottom sheet on phones) titled `"The Storyteller woke you:"` showing `Received` (purple arrow) and `Sent` (orange arrow) history rows.
+   - Below history sits the player's reply palette: `Got it`, `Yes`, `No`, `Player`, `Character`, `Custom` (plus any script-defined `player` signals).
+   - Choosing `Player` enters pick mode (`"Select a player by clicking on their token in the town square"`, with Cancel); picks appear as chips in the `Response` row with a trash button. The engine validates only answer shape (e.g., pick count or "not yourself").
+   - Pressing **Send** submits the reply and closes the panel. There is no separate "put to sleep" step.
+6. **Answer arrives:** the reply appears under the matching entry in the player's night card for all storytellers (never in the text box). Each entry tracks `sent`, `opened`, and `answered` status. Storytellers then place reminders by hand.
+7. **Token overlays:** on the storyteller's board, a **purple** overlay on a seat means a card was sent and is waiting for a reply; a **gold** overlay (with thumbs up / reply icon) means the player replied.
+
+## What storytellers can send and ask
+
+| Send | Player sees |
+| --- | --- |
+| Character tokens | one or more tokens, optionally with a heading card |
+| Info card | short free text |
+| Number | `0`–`5` (as fingers) |
+| Yes/No, Good/Evil, Direction | nod/shake, thumbs up/down, clockwise/anticlockwise |
+| Players | one or more seats pointed at |
+| Grimoire copy | read-only snapshot of the storyteller's board |
+
+| Ask | Player replies with |
+| --- | --- |
+| Pick players | one or more seats (optional count and "not yourself") |
+| Pick characters | one or more characters from the script or chosen list |
+| Yes or no | `Yes` / `No` |
+| Acknowledge | `Got it` |
+
+## Grimoire copy
+
+Enabled by a character's grimoire signal flag (typically restricted to night).
+
+- **Storyteller editing:** clicking `"<Character>: Show Grimoire"` on the night card opens an overlay titled **The Grimoire** showing every seat's character token and reminders in seat order (without player names) plus the bluffs in the center (omitted in small games with no bluffs). Clicking any token opens the character picker (choosing a character replaces it; Cancel clears it); reminders can be added or removed the same way. Edits only affect the copy and never touch the real grimoire.
+- **Saving and sending:** clicking **Save** snapshots the edited copy and adds a purple **The Grimoire** chip to the card's message row (removable with trash). **Send** delivers it like any other card. Later grimoire changes do not update the snapshot.
+- **Player view:** the `Received` row shows the **The Grimoire** chip. Clicking it opens the snapshot read-only (no Save/Cancel) while hiding the player's personal board so the two cannot be confused. Players can open and close it repeatedly to copy notes onto their own board, and reply `Got it` (or pick players if asked).
+- **Audience and leak protection:** the snapshot is stored in the card's event scoped to the recipient, co-storytellers and grimoire-access spectators, enforced by the same leak checks as all private cards.
+
+## Eyes-open observers
+
+- Grimoire-access spectators see every night card and answer.
+- A character with the `open-eyes` special flag supports two modes (toggled by the storyteller): **eyes fully open** (sees every evil-audience night card's content) and **peeking** (sees only who received a card).

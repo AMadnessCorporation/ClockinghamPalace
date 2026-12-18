@@ -1,0 +1,61 @@
+# Audio and Media
+
+A table runs in one of two media modes:
+
+- **Audio-only mode (V1, and V2 tables without a video server):** Opus mono voice over a peer-to-peer WebRTC mesh (~32 kbps per active speaker).
+- **Video mode (V2):** audio and 240p video carried through a central media server (LiveKit first), with no mesh connections.
+
+## Comms layer
+
+All media, signaling, device management and transport code lives inside one self-contained comms module behind a single transport interface.
+
+- **Contained:** peer connections, relays, device APIs and media-server SDKs are used only inside the comms module. Builds fail if other packages import them directly.
+- **Mode-agnostic interface:** the rest of the app joins/leaves, toggles mic and camera, passes who-hears-whom rules, and reads connected/speaking/muted/camera states without knowing whether the mesh or a media server is active.
+- **No mode branching:** the comms module reports whether video is available so the UI shows or hides camera controls; no game or UI code branches on transport mode.
+- **No game knowledge:** the comms module knows nothing about phases, rooms or characters. The host computes the communication policy and hands the module peer/channel permissions.
+- **Cameras across rooms (V2):** cameras keep their on/off state when moving between the town square, private conversations and rooms.
+- **Shared test suite:** a fake comms implementation stands in for game and UI tests, and one shared behavioral suite runs against the fake, mesh and media-server implementations.
+
+## Mesh mode (default in V1)
+
+- Every client connects to every other client once at join, with the host relaying WebRTC offers, answers and ICE candidates. Connections stay open for the entire game.
+- Each peer sends one audio track and never negotiates video.
+- Switching between the town square, rooms and private conversations toggles outgoing tracks (`replaceTrack`) and adjusts per-peer playback volume. Switches complete in tens of milliseconds with no SDP renegotiation.
+- **Sender-enforced policy:** clients only transmit audio to peers allowed by the host's communication policy, so unauthorized listeners cannot receive streams from honest peers.
+- **Host independence:** normal mesh audio does not traverse the host, so a planned host transfer or host restart does not interrupt voice.
+- **Zero-config WebSocket relay fallback:** when a direct peer connection fails on strict networks (mobile carriers, office/school NATs), the client encodes Opus packets via browser WebCodecs and sends them over the existing game WebSocket through the host's tunnel. The host forwards packets only to policy-allowed listeners (~32 kbps per listener). Relayed players show a small "relayed" badge on their own tile (and on storytellers' screens). M2 verifies WebCodecs Opus support on iPhone Safari and Android Chrome before relying on this path.
+- **Optional TURN:** groups wanting lower latency for strict-NAT players can enter a TURN server in Settings (e.g., a free Cloudflare Realtime TURN account or self-hosted coturn). Off by default; the project runs no relay.
+
+### Mesh upload estimates (while speaking)
+
+| Table size | Approximate upload per active speaker |
+| --- | --- |
+| 10 players | ~0.3 Mbps |
+| 15 players | ~0.45 Mbps |
+| 20 players | ~0.6 Mbps |
+
+## Central media server (V2)
+
+- One LiveKit room per game carries synchronized audio and video; no mesh connections are created.
+- The host mints each client's token and updates subscriptions via the media server's API.
+- Player upload stays flat at one stream regardless of table size or spectator count.
+- Requires a server with open UDP ports and ~42 Mbps egress per 15-player video game. Because the media server runs independently, host transfers do not interrupt media.
+
+## Media profile and fallbacks
+
+| Setting | Value |
+| --- | --- |
+| Audio | Opus mono, ~32 kbps active, near-zero in silence (DTX); echo cancellation, noise suppression and auto gain on by default |
+| Video (V2) | 320x240 (4:3) at 15 fps, ~200 kbps, cropped with `object-fit: cover` |
+| Config | single `MEDIA_PROFILE` host setting |
+
+- Clients monitor connection stats and warn the player when audio quality degrades.
+- Players routed through TURN stay audio-only even in V2 video mode to avoid 4x relay bandwidth.
+- **Audio controls (Settings and quick keys):** push-to-talk with 250 ms release delay, deafen (`D`, shown on nameplate), mic mute (`.`), per-person volume (0–200%), mic gain, toggles for noise suppression/echo cancellation/auto gain, and automatic stereo-to-mono mixing.
+
+## Rooms and night audio rules
+
+- **Town square:** everyone in the square hears everyone else (and sees cameras in V2).
+- **Private conversations and rooms:** members hear each other and not the square. Hearing the town square quietly underneath is a per-player audio setting.
+- **Night:** dusk ends all private conversations, empties rooms, cancels pending requests, and turns off cameras (V2). Players remaining in the town square continue to hear each other all night. When a storyteller opens a private voice chat with a player at night, that player leaves the town square (neither hears the other) until they exit the chat. Storytellers can grant additional channels.
+- **Privileged listeners:** storytellers and grimoire-access spectators can join any conversation or room without requesting.
