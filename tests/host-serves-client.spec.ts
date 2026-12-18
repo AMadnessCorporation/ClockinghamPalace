@@ -127,6 +127,7 @@ test.describe("M0.2 host serves client", () => {
 
 			const table = page.getByTestId("table");
 			await expect(table).toBeVisible();
+			await expect(table).toContainText(/empty table|no seats/i);
 			await expect(table.getByTestId("seat")).toHaveCount(0);
 
 			expect(jsResponses.length).toBeGreaterThan(0);
