@@ -30,6 +30,7 @@ type PublicTableState = {
 	seatCount: number;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
+	joinUrl?: string;
 };
 
 type Session = PublicParticipant & { tableId: string; seatId: string };
@@ -711,6 +712,12 @@ function renderJoinedView(): void {
 	topbar.append(titleGroup);
 
 	const right = el("div", "topbar-right");
+	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
+	if (state.joinUrl) {
+		const joinLinkDisplay = el("span", "join-link", joinLink);
+		joinLinkDisplay.dataset.testid = "join-link";
+		right.append(joinLinkDisplay);
+	}
 	const seated = seatedCount(state);
 	right.append(
 		el(
@@ -731,7 +738,8 @@ function renderJoinedView(): void {
 		add.disabled = state.seatCount >= 20;
 		add.addEventListener("click", () => void seatAction("add"));
 		right.append(remove, add);
-
+	}
+	if (me.role === "storyteller" || state.joinUrl) {
 		const copy = el(
 			"button",
 			"topbar-button",
@@ -739,10 +747,11 @@ function renderJoinedView(): void {
 		);
 		copy.type = "button";
 		copy.dataset.action = "copy-link";
+		copy.dataset.joinUrl = joinLink;
+		copy.title = joinLink;
 		copy.addEventListener("click", () => {
-			const link = `${window.location.origin}/t/${state.tableId}`;
 			if (navigator.clipboard?.writeText) {
-				void navigator.clipboard.writeText(link).catch(() => {
+				void navigator.clipboard.writeText(joinLink).catch(() => {
 					// Clipboard blocked; the link stays available in the address bar.
 				});
 			}
