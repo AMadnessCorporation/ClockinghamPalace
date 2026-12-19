@@ -203,6 +203,27 @@ async function joinStorytellerPage(
 	return { context, page, capture };
 }
 
+// The script reference is public to every role (Characters and Night order tabs).
+function withoutScriptReference(bodies: string[]): string {
+	return bodies
+		.filter((body) => {
+			try {
+				const parsed = JSON.parse(body) as {
+					characters?: Array<{ ability?: unknown }>;
+				};
+				return !(
+					Array.isArray(parsed.characters) &&
+					parsed.characters.some(
+						(character) => typeof character.ability === "string",
+					)
+				);
+			} catch {
+				return true;
+			}
+		})
+		.join("\n");
+}
+
 async function joinPlayerPage(
 	browser: Browser,
 	host: RunningHost,
@@ -868,14 +889,14 @@ test.describe("M1a.3 character tokens", () => {
 				await entry.page.waitForTimeout(100);
 
 				const domText = (
-					await entry.page.getByTestId("table").innerText()
+					await entry.page.getByTestId("board").innerText()
 				).toLowerCase();
 				for (const term of lowerTerms) {
 					expect(domText, `DOM leaked ${term}`).not.toContain(term);
 				}
 				const wire = [
 					...entry.capture.wsFrames,
-					...entry.capture.apiBodies,
+					withoutScriptReference(entry.capture.apiBodies),
 				].join("\n");
 				const lowerWire = wire.toLowerCase();
 				for (const term of lowerTerms) {
@@ -897,14 +918,14 @@ test.describe("M1a.3 character tokens", () => {
 				.toBeGreaterThan(beforeReload);
 			await reloaded.page.waitForTimeout(100);
 			const reloadedDom = (
-				await reloaded.page.getByTestId("table").innerText()
+				await reloaded.page.getByTestId("board").innerText()
 			).toLowerCase();
 			for (const term of lowerTerms) {
 				expect(reloadedDom, `reloaded DOM leaked ${term}`).not.toContain(term);
 			}
 			const reloadedWire = [
 				...reloaded.capture.wsFrames,
-				...reloaded.capture.apiBodies,
+				withoutScriptReference(reloaded.capture.apiBodies),
 			].join("\n");
 			for (const term of lowerTerms) {
 				expect(
