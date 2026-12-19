@@ -50,8 +50,8 @@ const ROSTER = [
 			"85697bf1d578e72240d7f6ed0118893cd0d2b60bc58297376c6e0dff364bdc5e",
 	},
 	{
-		id: "seer",
-		name: "Seer",
+		id: "clairvoyant",
+		name: "Clairvoyant",
 		team: "innocent",
 		officialHash:
 			"632544cda191a6215794ad9978120443e708a7f08a696fd9533b5df59eb0e7a9",
