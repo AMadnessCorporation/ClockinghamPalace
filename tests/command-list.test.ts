@@ -74,6 +74,12 @@ const STORYTELLER_COMMANDS = [
 	"victory.show",
 	"victory.hide",
 	"game.new",
+	"reveal.start",
+	"reveal.cancel",
+	"reveal.halt",
+	"reveal.resume",
+	"reveal.seat",
+	"reveal.all",
 	"undo",
 ] as const;
 
@@ -135,6 +141,12 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"victory.show": { winner: "good" },
 	"victory.hide": {},
 	"game.new": {},
+	"reveal.start": {},
+	"reveal.cancel": {},
+	"reveal.halt": {},
+	"reveal.resume": {},
+	"reveal.seat": { seatNumber: 1 },
+	"reveal.all": {},
 	undo: { seq: 0 },
 };
 
