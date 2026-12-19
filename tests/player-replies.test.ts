@@ -778,6 +778,10 @@ describe("M1c.3 player replies and card history", () => {
 				],
 			],
 			["blank-text", [{ kind: "text", text: "   " }]],
+			[
+				"no-picks-for-pick-count",
+				[{ kind: "icon", icon: "got-it" }],
+			],
 		];
 		for (const [index, [label, message]] of badReplies.entries()) {
 			expect(
