@@ -29,6 +29,14 @@ export type SeatReminder = {
 };
 
 
+export type Phase = "day" | "night";
+export type Alignment = "good" | "evil";
+
+export type SeatShroudState = {
+	shrouded: boolean;
+	published: boolean;
+};
+
 export type Viewer = {
 	role: ViewerRole;
 	seatId?: string;
@@ -52,6 +60,10 @@ export type FullTableState = {
 	participants: TableParticipantState[];
 	seatTokens: Map<number, SeatAssignment>;
 	seatReminders?: Map<number, SeatReminder[]>;
+	phase?: Phase;
+	gameStarted?: boolean;
+	seatShrouds?: Map<number, SeatShroudState>;
+	seatAlignments?: Map<number, Alignment>;
 };
 
 export type ProjectedParticipant = {
@@ -66,6 +78,8 @@ export type ProjectedSeat = {
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
 	reminders?: SeatReminder[];
+	shrouded?: boolean;
+	alignment?: Alignment;
 };
 
 export type ProjectedTableView = {
@@ -75,6 +89,8 @@ export type ProjectedTableView = {
 	scriptName: string;
 	storytellerName: string | null;
 	seatCount: number;
+	phase: Phase;
+	gameStarted: boolean;
 	participants: ProjectedParticipant[];
 	seats: ProjectedSeat[];
 };
@@ -104,8 +120,11 @@ export function projectTableView(
 	const seats: ProjectedSeat[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const assignment = state.seatTokens.get(seatNumber);
+		const shroud = state.seatShrouds?.get(seatNumber);
 		if (viewer.role !== "storyteller") {
-			seats.push({ seatNumber });
+			const seat: ProjectedSeat = { seatNumber };
+			if (shroud?.published === true) seat.shrouded = true;
+			seats.push(seat);
 			continue;
 		}
 		const seat: ProjectedSeat = { seatNumber };
@@ -119,6 +138,9 @@ export function projectTableView(
 		if (reminders && reminders.length > 0) {
 			seat.reminders = reminders.map(cloneReminder);
 		}
+		if (shroud?.shrouded === true) seat.shrouded = true;
+		const alignment = state.seatAlignments?.get(seatNumber);
+		if (alignment) seat.alignment = alignment;
 		seats.push(seat);
 	}
 
@@ -130,6 +152,8 @@ export function projectTableView(
 		storytellerName:
 			state.participants.find((p) => p.role === "storyteller")?.name ?? null,
 		seatCount: state.seatCount,
+		phase: state.phase ?? "day",
+		gameStarted: state.gameStarted ?? false,
 		participants: state.participants.map((p) => ({
 			name: p.name,
 			...(p.pronouns ? { pronouns: p.pronouns } : {}),

@@ -5,9 +5,11 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	type Alignment,
 	type CharacterToken,
 	type CharacterType,
 	type FullTableState,
+	type Phase,
 	type ProjectedTableView,
 	projectTableView,
 	type SeatAssignment,
@@ -132,7 +134,12 @@ export type JoinResult =
 	| { ok: true; token: string; participant: Participant }
 	| {
 			ok: false;
-			code: "INVALID_NAME" | "NAME_TAKEN" | "FORBIDDEN" | "INVALID_ROLE";
+			code:
+				| "INVALID_NAME"
+				| "NAME_TAKEN"
+				| "FORBIDDEN"
+				| "INVALID_ROLE"
+				| "KICKED";
 			message: string;
 	  };
 
@@ -160,7 +167,10 @@ type SeatError = {
 		| "MIN_SEATS"
 		| "MAX_SEATS"
 		| "INVALID_CHARACTER"
-		| "INVALID_REMINDER";
+		| "INVALID_REMINDER"
+		| "INVALID_PHASE"
+		| "INVALID_SHROUD"
+		| "INVALID_ALIGNMENT";
 	message: string;
 };
 
@@ -206,6 +216,12 @@ export type CommandType =
 	| "reminder.add"
 	| "reminder.move"
 	| "reminder.remove"
+	| "phase.set"
+	| "shroud.set"
+	| "alignment.set"
+	| "seat.unseat"
+	| "seat.kick"
+	| "seat.empty"
 	| "undo"
 	| "seat.claim";
 
@@ -221,6 +237,12 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "reminder.add", role: "storyteller" },
 	{ type: "reminder.move", role: "storyteller" },
 	{ type: "reminder.remove", role: "storyteller" },
+	{ type: "phase.set", role: "storyteller" },
+	{ type: "shroud.set", role: "storyteller" },
+	{ type: "alignment.set", role: "storyteller" },
+	{ type: "seat.unseat", role: "storyteller" },
+	{ type: "seat.kick", role: "storyteller" },
+	{ type: "seat.empty", role: "storyteller" },
 	{ type: "undo", role: "storyteller" },
 	{ type: "seat.claim", role: "player" },
 ];
@@ -254,6 +276,9 @@ export type CommandResult =
 				| "MAX_SEATS"
 				| "INVALID_CHARACTER"
 				| "INVALID_REMINDER"
+				| "INVALID_PHASE"
+				| "INVALID_SHROUD"
+				| "INVALID_ALIGNMENT"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -307,6 +332,12 @@ const storytellerActionTypes = new Set([
 	"reminder.add",
 	"reminder.move",
 	"reminder.remove",
+	"phase.set",
+	"shroud.set",
+	"alignment.set",
+	"seat.unseat",
+	"seat.kick",
+	"seat.empty",
 ]);
 
 function describeStorytellerAction(
@@ -331,6 +362,24 @@ function describeStorytellerAction(
 	}
 	if (type === "reminder.remove") {
 		return `${actorName} removed a reminder`;
+	}
+	if (type === "phase.set") {
+		return `${actorName} changed the phase to ${String(payload.phase)}`;
+	}
+	if (type === "shroud.set") {
+		return `${actorName} changed the shroud on seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "alignment.set") {
+		return `${actorName} changed the alignment on seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "seat.unseat") {
+		return `${actorName} unseated seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "seat.kick") {
+		return `${actorName} removed the player from seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "seat.empty") {
+		return `${actorName} emptied seat ${String(payload.seatNumber)}`;
 	}
 	return `${actorName} acted`;
 }
@@ -455,6 +504,12 @@ export function createTable(options: TableOptions = {}): Table {
 	let seatCount = initialSeatCount;
 	let seatTokens = new Map<number, SeatAssignment>();
 	let seatReminders = new Map<number, SeatReminder[]>();
+	let phase: Phase = "day";
+	let gameStarted = false;
+	let actualShrouds = new Map<number, boolean>();
+	let publishedShrouds = new Map<number, boolean>();
+	let seatAlignments = new Map<number, Alignment>();
+	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
 	const eventLog: StoredEvent[] = store.loadEvents(gameId);
 
@@ -491,6 +546,12 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextSeatCount = initialSeatCount;
 		let nextSeatTokens = new Map<number, SeatAssignment>();
 		let nextSeatReminders = new Map<number, SeatReminder[]>();
+		let nextPhase: Phase = "day";
+		let nextGameStarted = false;
+		let nextActualShrouds = new Map<number, boolean>();
+		let nextPublishedShrouds = new Map<number, boolean>();
+		let nextAlignments = new Map<number, Alignment>();
+		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
 			if (event.type !== "reminder.add") continue;
@@ -532,6 +593,52 @@ export function createTable(options: TableOptions = {}): Table {
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
 		for (const event of eventLog) {
+			if (event.type === "seat.kick" && reverted.has(event.seq)) {
+				const targetSeatId =
+					typeof event.payload.targetSeatId === "string"
+						? event.payload.targetSeatId
+						: "";
+				const targetName =
+					typeof event.payload.targetName === "string"
+						? event.payload.targetName
+						: "";
+				const nameTaken =
+					targetName !== "" &&
+					participants.some(
+						(p) => p.name.toLowerCase() === targetName.toLowerCase(),
+					);
+				if (
+					targetSeatId &&
+					!nameTaken &&
+					!participants.some((p) => p.seatId === targetSeatId)
+				) {
+					const role = event.payload.targetRole;
+					const rawIndex = event.payload.targetIndex;
+					const index =
+						typeof rawIndex === "number" && Number.isFinite(rawIndex)
+							? Math.min(
+									Math.max(Math.trunc(rawIndex), 0),
+									participants.length,
+								)
+							: participants.length;
+					participants.splice(index, 0, {
+						seatId: targetSeatId,
+						name: targetName,
+						...(typeof event.payload.targetPronouns === "string"
+							? { pronouns: event.payload.targetPronouns }
+							: {}),
+						role:
+							role === "storyteller" || role === "spectator"
+								? role
+								: "player",
+						seatNumber:
+							typeof event.payload.targetSeatNumber === "number"
+								? event.payload.targetSeatNumber
+								: null,
+					});
+				}
+				continue;
+			}
 			if (reverted.has(event.seq) || event.type === "undo") continue;
 			if (event.type === "seat.add") {
 				nextSeatCount += 1;
@@ -562,6 +669,17 @@ export function createTable(options: TableOptions = {}): Table {
 					);
 				}
 				nextSeatReminders = shiftedReminders;
+				const shiftMap = <T>(source: Map<number, T>) => {
+					const shifted = new Map<number, T>();
+					for (const [number, value] of source) {
+						if (number === target) continue;
+						shifted.set(number > target ? number - 1 : number, value);
+					}
+					return shifted;
+				};
+				nextActualShrouds = shiftMap(nextActualShrouds);
+				nextPublishedShrouds = shiftMap(nextPublishedShrouds);
+				nextAlignments = shiftMap(nextAlignments);
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
 				const participant = participants.find(
@@ -614,11 +732,91 @@ export function createTable(options: TableOptions = {}): Table {
 						? event.payload.reminderId
 						: "";
 				takeReminder(reminderId);
+			} else if (event.type === "phase.set") {
+				if (event.payload.phase === "night") {
+					nextPhase = "night";
+					nextGameStarted = true;
+				} else if (event.payload.phase === "day") {
+					nextPhase = "day";
+					nextPublishedShrouds = new Map(nextActualShrouds);
+				}
+			} else if (event.type === "shroud.set") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const shrouded = event.payload.shrouded === true;
+				if (shrouded) {
+					nextActualShrouds.set(seatNumber, true);
+				} else {
+					nextActualShrouds.delete(seatNumber);
+				}
+				if (nextPhase === "day" || event.payload.publish === true) {
+					if (shrouded) {
+						nextPublishedShrouds.set(seatNumber, true);
+					} else {
+						nextPublishedShrouds.delete(seatNumber);
+					}
+				}
+			} else if (event.type === "alignment.set") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const alignment = event.payload.alignment;
+				if (alignment === "good" || alignment === "evil") {
+					nextAlignments.set(seatNumber, alignment);
+				} else {
+					nextAlignments.delete(seatNumber);
+				}
+			} else if (event.type === "seat.unseat") {
+				const seatNumber = Number(event.payload.seatNumber);
+				for (const participant of participants) {
+					if (participant.seatNumber === seatNumber) {
+						participant.seatNumber = null;
+					}
+				}
+			} else if (event.type === "seat.empty") {
+				const seatNumber = Number(event.payload.seatNumber);
+				for (const participant of participants) {
+					if (participant.seatNumber === seatNumber) {
+						participant.seatNumber = null;
+					}
+				}
+				nextSeatTokens.delete(seatNumber);
+				nextSeatReminders.delete(seatNumber);
+				nextActualShrouds.delete(seatNumber);
+				nextPublishedShrouds.delete(seatNumber);
+				nextAlignments.delete(seatNumber);
+			} else if (event.type === "seat.kick") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const targetSeatId =
+					typeof event.payload.targetSeatId === "string"
+						? event.payload.targetSeatId
+						: "";
+				const index = participants.findIndex((p) =>
+					targetSeatId
+						? p.seatId === targetSeatId
+						: p.seatNumber === seatNumber,
+				);
+				const removed = index >= 0 ? participants[index] : null;
+				if (index >= 0) participants.splice(index, 1);
+				const targetName =
+					typeof event.payload.targetName === "string"
+						? event.payload.targetName
+						: (removed?.name ?? "");
+				if (targetName) {
+					const key = targetName.toLowerCase();
+					const previous = nextKicked.get(key);
+					if (previous === undefined || event.timestamp > previous) {
+						nextKicked.set(key, event.timestamp);
+					}
+				}
 			}
 		}
 		seatCount = nextSeatCount;
 		seatTokens = nextSeatTokens;
 		seatReminders = nextSeatReminders;
+		phase = nextPhase;
+		gameStarted = nextGameStarted;
+		actualShrouds = nextActualShrouds;
+		publishedShrouds = nextPublishedShrouds;
+		seatAlignments = nextAlignments;
+		kickedUntil = nextKicked;
 	};
 	rebuildFromLog();
 
@@ -759,6 +957,36 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => ReminderResult;
+		"phase.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"shroud.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"alignment.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.unseat": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.kick": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.empty": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		undo: (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -1087,6 +1315,205 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"phase.set": (participant, payload, clientMessageId) => {
+			const nextPhase = payload.phase;
+			if (nextPhase !== "day" && nextPhase !== "night") {
+				return {
+					ok: false,
+					code: "INVALID_PHASE",
+					message: "Choose day or night.",
+				};
+			}
+			recordEvent(
+				"phase.set",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						phase: nextPhase,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"shroud.set": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			if (typeof payload.shrouded !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_SHROUD",
+					message: "Shroud state is not valid.",
+				};
+			}
+			const publish = payload.publish === true;
+			recordEvent(
+				"shroud.set",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						shrouded: payload.shrouded,
+						...(publish ? { publish: true } : {}),
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"alignment.set": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const alignment = payload.alignment;
+			if (
+				alignment !== null &&
+				alignment !== "good" &&
+				alignment !== "evil"
+			) {
+				return {
+					ok: false,
+					code: "INVALID_ALIGNMENT",
+					message: "Alignment must be good, evil or cleared.",
+				};
+			}
+			recordEvent(
+				"alignment.set",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						alignment,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"seat.unseat": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"seat.unseat",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"seat.kick": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const targetIndex = participants.findIndex(
+				(p) => p.seatNumber === seatNumber,
+			);
+			const target = targetIndex >= 0 ? participants[targetIndex] : null;
+			if (!target) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat is empty.",
+				};
+			}
+			recordEvent(
+				"seat.kick",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						targetSeatId: target.seatId,
+						targetName: target.name,
+						...(target.pronouns ? { targetPronouns: target.pronouns } : {}),
+						targetRole: target.role,
+						targetSeatNumber: target.seatNumber,
+						targetIndex,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			saveRecord();
+			return { ok: true };
+		},
+		"seat.empty": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"seat.empty",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
 		undo: (participant, payload, clientMessageId) => {
 			const expectedSeq = payload.seq as number;
 			const latest = findLatestAction();
@@ -1104,6 +1531,27 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That action is no longer the latest.",
 				};
 			}
+			if (latest.type === "seat.kick") {
+				const kickEvent = eventLog.find(
+					(event) => event.seq === expectedSeq,
+				);
+				const targetName =
+					kickEvent && typeof kickEvent.payload.targetName === "string"
+						? kickEvent.payload.targetName
+						: "";
+				if (
+					targetName &&
+					participants.some(
+						(p) => p.name.toLowerCase() === targetName.toLowerCase(),
+					)
+				) {
+					return {
+						ok: false,
+						code: "UNDO_CONFLICT",
+						message: "That name is already at this table.",
+					};
+				}
+			}
 			recordEvent(
 				"undo",
 				withClientMessageId(
@@ -1116,6 +1564,7 @@ export function createTable(options: TableOptions = {}): Table {
 				),
 				["storyteller"],
 			);
+			saveRecord();
 			return { ok: true };
 		},
 	};
@@ -1193,6 +1642,14 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			}
 			const lowered = trimmedName.toLowerCase();
+			const kickedAt = kickedUntil.get(lowered);
+			if (kickedAt !== undefined && Date.now() < kickedAt + 600000) {
+				return {
+					ok: false,
+					code: "KICKED",
+					message: `${trimmedName} was removed from this table. Try again later.`,
+				};
+			}
 			if (participants.some((p) => p.name.toLowerCase() === lowered)) {
 				return {
 					ok: false,
@@ -1297,6 +1754,48 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "phase.set":
+					result = commandHandlers["phase.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "shroud.set":
+					result = commandHandlers["shroud.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "alignment.set":
+					result = commandHandlers["alignment.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.unseat":
+					result = commandHandlers["seat.unseat"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.kick":
+					result = commandHandlers["seat.kick"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.empty":
+					result = commandHandlers["seat.empty"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -1355,6 +1854,24 @@ export function createTable(options: TableOptions = {}): Table {
 		viewFor(token) {
 			const session = verifySession(token);
 			if (!session) return null;
+			const seatShrouds = new Map<
+				number,
+				{ shrouded: boolean; published: boolean }
+			>();
+			for (const seatNumber of actualShrouds.keys()) {
+				seatShrouds.set(seatNumber, {
+					shrouded: true,
+					published: publishedShrouds.has(seatNumber),
+				});
+			}
+			for (const seatNumber of publishedShrouds.keys()) {
+				if (!seatShrouds.has(seatNumber)) {
+					seatShrouds.set(seatNumber, {
+						shrouded: false,
+						published: true,
+					});
+				}
+			}
 			const state: FullTableState = {
 				tableId,
 				gameId,
@@ -1364,6 +1881,10 @@ export function createTable(options: TableOptions = {}): Table {
 				participants,
 				seatTokens,
 				seatReminders,
+				phase,
+				gameStarted,
+				seatShrouds,
+				seatAlignments,
 			};
 			return projectTableView(state, {
 				role: session.role,

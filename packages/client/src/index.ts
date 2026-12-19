@@ -8,6 +8,10 @@ import {
 	createComms,
 	parseTunnelAddresses,
 } from "./comms/index.js";
+import {
+	bindingForEvent,
+	type KeymapAction,
+} from "./keymap.js";
 
 export const packageName = "@clockingham/palace-client";
 
@@ -43,6 +47,8 @@ type ProjectedSeat = {
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
 	reminders?: Reminder[];
+	shrouded?: boolean;
+	alignment?: "good" | "evil";
 };
 
 type PublicTableState = {
@@ -52,6 +58,8 @@ type PublicTableState = {
 	scriptName: string;
 	storytellerName: string | null;
 	seatCount: number;
+	phase?: "day" | "night";
+	gameStarted?: boolean;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	joinUrl?: string;
@@ -274,6 +282,9 @@ let reminderPickerSeat: number | null = null;
 let expandedReminderSeat: number | null = null;
 let reminderPopupSeat: number | null = null;
 let selectedReminderId: string | null = null;
+let seatMenuSeat: number | null = null;
+let alignmentPickerSeat: number | null = null;
+let unseatConfirmSeat: number | null = null;
 
 function isPhoneViewport(): boolean {
 	return window.innerWidth <= 768;
@@ -289,7 +300,7 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 		const body = (await res.json()) as { characters?: CharacterToken[] };
 		if (current?.role !== "storyteller") return;
 		packCharacters = Array.isArray(body.characters) ? body.characters : [];
-		renderJoinedView();
+		if (editorState || reminderPickerSeat !== null) renderJoinedView();
 	} catch {
 		// Pack is only needed for the storyteller picker.
 	}
@@ -548,7 +559,14 @@ function subscribe(tableId: string, token: string): void {
 				mutating = false;
 			}
 			if (!current || current.state.tableId !== tableId) return;
-			if (event.code === 4401) return;
+			if (event.code === 4401) {
+				const leaving = current;
+				current = null;
+				reconnectImmediately = null;
+				stopComms();
+				renderJoinScreen(leaving.state, readStored(tableId), null);
+				return;
+			}
 			const delay =
 				Math.min(5000, 250 * 2 ** Math.min(reconnectAttempt, 5)) +
 				Math.random() * 250;
@@ -582,6 +600,9 @@ function startJoined(
 	expandedReminderSeat = null;
 	reminderPopupSeat = null;
 	selectedReminderId = null;
+	seatMenuSeat = null;
+	alignmentPickerSeat = null;
+	unseatConfirmSeat = null;
 	sidebarHidden = false;
 	sheetOpen = false;
 	copyFeedback = false;
@@ -1190,6 +1211,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 function seatTokenElement(
 	testid: string,
 	character: CharacterToken,
+	onClick?: (event: MouseEvent) => void,
 ): HTMLElement {
 	const token = el(
 		"div",
@@ -1197,7 +1219,178 @@ function seatTokenElement(
 	);
 	token.dataset.testid = testid;
 	token.append(el("span", "seat-character", character.name));
+	if (onClick) {
+		token.classList.add("clickable");
+		token.addEventListener("click", onClick);
+	}
 	return token;
+}
+
+function appendStorytellerTokens(
+	tile: HTMLElement,
+	seatNumber: number,
+	seatData: ProjectedSeat | undefined,
+): void {
+	if (!seatData?.character) return;
+	tile.append(
+		seatTokenElement("token-official", seatData.character, (event) => {
+			event.stopPropagation();
+			sendCommand("shroud.set", {
+				seatNumber,
+				shrouded: !(seatData.shrouded ?? false),
+			});
+		}),
+	);
+	if (
+		seatData.shownCharacter &&
+		seatData.shownCharacter.id !== seatData.character.id
+	) {
+		tile.append(seatTokenElement("token-shown", seatData.shownCharacter));
+	}
+	const preview = el("div", "shroud-preview");
+	preview.dataset.testid = "shroud-preview";
+	tile.append(preview);
+}
+
+function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
+	const menu = el("div", "seat-menu");
+	menu.dataset.testid = "seat-menu";
+	menu.dataset.seat = String(seatNumber);
+	menu.setAttribute("role", "menu");
+	const close = () => {
+		seatMenuSeat = null;
+	};
+	const item = (
+		label: string,
+		testid: string,
+		disabled: boolean,
+		onClick: () => void,
+	): HTMLButtonElement => {
+		const button = el("button", "seat-menu-item", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.setAttribute("role", "menuitem");
+		button.disabled = disabled;
+		if (!disabled) {
+			button.addEventListener("click", (event) => {
+				event.stopPropagation();
+				onClick();
+			});
+		}
+		return button;
+	};
+	const act = (command: string, payload: Record<string, unknown>) => {
+		sendCommand(command, payload);
+		close();
+		renderJoinedView();
+	};
+	menu.append(
+		item("Wake", "menu-wake", true, () => {}),
+		item("Change character", "menu-change-character", false, () => {
+			close();
+			editorState = { seat: seatNumber, slot: "official" };
+			renderJoinedView();
+		}),
+		item("Change alignment", "menu-change-alignment", false, () => {
+			close();
+			alignmentPickerSeat = seatNumber;
+			renderJoinedView();
+		}),
+		item("Add reminder", "menu-add-reminder", false, () => {
+			close();
+			reminderPickerSeat = seatNumber;
+			selectedReminderId = null;
+			renderJoinedView();
+		}),
+		item("Message", "menu-message", true, () => {}),
+		item("Kill", "menu-kill", false, () => {
+			act("shroud.set", { seatNumber, shrouded: true, publish: true });
+		}),
+		item("Execute", "menu-execute", false, () => {
+			act("shroud.set", { seatNumber, shrouded: true, publish: true });
+		}),
+		item("Unseat", "menu-unseat", false, () => {
+			if (gameStarted) {
+				close();
+				unseatConfirmSeat = seatNumber;
+				renderJoinedView();
+			} else {
+				act("seat.unseat", { seatNumber });
+			}
+		}),
+		item("Kick", "menu-kick", false, () => {
+			act("seat.kick", { seatNumber });
+		}),
+		item("Empty seat", "menu-empty-seat", false, () => {
+			act("seat.empty", { seatNumber });
+		}),
+	);
+	return menu;
+}
+
+function renderAlignmentPicker(seatNumber: number): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const picker = el("section", "token-editor alignment-picker");
+	picker.dataset.testid = "alignment-picker";
+	picker.dataset.seat = String(seatNumber);
+	picker.setAttribute("role", "dialog");
+	picker.setAttribute("aria-label", `Alignment for seat ${seatNumber}`);
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
+	picker.append(header);
+	const option = (
+		label: string,
+		testid: string,
+		alignment: "good" | "evil" | null,
+	): HTMLButtonElement => {
+		const button = el("button", "token-slot", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.addEventListener("click", () => {
+			sendCommand("alignment.set", { seatNumber, alignment });
+			alignmentPickerSeat = null;
+			renderJoinedView();
+		});
+		return button;
+	};
+	picker.append(
+		option("Good", "alignment-good", "good"),
+		option("Evil", "alignment-evil", "evil"),
+		option("Clear", "alignment-clear", null),
+	);
+	overlay.append(picker);
+	return overlay;
+}
+
+function renderUnseatConfirm(seatNumber: number): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor unseat-confirm");
+	dialog.dataset.testid = "unseat-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", `Unseat seat ${seatNumber}`);
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Unseat seat ${seatNumber}?`));
+	dialog.append(header);
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-unseat";
+	cancel.addEventListener("click", () => {
+		unseatConfirmSeat = null;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Unseat");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-unseat";
+	confirm.addEventListener("click", () => {
+		unseatConfirmSeat = null;
+		sendCommand("seat.unseat", { seatNumber });
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
 }
 
 const characterGroups: ReadonlyArray<[string, string]> = [
@@ -1637,7 +1830,18 @@ function renderJoinedView(): void {
 	const topbar = el("header", "topbar");
 	const titleGroup = el("div", "title-group");
 	titleGroup.append(el("h1", undefined, state.name));
-	titleGroup.append(el("span", "status-pill", "Setup · waiting for players"));
+	const phase = state.phase ?? "day";
+	const gameStarted = state.gameStarted === true || phase === "night";
+	const pillText =
+		phase === "night"
+			? "Night"
+			: gameStarted
+				? "Day"
+				: "Setup · waiting for players";
+	const statusPill = el("span", "status-pill", pillText);
+	statusPill.dataset.testid = "phase-indicator";
+	statusPill.dataset.phase = phase;
+	titleGroup.append(statusPill);
 	topbar.append(titleGroup);
 
 	const right = el("div", "topbar-right");
@@ -1656,6 +1860,15 @@ function renderJoinedView(): void {
 		),
 	);
 	if (me.role === "storyteller") {
+		if (phase === "night") {
+			const dawn = el("button", "topbar-button", "Dawn");
+			dawn.type = "button";
+			dawn.dataset.testid = "dawn-button";
+			dawn.addEventListener("click", () => {
+				sendCommand("phase.set", { phase: "day" });
+			});
+			right.append(dawn);
+		}
 		const remove = el("button", "topbar-button", "Remove seat");
 		remove.type = "button";
 		remove.dataset.action = "remove-seat";
@@ -1771,7 +1984,8 @@ function renderJoinedView(): void {
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
 				tile.addEventListener("click", () => {
-					editorState = { seat: seatNumber, slot: "official" };
+					seatMenuSeat =
+						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 			}
@@ -1779,18 +1993,8 @@ function renderJoinedView(): void {
 				tile.classList.add("mine");
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
-			if (me.role === "storyteller" && seatData?.character) {
-				tile.append(
-					seatTokenElement("token-official", seatData.character),
-				);
-				if (
-					seatData.shownCharacter &&
-					seatData.shownCharacter.id !== seatData.character.id
-				) {
-					tile.append(
-						seatTokenElement("token-shown", seatData.shownCharacter),
-					);
-				}
+			if (me.role === "storyteller") {
+				appendStorytellerTokens(tile, seatNumber, seatData);
 			}
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.append(el("span", "seat-name", occupant.name));
@@ -1838,25 +2042,11 @@ function renderJoinedView(): void {
 				tile.dataset.testid = "seat-tile";
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
-				if (seatData?.character) {
-					tile.append(
-						seatTokenElement("token-official", seatData.character),
-					);
-					if (
-						seatData.shownCharacter &&
-						seatData.shownCharacter.id !== seatData.character.id
-					) {
-						tile.append(
-							seatTokenElement(
-								"token-shown",
-								seatData.shownCharacter,
-							),
-						);
-					}
-				}
+				appendStorytellerTokens(tile, seatNumber, seatData);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
-					editorState = { seat: seatNumber, slot: "official" };
+					seatMenuSeat =
+						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 				seat.append(tile);
@@ -1866,6 +2056,12 @@ function renderJoinedView(): void {
 				for (const node of content) tile.append(node);
 				seat.append(tile);
 			}
+		}
+		if (seatData?.shrouded) {
+			const shroud = el("div", "shroud");
+			shroud.dataset.testid = "shroud";
+			shroud.setAttribute("aria-hidden", "true");
+			seat.append(shroud);
 		}
 		if (me.role === "storyteller") {
 			if (expandedReminderSeat === seatNumber) {
@@ -1920,6 +2116,12 @@ function renderJoinedView(): void {
 	if (reminderPickerSeat !== null && me.role === "storyteller") {
 		view.append(renderReminderPicker(state, reminderPickerSeat));
 	}
+	if (alignmentPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderAlignmentPicker(alignmentPickerSeat));
+	}
+	if (unseatConfirmSeat !== null && me.role === "storyteller") {
+		view.append(renderUnseatConfirm(unseatConfirmSeat));
+	}
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
@@ -1955,6 +2157,30 @@ function renderJoinedView(): void {
 
 	table.append(view);
 	layoutSeats(board, seatElements);
+	if (
+		me.role === "storyteller" &&
+		seatMenuSeat !== null &&
+		seatElements[seatMenuSeat - 1]
+	) {
+		const menu = seatMenuElement(seatMenuSeat, gameStarted);
+		view.append(menu);
+		const rect = seatElements[seatMenuSeat - 1].getBoundingClientRect();
+		const width = menu.offsetWidth;
+		const height = menu.offsetHeight;
+		const left = Math.max(
+			8,
+			Math.min(
+				window.innerWidth - width - 8,
+				rect.left + rect.width / 2 - width / 2,
+			),
+		);
+		let top = rect.bottom + 6;
+		if (top + height > window.innerHeight - 8) {
+			top = Math.max(8, rect.top - height - 6);
+		}
+		menu.style.left = `${left}px`;
+		menu.style.top = `${top}px`;
+	}
 	boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
 	boardObserver.observe(board);
 	if (focusSelector) {
@@ -1970,9 +2196,23 @@ function renderJoinedView(): void {
 	}
 }
 
+function handleKeymapAction(action: KeymapAction): void {
+	if (!current) return;
+	if (action === "toggle-phase") {
+		const next =
+			(current.state.phase ?? "day") === "night" ? "day" : "night";
+		sendCommand("phase.set", { phase: next });
+	}
+}
+
 async function boot(): Promise<void> {
 	document.getElementById("app")?.append(table);
 	startDiagnosticsView();
+	document.addEventListener("keydown", (event) => {
+		if (!current) return;
+		const binding = bindingForEvent(event, current.role);
+		if (binding) handleKeymapAction(binding.action);
+	});
 
 	const pathMatch = window.location.pathname.match(/^\/t\/([^/]+)\/?$/);
 	const routeTableId = pathMatch
