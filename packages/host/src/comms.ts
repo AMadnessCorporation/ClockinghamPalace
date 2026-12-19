@@ -52,6 +52,15 @@ export type SignalPayload = {
 } | {
 	kind: "candidate";
 	candidate: Record<string, unknown>;
+} | {
+	kind: "relay";
+	opus: boolean;
+};
+
+export type CommsAudioFrame = {
+	codec: "opus" | "pcm16";
+	sampleRate: number;
+	data: string;
 };
 
 type CommsMessage =
@@ -62,7 +71,35 @@ type CommsMessage =
 			peers: string[];
 	  }
 	| { type: "comms_peers"; peers: string[] }
-	| { type: "comms_signal"; from: string; signal: SignalPayload };
+	| { type: "comms_signal"; from: string; signal: SignalPayload }
+	| ({ type: "comms_audio"; from: string } & CommsAudioFrame);
+
+function normalizeAudio(frame: unknown): CommsAudioFrame | null {
+	if (typeof frame !== "object" || frame === null || Array.isArray(frame)) {
+		return null;
+	}
+	const record = frame as Record<string, unknown>;
+	if (record.codec !== "opus" && record.codec !== "pcm16") return null;
+	if (
+		typeof record.sampleRate !== "number" ||
+		!Number.isFinite(record.sampleRate) ||
+		record.sampleRate <= 0
+	) {
+		return null;
+	}
+	if (
+		typeof record.data !== "string" ||
+		record.data.length === 0 ||
+		record.data.length > 32768
+	) {
+		return null;
+	}
+	return {
+		codec: record.codec,
+		sampleRate: record.sampleRate,
+		data: record.data,
+	};
+}
 
 function normalizeSignal(signal: unknown): SignalPayload | null {
 	if (typeof signal !== "object" || signal === null || Array.isArray(signal)) {
@@ -74,6 +111,10 @@ function normalizeSignal(signal: unknown): SignalPayload | null {
 			return null;
 		}
 		return { kind: record.kind, sdp: record.sdp };
+	}
+	if (record.kind === "relay") {
+		if (typeof record.opus !== "boolean") return null;
+		return { kind: "relay", opus: record.opus };
 	}
 	if (record.kind === "candidate") {
 		const candidate = record.candidate;
@@ -115,6 +156,7 @@ export type SignalingHub = {
 	addPeer: (send: (message: CommsMessage) => void) => string;
 	removePeer: (peerId: string) => void;
 	relaySignal: (fromPeerId: string, toPeerId: string, signal: unknown) => boolean;
+	relayAudio: (fromPeerId: string, toPeerId: string, frame: unknown) => boolean;
 };
 
 export function createSignalingHub({
@@ -159,6 +201,18 @@ export function createSignalingHub({
 				type: "comms_signal",
 				from: fromPeerId,
 				signal: normalized,
+			});
+			return true;
+		},
+		relayAudio(fromPeerId, toPeerId, frame) {
+			if (fromPeerId === toPeerId) return false;
+			if (!peers.has(fromPeerId) || !peers.has(toPeerId)) return false;
+			const audio = normalizeAudio(frame);
+			if (!audio) return false;
+			peers.get(toPeerId)?.({
+				type: "comms_audio",
+				from: fromPeerId,
+				...audio,
 			});
 			return true;
 		},

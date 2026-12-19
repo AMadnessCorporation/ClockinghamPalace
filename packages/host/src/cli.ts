@@ -1151,6 +1151,17 @@ server.on("upgrade", (req, socket, head) => {
 		) {
 			signalingHub.relaySignal(peerId, record.to, record.signal);
 		}
+		if (
+			record.type === "comms_audio" &&
+			peerId &&
+			typeof record.to === "string"
+		) {
+			signalingHub.relayAudio(peerId, record.to, {
+				codec: record.codec,
+				sampleRate: record.sampleRate,
+				data: record.data,
+			});
+		}
 	});
 });
 
