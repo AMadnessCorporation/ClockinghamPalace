@@ -63,8 +63,8 @@ const ROSTER = [
 			"85697bf1d578e72240d7f6ed0118893cd0d2b60bc58297376c6e0dff364bdc5e",
 	},
 	{
-		id: "seer",
-		name: "Seer",
+		id: "clairvoyant",
+		name: "Clairvoyant",
 		team: "innocent",
 		officialHash:
 			"632544cda191a6215794ad9978120443e708a7f08a696fd9533b5df59eb0e7a9",
@@ -728,6 +728,23 @@ describe("M1a.0 seed pack: pack content", () => {
 		expect(new Set(characters.map((c) => c.name)).size).toBe(27);
 	});
 
+	it("names the character Clairvoyant with id clairvoyant", () => {
+		const oldWord = ["s", "eer"].join("");
+		const { files, characters } = readPack();
+		const character = characters.find((c) => c.id === "clairvoyant");
+
+		expect(files).toContain("clairvoyant.json");
+		expect(files).not.toContain(`${oldWord}.json`);
+		expect(character).toBeDefined();
+		expect(character?.name).toBe("Clairvoyant");
+		expect(character?.team).toBe("innocent");
+		expect(
+			characters.some(
+				(c) => hasWordSequence(c.id, oldWord) || hasWordSequence(c.name, oldWord),
+			),
+		).toBe(false);
+	});
+
 	it("includes reminders and globalReminders with our names and types", async () => {
 		const { mapped, swaps } = await expectedPack();
 		const { characters } = readPack();
@@ -871,7 +888,80 @@ describe("M1a.0 seed pack: pack content", () => {
 	});
 });
 
+describe("M1a.0 seed pack: documentation names", () => {
+	it("lists Clairvoyant on the roster in docs/packs-and-import.md", () => {
+		const oldWord = ["s", "eer"].join("");
+		const doc = readFileSync(
+			resolve(root, "docs", "packs-and-import.md"),
+			"utf8",
+		);
+
+		expect(doc).toContain("Altruist, Clairvoyant, Gravedigger");
+		for (const [index, line] of doc.split("\n").entries()) {
+			expect(
+				hasWordSequence(line, oldWord),
+				`line ${index + 1} still uses the old name`,
+			).toBe(false);
+		}
+	});
+
+	it("uses Clairvoyant throughout docs/walkthrough.md", () => {
+		const oldWord = ["s", "eer"].join("");
+		const doc = readFileSync(resolve(root, "docs", "walkthrough.md"), "utf8");
+
+		expect(doc).toContain("| 1 | Ana | Clairvoyant | |");
+		expect(doc).toContain(
+			"The bag holds Clairvoyant, Devil, Altruist, Aristocrat, Introvert, Cook and Friar.",
+		);
+		expect(doc).toContain(
+			"Place the Clairvoyant's `Red Herring` reminder on Gus",
+		);
+		expect(doc).toContain("Rae wakes Ana (seat 1, Clairvoyant).");
+		expect(doc).toContain("Ana (Clairvoyant) picks Ben and Dev");
+		for (const [index, line] of doc.split("\n").entries()) {
+			expect(
+				hasWordSequence(line, oldWord),
+				`line ${index + 1} still uses the old name`,
+			).toBe(false);
+		}
+	});
+});
+
 describe("M1a.0 seed pack: repository checks", () => {
+	it("never uses the old character name anywhere in the repo", () => {
+		const oldWord = ["s", "eer"].join("");
+		const files = execFileSync(
+			"git",
+			["-c", "safe.directory=*", "ls-files", "-z"],
+			{ cwd: root, encoding: "utf8" },
+		)
+			.split("\0")
+			.filter(Boolean);
+
+		for (const file of files) {
+			expect(
+				hasWordSequence(file, oldWord),
+				`${file} path still uses the old name`,
+			).toBe(false);
+			let buffer: Buffer;
+			try {
+				buffer = readFileSync(join(root, file));
+			} catch {
+				continue;
+			}
+			if (buffer.includes(0)) continue;
+			for (const [index, line] of buffer
+				.toString("utf8")
+				.split("\n")
+				.entries()) {
+				expect(
+					hasWordSequence(line, oldWord),
+					`${file}:${index + 1} still uses the old name`,
+				).toBe(false);
+			}
+		}
+	});
+
 	it("commits nothing downloaded from OFFICIAL_ROLES_URL", async () => {
 		const roles = await officialRoles();
 		const url = officialRolesUrl();
