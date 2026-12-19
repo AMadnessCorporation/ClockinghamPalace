@@ -30,6 +30,9 @@ const STORYTELLER_COMMANDS = [
 	"seat.add",
 	"seat.remove",
 	"character.assign",
+	"reminder.add",
+	"reminder.move",
+	"reminder.remove",
 	"undo",
 ] as const;
 
@@ -41,6 +44,12 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 		character: TOKEN_A,
 		shownCharacter: TOKEN_B,
 	},
+	"reminder.add": {
+		seatNumber: 1,
+		reminder: { kind: "custom", text: "note" },
+	},
+	"reminder.move": { reminderId: "r1", seatNumber: 1 },
+	"reminder.remove": { reminderId: "r1" },
 	undo: { seq: 0 },
 };
 
