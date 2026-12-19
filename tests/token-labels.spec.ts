@@ -264,6 +264,7 @@ type TokenMeasurement = {
 	labelInsideToken: boolean;
 	linesInsideCircle: boolean;
 	initials: Box | null;
+	tile: Box | null;
 	token: Box;
 };
 
@@ -378,6 +379,7 @@ async function measureTokens(page: Page): Promise<TokenMeasurement[]> {
 				variantCaps === "all-small-caps";
 			const seat = token.closest<HTMLElement>('[data-testid="seat"]');
 			const initials = seat?.querySelector<HTMLElement>(".seat-initials");
+			const tile = seat?.querySelector<HTMLElement>(".seat-tile");
 			measurements.push({
 				seat: seat?.dataset.seat ?? "",
 				testid: token.dataset.testid ?? "",
@@ -390,6 +392,7 @@ async function measureTokens(page: Page): Promise<TokenMeasurement[]> {
 				labelInsideToken,
 				linesInsideCircle,
 				initials: initials ? rectOf(initials) : null,
+				tile: tile ? rectOf(tile) : null,
 				token: tokenBox,
 			});
 		}
@@ -458,6 +461,22 @@ function assertLabels(
 					`${where} is not covered by the seat initials`,
 				).toBe(false);
 			}
+		}
+		if (measurement.tile) {
+			const tokenRadius =
+				Math.min(measurement.token.width, measurement.token.height) / 2;
+			const centerDistance = Math.hypot(
+				measurement.token.x +
+					measurement.token.width / 2 -
+					(measurement.tile.x + measurement.tile.width / 2),
+				measurement.token.y +
+					measurement.token.height / 2 -
+					(measurement.tile.y + measurement.tile.height / 2),
+			);
+			expect(
+				centerDistance,
+				`${where} sits on the inner edge without covering the tile centre`,
+			).toBeGreaterThanOrEqual(tokenRadius - 0.5);
 		}
 	}
 }
