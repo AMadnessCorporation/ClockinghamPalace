@@ -6398,6 +6398,9 @@ function renderJoinedViewInner(): void {
 	statusPill.dataset.testid = "phase-indicator";
 	statusPill.dataset.phase = phase;
 	titleGroup.append(statusPill);
+	if (me.role === "spectator") {
+		titleGroup.append(el("span", "status-pill", "Watching"));
+	}
 	topbar.append(titleGroup);
 
 	const right = el("div", "topbar-right");
@@ -6665,10 +6668,38 @@ function renderJoinedViewInner(): void {
 					"Click an empty seat to take it. You can move until the storyteller locks seating.",
 				),
 			);
-		} else if (me.role === "player" && me.seatNumber !== null) {
-			prompt.append(el("h2", undefined, `Seat ${me.seatNumber}`));
-		} else if (me.role === "spectator") {
-			prompt.append(el("h2", undefined, "Watching"));
+		} else if (me.role === "player" || me.role === "spectator") {
+			const nightNumber = state.nightNumber ?? 0;
+			if (state.gameStarted !== true) {
+				prompt.append(
+					el("h2", undefined, "Setup"),
+					" ",
+					el("p", undefined, "Waiting for the game to start."),
+					" ",
+				);
+			} else {
+				const label = boardPhase === "night" ? "Night" : "Day";
+				prompt.append(el("h2", undefined, `${label} ${nightNumber}`), " ");
+				if (boardPhase === "day") {
+					prompt.append(
+						el("p", "center-nominations", "Nominations open"),
+						" ",
+					);
+				}
+			}
+			const seated = state.participants.filter(
+				(p) => p.role === "player" && p.seatNumber !== null,
+			).length;
+			const shrouded = state.seats?.filter((s) => s.shrouded).length ?? 0;
+			const usedGhostVotes =
+				state.seats?.filter((s) => s.ghostVoteUsed).length ?? 0;
+			prompt.append(
+				el(
+					"p",
+					"center-counts",
+					`${Math.max(0, seated - shrouded)} alive · ${Math.max(0, seated - usedGhostVotes)} votes`,
+				),
+			);
 		}
 		board.append(prompt);
 	}
