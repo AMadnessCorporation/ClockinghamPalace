@@ -176,12 +176,13 @@ type NominationView = {
 type DayNominationView = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
-	votes: number;
+	votes?: number;
 	marked: boolean;
+	secret?: boolean;
 };
 
 type DayHighestView = {
-	count: number;
+	count?: number;
 	nomineeSeat: number | null;
 };
 
@@ -705,6 +706,7 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 		const body = (await res.json()) as { characters?: CharacterToken[] };
 		if (current?.role !== "storyteller") return;
 		packCharacters = Array.isArray(body.characters) ? body.characters : [];
+		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
 		if (
 			editorState ||
 			reminderPickerSeat !== null ||
@@ -5724,15 +5726,13 @@ function renderNominationsPanel(state: PublicTableState): HTMLElement {
 		const row = el("div", "nominations-entry");
 		row.dataset.testid = "nominations-entry";
 		row.dataset.nomineeSeat = String(entry.nomineeSeat);
-		row.dataset.votes = String(entry.votes);
+		if (entry.votes !== undefined) row.dataset.votes = String(entry.votes);
 		row.dataset.marked = entry.marked ? "true" : "false";
-		row.append(
-			el(
-				"span",
-				"nominations-entry-text",
-				`${seatPlayerName(state, entry.nominatorSeat)} nominated ${seatPlayerName(state, entry.nomineeSeat)} — ${entry.votes} ${entry.votes === 1 ? "vote" : "votes"}`,
-			),
-		);
+		const entryText =
+			entry.votes === undefined
+				? `${seatPlayerName(state, entry.nominatorSeat)} nominated ${seatPlayerName(state, entry.nomineeSeat)}`
+				: `${seatPlayerName(state, entry.nominatorSeat)} nominated ${seatPlayerName(state, entry.nomineeSeat)} — ${entry.votes} ${entry.votes === 1 ? "vote" : "votes"}`;
+		row.append(el("span", "nominations-entry-text", entryText));
 		if (entry.marked) {
 			row.append(
 				el("span", "nominations-marked", "About to die"),
@@ -5745,9 +5745,13 @@ function renderNominationsPanel(state: PublicTableState): HTMLElement {
 		const highest = el("div", "nominations-highest");
 		highest.dataset.testid = "nominations-highest";
 		highest.textContent =
-			state.dayHighest.nomineeSeat === null
-				? `Tie — nobody marked (${state.dayHighest.count} votes)`
-				: `${seatPlayerName(state, state.dayHighest.nomineeSeat)} — ${state.dayHighest.count} votes`;
+			state.dayHighest.count === undefined
+				? state.dayHighest.nomineeSeat === null
+					? "Tie — nobody marked"
+					: `${seatPlayerName(state, state.dayHighest.nomineeSeat)} — highest`
+				: state.dayHighest.nomineeSeat === null
+					? `Tie — nobody marked (${state.dayHighest.count} votes)`
+					: `${seatPlayerName(state, state.dayHighest.nomineeSeat)} — ${state.dayHighest.count} votes`;
 		panel.append(highest);
 	}
 	return panel;

@@ -121,10 +121,24 @@ export type DayNominationView = {
 	nomineeSeat: number;
 	votes: number;
 	marked: boolean;
+	secret?: boolean;
 };
 
 export type DayHighestView = {
 	count: number;
+	nomineeSeat: number | null;
+};
+
+export type ProjectedDayNominationView = {
+	nominatorSeat: number | null;
+	nomineeSeat: number;
+	votes?: number;
+	marked: boolean;
+	secret?: boolean;
+};
+
+export type ProjectedDayHighestView = {
+	count?: number;
 	nomineeSeat: number | null;
 };
 
@@ -348,8 +362,8 @@ export type ProjectedTableView = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
-	dayNominations?: DayNominationView[];
-	dayHighest?: DayHighestView;
+	dayNominations?: ProjectedDayNominationView[];
+	dayHighest?: ProjectedDayHighestView;
 	reveal?: RevealState;
 };
 
@@ -415,6 +429,9 @@ export function projectTableView(
 	const grimoireOpen =
 		state.grimoireAccess === "yes" &&
 		!(reveal !== undefined && reveal.phase !== "countdown");
+	const privilegedVotes =
+		viewer.role === "storyteller" ||
+		(viewer.role === "spectator" && grimoireOpen);
 	const nightCards = state.nightCards ?? [];
 	const participantsById = new Map(
 		state.participants.map((participant) => [participant.seatId, participant]),
@@ -573,24 +590,29 @@ export function projectTableView(
 				}
 			: {}),
 	};
+	const dayHasSecret = (state.dayNominations ?? []).some(
+		(entry) => entry.secret === true,
+	);
+	const hideDayTally = dayHasSecret && !privilegedVotes;
 	if (state.dayNominations && state.dayNominations.length > 0) {
-		view.dayNominations = state.dayNominations.map((entry) => ({
-			...entry,
-		}));
+		view.dayNominations = state.dayNominations.map((entry) => {
+			const copy: ProjectedDayNominationView = { ...entry };
+			if (hideDayTally) delete copy.votes;
+			return copy;
+		});
 	}
 	if (state.dayHighest) {
-		view.dayHighest = { ...state.dayHighest };
+		view.dayHighest = hideDayTally
+			? { nomineeSeat: state.dayHighest.nomineeSeat }
+			: { ...state.dayHighest };
 	}
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;
 	}
 	if (state.nomination) {
 		const nomination: NominationState = { ...state.nomination };
-		const privilegedVoteViewer =
-			viewer.role === "storyteller" ||
-			(viewer.role === "spectator" && state.grimoireAccess === "yes");
 		const hideVotes =
-			state.nomination.secret === true && !privilegedVoteViewer;
+			state.nomination.secret === true && !privilegedVotes;
 		if (state.nomination.votes) {
 			const votes: Record<number, VoteSeatState> = {};
 			for (const [key, vote] of Object.entries(state.nomination.votes)) {
@@ -616,6 +638,9 @@ export function projectTableView(
 			}
 			if (Object.keys(votes).length > 0) nomination.votes = votes;
 			else delete nomination.votes;
+		}
+		if (hideVotes && state.nomination.marked === true) {
+			delete nomination.votes;
 		}
 		if (hideVotes) delete nomination.yesCount;
 		if (state.nomination.ineligibleSeats) {
