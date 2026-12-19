@@ -713,9 +713,16 @@
 				pointer-events: auto;
 				cursor: pointer;
 			}
-			.guess-token {
-				background: #3a2c52;
-				border-color: #8fd19e;
+			.guess-token.has-guess {
+				display: grid;
+				place-items: center;
+				container-type: size;
+				padding: 1px;
+				overflow: hidden;
+				text-align: center;
+				background: linear-gradient(145deg, #3a2c52, #241a35);
+				border-style: dashed;
+				border-color: #6ea8ff;
 			}
 			.claim-marker {
 				position: absolute;

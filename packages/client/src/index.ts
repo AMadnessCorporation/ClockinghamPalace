@@ -761,6 +761,7 @@ function ensureReferenceLoaded(): void {
 				current &&
 				(nightCardDialog !== null ||
 					playerNightCharacterPickerOpen ||
+					guessPickerSeat !== null ||
 					(rightPanelTab === "characters" || rightPanelTab === "night-order"))
 			) {
 				renderJoinedView();
@@ -2375,6 +2376,7 @@ function renderNightOrder(
 	reference.append(header);
 	const isPlayer = me.role === "player";
 	const guessKey = guessStoreKey(state, me);
+	// Spectators see the plain list, same as players without guesses or holders.
 
 	const steps = el("div", "night-order-steps");
 	const fixedStep = (stepId: string, label: string) => {
@@ -2417,7 +2419,7 @@ function renderNightOrder(
 				item.dataset.testid = "night-order-guess";
 				step.append(item);
 			}
-		} else {
+		} else if (me.role === "storyteller") {
 			const holderSeats = (state.seats ?? []).filter(
 				(seat) => seat.character?.id === character.id,
 			);
@@ -7103,11 +7105,47 @@ function renderJoinedViewInner(): void {
 				tile.append(seatTokenElement("token-own", seatData.shownCharacter));
 			}
 			if (me.role === "player" && !isMine) {
-				const guessToken = el("div", "seat-token clickable guess-token");
+				const guessedId = guessedCharacterForSeat(
+					state,
+					me,
+					occupant.name,
+				);
+				const guessedName = guessedId
+					? (referenceCharacters.find(
+							(character) => character.id === guessedId,
+						)?.name ?? guessedId)
+					: null;
+				const guessToken = el(
+					"div",
+					guessedName
+						? "seat-token clickable guess-token has-guess"
+						: "seat-token clickable guess-token",
+				);
 				guessToken.dataset.testid = "guess-token";
 				guessToken.setAttribute("role", "button");
-				guessToken.setAttribute("aria-label", `Guess ${occupant.name}`);
+				guessToken.setAttribute(
+					"aria-label",
+					guessedName
+						? `Guess ${occupant.name}: ${guessedName}`
+						: `Guess ${occupant.name}`,
+				);
+				if (guessedName) {
+					guessToken.append(
+						el("span", "seat-character", guessedName),
+					);
+				}
 				guessToken.addEventListener("click", (event) => {
+					const pointingOwn =
+						pointing &&
+						me.seatNumber !== null &&
+						pointing.eligibleSeats.includes(me.seatNumber) &&
+						!pointingFrozen(pointing);
+					if (
+						pointingOwn ||
+						(playerNightPickMode && playerNightPanelOpen)
+					) {
+						return;
+					}
 					event.stopPropagation();
 					event.preventDefault();
 					seatMenuSeat = null;
@@ -7116,16 +7154,7 @@ function renderJoinedViewInner(): void {
 					renderJoinedView();
 				});
 				tile.append(guessToken);
-				const guessedId = guessedCharacterForSeat(
-					state,
-					me,
-					occupant.name,
-				);
-				if (guessedId) {
-					const guessedName =
-						referenceCharacters.find(
-							(character) => character.id === guessedId,
-						)?.name ?? guessedId;
+				if (guessedName) {
 					const marker = el(
 						"span",
 						"claim-marker",
