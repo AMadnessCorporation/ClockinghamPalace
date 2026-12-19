@@ -1,0 +1,448 @@
+import { execFileSync } from "node:child_process";
+import {
+	type Browser,
+	type BrowserContext,
+	expect,
+	type Page,
+	test,
+} from "@playwright/test";
+import { type RunningHost, root, startHost } from "./helpers/host.js";
+
+const AUDIBLE_THRESHOLD = 0.01;
+type Mode = "direct" | "relayed";
+
+test.use({
+	launchOptions: {
+		args: [
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
+});
+
+type PeerDiagnostics = {
+	peerId: string;
+	connectionState: string;
+	relayed: boolean;
+};
+
+type CommsDiagnostics = {
+	peerId: string | null;
+	hasMic: boolean;
+	peers: PeerDiagnostics[];
+};
+
+async function readCommsDiagnostics(page: Page): Promise<CommsDiagnostics> {
+	return page.evaluate(async () => {
+		const api = (
+			window as unknown as {
+				__clockinghamComms?: {
+					getDiagnostics: () => Promise<CommsDiagnostics>;
+				};
+			}
+		).__clockinghamComms;
+		if (!api) throw new Error("__clockinghamComms diagnostics missing");
+		return api.getDiagnostics();
+	});
+}
+
+// Replaces the browser microphone with a controllable oscillator so tests can
+// switch between a tone and true silence without touching mute.
+function installFakeMicTone(): void {
+	const holder = window as unknown as {
+		__setFakeMicTone?: (on: boolean) => void;
+	};
+	const mediaDevices = navigator.mediaDevices;
+	if (!mediaDevices) return;
+	mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+		if (!constraints?.audio) {
+			throw new Error("expected an audio-only request");
+		}
+		const ctx = new AudioContext();
+		void ctx.resume().catch(() => {});
+		const oscillator = ctx.createOscillator();
+		oscillator.type = "sine";
+		oscillator.frequency.value = 440;
+		const gain = ctx.createGain();
+		gain.gain.value = 0;
+		const destination = ctx.createMediaStreamDestination();
+		oscillator.connect(gain);
+		gain.connect(destination);
+		oscillator.start();
+		holder.__setFakeMicTone = (on: boolean) => {
+			gain.gain.value = on ? 0.4 : 0;
+		};
+		return destination.stream;
+	};
+}
+
+// Measures what a page actually plays: relayed audio is scheduled as buffer
+// sources, and direct audio plays through remote <audio> elements.
+function installAudioOutputProbe(): void {
+	const holder = window as unknown as {
+		__audioProbe?: { heard: number[]; reset: () => void };
+		__audioProbeContext?: AudioContext;
+	};
+	const state = { heard: [] as number[], reset: () => { state.heard.length = 0; } };
+	holder.__audioProbe = state;
+	const taps = new WeakMap<
+		MediaStream,
+		{ analyser: AnalyserNode; data: Float32Array<ArrayBuffer> }
+	>();
+
+	const NativeContext = window.AudioContext;
+	if (typeof NativeContext === "function") {
+		const Wrapped = function (
+			this: unknown,
+			...args: ConstructorParameters<typeof AudioContext>
+		) {
+			const ctx = new NativeContext(...args);
+			const createBufferSource = ctx.createBufferSource.bind(ctx);
+			ctx.createBufferSource = () => {
+				const source = createBufferSource();
+				const start = source.start.bind(source);
+				source.start = (
+					...startArgs: Parameters<AudioBufferSourceNode["start"]>
+				) => {
+					const buffer = source.buffer;
+					if (buffer) {
+						const data = buffer.getChannelData(0);
+						let sum = 0;
+						for (let i = 0; i < data.length; i += 1) {
+							const sample = data[i] ?? 0;
+							sum += sample * sample;
+						}
+						const energy = Math.sqrt(sum / Math.max(1, data.length));
+						if (energy > 0) state.heard.push(energy);
+					}
+					return start(...startArgs);
+				};
+				return source;
+			};
+			return ctx;
+		};
+		Wrapped.prototype = NativeContext.prototype;
+		Object.setPrototypeOf(Wrapped, NativeContext);
+		window.AudioContext = Wrapped as unknown as typeof AudioContext;
+	}
+
+	const sample = (): void => {
+		for (const audio of document.querySelectorAll<HTMLAudioElement>(
+			'audio[data-testid="remote-audio"]',
+		)) {
+			const stream = audio.srcObject;
+			if (!(stream instanceof MediaStream)) continue;
+			let tap = taps.get(stream);
+			if (!tap) {
+				try {
+					let ctx = holder.__audioProbeContext;
+					if (!ctx) {
+						ctx = new window.AudioContext();
+						void ctx.resume().catch(() => {});
+						holder.__audioProbeContext = ctx;
+					}
+					const source = ctx.createMediaStreamSource(stream);
+					const analyser = ctx.createAnalyser();
+					analyser.fftSize = 512;
+					const sink = ctx.createGain();
+					sink.gain.value = 0;
+					source.connect(analyser);
+					analyser.connect(sink);
+					sink.connect(ctx.destination);
+					tap = {
+						analyser,
+						data: new Float32Array(new ArrayBuffer(analyser.fftSize * 4)),
+					};
+					taps.set(stream, tap);
+				} catch {
+					continue;
+				}
+			}
+			if (audio.muted || audio.paused) continue;
+			tap.analyser.getFloatTimeDomainData(tap.data);
+			let sum = 0;
+			for (let i = 0; i < tap.data.length; i += 1) {
+				const value = tap.data[i] ?? 0;
+				sum += value * value;
+			}
+			const rms = Math.sqrt(sum / tap.data.length);
+			if (rms > 0) state.heard.push(rms);
+		}
+	};
+	window.setInterval(sample, 50);
+}
+
+function forceIceFailureScript(): void {
+	const NativePC = window.RTCPeerConnection;
+	const WrappedPC = function (
+		this: RTCPeerConnection,
+		config?: RTCConfiguration,
+	) {
+		return new NativePC({
+			...(config ?? {}),
+			iceServers: [],
+			iceTransportPolicy: "relay",
+		});
+	} as unknown as typeof RTCPeerConnection;
+	WrappedPC.prototype = NativePC.prototype;
+	Object.setPrototypeOf(WrappedPC, NativePC);
+	window.RTCPeerConnection = WrappedPC;
+}
+
+async function setFakeMicTone(page: Page, on: boolean): Promise<void> {
+	await page.waitForFunction(
+		() =>
+			typeof (window as unknown as { __setFakeMicTone?: unknown })
+				.__setFakeMicTone === "function",
+	);
+	await page.evaluate((next) => {
+		(
+			window as unknown as { __setFakeMicTone: (on: boolean) => void }
+		).__setFakeMicTone(next);
+	}, on);
+}
+
+async function resetHeard(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		(
+			window as unknown as {
+				__audioProbe?: { reset: () => void };
+			}
+		).__audioProbe?.reset();
+	});
+}
+
+async function maxHeard(page: Page): Promise<number> {
+	const heard = await page.evaluate(() => {
+		const probe = (
+			window as unknown as { __audioProbe?: { heard: number[] } }
+		).__audioProbe;
+		return probe ? [...probe.heard] : [];
+	});
+	let max = 0;
+	for (const value of heard) {
+		if (value > max) max = value;
+	}
+	return max;
+}
+
+async function waitUntilHeard(page: Page): Promise<void> {
+	await expect
+		.poll(() => maxHeard(page), { timeout: 5_000 })
+		.toBeGreaterThan(AUDIBLE_THRESHOLD);
+}
+
+async function expectNeverHeard(page: Page, ms: number): Promise<void> {
+	const start = Date.now();
+	while (Date.now() - start < ms) {
+		expect(await maxHeard(page)).toBeLessThan(AUDIBLE_THRESHOLD);
+		await page.waitForTimeout(100);
+	}
+	expect(await maxHeard(page)).toBeLessThan(AUDIBLE_THRESHOLD);
+}
+
+async function joinWithMic(
+	page: Page,
+	joinUrl: string,
+	name: string,
+): Promise<void> {
+	await page.goto(joinUrl);
+	await page.getByLabel(/display name/i).fill(name);
+	await page.getByRole("button", { name: /^join$/i }).click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+}
+
+async function claimSeat(page: Page, seatNumber: number): Promise<void> {
+	const seat = page.locator(
+		`[data-testid="seat"][data-seat="${seatNumber}"]`,
+	);
+	await seat.getByRole("button").click();
+	await expect(seat).toHaveAttribute("data-occupied", "true");
+}
+
+async function waitForPair(
+	pageA: Page,
+	pageB: Page,
+	mode: Mode,
+): Promise<void> {
+	for (const page of [pageA, pageB]) {
+		await expect
+			.poll(
+				async () => {
+					const diag = await readCommsDiagnostics(page);
+					const peer = diag.peers[0];
+					if (!diag.hasMic || diag.peers.length !== 1 || !peer) return false;
+					return mode === "direct"
+						? peer.connectionState === "connected" && !peer.relayed
+						: peer.relayed;
+				},
+				{ timeout: 25_000 },
+			)
+			.toBe(true);
+	}
+}
+
+async function joinStorytellerToken(host: RunningHost): Promise<string> {
+	const res = await fetch(
+		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				name: "Rae",
+				role: "storyteller",
+				hostToken: host.hostToken,
+			}),
+		},
+	);
+	expect(res.ok).toBe(true);
+	const body = (await res.json()) as { token: string };
+	return body.token;
+}
+
+async function unseatSeat(
+	host: RunningHost,
+	token: string,
+	seatNumber: number,
+): Promise<void> {
+	const res = await fetch(
+		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/seats/remove`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({ seatNumber }),
+		},
+	);
+	expect(res.ok).toBe(true);
+}
+
+type Pair = {
+	host: RunningHost;
+	pageInes: Page;
+	pageTeo: Page;
+	errors: string[];
+	close: () => Promise<void>;
+};
+
+async function openPair(
+	browser: Browser,
+	mode: Mode,
+	tableName: string,
+): Promise<Pair> {
+	const host = await startHost({ name: tableName, seats: 6 });
+	const contexts: BrowserContext[] = [];
+	try {
+		for (let index = 0; index < 2; index += 1) {
+			const context = await browser.newContext({
+				viewport: { width: 1280, height: 800 },
+				permissions: ["microphone"],
+			});
+			await context.addInitScript(installAudioOutputProbe);
+			await context.addInitScript(installFakeMicTone);
+			if (mode === "relayed") {
+				await context.addInitScript(forceIceFailureScript);
+			}
+			contexts.push(context);
+		}
+		const [contextInes, contextTeo] = contexts;
+		if (!contextInes || !contextTeo) throw new Error("contexts missing");
+		const pageInes = await contextInes.newPage();
+		const pageTeo = await contextTeo.newPage();
+		const errors: string[] = [];
+		for (const page of [pageInes, pageTeo]) {
+			page.on("pageerror", (error) => errors.push(error.message));
+			page.on("console", (message) => {
+				if (message.type() === "error") errors.push(message.text());
+			});
+		}
+
+		await joinWithMic(pageInes, host.joinUrl, "Ines");
+		await joinWithMic(pageTeo, host.joinUrl, "Teo");
+		await claimSeat(pageTeo, 2);
+		await waitForPair(pageInes, pageTeo, mode);
+
+		return {
+			host,
+			pageInes,
+			pageTeo,
+			errors,
+			close: async () => {
+				for (const context of contexts) await context.close();
+				await host.stop();
+			},
+		};
+	} catch (error) {
+		for (const context of contexts) await context.close();
+		await host.stop();
+		throw error;
+	}
+}
+
+test.describe("seated-only audio", () => {
+	test.beforeAll(() => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
+	});
+
+	for (const mode of ["direct", "relayed"] as const) {
+		test.describe(`${mode} pairs`, () => {
+			test("an unseated player's tone is never heard while they hear a seated player", async ({
+				browser,
+			}) => {
+				test.setTimeout(45_000);
+				const pair = await openPair(browser, mode, `Unseated ${mode}`);
+				try {
+					// Ines is unseated: her tone must never be played by seated Teo.
+					await setFakeMicTone(pair.pageInes, true);
+					await resetHeard(pair.pageTeo);
+					await expectNeverHeard(pair.pageTeo, 1_500);
+					await setFakeMicTone(pair.pageInes, false);
+					await pair.pageInes.waitForTimeout(300);
+
+					// The same unseated Ines still hears seated Teo's tone.
+					await setFakeMicTone(pair.pageTeo, true);
+					await resetHeard(pair.pageInes);
+					await waitUntilHeard(pair.pageInes);
+					await setFakeMicTone(pair.pageTeo, false);
+
+					expect(pair.errors).toEqual([]);
+				} finally {
+					await pair.close();
+				}
+			});
+
+			test("a player's tone is heard after taking a seat and stops after leaving it again", async ({
+				browser,
+			}) => {
+				test.setTimeout(45_000);
+				const pair = await openPair(browser, mode, `Seat Toggle ${mode}`);
+				try {
+					await setFakeMicTone(pair.pageInes, true);
+
+					// Taking a seat makes Ines audible to Teo.
+					await claimSeat(pair.pageInes, 1);
+					await resetHeard(pair.pageTeo);
+					await waitUntilHeard(pair.pageTeo);
+
+					// Removing her seat unseats her mid-call; she must go quiet
+					// on Teo's screen without a reload.
+					const storytellerToken = await joinStorytellerToken(pair.host);
+					await unseatSeat(pair.host, storytellerToken, 1);
+					await expect(
+						pair.pageInes.getByText("Pick a seat", { exact: true }),
+					).toBeVisible();
+					await pair.pageInes.waitForTimeout(1_000);
+					await resetHeard(pair.pageTeo);
+					await expectNeverHeard(pair.pageTeo, 1_500);
+
+					expect(pair.errors).toEqual([]);
+				} finally {
+					await pair.close();
+				}
+			});
+		});
+	}
+});
