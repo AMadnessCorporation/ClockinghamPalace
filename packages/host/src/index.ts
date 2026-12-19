@@ -387,6 +387,8 @@ export type CommandType =
 	| "nomination.nominee"
 	| "nomination.no-nominator"
 	| "nomination.majority"
+	| "nomination.secret"
+	| "nomination.exile"
 	| "nomination.start"
 	| "nomination.close"
 	| "nomination.request"
@@ -456,6 +458,8 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "nomination.nominee", role: "storyteller" },
 	{ type: "nomination.no-nominator", role: "storyteller" },
 	{ type: "nomination.majority", role: "storyteller" },
+	{ type: "nomination.secret", role: "storyteller" },
+	{ type: "nomination.exile", role: "storyteller" },
 	{ type: "nomination.start", role: "storyteller" },
 	{ type: "nomination.close", role: "storyteller" },
 	{ type: "nomination.request", role: "player" },
@@ -622,6 +626,8 @@ const storytellerActionTypes = new Set([
 	"nomination.nominee",
 	"nomination.no-nominator",
 	"nomination.majority",
+	"nomination.secret",
+	"nomination.exile",
 	"nomination.start",
 	"nomination.close",
 	"nomination.turn-hand",
@@ -724,6 +730,16 @@ function describeStorytellerAction(
 	}
 	if (type === "nomination.majority") {
 		return `${actorName} changed the majority to ${String(payload.majority)}`;
+	}
+	if (type === "nomination.secret") {
+		return payload.enabled === true
+			? `${actorName} set the vote to secret`
+			: `${actorName} set the vote to open`;
+	}
+	if (type === "nomination.exile") {
+		return payload.enabled === true
+			? `${actorName} turned exile mode on`
+			: `${actorName} turned exile mode off`;
 	}
 	if (type === "nomination.start") {
 		return `${actorName} started the countdown`;
@@ -943,6 +959,7 @@ export function createTable(options: TableOptions = {}): Table {
 	let actualShrouds = new Map<number, boolean>();
 	let publishedShrouds = new Map<number, boolean>();
 	let ghostVoteUsed = new Map<number, true>();
+	let pendingGhostVotes = new Map<number, true>();
 	let seatAlignments = new Map<number, Alignment>();
 	let distributed = false;
 	let seatingLocked = false;
@@ -1021,6 +1038,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextActualShrouds = new Map<number, boolean>();
 		let nextPublishedShrouds = new Map<number, boolean>();
 		let nextGhostVoteUsed = new Map<number, true>();
+		let nextPendingGhostVotes = new Map<number, true>();
 		let nextAlignments = new Map<number, Alignment>();
 		let nextDistributed = false;
 		let nextSeatingLocked = false;
@@ -1151,6 +1169,7 @@ export function createTable(options: TableOptions = {}): Table {
 			swapMap(nextActualShrouds);
 			swapMap(nextPublishedShrouds);
 			swapMap(nextGhostVoteUsed);
+			swapMap(nextPendingGhostVotes);
 			swapMap(nextAlignments);
 			swapMap(nextAcknowledgements);
 			swapMap(nextNotices);
@@ -1195,6 +1214,7 @@ export function createTable(options: TableOptions = {}): Table {
 			nextActualShrouds = permuteMap(nextActualShrouds);
 			nextPublishedShrouds = permuteMap(nextPublishedShrouds);
 			nextGhostVoteUsed = permuteMap(nextGhostVoteUsed);
+			nextPendingGhostVotes = permuteMap(nextPendingGhostVotes);
 			nextAlignments = permuteMap(nextAlignments);
 			nextAcknowledgements = permuteMap(nextAcknowledgements);
 			nextNotices = permuteMap(nextNotices);
@@ -1304,6 +1324,8 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 				nextActualShrouds = shiftMap(nextActualShrouds);
 				nextPublishedShrouds = shiftMap(nextPublishedShrouds);
+				nextGhostVoteUsed = shiftMap(nextGhostVoteUsed);
+				nextPendingGhostVotes = shiftMap(nextPendingGhostVotes);
 				nextAlignments = shiftMap(nextAlignments);
 				nextAcknowledgements = shiftMap(nextAcknowledgements);
 				nextNotices = shiftMap(nextNotices);
@@ -1467,6 +1489,7 @@ export function createTable(options: TableOptions = {}): Table {
 					nextNominationRequests = [];
 					nextDayNominations = [];
 					nextDayHighest = null;
+					nextPendingGhostVotes = new Map();
 					nextPhase = "night";
 					nextGameStarted = true;
 				} else if (event.payload.phase === "day") {
@@ -1643,18 +1666,52 @@ export function createTable(options: TableOptions = {}): Table {
 					};
 					nextNominationRequests = [];
 				}
+			} else if (!staleNomination && event.type === "nomination.secret") {
+				const current = nextNomination as NominationState | null;
+				if (
+					current &&
+					!current.locked &&
+					typeof event.payload.enabled === "boolean"
+				) {
+					const next = { ...current };
+					if (event.payload.enabled) next.secret = true;
+					else delete next.secret;
+					nextNomination = next;
+				}
+			} else if (!staleNomination && event.type === "nomination.exile") {
+				const current = nextNomination as NominationState | null;
+				if (
+					current &&
+					!current.locked &&
+					typeof event.payload.enabled === "boolean"
+				) {
+					const next = { ...current };
+					if (event.payload.enabled) {
+						next.exile = true;
+						const allSeated = participants.filter(
+							(participant) =>
+								participant.role === "player" &&
+								participant.seatNumber !== null,
+						).length;
+						next.majority = Math.ceil(allSeated / 2);
+					} else {
+						delete next.exile;
+						const livingSeated = participants.filter(
+							(participant) =>
+								participant.role === "player" &&
+								participant.seatNumber !== null &&
+								!nextActualShrouds.has(participant.seatNumber as number),
+						).length;
+						next.majority = Math.ceil(livingSeated / 2);
+					}
+					nextNomination = next;
+				}
 			} else if (!staleNomination && event.type === "nomination.nominator") {
 				const current = nextNomination as NominationState | null;
 				if (current && !current.locked) {
 					const seatNumber = Number(event.payload.seatNumber);
 					if (Number.isInteger(seatNumber)) {
-						nextNomination = {
-							nominatorSeat: seatNumber,
-							nomineeSeat: current.nomineeSeat,
-							noNominator: current.noNominator,
-							majority: current.majority,
-							locked: current.locked,
-						};
+						nextNomination = { ...current, nominatorSeat: seatNumber };
 					}
 				}
 			} else if (!staleNomination && event.type === "nomination.nominee") {
@@ -1662,24 +1719,15 @@ export function createTable(options: TableOptions = {}): Table {
 				if (current && !current.locked) {
 					const seatNumber = Number(event.payload.seatNumber);
 					if (Number.isInteger(seatNumber)) {
-						nextNomination = {
-							nominatorSeat: current.nominatorSeat,
-							nomineeSeat: seatNumber,
-							noNominator: current.noNominator,
-							majority: current.majority,
-							locked: current.locked,
-						};
+						nextNomination = { ...current, nomineeSeat: seatNumber };
 					}
 				}
 			} else if (!staleNomination && event.type === "nomination.no-nominator") {
 				const current = nextNomination as NominationState | null;
 				if (current && !current.locked) {
 					nextNomination = {
-						nominatorSeat: current.nominatorSeat,
-						nomineeSeat: current.nomineeSeat,
+						...current,
 						noNominator: event.payload.enabled === true,
-						majority: current.majority,
-						locked: current.locked,
 					};
 				}
 			} else if (!staleNomination && event.type === "nomination.majority") {
@@ -1687,13 +1735,7 @@ export function createTable(options: TableOptions = {}): Table {
 				if (current && !current.locked) {
 					const majority = Number(event.payload.majority);
 					if (Number.isInteger(majority) && majority > 0) {
-						nextNomination = {
-							nominatorSeat: current.nominatorSeat,
-							nomineeSeat: current.nomineeSeat,
-							noNominator: current.noNominator,
-							majority,
-							locked: current.locked,
-						};
+						nextNomination = { ...current, majority };
 					}
 				}
 			} else if (!staleNomination && event.type === "nomination.threshold") {
@@ -1753,10 +1795,10 @@ export function createTable(options: TableOptions = {}): Table {
 						votes[seat] = { raised: false, counted: false };
 					}
 					nextNomination = {
-						nominatorSeat: current.nominatorSeat,
-						nomineeSeat: current.nomineeSeat,
-						noNominator: current.noNominator,
-						majority: current.majority,
+						...current,
+						...(current.ineligibleSeats
+							? { ineligibleSeats: [...current.ineligibleSeats] }
+							: {}),
 						locked: true,
 						votes,
 						sweepSeat: current.nomineeSeat,
@@ -1764,9 +1806,6 @@ export function createTable(options: TableOptions = {}): Table {
 						paused: false,
 						complete: false,
 						yesCount: 0,
-						...(current.ineligibleSeats
-							? { ineligibleSeats: [...current.ineligibleSeats] }
-							: {}),
 					};
 					nextVoteInterval = nextVotingSpeed;
 					nextVoteEpoch += 1;
@@ -1819,8 +1858,15 @@ export function createTable(options: TableOptions = {}): Table {
 						const countedVote: VoteSeatState = raised
 							? { raised: true, counted: true, count }
 							: { raised: false, counted: true };
-						if (raised && nextActualShrouds.has(seatNumber)) {
+						if (
+							raised &&
+							nextActualShrouds.has(seatNumber) &&
+							current.exile !== true
+						) {
 							nextGhostVoteUsed.set(seatNumber, true);
+							if (current.secret === true) {
+								nextPendingGhostVotes.set(seatNumber, true);
+							}
 						}
 						const complete = seatNumber === current.nomineeSeat;
 						nextNomination = {
@@ -1930,14 +1976,20 @@ export function createTable(options: TableOptions = {}): Table {
 				if (action === "return") {
 					const seatNumber = Number(event.payload.seatNumber);
 					nextGhostVoteUsed.delete(seatNumber);
+					nextPendingGhostVotes.delete(seatNumber);
 				} else if (action === "return-all") {
 					nextGhostVoteUsed.clear();
+					nextPendingGhostVotes.clear();
 				} else if (action === "move") {
 					const seatNumber = Number(event.payload.seatNumber);
 					const targetSeat = Number(event.payload.targetSeat);
 					if (nextGhostVoteUsed.has(seatNumber)) {
 						nextGhostVoteUsed.delete(seatNumber);
 						nextGhostVoteUsed.set(targetSeat, true);
+					}
+					if (nextPendingGhostVotes.has(seatNumber)) {
+						nextPendingGhostVotes.delete(seatNumber);
+						nextPendingGhostVotes.set(targetSeat, true);
 					}
 				}
 			} else if (event.type === "seat.unseat") {
@@ -1964,6 +2016,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextActualShrouds.delete(seatNumber);
 				nextPublishedShrouds.delete(seatNumber);
 				nextGhostVoteUsed.delete(seatNumber);
+				nextPendingGhostVotes.delete(seatNumber);
 				nextAlignments.delete(seatNumber);
 				nextAcknowledgements.delete(seatNumber);
 				nextNotices.delete(seatNumber);
@@ -2271,6 +2324,7 @@ export function createTable(options: TableOptions = {}): Table {
 		actualShrouds = nextActualShrouds;
 		publishedShrouds = nextPublishedShrouds;
 		ghostVoteUsed = nextGhostVoteUsed;
+		pendingGhostVotes = nextPendingGhostVotes;
 		seatAlignments = nextAlignments;
 		distributed = nextDistributed;
 		seatingLocked = nextSeatingLocked;
@@ -2784,6 +2838,16 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"nomination.secret": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.exile": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
 		"nomination.start": (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -4347,6 +4411,78 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"nomination.secret": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			if (typeof payload.enabled !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Choose whether the vote is secret.",
+				};
+			}
+			recordEvent(
+				"nomination.secret",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						enabled: payload.enabled,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.exile": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			if (typeof payload.enabled !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Choose whether this is an exile.",
+				};
+			}
+			recordEvent(
+				"nomination.exile",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						enabled: payload.enabled,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
 		"nomination.start": (participant, _payload, clientMessageId) => {
 			if (!nomination) {
 				return {
@@ -4696,6 +4832,7 @@ export function createTable(options: TableOptions = {}): Table {
 			}
 			if (
 				payload.raised === true &&
+				nomination.exile !== true &&
 				ghostVoteUsed.has(seatNumber)
 			) {
 				return {
@@ -5927,6 +6064,20 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "nomination.secret":
+					result = commandHandlers["nomination.secret"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.exile":
+					result = commandHandlers["nomination.exile"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "nomination.start":
 					result = commandHandlers["nomination.start"](
 						auth.participant,
@@ -6157,6 +6308,10 @@ export function createTable(options: TableOptions = {}): Table {
 					});
 				}
 			}
+			const visibleGhostVotes = new Map(ghostVoteUsed);
+			for (const seatNumber of pendingGhostVotes.keys()) {
+				visibleGhostVotes.delete(seatNumber);
+			}
 			const state: FullTableState = {
 				tableId,
 				gameId,
@@ -6171,7 +6326,7 @@ export function createTable(options: TableOptions = {}): Table {
 				locked,
 				grimoireAccess,
 				seatShrouds,
-				ghostVoteUsed,
+				ghostVoteUsed: visibleGhostVotes,
 				seatAlignments,
 				setup: { bag, bluffs },
 				distributed,
