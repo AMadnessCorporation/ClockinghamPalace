@@ -42,6 +42,13 @@ type SetupState = {
 	bluffs: Array<CharacterToken | null>;
 };
 
+type ReferenceCharacter = {
+	id: string;
+	name: string;
+	type: string;
+	ability: string;
+};
+
 type Reminder = {
 	id: string;
 	kind: "character" | "global" | "custom";
@@ -68,6 +75,8 @@ type PublicTableState = {
 	seatCount: number;
 	phase?: "day" | "night";
 	gameStarted?: boolean;
+	locked?: boolean;
+	grimoireAccess?: "ask" | "yes" | "no";
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -276,6 +285,15 @@ let redirecting = false;
 let boardObserver: ResizeObserver | null = null;
 let sidebarHidden = false;
 let sheetOpen = false;
+let voiceTab: "voice" | "text" = "voice";
+let rightPanelOpen = false;
+let rightPanelTab: "characters" | "night-order" = "night-order";
+let usersOpen = false;
+let referenceCharacters: ReferenceCharacter[] = [];
+let referenceLoaded = false;
+let referenceLoading = false;
+let latencyMs: number | null = null;
+let pingSentAt: number | null = null;
 let copyFeedback = false;
 let copyTimer: number | null = null;
 let notice: string | null = null;
@@ -332,6 +350,35 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 	} catch {
 		// Pack is only needed for the storyteller picker.
 	}
+}
+
+function ensureReferenceLoaded(): void {
+	if (!current || referenceLoaded || referenceLoading) return;
+	referenceLoading = true;
+	const tableId = current.state.tableId;
+	const token = current.token;
+	void (async () => {
+		try {
+			const res = await fetch(
+				`/api/tables/${encodeURIComponent(tableId)}/reference`,
+				{ headers: { Authorization: `Bearer ${token}` } },
+			);
+			if (!res.ok) return;
+			const body = (await res.json()) as {
+				characters?: ReferenceCharacter[];
+			};
+			if (current?.state.tableId !== tableId) return;
+			referenceCharacters = Array.isArray(body.characters)
+				? body.characters
+				: [];
+			referenceLoaded = true;
+			if (current && rightPanelTab === "characters") renderJoinedView();
+		} catch {
+			// The reference loads again the next time Characters is opened.
+		} finally {
+			referenceLoading = false;
+		}
+	})();
 }
 
 function clearTable(): void {
@@ -432,6 +479,12 @@ function reconnectIfSocketNotOpen(): void {
 	reconnectImmediately?.();
 }
 
+function requestLatencyPing(): void {
+	if (!socket || socket.readyState !== WebSocket.OPEN) return;
+	pingSentAt = Date.now();
+	socket.send(JSON.stringify({ type: "ping" }));
+}
+
 function handleSocketTunnelUpdate(tunnels: CommsTunnelAddresses): void {
 	updateTunnelCandidates(tunnels);
 	comms?.broadcastTunnelUpdate(tunnels);
@@ -515,6 +568,26 @@ function subscribe(tableId: string, token: string): void {
 					if (tunnels) updateTunnelCandidates(tunnels);
 					socketReady = true;
 					for (const frame of commandQueue.splice(0)) ws.send(frame);
+					pingSentAt = Date.now();
+					ws.send(JSON.stringify({ type: "ping" }));
+				}
+				if (message.type === "pong") {
+					if (pingSentAt !== null) {
+						latencyMs = Math.max(0, Math.round(Date.now() - pingSentAt));
+						pingSentAt = null;
+						if (current && usersOpen) {
+							const connection = table.querySelector<HTMLElement>(
+								".users-connection",
+							);
+							if (connection) {
+								connection.replaceChildren(
+									el("span", "connection-dot"),
+									`Connected · ${latencyMs} ms`,
+								);
+							}
+						}
+					}
+					return;
 				}
 				if (message.type === "tunnel_update") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
@@ -637,6 +710,15 @@ function startJoined(
 	leaveConfirm = false;
 	sidebarHidden = false;
 	sheetOpen = false;
+	voiceTab = "voice";
+	rightPanelOpen = false;
+	rightPanelTab = "night-order";
+	usersOpen = false;
+	referenceCharacters = [];
+	referenceLoaded = false;
+	referenceLoading = false;
+	latencyMs = null;
+	pingSentAt = null;
 	copyFeedback = false;
 	if (copyTimer !== null) window.clearTimeout(copyTimer);
 	copyTimer = null;
@@ -1066,53 +1148,6 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	}
 	panel.append(rooms);
 
-	const players = el("div", "players-card");
-	const playersHeader = el("div", "players-header");
-	playersHeader.append(el("strong", undefined, "Players"));
-	playersHeader.append(el("span", "muted", "▾"));
-	players.append(playersHeader);
-
-	const storytellers = state.participants.filter(
-		(p) => p.role === "storyteller",
-	);
-	const seatedPlayers = state.participants.filter(
-		(p) => p.role === "player" && p.seatNumber !== null,
-	);
-	const unseatedPlayers = state.participants.filter(
-		(p) => p.role === "player" && p.seatNumber === null,
-	);
-	const spectators = state.participants.filter((p) => p.role === "spectator");
-
-	const line = (label: string, names: string): HTMLElement => {
-		const row = el("div", "player-line");
-		row.append(el("span", "player-label", label));
-		row.append(el("span", "player-names", names || "—"));
-		return row;
-	};
-	players.append(
-		line(
-			"Storytellers",
-			storytellers.map((p) => p.name).join(", "),
-		),
-		line(
-			`Seated (${seatedPlayers.length})`,
-			seatedPlayers.map((p) => p.name).join(", "),
-		),
-		line(
-			"Not seated",
-			unseatedPlayers
-				.map((p) => (p.name === me.name ? `${p.name} (you)` : p.name))
-				.join(", "),
-		),
-		line(
-			"Spectators",
-			spectators
-				.map((p) => (p.name === me.name ? `${p.name} (you)` : p.name))
-				.join(", "),
-		),
-	);
-	panel.append(players);
-
 	const text = el("div", "text-section");
 	text.append(el("h3", "text-title", "Text"));
 	text.append(
@@ -1128,6 +1163,234 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	panel.append(text);
 
 	return panel;
+}
+
+function renderCharacterReference(state: PublicTableState): HTMLElement {
+	const reference = el("section", "character-reference");
+	reference.dataset.testid = "character-reference";
+	const header = el("div", "character-reference-header");
+	header.append(
+		el("h2", "character-reference-title", state.scriptName),
+		el(
+			"p",
+			"character-reference-hint",
+			"Scroll for every type, then Drifters",
+		),
+	);
+	reference.append(header);
+	const list = el("div", "character-reference-list");
+	list.dataset.testid = "character-reference-list";
+	for (const [type, headingText] of characterGroups) {
+		const group = el("section", "reference-group");
+		group.dataset.testid = "reference-group";
+		group.dataset.type = type;
+		group.append(el("h3", "reference-group-heading", headingText));
+		for (const character of referenceCharacters.filter(
+			(candidate) => candidate.type === type,
+		)) {
+			const entry = el("article", "reference-character");
+			entry.dataset.testid = "reference-character";
+			entry.dataset.characterId = character.id;
+			const icon = el(
+				"span",
+				`reference-character-icon team-${character.type}`,
+				initials(character.name),
+			);
+			icon.dataset.testid = "reference-character-icon";
+			icon.setAttribute("aria-hidden", "true");
+			const body = el("div", "reference-character-body");
+			body.append(
+				el("strong", "reference-character-name", character.name),
+				el("p", "reference-character-ability", character.ability),
+			);
+			entry.append(icon, body);
+			group.append(entry);
+		}
+		list.append(group);
+	}
+	reference.append(list);
+	return reference;
+}
+
+function renderRightPanel(state: PublicTableState): HTMLElement {
+	const panel = el("aside", "right-panel");
+	panel.dataset.testid = "right-panel";
+	const header = el("div", "right-panel-header");
+	const tabs = el("div", "right-panel-tabs");
+	const tabButton = (label: string, tab: "characters" | "night-order") => {
+		const button = el(
+			"button",
+			rightPanelTab === tab ? "right-tab active" : "right-tab",
+		);
+		button.type = "button";
+		button.dataset.tab = tab;
+		button.append(
+			el("span", undefined, label),
+			el("span", "key-hint", tab === "characters" ? "C" : "O"),
+		);
+		button.setAttribute("aria-pressed", String(rightPanelTab === tab));
+		button.addEventListener("click", () => {
+			rightPanelTab = tab;
+			rightPanelOpen = true;
+			if (tab === "characters") ensureReferenceLoaded();
+			renderJoinedView();
+		});
+		return button;
+	};
+	tabs.append(
+		tabButton("Characters", "characters"),
+		tabButton("Night order", "night-order"),
+	);
+	header.append(tabs);
+	panel.append(header);
+	if (rightPanelTab === "characters") {
+		panel.append(renderCharacterReference(state));
+	} else {
+		const placeholder = el("div", "night-order-placeholder");
+		placeholder.dataset.testid = "night-order-placeholder";
+		placeholder.append(
+			el("h2", undefined, "Night order"),
+			el("p", "muted", "The night order will appear here."),
+		);
+		panel.append(placeholder);
+	}
+	return panel;
+}
+
+function renderUsersOverlay(state: PublicTableState): HTMLElement {
+	const overlay = el("section", "users-overlay");
+	overlay.dataset.testid = "users-overlay";
+	overlay.setAttribute("role", "dialog");
+	overlay.setAttribute("aria-label", "Users");
+	const storyteller = current?.role === "storyteller";
+	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
+
+	const header = el("div", "users-overlay-header");
+	header.append(el("h2", "users-overlay-title", "Users"));
+	const close = el("button", "users-close");
+	close.type = "button";
+	close.append("Close ", el("span", "key-hint", "Esc"));
+	close.addEventListener("click", () => {
+		usersOpen = false;
+		renderJoinedView();
+	});
+	header.append(close);
+	overlay.append(header);
+
+	const row = (
+		testid: string | null,
+		label: string,
+		value: string | HTMLElement,
+	): HTMLElement => {
+		const line = el("div", "users-row");
+		if (testid) line.dataset.testid = testid;
+		line.append(el("span", "users-row-label", label));
+		const valueEl = el("span", "users-row-value");
+		if (typeof value === "string") valueEl.textContent = value;
+		else valueEl.append(value);
+		line.append(valueEl);
+		return line;
+	};
+	const detailRow = (cells: HTMLElement[], single = false): HTMLElement => {
+		const line = el(
+			"div",
+			single ? "users-detail-row single" : "users-detail-row",
+		);
+		line.append(...cells);
+		return line;
+	};
+
+	const tableValue = el("span", "users-table-value");
+	tableValue.append(el("span", undefined, state.name));
+	const copy = el("button", "users-copy-link", "Copy link");
+	copy.type = "button";
+	copy.dataset.action = "overlay-copy-link";
+	copy.addEventListener("click", () => {
+		if (navigator.clipboard?.writeText) {
+			void navigator.clipboard.writeText(joinLink).catch(() => {
+				// Clipboard blocked; the link stays available in the address bar.
+			});
+		}
+	});
+	tableValue.append(copy);
+	const tableRow = row("users-table", "Table", tableValue);
+
+	const details = el("div", "users-details");
+	if (storyteller) {
+		const grimoireAccess = state.grimoireAccess ?? "ask";
+		const grimoireLabel =
+			grimoireAccess === "yes"
+				? "Yes"
+				: grimoireAccess === "no"
+					? "No"
+					: "Ask";
+		details.append(
+			detailRow([
+				tableRow,
+				row("users-grimoire-access", "Grimoire access", grimoireLabel),
+			]),
+		);
+	} else {
+		details.append(detailRow([tableRow], true));
+	}
+	const connectionValue = el("span", "users-connection");
+	connectionValue.append(
+		el("span", "connection-dot"),
+		latencyMs === null ? "Connected · measuring" : `Connected · ${latencyMs} ms`,
+	);
+	details.append(
+		detailRow([
+			row("users-host-connection", "Host connection", connectionValue),
+			row("users-script", "Script", state.scriptName),
+		]),
+	);
+	const phase = state.phase ?? "day";
+	details.append(
+		detailRow([
+			row(
+				null,
+				"Joining",
+				state.locked ? "Locked" : "Open to new players",
+			),
+			row("users-phase", "Phase", phase === "night" ? "Night" : "Day"),
+		]),
+	);
+	overlay.append(details);
+
+	const groups: Array<[string, string, PublicParticipant["role"]]> = [
+		["storytellers", "Storytellers", "storyteller"],
+		["players", "Players", "player"],
+	];
+	if (storyteller) groups.push(["spectators", "Spectators", "spectator"]);
+	for (const [key, label, role] of groups) {
+		const members = state.participants.filter(
+			(participant) => participant.role === role,
+		);
+		const group = el("section", "users-group");
+		group.dataset.testid = `users-group-${key}`;
+		const heading = el("h3", "users-group-heading");
+		heading.append(
+			el("span", undefined, label),
+			el("span", "users-group-count", `· ${members.length}\u00a0`),
+		);
+		group.append(heading);
+		const chips = el("div", "users-chips");
+		for (const member of members) {
+			chips.append(el("span", "chip", member.name));
+		}
+		group.append(chips);
+		overlay.append(group);
+	}
+	if (!storyteller) {
+		overlay.append(
+			el(
+				"p",
+				"users-note",
+				"Spectators are listed here for storytellers only.",
+			),
+		);
+	}
+	return overlay;
 }
 
 function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
@@ -2253,6 +2516,8 @@ function renderJoinedView(): void {
 	if (sidebarHidden) view.classList.add("sidebar-hidden");
 	if (sheetOpen) view.classList.add("sheet-open");
 	if (setupOpen) view.classList.add("setup-view");
+	if (rightPanelOpen) view.classList.add("right-sheet-open");
+	if (rightPanelTab === "characters") ensureReferenceLoaded();
 
 	if (!setupOpen) {
 		const panel = renderVoicePanel(state, me);
@@ -2355,6 +2620,15 @@ function renderJoinedView(): void {
 		});
 		right.append(copy);
 	}
+	const users = el("button", "topbar-button", "Users");
+	users.type = "button";
+	users.dataset.testid = "open-users";
+	users.addEventListener("click", () => {
+		usersOpen = true;
+		requestLatencyPing();
+		renderJoinedView();
+	});
+	right.append(users);
 	topbar.append(right);
 	view.append(topbar);
 
@@ -2534,6 +2808,7 @@ function renderJoinedView(): void {
 		seatElements.push(seat);
 	}
 	view.append(board);
+	view.append(renderRightPanel(state));
 
 	if (me.role === "storyteller") {
 		if (reminderPopupSeat !== null) {
@@ -2586,26 +2861,50 @@ function renderJoinedView(): void {
 	}
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
+	if (usersOpen) view.append(renderUsersOverlay(state));
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
 	const tabDefs: Array<[string, boolean]> = [
-		["Board", !sheetOpen],
-		["Voice", sheetOpen],
-		["Text", false],
-		["Night order", false],
-		["Character", false],
+		["Board", !sheetOpen && !rightPanelOpen],
+		["Voice", sheetOpen && voiceTab === "voice"],
+		["Text", sheetOpen && voiceTab === "text"],
+		[
+			"Characters",
+			rightPanelOpen && rightPanelTab === "characters",
+		],
+		[
+			"Night order",
+			rightPanelOpen && rightPanelTab === "night-order",
+		],
 	];
 	for (const [label, active] of tabDefs) {
 		const tab = el("button", active ? "bottom-tab active" : "bottom-tab", label);
 		tab.type = "button";
 		tab.dataset.tab = label;
 		tab.addEventListener("click", () => {
-			if (label === "Voice") {
-				sheetOpen = true;
-				sidebarHidden = false;
-			} else if (label === "Board") {
+			if (label === "Board") {
 				sheetOpen = false;
+				rightPanelOpen = false;
+			} else if (label === "Voice") {
+				sheetOpen = true;
+				voiceTab = "voice";
+				rightPanelOpen = false;
+				sidebarHidden = false;
+			} else if (label === "Text") {
+				sheetOpen = true;
+				voiceTab = "text";
+				rightPanelOpen = false;
+				sidebarHidden = false;
+			} else if (label === "Characters") {
+				sheetOpen = false;
+				rightPanelOpen = true;
+				rightPanelTab = "characters";
+				ensureReferenceLoaded();
+			} else if (label === "Night order") {
+				sheetOpen = false;
+				rightPanelOpen = true;
+				rightPanelTab = "night-order";
 			}
 			renderJoinedView();
 		});
@@ -2760,6 +3059,10 @@ function closeOpenPopup(): boolean {
 		setupStep = null;
 		closed = true;
 	}
+	if (usersOpen) {
+		usersOpen = false;
+		closed = true;
+	}
 	if (leaveConfirm) {
 		leaveConfirm = false;
 		closed = true;
@@ -2836,6 +3139,27 @@ function handleKeymapAction(
 		case "shortcuts": {
 			event.preventDefault();
 			shortcutsOpen = !shortcutsOpen;
+			renderJoinedView();
+			return;
+		}
+		case "users": {
+			usersOpen = !usersOpen;
+			if (usersOpen) requestLatencyPing();
+			renderJoinedView();
+			return;
+		}
+		case "characters": {
+			rightPanelTab = "characters";
+			rightPanelOpen = true;
+			sheetOpen = false;
+			ensureReferenceLoaded();
+			renderJoinedView();
+			return;
+		}
+		case "night-order": {
+			rightPanelTab = "night-order";
+			rightPanelOpen = true;
+			sheetOpen = false;
 			renderJoinedView();
 			return;
 		}

@@ -120,6 +120,7 @@ export type PublicTableState = {
 	scriptName: string;
 	storytellerName: string | null;
 	seatCount: number;
+	locked?: boolean;
 	participants: PublicParticipant[];
 };
 
@@ -520,6 +521,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let seatReminders = new Map<number, SeatReminder[]>();
 	let phase: Phase = "day";
 	let gameStarted = false;
+	const locked = false;
+	const grimoireAccess: "ask" | "yes" | "no" = "ask";
 	let actualShrouds = new Map<number, boolean>();
 	let publishedShrouds = new Map<number, boolean>();
 	let seatAlignments = new Map<number, Alignment>();
@@ -2021,6 +2024,8 @@ export function createTable(options: TableOptions = {}): Table {
 				seatReminders,
 				phase,
 				gameStarted,
+				locked,
+				grimoireAccess,
 				seatShrouds,
 				seatAlignments,
 				setup: { bag, bluffs },
@@ -2039,12 +2044,15 @@ export function createTable(options: TableOptions = {}): Table {
 				storytellerName:
 					participants.find((p) => p.role === "storyteller")?.name ?? null,
 				seatCount,
-				participants: participants.map((p) => ({
-					name: p.name,
-					...(p.pronouns ? { pronouns: p.pronouns } : {}),
-					role: p.role,
-					seatNumber: p.seatNumber,
-				})),
+				locked,
+				participants: participants
+					.filter((p) => p.role !== "spectator")
+					.map((p) => ({
+						name: p.name,
+						...(p.pronouns ? { pronouns: p.pronouns } : {}),
+						role: p.role,
+						seatNumber: p.seatNumber,
+					})),
 			};
 		},
 		close() {

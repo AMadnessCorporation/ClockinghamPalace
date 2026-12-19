@@ -726,6 +726,7 @@ type PackCharacter = {
 	id: string;
 	name: string;
 	type: string;
+	ability: string;
 	reminders: string[];
 	globalReminders: string[];
 	setupModifier?: boolean;
@@ -746,6 +747,7 @@ function packCharacters(): PackCharacter[] {
 				id: string;
 				name: string;
 				team: string;
+				ability?: unknown;
 				reminders?: unknown;
 				globalReminders?: unknown;
 				setupModifier?: unknown;
@@ -755,6 +757,7 @@ function packCharacters(): PackCharacter[] {
 				id: raw.id,
 				name: raw.name,
 				type: raw.team,
+				ability: typeof raw.ability === "string" ? raw.ability : "",
 				reminders: Array.isArray(raw.reminders)
 					? raw.reminders.filter(
 							(item): item is string => typeof item === "string",
@@ -1055,6 +1058,27 @@ async function handler(
 					token: result.token,
 					participant: result.participant,
 					table: tableViewFor(result.token) ?? publicTableState(),
+				});
+				return;
+			}
+			if (
+				method === "GET" &&
+				segments.length === 4 &&
+				segments[3] === "reference"
+			) {
+				const token = bearerToken(req);
+				const session = token ? table.verifySession(token) : null;
+				if (!session) {
+					sendJson(res, 401, { error: "UNAUTHORIZED" });
+					return;
+				}
+				sendJson(res, 200, {
+					characters: packCharacters().map(({ id, name, type, ability }) => ({
+						id,
+						name,
+						type,
+						ability,
+					})),
 				});
 				return;
 			}
