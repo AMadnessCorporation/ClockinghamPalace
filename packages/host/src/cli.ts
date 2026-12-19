@@ -265,16 +265,19 @@ type ConnectedPeerInfo = {
 const peerInfo = new Map<string, ConnectedPeerInfo>();
 const roomOf = (peerId: string): string =>
 	peerInfo.get(peerId)?.room ?? "square";
-const seatedOf = (peerId: string): boolean => {
+const audibleOf = (peerId: string): boolean => {
 	const info = peerInfo.get(peerId);
 	if (!info) return false;
 	const session = table.verifySession(info.token);
-	return session?.role === "player" && session.seatNumber !== null;
+	return (
+		session?.role === "storyteller" ||
+		(session?.role === "player" && session.seatNumber !== null)
+	);
 };
 const applyCommsPolicy = (): void => {
 	signalingHub.setPolicy(
 		(listener, speaker) =>
-			roomOf(listener) === roomOf(speaker) && seatedOf(speaker),
+			roomOf(listener) === roomOf(speaker) && audibleOf(speaker),
 	);
 };
 const registerBlockedPairs = (peerId: string, name: string): void => {
