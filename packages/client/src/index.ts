@@ -421,6 +421,7 @@ let playerNightCharacterPickerOpen = false;
 let playerNightCustomOpen = false;
 let playerNightKnownCardIds = new Set<string>();
 let playerNightOpenRequested = new Set<string>();
+let pendingPlayerNightOpen = new Map<string, string[]>();
 let shortcutsOpen = false;
 let leaveConfirm = false;
 let pushToTalkTimer: number | null = null;
@@ -697,6 +698,19 @@ function subscribe(tableId: string, token: string): void {
 							nightCardAcked = true;
 						}
 					}
+					if (typeof message.clientMessageId === "string") {
+						const openCards = pendingPlayerNightOpen.get(
+							message.clientMessageId,
+						);
+						if (openCards) {
+							pendingPlayerNightOpen.delete(message.clientMessageId);
+							if (message.type === "reject") {
+								for (const cardId of openCards) {
+									playerNightOpenRequested.delete(cardId);
+								}
+							}
+						}
+					}
 					if (
 						typeof message.clientMessageId === "string" &&
 						message.clientMessageId === pendingPlayerNightReplyId
@@ -839,6 +853,12 @@ function subscribe(tableId: string, token: string): void {
 			}
 			pendingNightCardSendId = null;
 			pendingPlayerNightReplyId = null;
+			for (const cardIds of pendingPlayerNightOpen.values()) {
+				for (const cardId of cardIds) {
+					playerNightOpenRequested.delete(cardId);
+				}
+			}
+			pendingPlayerNightOpen = new Map();
 			if (!current || current.state.tableId !== tableId) return;
 			if (event.code === 4401) {
 				const leaving = current;
@@ -900,6 +920,7 @@ function startJoined(
 		(state.nightCards ?? []).map((card) => card.id),
 	);
 	playerNightOpenRequested = new Set();
+	pendingPlayerNightOpen = new Map();
 	playerNightPanelOpen =
 		role === "player" &&
 		(state.nightCards ?? []).some(
@@ -4631,6 +4652,7 @@ function renderJoinedView(): void {
 			const unopened = cards
 				.filter(
 					(card) =>
+						card.nightNumber === (state.nightNumber ?? 0) &&
 						card.status === "sent" &&
 						!playerNightOpenRequested.has(card.id),
 				)
@@ -4639,7 +4661,10 @@ function renderJoinedView(): void {
 				for (const cardId of unopened) {
 					playerNightOpenRequested.add(cardId);
 				}
-				sendCommand("night-card.open", { cardIds: unopened });
+				const clientMessageId = sendCommand("night-card.open", {
+					cardIds: unopened,
+				});
+				pendingPlayerNightOpen.set(clientMessageId, unopened);
 			}
 		}
 	}
