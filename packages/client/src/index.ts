@@ -117,6 +117,7 @@ type PublicTableState = {
 	joinUrl?: string;
 	conversations?: ChatConversationView[];
 	requests?: ChatRequestView[];
+	rooms?: string[];
 };
 
 type Session = PublicParticipant & { tableId: string; seatId: string };
@@ -362,12 +363,24 @@ let pushToTalkHeld = false;
 let chatIconsOpen = false;
 let whisperComposer: { name: string } | null = null;
 let conversationAddMenuOpen = false;
+let recallActive = false;
 
 function pushToTalkEnabled(): boolean {
 	try {
 		return window.localStorage.getItem("clockingham:push-to-talk") === "true";
 	} catch {
 		return false;
+	}
+}
+
+function hearSquareQuietlyEnabled(): boolean {
+	try {
+		return (
+			window.localStorage.getItem("clockingham:hear-square-quietly") !==
+			"false"
+		);
+	} catch {
+		return true;
 	}
 }
 
@@ -583,6 +596,7 @@ function subscribe(tableId: string, token: string): void {
 					signal?: unknown;
 					allowedPeers?: string[];
 					sendPeers?: string[];
+					quietPeers?: string[];
 					codec?: unknown;
 					sampleRate?: unknown;
 					data?: unknown;
@@ -615,8 +629,19 @@ function subscribe(tableId: string, token: string): void {
 					if (tunnels) updateTunnelCandidates(tunnels);
 					socketReady = true;
 					for (const frame of commandQueue.splice(0)) ws.send(frame);
+					ws.send(
+						JSON.stringify({
+							type: "preferences",
+							hearSquareQuietly: hearSquareQuietlyEnabled(),
+						}),
+					);
 					pingSentAt = Date.now();
 					ws.send(JSON.stringify({ type: "ping" }));
+				}
+				if (message.type === "recall") {
+					recallActive = true;
+					renderJoinedView();
+					return;
 				}
 				if (message.type === "pong") {
 					if (pingSentAt !== null) {
@@ -661,6 +686,7 @@ function subscribe(tableId: string, token: string): void {
 					comms.handlePolicy(
 						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
 						Array.isArray(message.sendPeers) ? message.sendPeers : undefined,
+						Array.isArray(message.quietPeers) ? message.quietPeers : undefined,
 					);
 					return;
 				}
@@ -758,6 +784,7 @@ function startJoined(
 	chatIconsOpen = false;
 	whisperComposer = null;
 	conversationAddMenuOpen = false;
+	recallActive = false;
 	sidebarHidden = false;
 	sheetOpen = false;
 	voiceTab = "voice";
@@ -1307,7 +1334,8 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		state.conversations?.some(
 			(conversation) => conversation.current === true,
 		) ?? false;
-	if (!inConversation) {
+	const myRoom = me.room ?? "square";
+	if (!inConversation && myRoom === "square") {
 		const square = el("div", "square-card");
 		square.dataset.testid = "square-card";
 		square.append(
@@ -1348,21 +1376,30 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 
 	panel.append(el("h3", "section-title", "Rooms"));
 	const rooms = el("div", "rooms");
-	const myRoom = me.room ?? "square";
 	const roomRow = (room: string, label: string) => {
 		const row = el("button", "room-row");
 		row.type = "button";
 		row.dataset.action = `room-${room}`;
-		const count = state.participants.filter((p) => p.room === room).length;
+		const members = state.participants
+			.filter(
+				(p) =>
+					p.role !== "spectator" &&
+					(p.room ?? "square") === room,
+			)
+			.map((p) => p.name);
 		row.append(
 			el("span", undefined, label),
-			el("span", "muted", count > 0 ? String(count) : "empty"),
+			el(
+				"span",
+				"muted",
+				members.length > 0 ? members.join(", ") : "empty",
+			),
 		);
 		row.addEventListener("click", () => sendRoom(room));
 		return row;
 	};
 	if (myRoom !== "square") rooms.append(roomRow("square", "Town square"));
-	for (const room of ["Tavern", "Orchard", "Mill", "Chapel"]) {
+	for (const room of state.rooms ?? []) {
 		rooms.append(roomRow(room, room));
 	}
 	panel.append(rooms);
@@ -3323,6 +3360,17 @@ function focusSelectorFor(node: Element | null): string | null {
 	return null;
 }
 
+function renderRecallIndicator(): HTMLElement {
+	const indicator = el(
+		"div",
+		"recall-indicator",
+		"Gong — Return to the town square",
+	);
+	indicator.dataset.testid = "recall-indicator";
+	indicator.setAttribute("role", "status");
+	return indicator;
+}
+
 function renderJoinedView(): void {
 	if (!current) return;
 	const state = current.state;
@@ -3477,6 +3525,7 @@ function renderJoinedView(): void {
 
 	if (setupOpen) {
 		view.append(renderSetupScreen(state));
+		if (recallActive) view.append(renderRecallIndicator());
 		table.append(view);
 		return;
 	}
@@ -3573,6 +3622,10 @@ function renderJoinedView(): void {
 			const isMine = occupant.name === me.name && me.role === "player";
 			if (isMine) {
 				tile.classList.add("mine");
+			}
+			if (occupant.room && occupant.room !== "square") {
+				tile.dataset.dimmed = "true";
+				tile.classList.add("dimmed");
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			if (me.role === "storyteller") {
@@ -3873,6 +3926,7 @@ function renderJoinedView(): void {
 		toast.setAttribute("role", "alert");
 		view.append(toast);
 	}
+	if (recallActive) view.append(renderRecallIndicator());
 
 	table.append(view);
 	layoutSeats(board, seatElements);
@@ -4176,6 +4230,11 @@ function handleKeymapAction(
 			sendCommand("phase.set", { phase: next });
 			return;
 		}
+		case "recall":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			sendCommand("recall.gong", {});
+			return;
 		case "shortcuts": {
 			event.preventDefault();
 			shortcutsOpen = !shortcutsOpen;

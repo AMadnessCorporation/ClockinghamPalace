@@ -211,7 +211,12 @@ type CommsMessage =
 			peers: string[];
 	  }
 	| { type: "comms_peers"; peers: string[] }
-	| { type: "comms_policy"; allowedPeers: string[]; sendPeers?: string[] }
+	| {
+			type: "comms_policy";
+			allowedPeers: string[];
+			sendPeers?: string[];
+			quietPeers?: string[];
+	  }
 	| { type: "comms_signal"; from: string; signal: SignalPayload }
 	| ({ type: "comms_audio"; from: string } & CommsAudioFrame);
 
@@ -297,7 +302,10 @@ export type SignalingHub = {
 	addPeer: (send: (message: CommsMessage) => void) => string;
 	removePeer: (peerId: string) => void;
 	setPolicy: (
-		canHear: (listenerPeerId: string, speakerPeerId: string) => boolean,
+		canHear: (
+			listenerPeerId: string,
+			speakerPeerId: string,
+		) => boolean | "quiet",
 	) => void;
 	blockDirectPair: (peerA: string, peerB: string) => void;
 	relaySignal: (fromPeerId: string, toPeerId: string, signal: unknown) => boolean;
@@ -313,7 +321,12 @@ export function createSignalingHub({
 	const pendingPeers = new Map<string, (message: CommsMessage) => void>();
 	const blockedPairs = new Set<string>();
 	const lastPolicy = new Map<string, string>();
-	let policy: ((fromPeerId: string, toPeerId: string) => boolean) | null = null;
+	let policy:
+		| ((
+				listenerPeerId: string,
+				speakerPeerId: string,
+		  ) => boolean | "quiet")
+		| null = null;
 
 	const peerListFor = (forPeerId: string): string[] =>
 		[...peers.keys()].filter((id) => id !== forPeerId);
@@ -325,12 +338,15 @@ export function createSignalingHub({
 		if (!policy) return;
 		for (const [peerId, send] of peers) {
 			const allowedPeers = peerListFor(peerId).filter((other) =>
-				policy?.(peerId, other),
+				Boolean(policy?.(peerId, other)),
+			);
+			const quietPeers = peerListFor(peerId).filter(
+				(other) => policy?.(peerId, other) === "quiet",
 			);
 			const sendPeers = peerListFor(peerId).filter((other) =>
-				policy?.(other, peerId),
+				Boolean(policy?.(other, peerId)),
 			);
-			const key = JSON.stringify([allowedPeers, sendPeers]);
+			const key = JSON.stringify([allowedPeers, sendPeers, quietPeers]);
 			if (lastPolicy.get(peerId) === key) continue;
 			lastPolicy.set(peerId, key);
 			const sameSend =
@@ -340,6 +356,7 @@ export function createSignalingHub({
 				type: "comms_policy",
 				allowedPeers,
 				...(sameSend ? {} : { sendPeers }),
+				...(quietPeers.length > 0 ? { quietPeers } : {}),
 			});
 		}
 	};
