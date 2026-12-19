@@ -529,6 +529,26 @@
 			.vote-speed-label {
 				white-space: nowrap;
 			}
+			.toolbar-more-menu {
+				position: fixed;
+				top: 60px;
+				right: 14px;
+				z-index: 70;
+				display: flex;
+				flex-direction: column;
+				gap: 2px;
+				min-width: 180px;
+				max-height: calc(100vh - 80px);
+				overflow-y: auto;
+				padding: 6px;
+				border-radius: 10px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.toolbar-more-menu .topbar-button {
+				width: 100%;
+			}
 
 			.board {
 				grid-column: 2;
@@ -3156,6 +3176,16 @@
 					width: 100%;
 					justify-content: flex-start;
 					font-size: 11.5px;
+				}
+				.topbar.phone-storyteller {
+					flex-wrap: nowrap;
+					align-items: center;
+				}
+				.topbar.phone-storyteller .topbar-right {
+					width: auto;
+					margin-left: auto;
+					flex-wrap: nowrap;
+					justify-content: flex-end;
 				}
 				.join-link {
 					flex-basis: 100%;
