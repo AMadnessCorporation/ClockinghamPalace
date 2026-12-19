@@ -1,9 +1,28 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
+
+type RootPackage = {
+	workspaces?: string[];
+	scripts?: Record<string, string>;
+	engines?: { node?: string };
+};
+
+function readRootPackage(): RootPackage {
+	return JSON.parse(
+		readFileSync(resolve(root, "package.json"), "utf8"),
+	) as RootPackage;
+}
 
 describe("repo workspaces and build", () => {
 	const expectedWorkspaces = [
@@ -13,9 +32,7 @@ describe("repo workspaces and build", () => {
 	];
 
 	it("declares engine, host, and client workspaces with build scripts", () => {
-		const rootPkg = JSON.parse(
-			readFileSync(resolve(root, "package.json"), "utf8"),
-		) as { workspaces?: string[] };
+		const rootPkg = readRootPackage();
 
 		expect(rootPkg.workspaces).toEqual(
 			expect.arrayContaining(expectedWorkspaces),
@@ -45,5 +62,107 @@ describe("repo workspaces and build", () => {
 		expect(existsSync(configPath)).toBe(true);
 		const configText = readFileSync(configPath, "utf8");
 		expect(configText).toContain("tests/baselines");
+	});
+
+	it("declares Node 22.5 or newer in root package.json engines", () => {
+		expect(readRootPackage().engines?.node).toBe(">=22.5");
+	});
+
+	it("defines a root start script that runs the host with the tunnel on", () => {
+		const start = readRootPackage().scripts?.start;
+		expect(start).toBeTruthy();
+		expect(start).toMatch(/packages\/host\/dist\/cli\.js/);
+		expect(start).toMatch(/--tunnel/);
+	});
+
+	it("host prints a clear message and exits on an older Node instead of crashing on node:sqlite", () => {
+		const dir = mkdtempSync(join(tmpdir(), "old-node-"));
+		try {
+			const preload = join(dir, "old-node.mjs");
+			writeFileSync(
+				preload,
+				`import { registerHooks } from "node:module";
+Object.defineProperty(process.versions, "node", { value: "22.4.0" });
+registerHooks({
+	resolve(specifier, context, nextResolve) {
+		if (specifier === "node:sqlite") {
+			throw new Error("Cannot find module 'node:sqlite'");
+		}
+		return nextResolve(specifier, context);
+	},
+});
+`,
+			);
+			const res = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					preload,
+					resolve(root, "packages", "host", "dist", "cli.js"),
+					"--port",
+					"0",
+				],
+				{ cwd: root, encoding: "utf8", timeout: 15_000 },
+			);
+			expect(res.error).toBeUndefined();
+			expect(res.signal).toBeNull();
+			const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+			expect(res.status).not.toBe(0);
+			expect(output).toMatch(/Node/i);
+			expect(output).toMatch(/22\.5/);
+			expect(output).not.toContain("Cannot find module 'node:sqlite'");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("README run instructions", () => {
+	const readme = () => readFileSync(resolve(root, "README.md"), "utf8");
+
+	it("explains the project and its requirements", () => {
+		const text = readme();
+		expect(text).toMatch(/Clockingham\s*Palace/i);
+		expect(text).toMatch(/storyteller/i);
+		expect(text).toMatch(/social deduction/i);
+		expect(text).toMatch(/22\.5/);
+		expect(text).toMatch(/cloudflared/i);
+		expect(text).toMatch(/\bssh\b/i);
+		expect(text).toMatch(/no account|without an account/i);
+	});
+
+	it("names the start script and the commands before it", () => {
+		const text = readme();
+		expect(text).toContain("npm ci");
+		expect(text).toContain("npm run build");
+		expect(text).toMatch(/npm (run )?start/);
+	});
+
+	it("documents the flags, TURN options, links and phone joining", () => {
+		const text = readme();
+		for (const flag of [
+			"--port",
+			"--data-dir",
+			"--name",
+			"--seats",
+			"--stun",
+			"--turn-url",
+			"--turn-user",
+			"--turn-pass",
+		]) {
+			expect(text, flag).toContain(flag);
+		}
+		for (const envName of [
+			"TURN_URLS",
+			"TURN_USERNAME",
+			"TURN_CREDENTIAL",
+			"TURN_KEY_ID",
+			"TURN_KEY_API_TOKEN",
+		]) {
+			expect(text, envName).toContain(envName);
+		}
+		expect(text).toContain("Join link");
+		expect(text).toContain("Host link");
+		expect(text).toMatch(/phone/i);
 	});
 });
