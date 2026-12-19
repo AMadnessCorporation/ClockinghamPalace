@@ -9,6 +9,7 @@ import {
 	type CharacterToken,
 	type CharacterType,
 	type FullTableState,
+	type NightCardState,
 	type Phase,
 	type ProjectedTableView,
 	projectTableView,
@@ -176,7 +177,9 @@ type SeatError = {
 		| "INVALID_ALIGNMENT"
 		| "INVALID_SLOT"
 		| "INVALID_SEATING"
-		| "SEATING_LOCKED";
+		| "SEATING_LOCKED"
+		| "INVALID_RECIPIENT"
+		| "INVALID_MESSAGE";
 	message: string;
 };
 
@@ -230,6 +233,7 @@ export type CommandType =
 	| "phase.set"
 	| "seat.wake"
 	| "recall.gong"
+	| "night-card.send"
 	| "shroud.set"
 	| "alignment.set"
 	| "seat.unseat"
@@ -261,6 +265,7 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "phase.set", role: "storyteller" },
 	{ type: "seat.wake", role: "storyteller" },
 	{ type: "recall.gong", role: "storyteller" },
+	{ type: "night-card.send", role: "storyteller" },
 	{ type: "shroud.set", role: "storyteller" },
 	{ type: "alignment.set", role: "storyteller" },
 	{ type: "seat.unseat", role: "storyteller" },
@@ -308,6 +313,8 @@ export type CommandResult =
 				| "INVALID_SLOT"
 				| "INVALID_SEATING"
 				| "SEATING_LOCKED"
+				| "INVALID_RECIPIENT"
+				| "INVALID_MESSAGE"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -368,6 +375,7 @@ const storytellerActionTypes = new Set([
 	"reminder.remove",
 	"phase.set",
 	"seat.wake",
+	"night-card.send",
 	"shroud.set",
 	"alignment.set",
 	"seat.unseat",
@@ -423,6 +431,9 @@ function describeStorytellerAction(
 			? payload.seatNumbers.join(", ")
 			: "";
 		return `${actorName} woke seat(s) ${seats}`;
+	}
+	if (type === "night-card.send") {
+		return `${actorName} sent a night card`;
 	}
 	if (type === "shroud.set") {
 		return `${actorName} changed the shroud on seat ${String(payload.seatNumber)}`;
@@ -584,6 +595,7 @@ export function createTable(options: TableOptions = {}): Table {
 	let awakeSeats = new Map<number, string>();
 	let lastWokenSeat: number | null = null;
 	let nightNumber = 0;
+	let nightCards: NightCardState[] = [];
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let kickedUntil = new Map<string, number>();
@@ -635,6 +647,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextAwakeSeats = new Map<number, string>();
 		let nextLastWokenSeat: number | null = null;
 		let nextNightNumber = 0;
+		const nextNightCards: NightCardState[] = [];
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
 		const nextKicked = new Map<string, number>();
@@ -1012,6 +1025,28 @@ export function createTable(options: TableOptions = {}): Table {
 						nextLastWokenSeat = seatNumber;
 					}
 				}
+			} else if (event.type === "night-card.send") {
+				const recipientPlayerIds = Array.isArray(
+					event.payload.recipientPlayerIds,
+				)
+					? event.payload.recipientPlayerIds.filter(
+							(value): value is string => typeof value === "string",
+						)
+					: [];
+				const message = Array.isArray(event.payload.message)
+					? event.payload.message
+					: [];
+				if (recipientPlayerIds.length > 0 && message.length > 0) {
+					nextNightCards.push({
+						id: `card-${event.seq}`,
+						nightNumber:
+							typeof event.payload.nightNumber === "number"
+								? event.payload.nightNumber
+								: nextNightNumber,
+						recipientPlayerIds,
+						message,
+					});
+				}
 			} else if (event.type === "shroud.set") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const shrouded = event.payload.shrouded === true;
@@ -1130,6 +1165,7 @@ export function createTable(options: TableOptions = {}): Table {
 		awakeSeats = nextAwakeSeats;
 		lastWokenSeat = nextLastWokenSeat;
 		nightNumber = nextNightNumber;
+		nightCards = nextNightCards;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		kickedUntil = nextKicked;
@@ -1309,6 +1345,11 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => SeatActionResult;
 		"recall.gong": () => SeatActionResult;
+		"night-card.send": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
 		"shroud.set": (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -1911,6 +1952,72 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"recall.gong": () => ({ ok: true }),
+		"night-card.send": (participant, payload, clientMessageId) => {
+			const rawNames = payload.recipientNames;
+			if (
+				!Array.isArray(rawNames) ||
+				rawNames.length === 0 ||
+				!rawNames.every((name) => typeof name === "string")
+			) {
+				return {
+					ok: false,
+					code: "INVALID_RECIPIENT",
+					message: "Choose one or more seated players.",
+				};
+			}
+			const recipients: Participant[] = [];
+			for (const name of rawNames as string[]) {
+				const recipient = participants.find(
+					(p) =>
+						p.role === "player" &&
+						p.seatNumber !== null &&
+						p.name === name,
+				);
+				if (!recipient) {
+					return {
+						ok: false,
+						code: "INVALID_RECIPIENT",
+						message: "Choose one or more seated players.",
+					};
+				}
+				if (!recipients.some((p) => p.seatId === recipient.seatId)) {
+					recipients.push(recipient);
+				}
+			}
+			const rawMessage = payload.message;
+			if (
+				!Array.isArray(rawMessage) ||
+				rawMessage.length === 0 ||
+				!rawMessage.every(
+					(item) =>
+						typeof item === "object" &&
+						item !== null &&
+						!Array.isArray(item),
+				)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_MESSAGE",
+					message: "Write a message to send.",
+				};
+			}
+			const recipientPlayerIds = recipients.map((p) => p.seatId);
+			recordEvent(
+				"night-card.send",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						recipientPlayerIds,
+						message: rawMessage,
+						nightNumber,
+					},
+					clientMessageId,
+				),
+				["storyteller", "grimoire-access-spectators", ...recipientPlayerIds],
+			);
+			return { ok: true };
+		},
 		"shroud.set": (participant, payload, clientMessageId) => {
 			const seatNumber = payload.seatNumber as number;
 			if (
@@ -2444,6 +2551,13 @@ export function createTable(options: TableOptions = {}): Table {
 				case "recall.gong":
 					result = commandHandlers["recall.gong"]();
 					break;
+				case "night-card.send":
+					result = commandHandlers["night-card.send"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "shroud.set":
 					result = commandHandlers["shroud.set"](
 						auth.participant,
@@ -2599,6 +2713,7 @@ export function createTable(options: TableOptions = {}): Table {
 				awakeSeats,
 				lastWokenSeat,
 				nightNumber,
+				nightCards,
 			};
 			return projectTableView(state, {
 				role: session.role,
