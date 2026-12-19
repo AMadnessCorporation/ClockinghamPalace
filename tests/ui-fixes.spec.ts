@@ -150,15 +150,21 @@ type PackCharacter = {
 	night?: { first?: number; other?: number };
 };
 
-function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
+function readPackCharacters(): Array<PackCharacter & { team: string }> {
 	const dir = resolve(root, "packs", "issues-arising", "characters");
 	return readdirSync(dir)
 		.filter((file) => file.endsWith(".json"))
 		.sort()
 		.map(
 			(file) =>
-				JSON.parse(readFileSync(resolve(dir, file), "utf8")) as PackCharacter,
-		)
+				JSON.parse(
+					readFileSync(resolve(dir, file), "utf8"),
+				) as PackCharacter & { team: string },
+		);
+}
+
+function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
+	return readPackCharacters()
 		.filter((character) => {
 			const value = character.night?.[type];
 			return typeof value === "number" && value > 0;
@@ -167,6 +173,22 @@ function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 			const diff = (a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
+}
+
+function expectedPickerCharacterIds(): string[] {
+	const groups: ReadonlyArray<[string, string]> = [
+		["innocent", "Innocents"],
+		["stranger", "Strangers"],
+		["henchman", "Henchmen"],
+		["boss-monster", "Boss Monsters"],
+		["drifter", "Drifters"],
+	];
+	const characters = readPackCharacters();
+	return groups.flatMap(([type]) =>
+		characters
+			.filter((character) => character.team === type)
+			.map((character) => character.id),
+	);
 }
 
 async function expectBoardDirectLabelsContrast(page: Page): Promise<void> {
@@ -1291,29 +1313,71 @@ test.describe("M1i.1 UI fixes", () => {
 			const inesOtherIds = await otherIds(ines.page);
 			expect(inesOtherIds).toEqual(stOtherIds);
 
-			// Back to First night to add private guesses under roles.
+			// No "Guess a name" box: guessing works by tapping another player's token.
 			await inesOrder.getByTestId("night-order-tab-first").click();
 			await expect(
 				inesOrder.getByTestId("night-order-tab-first"),
 			).toHaveAttribute("aria-pressed", "true");
-			const addGuess = async (characterId: string, name: string) => {
-				const step = inesOrder.locator(
-					`[data-testid="night-order-step"][data-character-id="${characterId}"]`,
-				);
-				const input = step.getByTestId("night-order-guess-input");
-				await expect(input, `${characterId} guess input`).toBeVisible();
-				await input.fill(name);
-				await input.press("Enter");
-				await expect(
-					step
-						.getByTestId("night-order-guess")
-						.filter({ hasText: new RegExp(`^${name}$`) }),
-				).toBeVisible();
+			await expect(inesOrder.locator("input")).toHaveCount(0);
+			await expect(ines.page.getByPlaceholder("Guess a name")).toHaveCount(0);
+			await expect(ines.page.getByLabel("Guess a name")).toHaveCount(0);
+			await expect(
+				ines.page.getByTestId("night-order-guess-input"),
+			).toHaveCount(0);
+			await expect(stOrder.locator("input")).toHaveCount(0);
+
+			const picker = ines.page.getByTestId("guess-picker");
+			const guessSeat = async (seatNumber: number, characterId: string) => {
+				await seatLocator(ines.page, seatNumber)
+					.getByTestId("guess-token")
+					.click();
+				await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+				await expect(picker).toBeVisible();
+				await picker
+					.locator(
+						`[data-testid="character-option"][data-character-id="${characterId}"]`,
+					)
+					.click();
+				await expect(picker).toHaveCount(0);
 			};
 			const wsSentMark = ines.capture.wsSent.length;
-			await addGuess("clairvoyant", "Odile");
-			await addGuess("clairvoyant", "Juno");
-			await addGuess("toxin-mixer", "Bram");
+			const stMark = st.capture.wsFrames.length;
+			const teoMark = teo.capture.wsFrames.length;
+
+			// Tapping Odile's token opens the shared, grouped character picker.
+			await seatLocator(ines.page, 5).getByTestId("guess-token").click();
+			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(picker).toBeVisible();
+			await expect(picker).toHaveAttribute("role", "dialog");
+			const pickerLayout = await picker.evaluate((element) => ({
+				hasCharacterPicker:
+					element.querySelector(".character-picker") !== null,
+				groups: Array.from(
+					element.querySelectorAll(".character-group-heading"),
+				).map((heading) => heading.textContent?.trim()),
+				options: Array.from(
+					element.querySelectorAll<HTMLElement>(
+						'[data-testid="character-option"]',
+					),
+				).map((option) => option.dataset.characterId),
+			}));
+			expect(pickerLayout.hasCharacterPicker).toBe(true);
+			expect(pickerLayout.groups).toEqual([
+				"Innocents",
+				"Strangers",
+				"Henchmen",
+				"Boss Monsters",
+				"Drifters",
+			]);
+			expect(pickerLayout.options).toEqual(expectedPickerCharacterIds());
+			await picker
+				.locator(
+					'[data-testid="character-option"][data-character-id="clairvoyant"]',
+				)
+				.click();
+			await expect(picker).toHaveCount(0);
+			await guessSeat(2, "clairvoyant");
+			await guessSeat(4, "toxin-mixer");
 			const clairvoyantStep = inesOrder.locator(
 				'[data-testid="night-order-step"][data-character-id="clairvoyant"]',
 			);
@@ -1327,6 +1391,15 @@ test.describe("M1i.1 UI fixes", () => {
 					)
 					.getByTestId("night-order-guess"),
 			).toHaveText(["Bram"]);
+			await expect(
+				seatLocator(ines.page, 5).getByTestId("claim-marker"),
+			).toHaveText("claim: Clairvoyant");
+			await expect(
+				seatLocator(ines.page, 2).getByTestId("claim-marker"),
+			).toHaveText("claim: Clairvoyant");
+			await expect(
+				seatLocator(ines.page, 4).getByTestId("claim-marker"),
+			).toHaveText("claim: Toxin Mixer");
 
 			// Guesses persist across a tab round-trip and never leave this player's view.
 			await inesOrder.getByTestId("night-order-tab-other").click();
@@ -1345,6 +1418,7 @@ test.describe("M1i.1 UI fixes", () => {
 				.getByTestId("night-order");
 			await expect(teoOrder).toBeVisible();
 			await expect(teoOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			await expect(teo.page.getByTestId("claim-marker")).toHaveCount(0);
 			const teoText = await teoOrder.innerText();
 			for (const guessed of ["Odile", "Juno", "Bram"]) {
 				expect(teoText).not.toContain(guessed);
@@ -1354,9 +1428,18 @@ test.describe("M1i.1 UI fixes", () => {
 				expect(stText).not.toContain(guessed);
 			}
 			await expect(stOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			await expect(st.page.getByTestId("claim-marker")).toHaveCount(0);
+			await expect(st.page.getByTestId("guess-token")).toHaveCount(0);
 			const sentAfterMark = ines.capture.wsSent.slice(wsSentMark).join("\n");
 			for (const guessed of ["Odile", "Juno", "Bram"]) {
 				expect(sentAfterMark).not.toContain(guessed);
+			}
+			expect(sentAfterMark).not.toMatch(/claim|guess/i);
+			for (const frame of [
+				st.capture.wsFrames.slice(stMark).join("\n"),
+				teo.capture.wsFrames.slice(teoMark).join("\n"),
+			]) {
+				expect(frame).not.toMatch(/claim\s*:|"claim"|"guess"/i);
 			}
 
 			// Leak check: the player's night-order view carries no in-play or holder data.
@@ -1375,6 +1458,108 @@ test.describe("M1i.1 UI fixes", () => {
 				/"inPlay"|"in-play"|"holder"|"holders"|"wokenBy"|"lastWokenSeat"/i,
 			);
 			for (const joined of [st, ines, teo]) {
+				expect(joined.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a player changes or removes a guess by tapping the token again and their own token keeps its existing behaviour", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const stToken = await apiStoryteller(host);
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const juno = await joinPlayer(browser, host, "Juno", 3);
+			contexts.push(juno.context);
+			const inesOrder = ines.page
+				.getByTestId("right-panel")
+				.getByTestId("night-order");
+			await expect(inesOrder).toBeVisible();
+			const picker = ines.page.getByTestId("guess-picker");
+			const teoSeat = seatLocator(ines.page, 2);
+			const teoToken = teoSeat.getByTestId("guess-token");
+			const altStep = inesOrder.locator(
+				'[data-testid="night-order-step"][data-character-id="altruist"]',
+			);
+
+			// Guess Teo as the Altruist by tapping Teo's token.
+			await expect(teoToken).toBeVisible();
+			await teoToken.click();
+			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(picker).toBeVisible();
+			await picker
+				.locator(
+					'[data-testid="character-option"][data-character-id="altruist"]',
+				)
+				.click();
+			await expect(picker).toHaveCount(0);
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveText(
+				"claim: Altruist",
+			);
+			await expect(altStep.getByTestId("night-order-guess")).toHaveText([
+				"Teo",
+			]);
+
+			// Tapping the token again changes the guess.
+			await teoToken.click();
+			await expect(picker).toBeVisible();
+			await picker
+				.locator(
+					'[data-testid="character-option"][data-character-id="friar"]',
+				)
+				.click();
+			await expect(picker).toHaveCount(0);
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveText(
+				"claim: Friar",
+			);
+			await expect(altStep.getByTestId("night-order-guess")).toHaveCount(0);
+			await inesOrder.getByTestId("night-order-tab-other").click();
+			await expect(
+				inesOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="friar"] [data-testid="night-order-guess"]',
+				),
+			).toHaveText(["Teo"]);
+
+			// Tapping the token again can remove the guess.
+			await teoToken.click();
+			await expect(picker).toBeVisible();
+			await picker.getByTestId("remove-guess").click();
+			await expect(picker).toHaveCount(0);
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
+			await expect(
+				inesOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="friar"] [data-testid="night-order-guess"]',
+				),
+			).toHaveCount(0);
+
+			// Own token keeps its existing behaviour: it has no guess target and tapping it opens the night card.
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("guess-token"),
+			).toHaveCount(0);
+			await wsCommand(host, stToken, "phase.set", { phase: "night" });
+			await wsCommand(host, stToken, "night-card.send", {
+				recipientNames: ["Ines"],
+				message: [{ kind: "icon", icon: "got-it" }],
+			});
+			const panel = ines.page.getByTestId("player-night-card");
+			await expect(panel).toBeVisible();
+			await panel.getByTestId("player-night-card-close").click();
+			await expect(panel).toHaveCount(0);
+			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await expect(panel).toBeVisible();
+			await expect(picker).toHaveCount(0);
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
+			for (const joined of [st, ines, teo, juno]) {
 				expect(joined.capture.errors).toEqual([]);
 			}
 		} finally {
