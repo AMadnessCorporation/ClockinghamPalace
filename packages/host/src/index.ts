@@ -5563,7 +5563,7 @@ export function createTable(options: TableOptions = {}): Table {
 			(p) => p.seatId === session.seatId && p.role === session.role,
 		);
 		if (!participant) return null;
-		const tabs: string[] = ["Table", "Public"];
+		const tabs: string[] = ["Public"];
 		if (participant.role === "player") {
 			if (participant.seatNumber !== null) {
 				const left =

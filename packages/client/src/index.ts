@@ -2077,7 +2077,6 @@ function renderTextPanel(
 
 	const standardTab =
 		active === null ||
-		active === "Table" ||
 		active === "Whispers" ||
 		(me.role === "spectator" && active === "Public");
 	const revealActive =
