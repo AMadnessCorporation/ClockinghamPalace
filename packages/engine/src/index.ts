@@ -6,7 +6,8 @@ export type CharacterType =
 	| "innocent"
 	| "stranger"
 	| "henchman"
-	| "boss-monster";
+	| "boss-monster"
+	| "drifter";
 
 export type CharacterToken = {
 	id: string;
@@ -75,42 +76,20 @@ export function projectTableView(
 	state: FullTableState,
 	viewer: Viewer,
 ): ProjectedTableView {
-	let ownSeatNumber: number | null = null;
-	if (viewer.role === "player") {
-		ownSeatNumber = viewer.seatNumber ?? null;
-		if (ownSeatNumber === null && viewer.seatId) {
-			const self = state.participants.find(
-				(p) => p.seatId === viewer.seatId && p.role === "player",
-			);
-			ownSeatNumber = self?.seatNumber ?? null;
-		}
-	}
-
 	const seats: ProjectedSeat[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const assignment = state.seatTokens.get(seatNumber);
-		if (!assignment) {
+		if (viewer.role !== "storyteller" || !assignment) {
 			seats.push({ seatNumber });
 			continue;
 		}
-		if (viewer.role === "storyteller") {
-			seats.push({
-				seatNumber,
-				character: cloneToken(assignment.officialToken),
-				shownCharacter: cloneToken(
-					assignment.shownToken ?? assignment.officialToken,
-				),
-			});
-		} else if (viewer.role === "player" && seatNumber === ownSeatNumber) {
-			seats.push({
-				seatNumber,
-				character: cloneToken(
-					assignment.shownToken ?? assignment.officialToken,
-				),
-			});
-		} else {
-			seats.push({ seatNumber });
-		}
+		seats.push({
+			seatNumber,
+			character: cloneToken(assignment.officialToken),
+			shownCharacter: cloneToken(
+				assignment.shownToken ?? assignment.officialToken,
+			),
+		});
 	}
 
 	return {

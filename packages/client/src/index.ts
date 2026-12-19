@@ -257,6 +257,24 @@ let socketReady = false;
 let pendingCommandId: string | null = null;
 let commandQueue: string[] = [];
 let commandCounter = 0;
+let packCharacters: CharacterToken[] = [];
+let editorState: { seat: number; slot: "official" | "shown" } | null = null;
+
+async function loadPack(tableId: string, token: string): Promise<void> {
+	try {
+		const res = await fetch(
+			`/api/tables/${encodeURIComponent(tableId)}/characters`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+		);
+		if (!res.ok) return;
+		const body = (await res.json()) as { characters?: CharacterToken[] };
+		if (current?.role !== "storyteller") return;
+		packCharacters = Array.isArray(body.characters) ? body.characters : [];
+		renderJoinedView();
+	} catch {
+		// Pack is only needed for the storyteller picker.
+	}
+}
 
 function clearTable(): void {
 	boardObserver?.disconnect();
@@ -539,6 +557,8 @@ function startJoined(
 ): void {
 	stopComms();
 	current = { state, token, name, role };
+	packCharacters = [];
+	editorState = null;
 	sidebarHidden = false;
 	sheetOpen = false;
 	copyFeedback = false;
@@ -584,6 +604,7 @@ function startJoined(
 	}
 	renderJoinedView();
 	subscribe(state.tableId, token);
+	if (role === "storyteller") void loadPack(state.tableId, token);
 }
 
 function renderJoinScreen(
@@ -806,6 +827,66 @@ function seatAction(
 	} else {
 		commandQueue.push(frame);
 	}
+}
+
+function sendCommand(
+	command: string,
+	payload: Record<string, unknown>,
+): void {
+	if (!current) return;
+	const frame = JSON.stringify({
+		type: "command",
+		command,
+		payload,
+		clientMessageId: nextClientMessageId(),
+	});
+	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
+		socket.send(frame);
+	} else {
+		commandQueue.push(frame);
+	}
+}
+
+function assignTokenToSeat(
+	seatNumber: number,
+	slot: "official" | "shown",
+	token: CharacterToken,
+): void {
+	const seatData = current?.state.seats?.find(
+		(seat) => seat.seatNumber === seatNumber,
+	);
+	const official = seatData?.character;
+	const shown = seatData?.shownCharacter ?? official;
+	if (slot === "official") {
+		if (official && shown && shown.id !== official.id) {
+			sendCommand("character.assign", {
+				seatNumber,
+				character: token,
+				shownCharacter: shown,
+			});
+		} else {
+			sendCommand("character.assign", { seatNumber, character: token });
+		}
+		return;
+	}
+	if (official) {
+		sendCommand("character.assign", {
+			seatNumber,
+			character: official,
+			shownCharacter: token,
+		});
+	} else {
+		sendCommand("character.assign", { seatNumber, character: token });
+	}
+}
+
+function slugify(name: string): string {
+	return (
+		name
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "off-pack"
+	);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -1037,15 +1118,174 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		const dx = cx - x;
 		const dy = cy - y;
 		const dist = Math.hypot(dx, dy) || 1;
-		const token = seat.querySelector<HTMLElement>(".seat-token");
-		if (token) {
-			const tokenSize = phone ? 0.56 : 0.72;
-			const tokenOffset = phone ? 0.64 : 0.46;
+		const tokens = seat.querySelectorAll<HTMLElement>(".seat-token");
+		const tokenSize =
+			tokens.length > 1 ? (phone ? 0.44 : 0.54) : phone ? 0.56 : 0.72;
+		const tokenOffset =
+			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.64 : 0.46;
+		tokens.forEach((token, tokenIndex) => {
 			token.style.width = `${tile * tokenSize}px`;
 			token.style.height = `${tile * tokenSize}px`;
-			token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
-		}
+			if (tokens.length > 1) {
+				const side = tokenIndex === 0 ? -1 : 1;
+				const perp = side * (phone ? 0.22 : 0.28);
+				const tx =
+					(dx / dist) * tile * tokenOffset -
+					(dy / dist) * tile * perp;
+				const ty =
+					(dy / dist) * tile * tokenOffset +
+					(dx / dist) * tile * perp;
+				token.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+			} else {
+				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
+			}
+		});
 	});
+}
+
+function seatTokenElement(
+	testid: string,
+	character: CharacterToken,
+): HTMLElement {
+	const token = el(
+		"div",
+		`seat-token has-character team-${character.type}`,
+	);
+	token.dataset.testid = testid;
+	token.append(el("span", "seat-character", character.name));
+	return token;
+}
+
+const characterGroups: ReadonlyArray<[string, string]> = [
+	["innocent", "Innocents"],
+	["stranger", "Strangers"],
+	["henchman", "Henchmen"],
+	["boss-monster", "Boss Monsters"],
+	["drifter", "Drifters"],
+];
+
+function renderTokenEditor(
+	seatNumber: number,
+	activeSlot: "official" | "shown",
+): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const editor = el("section", "token-editor");
+	editor.dataset.testid = "token-editor";
+	editor.dataset.seat = String(seatNumber);
+	editor.setAttribute("role", "dialog");
+	editor.setAttribute("aria-label", `Token editor for seat ${seatNumber}`);
+
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Seat ${seatNumber} tokens`));
+	const close = el("button", "token-editor-close", "Close");
+	close.type = "button";
+	close.dataset.testid = "close-token-editor";
+	close.setAttribute("aria-label", "Close token editor");
+	close.addEventListener("click", () => {
+		editorState = null;
+		renderJoinedView();
+	});
+	header.append(close);
+	editor.append(header);
+
+	const seatData = current?.state.seats?.find(
+		(seat) => seat.seatNumber === seatNumber,
+	);
+	const official = seatData?.character;
+	const shown = seatData?.shownCharacter ?? official;
+	const slots = el("div", "token-slots");
+	const slotButton = (
+		slot: "official" | "shown",
+		label: string,
+		character: CharacterToken | undefined,
+	) => {
+		const button = el(
+			"button",
+			activeSlot === slot ? "token-slot active" : "token-slot",
+			`${label}: ${character?.name ?? "Empty"}`,
+		);
+		button.type = "button";
+		button.dataset.testid = `slot-${slot}`;
+		button.setAttribute("aria-pressed", String(activeSlot === slot));
+		button.addEventListener("click", () => {
+			editorState = { seat: seatNumber, slot };
+			renderJoinedView();
+		});
+		return button;
+	};
+	slots.append(
+		slotButton("official", "Official", official),
+		slotButton("shown", "Shown", shown),
+	);
+	editor.append(slots);
+
+	const remove = el("button", "secondary token-remove", "Remove tokens");
+	remove.type = "button";
+	remove.dataset.testid = "remove-token";
+	remove.addEventListener("click", () => {
+		sendCommand("character.assign", { seatNumber, character: null });
+	});
+	editor.append(remove);
+
+	const picker = el("div", "character-picker");
+	for (const [type, headingText] of characterGroups) {
+		const group = el("div", "character-group");
+		group.append(el("h3", "character-group-heading", headingText));
+		const options = el("div", "character-options");
+		for (const character of packCharacters.filter(
+			(candidate) => candidate.type === type,
+		)) {
+			const option = el("button", "character-option", character.name);
+			option.type = "button";
+			option.dataset.testid = "character-option";
+			option.dataset.characterId = character.id;
+			option.addEventListener("click", () => {
+				assignTokenToSeat(seatNumber, activeSlot, character);
+			});
+			options.append(option);
+		}
+		group.append(options);
+		picker.append(group);
+	}
+	editor.append(picker);
+
+	const offPack = el("div", "off-pack");
+	const nameInput = document.createElement("input");
+	nameInput.dataset.testid = "off-pack-name";
+	nameInput.setAttribute("aria-label", "Off-pack character name");
+	nameInput.placeholder = "Character name";
+	const typeSelect = document.createElement("select");
+	typeSelect.dataset.testid = "off-pack-type";
+	typeSelect.setAttribute("aria-label", "Off-pack character type");
+	for (const [type, label] of [
+		["innocent", "Innocent"],
+		["stranger", "Stranger"],
+		["henchman", "Henchman"],
+		["boss-monster", "Boss Monster"],
+		["drifter", "Drifter"],
+	]) {
+		const option = document.createElement("option");
+		option.value = type;
+		option.textContent = label;
+		typeSelect.append(option);
+	}
+	const add = el("button", "secondary off-pack-add", "Add off-pack");
+	add.type = "button";
+	add.dataset.testid = "off-pack-add";
+	add.addEventListener("click", () => {
+		const name = nameInput.value.trim();
+		if (!name) return;
+		assignTokenToSeat(seatNumber, activeSlot, {
+			id: slugify(name),
+			name,
+			type: typeSelect.value,
+		});
+	});
+	offPack.append(nameInput, typeSelect, add);
+	editor.append(offPack);
+
+	overlay.append(editor);
+	return overlay;
 }
 
 function focusSelectorFor(node: Element | null): string | null {
@@ -1229,20 +1469,36 @@ function renderJoinedView(): void {
 		if (state.seatCount >= 14) seat.classList.add("dense");
 
 		if (occupant) {
-			const tile = el("div", "seat-tile occupied");
+			const tile =
+				me.role === "storyteller"
+					? el("button", "seat-tile occupied")
+					: el("div", "seat-tile occupied");
 			tile.dataset.testid = "seat-tile";
+			if (tile instanceof HTMLButtonElement) {
+				tile.type = "button";
+				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
+				tile.addEventListener("click", () => {
+					editorState = { seat: seatNumber, slot: "official" };
+					renderJoinedView();
+				});
+			}
 			if (occupant.name === me.name && me.role === "player") {
 				tile.classList.add("mine");
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
-			const token = el("div", "seat-token");
-			if (seatData?.character) {
-				token.classList.add("has-character");
-				token.append(
-					el("span", "seat-character", seatData.character.name),
+			if (me.role === "storyteller" && seatData?.character) {
+				tile.append(
+					seatTokenElement("token-official", seatData.character),
 				);
+				if (
+					seatData.shownCharacter &&
+					seatData.shownCharacter.id !== seatData.character.id
+				) {
+					tile.append(
+						seatTokenElement("token-shown", seatData.shownCharacter),
+					);
+				}
 			}
-			tile.append(token);
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.append(el("span", "seat-name", occupant.name));
 			if (occupant.pronouns) {
@@ -1272,12 +1528,6 @@ function renderJoinedView(): void {
 				el("span", "seat-label", `Seat ${seatNumber}`),
 				el("span", "seat-claim", "click to claim"),
 			];
-			let token: HTMLElement | null = null;
-			if (seatData?.character) {
-				const character = seatData.character;
-				token = el("div", "seat-token has-character");
-				token.append(el("span", "seat-character", character.name));
-			}
 			if (me.role === "player") {
 				const tile = el("button", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
@@ -1285,16 +1535,41 @@ function renderJoinedView(): void {
 				tile.dataset.seat = String(seatNumber);
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
-				if (token) tile.append(token);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () =>
 					void seatAction("seat.claim", { seatNumber }),
 				);
 				seat.append(tile);
+			} else if (me.role === "storyteller") {
+				const tile = el("button", "seat-tile empty");
+				tile.dataset.testid = "seat-tile";
+				tile.type = "button";
+				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
+				if (seatData?.character) {
+					tile.append(
+						seatTokenElement("token-official", seatData.character),
+					);
+					if (
+						seatData.shownCharacter &&
+						seatData.shownCharacter.id !== seatData.character.id
+					) {
+						tile.append(
+							seatTokenElement(
+								"token-shown",
+								seatData.shownCharacter,
+							),
+						);
+					}
+				}
+				for (const node of content) tile.append(node);
+				tile.addEventListener("click", () => {
+					editorState = { seat: seatNumber, slot: "official" };
+					renderJoinedView();
+				});
+				seat.append(tile);
 			} else {
 				const tile = el("div", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
-				if (token) tile.append(token);
 				for (const node of content) tile.append(node);
 				seat.append(tile);
 			}
@@ -1303,6 +1578,12 @@ function renderJoinedView(): void {
 		seatElements.push(seat);
 	}
 	view.append(board);
+
+	if (editorState && me.role === "storyteller") {
+		view.append(
+			renderTokenEditor(editorState.seat, editorState.slot),
+		);
+	}
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
