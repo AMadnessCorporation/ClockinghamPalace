@@ -2445,7 +2445,7 @@
 			}
 			.night-icon-row {
 				display: grid;
-				grid-template-columns: repeat(8, minmax(0, 1fr));
+				grid-template-columns: repeat(auto-fit, minmax(min-content, 1fr));
 				gap: 6px;
 			}
 			.night-icon {
@@ -2458,11 +2458,12 @@
 				font-size: 11px;
 				line-height: 1.15;
 				white-space: normal;
-				overflow-wrap: anywhere;
+				overflow-wrap: normal;
+				word-break: normal;
 			}
 			.night-card-heading-row {
 				display: grid;
-				grid-template-columns: repeat(4, minmax(0, 1fr));
+				grid-template-columns: repeat(auto-fit, minmax(min-content, 1fr));
 				gap: 6px;
 			}
 			.night-card-heading {
@@ -2476,6 +2477,8 @@
 				line-height: 1.2;
 				text-transform: uppercase;
 				letter-spacing: 0.04em;
+				overflow-wrap: normal;
+				word-break: normal;
 			}
 			.night-card-footer {
 				display: flex;
@@ -3347,7 +3350,6 @@
 					padding: 12px 10px;
 				}
 				.night-icon-row {
-					grid-template-columns: repeat(4, minmax(0, 1fr));
 					gap: 4px;
 				}
 				.night-icon {
