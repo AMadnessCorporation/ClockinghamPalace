@@ -2,12 +2,16 @@
 	"name": "clockingham-palace",
 	"private": true,
 	"type": "module",
+	"engines": {
+		"node": ">=22.5"
+	},
 	"workspaces": [
 		"packages/engine",
 		"packages/host",
 		"packages/client"
 	],
 	"scripts": {
+		"start": "node packages/host/dist/cli.js --tunnel",
 		"build": "npm run build --workspaces",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
