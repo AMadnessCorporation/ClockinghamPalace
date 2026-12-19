@@ -1119,6 +1119,12 @@ test.describe("M1d.2 vote sweep", () => {
 				phone,
 			);
 			contexts.push(rae.context, ines.context);
+			await expect(ines.page.getByTestId("vote-hint")).toHaveCount(0);
+			await expect(
+				ines.page.getByText(
+					"Tap your token, or use Hand up and Hand down to raise or lower your hand. It locks when the clock hand reaches you.",
+				),
+			).toHaveCount(0);
 			for (const locator of [
 				ines.page.getByTestId("vote-hand-up"),
 				ines.page.getByTestId("vote-hand-down"),

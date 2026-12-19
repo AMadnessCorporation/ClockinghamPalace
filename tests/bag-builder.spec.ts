@@ -165,6 +165,10 @@ test.describe("M1b.1 bag builder", () => {
 			context = st.context;
 			const page = st.page;
 			const setup = await openSetup(page);
+			await expect(setup).not.toContainText(
+				"Duplicates and characters off the script are allowed.",
+			);
+			await expect(setup.getByTestId("setup-bag")).toBeVisible();
 
 			const groups = await setup
 				.getByTestId("setup-character-group")

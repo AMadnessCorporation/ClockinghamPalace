@@ -11,6 +11,7 @@ import {
 	type attachCapture,
 	conversationRow,
 	DESKTOP,
+	expectInSquare,
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
@@ -676,10 +677,7 @@ test.describe("M1f.1 private conversations", () => {
 			await Ines.getByTestId("conversation-leave").click();
 			for (const page of [Ines, Teo]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expect(page.getByTestId("square-card")).toBeVisible();
-				await expect(page.getByTestId("square-card")).toContainText(
-					/town square/i,
-				);
+				await expectInSquare(page);
 			}
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
@@ -690,7 +688,7 @@ test.describe("M1f.1 private conversations", () => {
 			await Teo.keyboard.press("Backspace");
 			for (const page of [Teo, Juno]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expect(page.getByTestId("square-card")).toBeVisible();
+				await expectInSquare(page);
 			}
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
@@ -715,7 +713,7 @@ test.describe("M1f.1 private conversations", () => {
 			await expect(requestCard(Bram, "incoming", "Ines")).toBeVisible();
 			await Ines.getByTestId("conversation-leave").click();
 			await expect(Ines.getByTestId("conversation-overlay")).toHaveCount(0);
-			await expect(Ines.getByTestId("square-card")).toBeVisible();
+			await expectInSquare(Ines);
 			await expect(Bram.getByTestId("request-card")).toHaveCount(0);
 			await expect(Ines.getByTestId("request-card")).toHaveCount(0);
 			for (const page of [Teo, Juno]) {
@@ -726,7 +724,7 @@ test.describe("M1f.1 private conversations", () => {
 			await Teo.keyboard.press("Backspace");
 			for (const page of [Teo, Juno]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expect(page.getByTestId("square-card")).toBeVisible();
+				await expectInSquare(page);
 			}
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
@@ -737,10 +735,7 @@ test.describe("M1f.1 private conversations", () => {
 			await Bram.keyboard.press("t");
 			for (const page of [Bram, Teo]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expect(page.getByTestId("square-card")).toBeVisible();
-				await expect(page.getByTestId("square-card")).toContainText(
-					/town square/i,
-				);
+				await expectInSquare(page);
 			}
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
@@ -973,7 +968,7 @@ test.describe("M1f.1 private conversations", () => {
 			// Storyteller leaves; the three players keep their conversation.
 			await st.page.keyboard.press("Backspace");
 			await expect(st.page.getByTestId("conversation-overlay")).toHaveCount(0);
-			await expect(st.page.getByTestId("square-card")).toBeVisible();
+			await expectInSquare(st.page);
 			for (const page of [ines.page, teo.page, juno.page]) {
 				await expectOverlayLayout(page, ["Ines", "Teo", "Juno"]);
 				await expect(memberSquare(page, "Rae")).toHaveCount(0);
@@ -1038,6 +1033,15 @@ test.describe("M1f.1 private conversations", () => {
 			await expect(
 				conversationRow(st.page, ["Ines", "Teo"]),
 			).not.toHaveAttribute("data-current", "true");
+			const currentRow = conversationRow(ines.page, ["Ines", "Teo"]);
+			await expect(currentRow).not.toContainText("you are here");
+			await expect(currentRow).toContainText("Ines, Teo");
+			const otherRow = conversationRow(bram.page, ["Ines", "Teo"]);
+			const [currentBorder, otherBorder] = await Promise.all([
+				currentRow.evaluate((element) => getComputedStyle(element).borderColor),
+				otherRow.evaluate((element) => getComputedStyle(element).borderColor),
+			]);
+			expect(currentBorder).not.toBe(otherBorder);
 
 			// The outsider's board is byte-for-byte unchanged and nothing dims.
 			await expect(bram.page.getByTestId("conversation-overlay")).toHaveCount(
@@ -1139,7 +1143,7 @@ test.describe("M1f.1 private conversations", () => {
 			);
 			for (const page of [ines.page, teo.page]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expect(page.getByTestId("square-card")).toBeVisible();
+				await expectInSquare(page);
 			}
 			for (const page of [ines.page, teo.page, juno.page, st.page]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);

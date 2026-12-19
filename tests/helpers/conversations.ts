@@ -140,6 +140,19 @@ export function memberSquare(page: Page, name: string): Locator {
 	);
 }
 
+export async function expectInSquare(page: Page): Promise<void> {
+	const voice = page.getByTestId("voice-panel");
+	await expect(voice).toBeVisible();
+	await expect(voice).toContainText("Private Conversations");
+	await expect(voice).toContainText("Rooms");
+	await expect(page.getByTestId("square-card")).toHaveCount(0);
+	await expect(voice).not.toContainText("You're in the town square");
+	await expect(voice).not.toContainText("Everyone in the square hears you");
+	await expect(voice).not.toContainText(
+		"Everyone in the town square still hears you. Cameras are off.",
+	);
+}
+
 export async function requestChatFromSeatMenu(
 	page: Page,
 	seatNumber: number,
