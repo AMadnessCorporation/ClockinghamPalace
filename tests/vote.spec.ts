@@ -1603,3 +1603,546 @@ test.describe("M1d.3 ghost votes, multipliers and marking", () => {
 	});
 });
 
+
+test.describe("M1d.4 secret vote and exile mode", () => {
+	test.beforeAll(() => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
+	});
+
+	async function joinApiPlayers(
+		host: RunningHost,
+		names: Array<[string, number]>,
+	): Promise<Record<number, string>> {
+		const tokens: Record<number, string> = {};
+		for (const [name, seatNumber] of names) {
+			const token = await apiJoin(host, { name, role: "player" });
+			await apiClaim(host, token, seatNumber);
+			tokens[seatNumber] = token;
+		}
+		return tokens;
+	}
+
+	async function sendHand(
+		host: RunningHost,
+		token: string,
+		raised = true,
+	): Promise<void> {
+		const client = await WsClient.connect(host, token);
+		try {
+			await client.command("nomination.hand", { raised });
+		} finally {
+			client.close();
+		}
+	}
+
+	async function storytellerCommand(
+		host: RunningHost,
+		page: Page,
+		command: string,
+		payload: Record<string, unknown> = {},
+	): Promise<void> {
+		const token = await pageToken(page, host.tableId);
+		const client = await WsClient.connect(host, token);
+		try {
+			await client.command(command, payload);
+		} finally {
+			client.close();
+		}
+	}
+
+	async function joinStorytellerWithSecretVoteFlag(
+		browser: Browser,
+		host: RunningHost,
+	) {
+		const context = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+		});
+		await context.route("**/characters", async (route) => {
+			const response = await route.fetch();
+			const body = (await response.json()) as {
+				characters?: Array<Record<string, unknown>>;
+			};
+			if (Array.isArray(body.characters) && body.characters.length > 0) {
+				body.characters = body.characters.map((character, index) => {
+					if (index !== 0) return character;
+					return {
+						...character,
+						flags: [
+							...(Array.isArray(character.flags)
+								? (character.flags as unknown[])
+								: []),
+							"secret-vote",
+						],
+					};
+				});
+			}
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify(body),
+			});
+		});
+		const page = await context.newPage();
+		const capture = attachCapture(page);
+		const packResponse = page.waitForResponse(
+			(response) =>
+				response.url().endsWith("/characters") && response.status() === 200,
+		);
+		await page.goto(host.hostUrl);
+		await page.getByLabel(/display name/i).fill("Rae");
+		await page
+			.getByRole("button", { name: /join as storyteller/i })
+			.click();
+		await expect(page.getByTestId("join-screen")).toBeHidden();
+		await expect(page.getByTestId("board")).toBeVisible();
+		await packResponse;
+		return { context, page, capture };
+	}
+
+	type NominationRecord = Record<string, unknown>;
+
+	function nominationFrames(traffic: CapturedTraffic): NominationRecord[] {
+		return traffic.wsFrames
+			.map(parseMessage)
+			.filter((message): message is WsMessage => message?.type === "event")
+			.map((message) => {
+				const view = message.view as Record<string, unknown> | undefined;
+				return view?.nomination as NominationRecord | undefined;
+			})
+			.filter(
+				(nomination): nomination is NominationRecord =>
+					typeof nomination === "object" && nomination !== null,
+			);
+	}
+
+	function nominationFramesFromMessages(
+		messages: WsMessage[],
+	): NominationRecord[] {
+		return messages
+			.filter((message) => message.type === "event")
+			.map((message) => {
+				const view = message.view as Record<string, unknown> | undefined;
+				return view?.nomination as NominationRecord | undefined;
+			})
+			.filter(
+				(nomination): nomination is NominationRecord =>
+					typeof nomination === "object" && nomination !== null,
+			);
+	}
+
+	async function recordClockSeats(
+		page: Page,
+		timeoutMs: number,
+	): Promise<string[]> {
+		const seen: string[] = [];
+		const deadline = Date.now() + timeoutMs;
+		while (Date.now() < deadline) {
+			const seat = await page
+				.getByTestId("clock-hand-long")
+				.getAttribute("data-seat")
+				.catch(() => null);
+			if (seat && seen[seen.length - 1] !== seat) seen.push(seat);
+			if (seen.length >= 3) break;
+			await page.waitForTimeout(50);
+		}
+		return seen;
+	}
+
+	test("Secret vote toggle appears in the storyteller vote panel only when the script has a secret-vote character", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Priya", 2],
+			]);
+			const plain = await joinStorytellerPage(browser, host, {
+				name: "Nell",
+			});
+			contexts.push(plain.context);
+			let panel = await openNomination(plain.page, 1, 2);
+			await expect(panel.getByTestId("nomination-secret")).toHaveCount(0);
+			await expect(panel.getByTestId("nomination-exile")).toBeVisible();
+			await panel.getByTestId("nomination-close").click();
+			await expect(plain.page.getByTestId("nomination-panel")).toHaveCount(0);
+
+			const rae = await joinStorytellerWithSecretVoteFlag(browser, host);
+			contexts.push(rae.context);
+			panel = await openNomination(rae.page, 1, 2);
+			const toggle = panel.getByTestId("nomination-secret");
+			await expect(toggle).toBeVisible();
+			await expect(panel).toContainText("Secret vote");
+			await toggle.check();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.secret").length)
+				.toBe(1);
+			expect(
+				ackedCommands(rae.capture, "nomination.secret")[0]?.payload,
+			).toMatchObject({ enabled: true });
+			expect(plain.capture.errors).toEqual([]);
+			expect(rae.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("in a secret vote players see the clock sweep with no hands, badges or tally while storytellers see both and nothing leaks", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		const sockets: WsClient[] = [];
+		try {
+			const tokens = await joinApiPlayers(host, [
+				["Priya", 2],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const soraToken = await apiJoin(host, {
+				name: "Sora",
+				role: "spectator",
+			});
+			const rae = await joinStorytellerWithSecretVoteFlag(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayerPage(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+			const soraSocket = await WsClient.connect(host, soraToken);
+			sockets.push(soraSocket);
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const panel = await openNomination(rae.page, 1, 2);
+			await panel.getByTestId("nomination-secret").check();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.secret").length)
+				.toBe(1);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			for (const page of [ines.page, teo.page]) {
+				await expect(page.getByTestId("vote-card")).toBeVisible();
+				await expect(page.getByTestId("clock-hand-long")).toBeVisible();
+			}
+			await expect(rae.page.getByTestId("vote-card")).toBeVisible();
+			await rae.page.getByTestId("vote-pause").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveAttribute(
+				"data-paused",
+				"true",
+			);
+
+			await teo.page.mouse.click(5, 5);
+			await teo.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(teo.capture, "nomination.hand").length)
+				.toBe(1);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await sendHand(host, tokens[4] ?? "");
+			await sendHand(host, tokens[5] ?? "");
+
+			await expect(
+				seatLocator(rae.page, 3).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await expect(
+				seatLocator(rae.page, 4).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			for (const page of [ines.page, teo.page]) {
+				await expect(page.getByTestId("seat-vote-hand")).toHaveCount(0);
+				await expect(page.getByTestId("seat-vote-count")).toHaveCount(0);
+				await expect(page.getByTestId("seat-vote-x")).toHaveCount(0);
+			}
+
+			const sweep = recordClockSeats(ines.page, 15_000);
+			await rae.page.getByTestId("vote-pause").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveAttribute(
+				"data-paused",
+				"false",
+			);
+			const seenSeats = await sweep;
+			expect(seenSeats.length).toBeGreaterThanOrEqual(2);
+			await expect(
+				seatLocator(rae.page, 3).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			await expect(rae.page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 10_000,
+			});
+			for (const page of [ines.page, teo.page]) {
+				await expect(page.getByTestId("seat-vote-hand")).toHaveCount(0);
+				await expect(page.getByTestId("seat-vote-count")).toHaveCount(0);
+				await expect(page.getByTestId("seat-vote-x")).toHaveCount(0);
+			}
+			await expect(
+				seatLocator(rae.page, 4).getByTestId("seat-vote-count"),
+			).toHaveText("2");
+			await expect(
+				seatLocator(rae.page, 5).getByTestId("seat-vote-x"),
+			).toBeVisible();
+
+			const inesNoms = nominationFrames(ines.capture).filter(
+				(nomination) => nomination.secret === true,
+			);
+			expect(inesNoms.length).toBeGreaterThan(0);
+			for (const nomination of inesNoms) {
+				expect(nomination).not.toHaveProperty("yesCount");
+				const votes = nomination.votes as
+					| Record<string, Record<string, unknown>>
+					| undefined;
+				if (votes) {
+					expect(Object.keys(votes)).toEqual(["1"]);
+					for (const vote of Object.values(votes)) {
+						expect(vote).not.toHaveProperty("count");
+					}
+				}
+			}
+			const teoNoms = nominationFrames(teo.capture).filter(
+				(nomination) => nomination.secret === true,
+			);
+			expect(teoNoms.length).toBeGreaterThan(0);
+			for (const nomination of teoNoms) {
+				expect(nomination).not.toHaveProperty("yesCount");
+				const votes = nomination.votes as
+					| Record<string, Record<string, unknown>>
+					| undefined;
+				if (votes) {
+					expect(Object.keys(votes)).toEqual(["3"]);
+					for (const vote of Object.values(votes)) {
+						expect(vote).not.toHaveProperty("count");
+					}
+				}
+			}
+			const soraNoms = nominationFramesFromMessages(
+				soraSocket.received,
+			).filter((nomination) => nomination.secret === true);
+			expect(soraNoms.length).toBeGreaterThan(0);
+			for (const nomination of soraNoms) {
+				expect(nomination).not.toHaveProperty("votes");
+				expect(nomination).not.toHaveProperty("yesCount");
+				expect(JSON.stringify(nomination)).not.toMatch(
+					/votes|yesCount|counted|raised|"count"/,
+				);
+			}
+			const raeNoms = nominationFrames(rae.capture).filter(
+				(nomination) => nomination.secret === true,
+			);
+			expect(
+				raeNoms.some(
+					(nomination) =>
+						typeof nomination.yesCount === "number" &&
+						nomination.yesCount > 0,
+				),
+			).toBe(true);
+			expect(
+				raeNoms.some((nomination) => {
+					const votes = nomination.votes as
+						| Record<string, Record<string, unknown>>
+						| undefined;
+					return (
+						votes !== undefined &&
+						Object.values(votes).some(
+							(vote) =>
+								vote.raised === true &&
+								vote.counted === true &&
+								typeof vote.count === "number",
+						)
+					);
+				}),
+			).toBe(true);
+
+			await rae.page.getByTestId("vote-close").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+		} finally {
+			for (const socket of sockets) socket.close();
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("in a secret vote a dead player's white ghost-vote token appears at dusk, not when the vote is counted", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerWithSecretVoteFlag(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+
+			const menu = await openSeatMenu(rae.page, 1);
+			await menu.getByTestId("menu-kill").click();
+			for (const page of [rae.page, ines.page]) {
+				await expect(seatLocator(page, 1).getByTestId("shroud")).toBeVisible();
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const panel = await openNomination(rae.page, 3, 4);
+			await panel.getByTestId("nomination-secret").check();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.secret").length)
+				.toBe(1);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			await expect(rae.page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 10_000,
+			});
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			await rae.page.getByTestId("vote-close").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+
+			await storytellerCommand(host, rae.page, "phase.set", {
+				phase: "night",
+			});
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toBeVisible();
+			}
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("exile mode sets the threshold to half of all players and a dead player can support without spending a ghost vote", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Priya", 2],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host, {
+				name: "Rae",
+			});
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayerPage(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+
+			for (const seatNumber of [1, 2]) {
+				const menu = await openSeatMenu(rae.page, seatNumber);
+				await menu.getByTestId("menu-kill").click();
+			}
+			for (const page of [rae.page, ines.page, teo.page]) {
+				await expect(seatLocator(page, 1).getByTestId("shroud")).toBeVisible();
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const panel = await openNomination(rae.page, 3, 4);
+			await expect(panel.getByTestId("nomination-majority")).toHaveText(
+				"2 votes",
+			);
+			const exileToggle = panel.getByTestId("nomination-exile");
+			await expect(exileToggle).toBeVisible();
+			await exileToggle.check();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.exile").length)
+				.toBe(1);
+			expect(
+				ackedCommands(rae.capture, "nomination.exile")[0]?.payload,
+			).toMatchObject({ enabled: true });
+			await expect(panel.getByTestId("nomination-majority")).toHaveText(
+				"3 votes",
+			);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await expect(ines.page.getByTestId("vote-card")).toBeVisible();
+
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await teo.page.mouse.click(5, 5);
+			await teo.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(teo.capture, "nomination.hand").length)
+				.toBe(1);
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			await expect(rae.page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 10_000,
+			});
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("seat-vote-count"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			await rae.page.getByTestId("vote-close").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+});
