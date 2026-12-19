@@ -11,6 +11,7 @@ export type ScenarioReminder = {
 	effects?: Record<string, unknown>;
 };
 
+// shortcut: scenario setup data (bag, bluffs, counts, distributed) is reference-only until M1b.1-M1b.3 build it.
 export type ScenarioSetup = {
 	bag: ScenarioCharacter[];
 	bluffs: ScenarioCharacter[];
