@@ -1,6 +1,6 @@
 # Night Cards and Running the Night
 
-Night interactions follow the official app's messaging model: storytellers compose and send night cards, and players read and reply using the same chip-based composer. Because cards are treated as structured messages rather than rule commands, the software never adjudicates what a card means.
+Night interactions: storytellers compose and send night cards, and players read and reply using the same chip-based composer. Because cards are treated as structured messages rather than rule commands, the software never adjudicates what a card means.
 
 ## Running the night
 

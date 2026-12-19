@@ -7,7 +7,7 @@ How to use them:
 - The PNG shows layout and feel. These notes and the other docs win wherever they disagree with a picture.
 - Build from the notes and the docs; do not try to reproduce the pictures pixel for pixel, and never copy markup from the design tool.
 - A chunk names the screens it needs. Read only those.
-- Screenshot baselines in tests come from the built app after Ethan approves them, never from these pictures.
+- Screenshot baselines in tests come from the built app after the engineer approves them, never from these pictures.
 - The mockups show the night board background throughout. The board background is decided by this repo's day and night rules (see the background rules in `docs/seats-and-joining.md`), not by the pictures; do not compare the board background against them.
 
 ## Look
@@ -89,7 +89,7 @@ Storyteller view, mid vote (updated). Same board as the player view: the short h
 
 Picture: `storyteller.png`
 
-Storyteller view at night with a seat menu open (updated). The seat menu follows the official app: Wake (opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Execute, Unseat, Kick, Empty seat). Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal.
+Storyteller view at night with a seat menu open (updated). The seat menu: Wake (opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Execute, Unseat, Kick, Empty seat). Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal.
 
 ## Storyteller night card for a woken player
 
@@ -143,7 +143,7 @@ Victory reveal. A banner for the winning team (blue for good uses the same banne
 
 Picture: `settings.png`
 
-Settings, Scripts and packs tab (storytellers only, V1.1). Use custom pack loads a script or pack for this table only. An imported official script with ids only resolves through the seed pack's names until a data pack is installed. Failed image links fall back to drawn tokens. The other tabs (Profile, Audio, Key bindings, Display, Table, Game) still need mockups once we see the official settings screens.
+Settings, Scripts and packs tab (storytellers only, V1.1). Use custom pack loads a script or pack for this table only. An imported official script with ids only resolves through the seed pack's names until a data pack is installed. Failed image links fall back to drawn tokens. The other tabs (Profile, Audio, Key bindings, Display, Table, Game) still need mockups.
 
 ## Phone, day
 
