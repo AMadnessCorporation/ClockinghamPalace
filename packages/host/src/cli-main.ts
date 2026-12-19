@@ -18,6 +18,7 @@ import {
 	type IceOptions,
 	iceOptionsFromEnv,
 } from "./comms.js";
+import { canHear, type HearingActor } from "./hearing.js";
 import {
 	createTable,
 	MAX_SEATS,
@@ -409,11 +410,6 @@ const rememberParticipant = (participant: {
 };
 const roomOf = (peerId: string): string =>
 	peerInfo.get(peerId)?.room ?? "square";
-const sessionOfPeer = (peerId: string) => {
-	const info = peerInfo.get(peerId);
-	if (!info) return null;
-	return table.verifySession(info.token);
-};
 const conversationOfSeat = (seatId: string): ChatConversation | null => {
 	for (const conversation of conversations.values()) {
 		if (conversation.members.includes(seatId)) return conversation;
@@ -426,44 +422,25 @@ const listeningConversationOf = (seatId: string): ChatConversation | null => {
 	}
 	return null;
 };
-const audibleOf = (peerId: string): boolean => {
+const actorOf = (peerId: string): HearingActor | null => {
 	const info = peerInfo.get(peerId);
-	if (!info) return false;
-	const session = table.verifySession(info.token);
-	return (
-		session?.role === "storyteller" ||
-		(session?.role === "player" && session.seatNumber !== null)
-	);
+	const session = info && table.verifySession(info.token);
+	if (!info || !session) return null;
+	return {
+		role: session.role,
+		seatNumber: session.seatNumber,
+		room: roomOf(peerId),
+		conversationId: conversationOfSeat(session.seatId)?.id ?? null,
+		listeningConversationId: listeningConversationOf(session.seatId)?.id ?? null,
+		hearSquareQuietly: info.hearSquareQuietly ?? true,
+	};
 };
 const applyCommsPolicy = (): void => {
 	signalingHub.setPolicy((listener, speaker) => {
-		if (!audibleOf(speaker)) return false;
-		const listenerSession = sessionOfPeer(listener);
-		const speakerSession = sessionOfPeer(speaker);
-		if (!listenerSession || !speakerSession) return false;
-		const speakerConversation = conversationOfSeat(speakerSession.seatId);
-		if (listenerSession.role === "spectator") {
-			const listening = listeningConversationOf(listenerSession.seatId);
-			if (listening) return speakerConversation?.id === listening.id;
-			if (speakerConversation) return false;
-			return roomOf(listener) === roomOf(speaker);
-		}
-		const listenerConversation = conversationOfSeat(listenerSession.seatId);
-		if (listenerConversation) {
-			return speakerConversation?.id === listenerConversation.id;
-		}
-		if (speakerConversation) return false;
-		const listenerRoom = roomOf(listener);
-		const speakerRoom = roomOf(speaker);
-		if (listenerRoom === speakerRoom) return true;
-		if (
-			speakerRoom === "square" &&
-			listenerRoom !== "square" &&
-			(peerInfo.get(listener)?.hearSquareQuietly ?? true)
-		) {
-			return "quiet";
-		}
-		return false;
+		const listening = actorOf(listener);
+		const speaking = actorOf(speaker);
+		if (!listening || !speaking) return false;
+		return canHear(listening, speaking);
 	});
 };
 const registerBlockedPairs = (peerId: string, name: string): void => {
