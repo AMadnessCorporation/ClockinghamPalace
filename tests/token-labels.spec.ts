@@ -263,6 +263,7 @@ type TokenMeasurement = {
 	overflows: boolean;
 	labelInsideToken: boolean;
 	linesInsideCircle: boolean;
+	initials: Box | null;
 	token: Box;
 };
 
@@ -376,6 +377,7 @@ async function measureTokens(page: Page): Promise<TokenMeasurement[]> {
 				variantCaps === "small-caps" ||
 				variantCaps === "all-small-caps";
 			const seat = token.closest<HTMLElement>('[data-testid="seat"]');
+			const initials = seat?.querySelector<HTMLElement>(".seat-initials");
 			measurements.push({
 				seat: seat?.dataset.seat ?? "",
 				testid: token.dataset.testid ?? "",
@@ -387,6 +389,7 @@ async function measureTokens(page: Page): Promise<TokenMeasurement[]> {
 				overflows,
 				labelInsideToken,
 				linesInsideCircle,
+				initials: initials ? rectOf(initials) : null,
 				token: tokenBox,
 			});
 		}
@@ -448,6 +451,14 @@ function assertLabels(
 			measurement.linesInsideCircle,
 			`${where} stays inside the round token`,
 		).toBe(true);
+		if (measurement.initials) {
+			for (const lineBox of measurement.lineBoxes) {
+				expect(
+					boxesOverlap(lineBox, measurement.initials),
+					`${where} is not covered by the seat initials`,
+				).toBe(false);
+			}
+		}
 	}
 }
 
