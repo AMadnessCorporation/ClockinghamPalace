@@ -262,8 +262,10 @@ function subscribe(tableId: string, token: string): void {
 					message.view?.tableId === current.state.tableId
 				) {
 					reconnectAttempt = 0;
-					current.state = message.view;
-					renderJoinedView();
+					if (JSON.stringify(current.state) !== JSON.stringify(message.view)) {
+						current.state = message.view;
+						renderJoinedView();
+					}
 				}
 			} catch {
 				// Ignore a malformed frame; the next event resyncs.
