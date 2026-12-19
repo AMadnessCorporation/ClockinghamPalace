@@ -16,6 +16,7 @@ import {
 	MAX_SEATS,
 	MIN_SEATS,
 	type Table,
+	type TextView,
 	type TokenRole,
 } from "./index.js";
 import {
@@ -318,6 +319,7 @@ type EnrichedTableView = ProjectedTableView & {
 	conversations: ChatConversationView[];
 	requests: ChatRequestView[];
 	rooms: string[];
+	text?: TextView;
 };
 
 const knownParticipants = new Map<string, ChatParticipant>();
@@ -457,6 +459,7 @@ function tableViewFor(token: string) {
 	const enriched: EnrichedTableView = {
 		...view,
 		rooms: PACK_ROOMS,
+		...(token ? { text: table.textFor(token) ?? undefined } : {}),
 		participants: view.participants.map((participant) => {
 			const connected = [...peerInfo.values()].reverse().find(
 				(peer) =>
@@ -1974,6 +1977,49 @@ server.on("upgrade", (req, socket, head) => {
 					applyCommsPolicy();
 					broadcast();
 				}
+			}
+			return;
+		}
+		if (record.type === "text" && peerId && client) {
+			const session = table.verifySession(client.token);
+			if (session) {
+				rememberParticipant(session);
+				const result = table.sendText(client.token, {
+					channel:
+						typeof record.channel === "string" ? record.channel : undefined,
+					to: typeof record.to === "string" ? record.to : undefined,
+					text: typeof record.text === "string" ? record.text : "",
+				});
+				if (!result.ok) {
+					ws.send(
+						JSON.stringify({
+							type: "reject",
+							code: result.code,
+							message: result.message,
+						}),
+					);
+					return;
+				}
+				if (result.envelope) {
+					const frame = JSON.stringify({
+						type: "envelope",
+						from: result.envelope.from,
+						to: result.envelope.to,
+						size: result.envelope.size,
+					});
+					for (const recipient of clients) {
+						const recipientSession = table.verifySession(recipient.token);
+						if (!recipientSession) continue;
+						if (
+							recipientSession.seatId === result.envelope.senderSeatId ||
+							recipientSession.seatId === result.envelope.recipientSeatId
+						) {
+							continue;
+						}
+						recipient.ws.send(frame);
+					}
+				}
+				broadcast();
 			}
 			return;
 		}

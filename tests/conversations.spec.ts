@@ -810,10 +810,11 @@ test.describe("M1f.1 private conversations", () => {
 			await pageInes.mouse.move(1, 1);
 
 			// Enter: both icons on every other occupied tile, never on own or
-			// the empty seat.
+			// the empty seat. Whispers go only to adjacent seats, so the
+			// envelope shows only on seats 2 and 7.
 			await pageInes.keyboard.press("Enter");
 			await expect(pageInes.getByTestId("chat-bubble")).toHaveCount(5);
-			await expect(pageInes.getByTestId("whisper-envelope")).toHaveCount(5);
+			await expect(pageInes.getByTestId("whisper-envelope")).toHaveCount(2);
 			for (const seatNumber of [2, 3, 4, 5, 7]) {
 				const tile = seatLocator(pageInes, seatNumber).getByTestId(
 					"seat-tile",
@@ -822,22 +823,24 @@ test.describe("M1f.1 private conversations", () => {
 					tile.getByTestId("chat-bubble"),
 					`bubble on seat ${seatNumber}`,
 				).toBeVisible();
+			}
+			for (const seatNumber of [2, 7]) {
 				await expect(
-					tile.getByTestId("whisper-envelope"),
-					`envelope on seat ${seatNumber}`,
+					seatLocator(pageInes, seatNumber).getByTestId("whisper-envelope"),
+					`envelope on adjacent seat ${seatNumber}`,
 				).toBeVisible();
+			}
+			for (const seatNumber of [1, 3, 4, 5, 6]) {
+				await expect(
+					seatLocator(pageInes, seatNumber).getByTestId("whisper-envelope"),
+					`no envelope on seat ${seatNumber}`,
+				).toHaveCount(0);
 			}
 			await expect(
 				seatLocator(pageInes, 1).getByTestId("chat-bubble"),
 			).toHaveCount(0);
 			await expect(
-				seatLocator(pageInes, 1).getByTestId("whisper-envelope"),
-			).toHaveCount(0);
-			await expect(
 				seatLocator(pageInes, 6).getByTestId("chat-bubble"),
-			).toHaveCount(0);
-			await expect(
-				seatLocator(pageInes, 6).getByTestId("whisper-envelope"),
 			).toHaveCount(0);
 
 			// Clicking the bubble sends the request.
@@ -898,14 +901,14 @@ test.describe("M1f.1 private conversations", () => {
 	}) => {
 		const table = await openHostTable(browser, "Thornfield", 6, [
 			"Ines",
-			"Teo",
 			"Bram",
+			"Teo",
 		]);
 		try {
 			const { Ines, Teo, Bram } = table.pages;
 			if (!Ines || !Teo || !Bram) throw new Error("pages missing");
 			await Ines.keyboard.press("Enter");
-			const envelope = seatLocator(Ines, 3).getByTestId("whisper-envelope");
+			const envelope = seatLocator(Ines, 2).getByTestId("whisper-envelope");
 			await expect(envelope).toBeVisible();
 			await envelope.click();
 			const composer = Ines.locator(

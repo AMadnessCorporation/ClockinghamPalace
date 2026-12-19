@@ -153,6 +153,50 @@ export type JoinResult =
 
 export type Session = Participant & { tableId: string };
 
+export type TextMessageKind = "public" | "spectators" | "whisper" | "thread";
+
+export type TextMessageView = {
+	id: string;
+	tab: string;
+	kind: TextMessageKind;
+	from: string;
+	to?: string;
+	text: string;
+	timestamp: number;
+};
+
+export type TextView = {
+	tabs: string[];
+	messages: TextMessageView[];
+};
+
+export type SendTextRequest = {
+	channel?: string;
+	to?: string;
+	text?: string;
+};
+
+export type SendTextResult =
+	| {
+			ok: true;
+			envelope?: {
+				from: string;
+				to: string;
+				senderSeatId: string;
+				recipientSeatId: string;
+				size: number;
+			};
+	  }
+	| {
+			ok: false;
+			code:
+				| "UNAUTHORIZED"
+				| "FORBIDDEN"
+				| "INVALID_RECIPIENT"
+				| "INVALID_MESSAGE";
+			message: string;
+	  };
+
 export type TableOptions = {
 	name?: string;
 	scriptName?: string;
@@ -378,6 +422,8 @@ export type Table = {
 	undo: (token: string, expectedSeq: number) => UndoResult;
 	verifySession: (token: string) => Session | null;
 	viewFor: (token: string) => ProjectedTableView | null;
+	textFor: (token: string) => TextView | null;
+	sendText: (token: string, request: SendTextRequest) => SendTextResult;
 	publicState: () => PublicTableState;
 	setTimerHold: (held: boolean) => void;
 	stopTimers: (cancelledBy?: string) => void;
@@ -3298,6 +3344,285 @@ export function createTable(options: TableOptions = {}): Table {
 			? { ...result, participant: { ...result.participant } }
 			: { ...result };
 
+	const areAdjacent = (left: number, right: number): boolean =>
+		Math.abs(left - right) === 1 ||
+		(left === 1 && right === seatCount) ||
+		(right === 1 && left === seatCount);
+
+	const recordTextMessage = (
+		kind: TextMessageKind,
+		from: Participant,
+		text: string,
+		to?: Participant,
+	): void => {
+		const payload: Record<string, unknown> = {
+			kind,
+			fromSeatId: from.seatId,
+			fromName: from.name,
+			fromRole: from.role,
+			text,
+		};
+		if (to) {
+			payload.toSeatId = to.seatId;
+			payload.toName = to.name;
+			payload.toRole = to.role;
+		}
+		if (kind === "thread" && to) {
+			const player = from.role === "player" ? from : to;
+			const storyteller = from.role === "storyteller" ? from : to;
+			payload.playerSeatId = player.seatId;
+			payload.playerName = player.name;
+			payload.storytellerSeatId = storyteller.seatId;
+			payload.storytellerName = storyteller.name;
+		}
+		const audience =
+			kind === "public"
+				? ["all"]
+				: kind === "spectators"
+					? ["storyteller", "spectator"]
+					: kind === "whisper"
+						? ["storyteller", from.seatId, ...(to ? [to.seatId] : [])]
+						: ["storyteller", from.seatId, ...(to ? [to.seatId] : [])];
+		recordEvent("text.message", payload, audience);
+	};
+
+	const sendText = (
+		token: string,
+		request: SendTextRequest,
+	): SendTextResult => {
+		const auth = authorize(token);
+		if (!auth.ok) return auth;
+		const participant = auth.participant;
+		const text = typeof request.text === "string" ? request.text : "";
+		if (text.trim().length === 0) {
+			return {
+				ok: false,
+				code: "INVALID_MESSAGE",
+				message: "Write a message to send.",
+			};
+		}
+		if (text.length > 2000) {
+			return {
+				ok: false,
+				code: "INVALID_MESSAGE",
+				message: "That message is too long.",
+			};
+		}
+		if (request.channel === "public") {
+			if (participant.role === "spectator") {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "Spectators cannot write in Public.",
+				};
+			}
+			recordTextMessage("public", participant, text);
+			return { ok: true };
+		}
+		if (request.channel === "spectators") {
+			if (participant.role === "player") {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot see Spectators chat.",
+				};
+			}
+			recordTextMessage("spectators", participant, text);
+			return { ok: true };
+		}
+		const toName = typeof request.to === "string" ? request.to.trim() : "";
+		if (!toName) {
+			return {
+				ok: false,
+				code: "INVALID_RECIPIENT",
+				message: "Choose someone to message.",
+			};
+		}
+		const lowered = toName.toLowerCase();
+		const target = participants.find(
+			(candidate) => candidate.name.toLowerCase() === lowered,
+		);
+		if (!target || target.seatId === participant.seatId) {
+			return {
+				ok: false,
+				code: "INVALID_RECIPIENT",
+				message: "That person is not at the table.",
+			};
+		}
+		if (participant.role === "player" && target.role === "player") {
+			if (
+				participant.seatNumber === null ||
+				target.seatNumber === null ||
+				!areAdjacent(participant.seatNumber, target.seatNumber)
+			) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "Whispers go only between neighbouring seats.",
+				};
+			}
+			recordTextMessage("whisper", participant, text, target);
+			return {
+				ok: true,
+				envelope: {
+					from: participant.name,
+					to: target.name,
+					senderSeatId: participant.seatId,
+					recipientSeatId: target.seatId,
+					size: text.length,
+				},
+			};
+		}
+		if (
+			(participant.role === "player" && target.role === "storyteller") ||
+			(participant.role === "storyteller" && target.role === "player")
+		) {
+			recordTextMessage("thread", participant, text, target);
+			return { ok: true };
+		}
+		return {
+			ok: false,
+			code: "FORBIDDEN",
+			message: "You cannot message that person.",
+		};
+	};
+
+	const textFor = (token: string): TextView | null => {
+		const session = verifySession(token);
+		if (!session) return null;
+		const participant = participants.find(
+			(p) => p.seatId === session.seatId && p.role === session.role,
+		);
+		if (!participant) return null;
+		const tabs: string[] = ["Table", "Public"];
+		if (participant.role === "player") {
+			if (participant.seatNumber !== null) {
+				const left =
+					participant.seatNumber === 1
+						? seatCount
+						: participant.seatNumber - 1;
+				const right =
+					participant.seatNumber === seatCount
+						? 1
+						: participant.seatNumber + 1;
+				const adjacent = participants
+					.filter(
+						(p) =>
+							p.role === "player" &&
+							p.seatId !== participant.seatId &&
+							p.seatNumber !== null &&
+							(p.seatNumber === left || p.seatNumber === right),
+					)
+					.sort((a, b) => (a.seatNumber ?? 0) - (b.seatNumber ?? 0));
+				for (const neighbour of adjacent) tabs.push(neighbour.name);
+			}
+			const seen = new Set<string>();
+			for (const event of eventLog) {
+				if (
+					event.type !== "text.message" ||
+					event.payload.kind !== "thread" ||
+					event.payload.playerSeatId !== participant.seatId
+				) {
+					continue;
+				}
+				const storytellerName = String(event.payload.storytellerName ?? "");
+				if (storytellerName && !seen.has(storytellerName)) {
+					seen.add(storytellerName);
+					tabs.push(storytellerName);
+				}
+			}
+		} else if (participant.role === "storyteller") {
+			tabs.push("Whispers", "Spectators");
+			const seen = new Set<string>();
+			for (const event of eventLog) {
+				if (
+					event.type !== "text.message" ||
+					event.payload.kind !== "thread" ||
+					event.payload.storytellerSeatId !== participant.seatId
+				) {
+					continue;
+				}
+				const playerName = String(event.payload.playerName ?? "");
+				if (playerName && !seen.has(playerName)) {
+					seen.add(playerName);
+					tabs.push(playerName);
+				}
+			}
+		} else {
+			tabs.push("Spectators");
+		}
+		const messages: TextMessageView[] = [];
+		for (const event of eventLog) {
+			if (event.type !== "text.message") continue;
+			const payload = event.payload;
+			const rawKind = payload.kind;
+			if (
+				rawKind !== "public" &&
+				rawKind !== "spectators" &&
+				rawKind !== "whisper" &&
+				rawKind !== "thread"
+			) {
+				continue;
+			}
+			const kind: TextMessageKind = rawKind;
+			const from = String(payload.fromName ?? "");
+			const to = String(payload.toName ?? "");
+			const text = String(payload.text ?? "");
+			const base = {
+				id: `text-${event.seq}`,
+				kind,
+				from,
+				text,
+				timestamp: event.timestamp,
+			};
+			if (kind === "public") {
+				messages.push({ ...base, tab: "Public" });
+				continue;
+			}
+			if (kind === "spectators") {
+				if (
+					participant.role === "spectator" ||
+					participant.role === "storyteller"
+				) {
+					messages.push({ ...base, tab: "Spectators" });
+				}
+				continue;
+			}
+			if (kind === "whisper") {
+				if (participant.role === "storyteller") {
+					messages.push({ ...base, tab: "Whispers", to });
+				} else if (
+					participant.role === "player" &&
+					(participant.seatId === payload.fromSeatId ||
+						participant.seatId === payload.toSeatId)
+				) {
+					const otherName =
+						participant.seatId === payload.fromSeatId ? to : from;
+					messages.push({ ...base, tab: otherName, to });
+				}
+				continue;
+			}
+			if (
+				participant.seatId === payload.playerSeatId
+			) {
+				messages.push({
+					...base,
+					tab: String(payload.storytellerName ?? ""),
+					to,
+				});
+			} else if (
+				participant.seatId === payload.storytellerSeatId
+			) {
+				messages.push({
+					...base,
+					tab: String(payload.playerName ?? ""),
+					to,
+				});
+			}
+		}
+		return { tabs, messages };
+	};
+
 	return {
 		tableId,
 		gameId,
@@ -3754,6 +4079,8 @@ export function createTable(options: TableOptions = {}): Table {
 				seatNumber: session.seatNumber,
 			});
 		},
+		textFor,
+		sendText,
 		setTimerHold(held) {
 			if (held === timerHeld) return;
 			recordEvent("timer.hold", { held }, ["all"]);
