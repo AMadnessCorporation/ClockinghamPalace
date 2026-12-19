@@ -364,6 +364,7 @@ let chatIconsOpen = false;
 let whisperComposer: { name: string } | null = null;
 let conversationAddMenuOpen = false;
 let recallActive = false;
+let recallTimer: number | null = null;
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -640,6 +641,12 @@ function subscribe(tableId: string, token: string): void {
 				}
 				if (message.type === "recall") {
 					recallActive = true;
+					if (recallTimer !== null) window.clearTimeout(recallTimer);
+					recallTimer = window.setTimeout(() => {
+						recallTimer = null;
+						recallActive = false;
+						if (current) renderJoinedView();
+					}, 4000);
 					renderJoinedView();
 					return;
 				}
@@ -785,6 +792,10 @@ function startJoined(
 	whisperComposer = null;
 	conversationAddMenuOpen = false;
 	recallActive = false;
+	if (recallTimer !== null) {
+		window.clearTimeout(recallTimer);
+		recallTimer = null;
+	}
 	sidebarHidden = false;
 	sheetOpen = false;
 	voiceTab = "voice";
