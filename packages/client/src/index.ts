@@ -130,6 +130,20 @@ type ChatRequestView = {
 	expiresAt: number;
 };
 
+type NominationView = {
+	nominatorSeat: number | null;
+	nomineeSeat: number;
+	noNominator: boolean;
+	majority: number;
+	locked: boolean;
+};
+
+type NominationRequestView = {
+	id: string;
+	nominatorSeat: number;
+	nomineeSeat: number;
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -149,6 +163,8 @@ type PublicTableState = {
 	lastWokenSeat?: number;
 	nightNumber?: number;
 	nightCards?: NightCardView[];
+	nomination?: NominationView;
+	nominationRequests?: NominationRequestView[];
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -332,6 +348,37 @@ function seatedCount(state: PublicTableState): number {
 	).length;
 }
 
+function seatPlayerName(
+	state: PublicTableState,
+	seatNumber: number | null,
+): string {
+	if (seatNumber === null) return "No nominator";
+	const occupant = state.participants.find(
+		(participant) =>
+			participant.role === "player" &&
+			participant.seatNumber === seatNumber,
+	);
+	return occupant?.name ?? `Seat ${seatNumber}`;
+}
+
+function handleNominationSeatPick(seatNumber: number): boolean {
+	if (!nominationPick) return false;
+	const pick = nominationPick;
+	nominationPick = null;
+	if (pick.kind === "nominate") {
+		sendCommand("nomination.open", {
+			nominatorSeat: pick.nominatorSeat,
+			nomineeSeat: seatNumber,
+		});
+	} else if (pick.kind === "nominator") {
+		sendCommand("nomination.nominator", { seatNumber });
+	} else {
+		sendCommand("nomination.nominee", { seatNumber });
+	}
+	renderJoinedView();
+	return true;
+}
+
 function seatSummary(state: PublicTableState): string {
 	const seated = seatedCount(state);
 	if (seated === 0) return `Empty table — ${state.seatCount} seats open`;
@@ -388,6 +435,12 @@ let reminderPopupSeat: number | null = null;
 let selectedReminderId: string | null = null;
 let seatMenuSeat: number | null = null;
 let storytellerMenuName: string | null = null;
+let nominationPick:
+	| { kind: "nominate"; nominatorSeat: number }
+	| { kind: "nominator" }
+	| { kind: "nominee" }
+	| null = null;
+let majorityEditing = false;
 let alignmentPickerSeat: number | null = null;
 let unseatConfirmSeat: number | null = null;
 let undoAction: {
@@ -2273,9 +2326,21 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 				}),
 			);
 		}
+		menu.append(
+			item("I nominate", "menu-i-nominate", false, () => {
+				sendCommand("nomination.request", { nomineeSeat: seatNumber });
+				close();
+				renderJoinedView();
+			}),
+		);
 		return menu;
 	}
 	menu.append(
+		item("Nominate", "menu-nominate", false, () => {
+			close();
+			nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
+			renderJoinedView();
+		}),
 		item("Wake", "menu-wake", false, () => {
 			act("seat.wake", { seatNumbers: [seatNumber] });
 		}),
@@ -4627,9 +4692,245 @@ function positionPopupMenu(menu: HTMLElement, anchor: HTMLElement): void {
 	menu.style.top = `${top}px`;
 }
 
+function attachHandDrag(
+	hand: HTMLElement,
+	kind: "nominator" | "nominee",
+): void {
+	hand.addEventListener("pointerdown", (event) => {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		const onUp = (up: PointerEvent) => {
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			const seatElement = document
+				.elementFromPoint(up.clientX, up.clientY)
+				?.closest<HTMLElement>('[data-testid="seat"]');
+			const seatNumber = Number(seatElement?.dataset.seat);
+			if (Number.isInteger(seatNumber) && seatNumber >= 1) {
+				sendCommand(
+					kind === "nominator"
+						? "nomination.nominator"
+						: "nomination.nominee",
+					{ seatNumber },
+				);
+			}
+		};
+		const onCancel = () => {
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+		};
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+	});
+}
+
+function renderNominationClock(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement {
+	const nomination = state.nomination;
+	const clock = el("div", "nomination-clock");
+	clock.dataset.testid = "nomination-clock";
+	if (!nomination) return clock;
+	const addHand = (kind: "short" | "long", seatNumber: number) => {
+		const hand = el("div", `clock-hand clock-hand-${kind}`);
+		hand.dataset.testid = `clock-hand-${kind}`;
+		hand.dataset.seat = String(seatNumber);
+		const angle = ((seatNumber - 1) / state.seatCount) * 360;
+		hand.style.transform = `rotate(${angle}deg)`;
+		if (me.role === "storyteller" && !nomination.locked) {
+			hand.classList.add("draggable");
+			attachHandDrag(
+				hand,
+				kind === "short" ? "nominator" : "nominee",
+			);
+		}
+		clock.append(hand);
+	};
+	if (!nomination.noNominator && nomination.nominatorSeat !== null) {
+		addHand("short", nomination.nominatorSeat);
+	}
+	addHand("long", nomination.nomineeSeat);
+	return clock;
+}
+
+function renderNominationPanel(state: PublicTableState): HTMLElement {
+	const nomination = state.nomination;
+	const panel = el("section", "nomination-panel");
+	panel.dataset.testid = "nomination-panel";
+	panel.setAttribute("role", "dialog");
+	panel.setAttribute("aria-label", "Nomination");
+	if (!nomination) return panel;
+	panel.append(el("h2", "nomination-title", "Nomination"));
+	const button = (
+		label: string,
+		testid: string,
+		onClick: () => void,
+	): HTMLButtonElement => {
+		const node = el("button", "nomination-button", label);
+		node.type = "button";
+		node.dataset.testid = testid;
+		node.addEventListener("click", onClick);
+		return node;
+	};
+	const seatRow = (
+		label: string,
+		valueTestid: string,
+		seatNumber: number | null,
+		changeTestid: string,
+		onChange: () => void,
+	) => {
+		const row = el("div", "nomination-row nomination-seat-row");
+		row.append(el("span", "nomination-label", label));
+		const name = el(
+			"span",
+			"nomination-value",
+			seatPlayerName(state, seatNumber),
+		);
+		name.dataset.testid = valueTestid;
+		const change = button("Change", changeTestid, onChange);
+		change.disabled = nomination.locked;
+		row.append(name, change);
+		return row;
+	};
+	panel.append(
+		seatRow(
+			"Nominator",
+			"nomination-nominator",
+			nomination.nominatorSeat,
+			"nomination-change-nominator",
+			() => {
+				nominationPick = { kind: "nominator" };
+				renderJoinedView();
+			},
+		),
+		seatRow(
+			"Nominee",
+			"nomination-nominee",
+			nomination.nomineeSeat,
+			"nomination-change-nominee",
+			() => {
+				nominationPick = { kind: "nominee" };
+				renderJoinedView();
+			},
+		),
+	);
+	const checkLabel = el("label", "nomination-check");
+	const checkbox = document.createElement("input");
+	checkbox.type = "checkbox";
+	checkbox.dataset.testid = "nomination-no-nominator";
+	checkbox.checked = nomination.noNominator;
+	checkbox.disabled = nomination.locked;
+	checkbox.addEventListener("change", () => {
+		sendCommand("nomination.no-nominator", { enabled: checkbox.checked });
+	});
+	checkLabel.append(checkbox, document.createTextNode("No nominator"));
+	panel.append(
+		checkLabel,
+		el(
+			"p",
+			"nomination-hint nomination-check-hint",
+			"Hides the short hand, for nominations opened by an ability or for exiles.",
+		),
+	);
+	const majorityRow = el("div", "nomination-row");
+	majorityRow.append(el("span", "nomination-label", "Majority"));
+	const majority = el(
+		"span",
+		"nomination-value",
+		`${nomination.majority} votes`,
+	);
+	majority.dataset.testid = "nomination-majority";
+	majorityRow.append(majority);
+	if (nomination.locked || !majorityEditing) {
+		const edit = button("Edit", "nomination-majority-edit", () => {
+			majorityEditing = true;
+			renderJoinedView();
+		});
+		edit.disabled = nomination.locked;
+		majorityRow.append(edit);
+	} else {
+		const input = document.createElement("input");
+		input.type = "number";
+		input.min = "1";
+		input.value = String(nomination.majority);
+		input.className = "nomination-majority-input";
+		input.dataset.testid = "nomination-majority-input";
+		const save = button("Save", "nomination-majority-save", () => {
+			const majorityValue = Number(input.value);
+			majorityEditing = false;
+			if (Number.isInteger(majorityValue) && majorityValue > 0) {
+				sendCommand("nomination.majority", { majority: majorityValue });
+			}
+			renderJoinedView();
+		});
+		majorityRow.append(input, save);
+	}
+	panel.append(majorityRow);
+	const actions = el("div", "nomination-actions");
+	const countdown = button("Countdown", "nomination-countdown", () => {
+		sendCommand("nomination.start", {});
+		renderJoinedView();
+	});
+	countdown.classList.add("primary");
+	countdown.disabled = nomination.locked;
+	const close = button("Close", "nomination-close", () => {
+		nominationPick = null;
+		majorityEditing = false;
+		sendCommand("nomination.close", {});
+		renderJoinedView();
+	});
+	actions.append(countdown, close);
+	panel.append(
+		actions,
+		el(
+			"p",
+			"nomination-hint",
+			"Drag either clock hand to another seat to fix a misclick. Both lock when the countdown starts.",
+		),
+	);
+	return panel;
+}
+
+function renderNominationRequest(
+	state: PublicTableState,
+	request: NominationRequestView,
+): HTMLElement {
+	const box = el("div", "nomination-request");
+	box.dataset.testid = "nomination-request";
+	const nominator = seatPlayerName(state, request.nominatorSeat);
+	const nominee = seatPlayerName(state, request.nomineeSeat);
+	box.append(
+		el("span", "nomination-request-text", `${nominator} nominates ${nominee}`),
+	);
+	const confirm = el("button", "nomination-button", "Confirm");
+	confirm.type = "button";
+	confirm.dataset.testid = "nomination-request-confirm";
+	confirm.addEventListener("click", () => {
+		sendCommand("nomination.open", {
+			nominatorSeat: request.nominatorSeat,
+			nomineeSeat: request.nomineeSeat,
+		});
+		renderJoinedView();
+	});
+	box.append(confirm);
+	return box;
+}
+
 function renderJoinedView(): void {
 	if (!current) return;
 	const state = current.state;
+	if (!state.nomination) {
+		if (nominationPick && nominationPick.kind !== "nominate") {
+			nominationPick = null;
+		}
+		majorityEditing = false;
+	} else if (state.nomination.locked) {
+		if (nominationPick && nominationPick.kind !== "nominate") {
+			nominationPick = null;
+		}
+		majorityEditing = false;
+	}
 	const me =
 		state.participants.find(
 			(p) => p.name === current?.name && p.role === current?.role,
@@ -4910,6 +5211,7 @@ function renderJoinedView(): void {
 				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
 				tile.addEventListener("click", () => {
 					storytellerMenuName = null;
+					if (handleNominationSeatPick(seatNumber)) return;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
@@ -5113,6 +5415,7 @@ function renderJoinedView(): void {
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
 					storytellerMenuName = null;
+					if (handleNominationSeatPick(seatNumber)) return;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
@@ -5154,6 +5457,9 @@ function renderJoinedView(): void {
 		board.append(seat);
 		seatElements.push(seat);
 	}
+	if (state.nomination) {
+		board.append(renderNominationClock(state, me));
+	}
 	if (currentConversation) {
 		board.append(
 			renderConversationOverlay(
@@ -5167,6 +5473,19 @@ function renderJoinedView(): void {
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
+	if (me.role === "storyteller" && state.nomination) {
+		board.append(renderNominationPanel(state));
+	}
+	if (me.role === "storyteller") {
+		const requests = state.nominationRequests ?? [];
+		if (requests.length > 0) {
+			const stack = el("div", "nomination-request-stack");
+			for (const request of requests) {
+				stack.append(renderNominationRequest(state, request));
+			}
+			view.append(stack);
+		}
+	}
 
 	if (me.role === "storyteller") {
 		if (reminderPopupSeat !== null) {
@@ -5470,6 +5789,11 @@ function closeOpenPopup(): boolean {
 	}
 	if (storytellerMenuName !== null) {
 		storytellerMenuName = null;
+		closed = true;
+	}
+	if (nominationPick !== null) {
+		nominationPick = null;
+		majorityEditing = false;
 		closed = true;
 	}
 	if (editorState) {

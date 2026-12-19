@@ -10,6 +10,8 @@ import {
 	type CharacterType,
 	type FullTableState,
 	type NightCardState,
+	type NominationRequestState,
+	type NominationState,
 	type Phase,
 	type ProjectedTableView,
 	projectTableView,
@@ -179,7 +181,10 @@ type SeatError = {
 		| "INVALID_SEATING"
 		| "SEATING_LOCKED"
 		| "INVALID_RECIPIENT"
-		| "INVALID_MESSAGE";
+		| "INVALID_MESSAGE"
+		| "NOMINATION_LOCKED"
+		| "NO_NOMINATION"
+		| "INVALID_NOMINATION";
 	message: string;
 };
 
@@ -245,7 +250,15 @@ export type CommandType =
 	| "seating.set"
 	| "undo"
 	| "seat.claim"
-	| "character.acknowledge";
+	| "character.acknowledge"
+	| "nomination.open"
+	| "nomination.nominator"
+	| "nomination.nominee"
+	| "nomination.no-nominator"
+	| "nomination.majority"
+	| "nomination.start"
+	| "nomination.close"
+	| "nomination.request";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -280,6 +293,14 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "undo", role: "storyteller" },
 	{ type: "seat.claim", role: "player" },
 	{ type: "character.acknowledge", role: "player" },
+	{ type: "nomination.open", role: "storyteller" },
+	{ type: "nomination.nominator", role: "storyteller" },
+	{ type: "nomination.nominee", role: "storyteller" },
+	{ type: "nomination.no-nominator", role: "storyteller" },
+	{ type: "nomination.majority", role: "storyteller" },
+	{ type: "nomination.start", role: "storyteller" },
+	{ type: "nomination.close", role: "storyteller" },
+	{ type: "nomination.request", role: "player" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -321,7 +342,10 @@ export type CommandResult =
 				| "INVALID_MESSAGE"
 				| "INVALID_ANSWER"
 				| "NOTHING_TO_UNDO"
-				| "UNDO_CONFLICT";
+				| "UNDO_CONFLICT"
+				| "NOMINATION_LOCKED"
+				| "NO_NOMINATION"
+				| "INVALID_NOMINATION";
 			message: string;
 	  };
 
@@ -388,6 +412,13 @@ const storytellerActionTypes = new Set([
 	"seat.empty",
 	"distribute",
 	"seating.set",
+	"nomination.open",
+	"nomination.nominator",
+	"nomination.nominee",
+	"nomination.no-nominator",
+	"nomination.majority",
+	"nomination.start",
+	"nomination.close",
 ]);
 
 function describeStorytellerAction(
@@ -462,6 +493,29 @@ function describeStorytellerAction(
 		return payload.locked === true
 			? `${actorName} locked seating`
 			: `${actorName} unlocked seating`;
+	}
+	if (type === "nomination.open") {
+		return `${actorName} opened a nomination`;
+	}
+	if (type === "nomination.nominator") {
+		return `${actorName} changed the nominator to seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "nomination.nominee") {
+		return `${actorName} changed the nominee to seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "nomination.no-nominator") {
+		return payload.enabled === true
+			? `${actorName} set no nominator`
+			: `${actorName} restored the nominator`;
+	}
+	if (type === "nomination.majority") {
+		return `${actorName} changed the majority to ${String(payload.majority)}`;
+	}
+	if (type === "nomination.start") {
+		return `${actorName} started the countdown`;
+	}
+	if (type === "nomination.close") {
+		return `${actorName} closed the nomination`;
 	}
 	return `${actorName} acted`;
 }
@@ -632,6 +686,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let lastWokenSeat: number | null = null;
 	let nightNumber = 0;
 	let nightCards: NightCardState[] = [];
+	let nomination: NominationState | null = null;
+	let nominationRequests: NominationRequestState[] = [];
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let kickedUntil = new Map<string, number>();
@@ -683,6 +739,8 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextAwakeSeats = new Map<number, string>();
 		let nextLastWokenSeat: number | null = null;
 		let nextNightNumber = 0;
+		let nextNomination: NominationState | null = null;
+		let nextNominationRequests: NominationRequestState[] = [];
 		const nextNightCards: NightCardState[] = [];
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
@@ -725,6 +783,41 @@ export function createTable(options: TableOptions = {}): Table {
 			const list = nextSeatReminders.get(seatNumber) ?? [];
 			nextSeatReminders.set(seatNumber, [...list, reminder]);
 		};
+		const remapNominationSeats = (mapSeat: (seat: number) => number) => {
+			const current = nextNomination as NominationState | null;
+			if (current) {
+				nextNomination = {
+					nominatorSeat:
+						current.nominatorSeat === null
+							? null
+							: mapSeat(current.nominatorSeat),
+					nomineeSeat: mapSeat(current.nomineeSeat),
+					noNominator: current.noNominator,
+					majority: current.majority,
+					locked: current.locked,
+				};
+			}
+			nextNominationRequests = nextNominationRequests.map((request) => ({
+				...request,
+				nominatorSeat: mapSeat(request.nominatorSeat),
+				nomineeSeat: mapSeat(request.nomineeSeat),
+			}));
+		};
+		const clearNominationAtSeat = (seatNumber: number) => {
+			const current = nextNomination as NominationState | null;
+			if (
+				current &&
+				(current.nominatorSeat === seatNumber ||
+					current.nomineeSeat === seatNumber)
+			) {
+				nextNomination = null;
+			}
+			nextNominationRequests = nextNominationRequests.filter(
+				(request) =>
+					request.nominatorSeat !== seatNumber &&
+					request.nomineeSeat !== seatNumber,
+			);
+		};
 		const swapSeatContents = (a: number, b: number) => {
 			if (a === b) return;
 			for (const participant of participants) {
@@ -749,6 +842,9 @@ export function createTable(options: TableOptions = {}): Table {
 			swapMap(nextAwakeSeats);
 			if (nextLastWokenSeat === a) nextLastWokenSeat = b;
 			else if (nextLastWokenSeat === b) nextLastWokenSeat = a;
+			remapNominationSeats((seat) =>
+				seat === a ? b : seat === b ? a : seat,
+			);
 		};
 		const permuteSeats = (rawOrder: unknown) => {
 			if (!Array.isArray(rawOrder) || rawOrder.length !== nextSeatCount) return;
@@ -791,9 +887,13 @@ export function createTable(options: TableOptions = {}): Table {
 				nextLastWokenSeat =
 					destinationOf.get(nextLastWokenSeat) ?? null;
 			}
+			remapNominationSeats(
+				(seat) => destinationOf.get(seat) ?? seat,
+			);
 		};
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
+		let staleNomination = false;
 		for (const event of eventLog) {
 			if (event.type === "seat.kick" && reverted.has(event.seq)) {
 				const targetSeatId =
@@ -839,6 +939,10 @@ export function createTable(options: TableOptions = {}): Table {
 								: null,
 					});
 				}
+				continue;
+			}
+			if (event.type === "nomination.open" && reverted.has(event.seq)) {
+				staleNomination = true;
 				continue;
 			}
 			if (reverted.has(event.seq) || event.type === "undo") continue;
@@ -892,6 +996,10 @@ export function createTable(options: TableOptions = {}): Table {
 				) {
 					nextLastWokenSeat -= 1;
 				}
+				clearNominationAtSeat(target);
+				remapNominationSeats((seat) =>
+					seat > target ? seat - 1 : seat,
+				);
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
 				const participant = participants.find(
@@ -1036,6 +1144,8 @@ export function createTable(options: TableOptions = {}): Table {
 						nextAwakeSeats = new Map();
 						nextLastWokenSeat = null;
 					}
+					nextNomination = null;
+					nextNominationRequests = [];
 					nextPhase = "night";
 					nextGameStarted = true;
 				} else if (event.payload.phase === "day") {
@@ -1178,6 +1288,121 @@ export function createTable(options: TableOptions = {}): Table {
 					nextAcknowledgements.set(seatNumber, true);
 					nextNotices.delete(seatNumber);
 				}
+			} else if (event.type === "nomination.open") {
+				staleNomination = false;
+				const existing = nextNomination as NominationState | null;
+				if (!existing?.locked) {
+					const nominatorSeat = Number(event.payload.nominatorSeat);
+					const nomineeSeat = Number(event.payload.nomineeSeat);
+					const livingSeated = participants.filter(
+						(participant) =>
+							participant.role === "player" &&
+							participant.seatNumber !== null &&
+							!nextActualShrouds.has(participant.seatNumber),
+					).length;
+					nextNomination = {
+						nominatorSeat: Number.isInteger(nominatorSeat)
+							? nominatorSeat
+							: null,
+						nomineeSeat: Number.isInteger(nomineeSeat) ? nomineeSeat : 1,
+						noNominator: false,
+						majority: Math.ceil(livingSeated / 2),
+						locked: false,
+					};
+					nextNominationRequests = [];
+				}
+			} else if (!staleNomination && event.type === "nomination.nominator") {
+				const current = nextNomination as NominationState | null;
+				if (current && !current.locked) {
+					const seatNumber = Number(event.payload.seatNumber);
+					if (Number.isInteger(seatNumber)) {
+						nextNomination = {
+							nominatorSeat: seatNumber,
+							nomineeSeat: current.nomineeSeat,
+							noNominator: current.noNominator,
+							majority: current.majority,
+							locked: current.locked,
+						};
+					}
+				}
+			} else if (!staleNomination && event.type === "nomination.nominee") {
+				const current = nextNomination as NominationState | null;
+				if (current && !current.locked) {
+					const seatNumber = Number(event.payload.seatNumber);
+					if (Number.isInteger(seatNumber)) {
+						nextNomination = {
+							nominatorSeat: current.nominatorSeat,
+							nomineeSeat: seatNumber,
+							noNominator: current.noNominator,
+							majority: current.majority,
+							locked: current.locked,
+						};
+					}
+				}
+			} else if (!staleNomination && event.type === "nomination.no-nominator") {
+				const current = nextNomination as NominationState | null;
+				if (current && !current.locked) {
+					nextNomination = {
+						nominatorSeat: current.nominatorSeat,
+						nomineeSeat: current.nomineeSeat,
+						noNominator: event.payload.enabled === true,
+						majority: current.majority,
+						locked: current.locked,
+					};
+				}
+			} else if (!staleNomination && event.type === "nomination.majority") {
+				const current = nextNomination as NominationState | null;
+				if (current && !current.locked) {
+					const majority = Number(event.payload.majority);
+					if (Number.isInteger(majority) && majority > 0) {
+						nextNomination = {
+							nominatorSeat: current.nominatorSeat,
+							nomineeSeat: current.nomineeSeat,
+							noNominator: current.noNominator,
+							majority,
+							locked: current.locked,
+						};
+					}
+				}
+			} else if (!staleNomination && event.type === "nomination.start") {
+				const current = nextNomination as NominationState | null;
+				if (current) {
+					nextNomination = {
+						nominatorSeat: current.nominatorSeat,
+						nomineeSeat: current.nomineeSeat,
+						noNominator: current.noNominator,
+						majority: current.majority,
+						locked: true,
+					};
+				}
+			} else if (!staleNomination && event.type === "nomination.close") {
+				nextNomination = null;
+			} else if (!staleNomination && event.type === "nomination.request") {
+				const nomineeSeat = Number(event.payload.nomineeSeat);
+				let nominatorSeat =
+					typeof event.payload.nominatorSeat === "number"
+						? event.payload.nominatorSeat
+						: NaN;
+				if (!Number.isInteger(nominatorSeat)) {
+					const actor = participants.find(
+						(participant) =>
+							participant.seatId === event.payload.actorSeatId,
+					);
+					nominatorSeat = actor?.seatNumber ?? NaN;
+				}
+				if (
+					Number.isInteger(nominatorSeat) &&
+					Number.isInteger(nomineeSeat)
+				) {
+					nextNominationRequests = [
+						...nextNominationRequests,
+						{
+							id: `nomination-request-${event.seq}`,
+							nominatorSeat,
+							nomineeSeat,
+						},
+					];
+				}
 			} else if (event.type === "seat.unseat") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -1189,6 +1414,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextNotices.delete(seatNumber);
 				nextAwakeSeats.delete(seatNumber);
 				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
+				clearNominationAtSeat(seatNumber);
 			} else if (event.type === "seat.empty") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -1205,6 +1431,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextNotices.delete(seatNumber);
 				nextAwakeSeats.delete(seatNumber);
 				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
+				clearNominationAtSeat(seatNumber);
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -1233,6 +1460,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextNotices.delete(seatNumber);
 				nextAwakeSeats.delete(seatNumber);
 				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
+				clearNominationAtSeat(seatNumber);
 			}
 		}
 		seatCount = nextSeatCount;
@@ -1251,6 +1479,8 @@ export function createTable(options: TableOptions = {}): Table {
 		lastWokenSeat = nextLastWokenSeat;
 		nightNumber = nextNightNumber;
 		nightCards = nextNightCards;
+		nomination = nextNomination;
+		nominationRequests = nextNominationRequests;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		kickedUntil = nextKicked;
@@ -1346,6 +1576,12 @@ export function createTable(options: TableOptions = {}): Table {
 		clientMessageId?: string,
 	): Record<string, unknown> =>
 		clientMessageId ? { ...payload, clientMessageId } : payload;
+
+	const validSeat = (value: unknown): value is number =>
+		typeof value === "number" &&
+		Number.isInteger(value) &&
+		value >= 1 &&
+		value <= seatCount;
 
 	const findReminder = (
 		reminderId: string,
@@ -1481,6 +1717,46 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => SeatActionResult;
 		"character.acknowledge": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.open": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.nominator": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.nominee": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.no-nominator": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.majority": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.start": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.close": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"nomination.request": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -2504,6 +2780,260 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"nomination.open": (participant, payload, clientMessageId) => {
+			if (nomination?.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			const nominatorSeat = payload.nominatorSeat;
+			const nomineeSeat = payload.nomineeSeat;
+			if (!validSeat(nominatorSeat) || !validSeat(nomineeSeat)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "Choose two seats.",
+				};
+			}
+			recordEvent(
+				"nomination.open",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						nominatorSeat,
+						nomineeSeat,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.nominator": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			const seatNumber = payload.seatNumber;
+			if (!validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"nomination.nominator",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.nominee": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			const seatNumber = payload.seatNumber;
+			if (!validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"nomination.nominee",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.no-nominator": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			if (typeof payload.enabled !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Choose whether there is a nominator.",
+				};
+			}
+			recordEvent(
+				"nomination.no-nominator",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						enabled: payload.enabled,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.majority": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (nomination.locked) {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			const majority = payload.majority;
+			if (
+				typeof majority !== "number" ||
+				!Number.isInteger(majority) ||
+				majority < 1
+			) {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Majority must be a whole number.",
+				};
+			}
+			recordEvent(
+				"nomination.majority",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						majority,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.start": (participant, _payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			recordEvent(
+				"nomination.start",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.close": (participant, _payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			recordEvent(
+				"nomination.close",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.request": (participant, payload, clientMessageId) => {
+			const nomineeSeat = payload.nomineeSeat;
+			const nominatorSeat = participant.seatNumber;
+			if (
+				nominatorSeat === null ||
+				!validSeat(nominatorSeat) ||
+				!validSeat(nomineeSeat)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "Choose a seat to nominate.",
+				};
+			}
+			recordEvent(
+				"nomination.request",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						nominatorSeat,
+						nomineeSeat,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
 		undo: (participant, payload, clientMessageId) => {
 			const expectedSeq = payload.seq as number;
 			const latest = findLatestAction();
@@ -2873,6 +3403,62 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "nomination.open":
+					result = commandHandlers["nomination.open"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.nominator":
+					result = commandHandlers["nomination.nominator"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.nominee":
+					result = commandHandlers["nomination.nominee"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.no-nominator":
+					result = commandHandlers["nomination.no-nominator"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.majority":
+					result = commandHandlers["nomination.majority"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.start":
+					result = commandHandlers["nomination.start"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.close":
+					result = commandHandlers["nomination.close"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.request":
+					result = commandHandlers["nomination.request"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -2973,6 +3559,8 @@ export function createTable(options: TableOptions = {}): Table {
 				lastWokenSeat,
 				nightNumber,
 				nightCards,
+				...(nomination ? { nomination } : {}),
+				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
 			};
 			return projectTableView(state, {
 				role: session.role,
