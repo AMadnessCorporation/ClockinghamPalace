@@ -68,7 +68,7 @@ function installAudioSpy(lockUntilGesture: boolean): void {
 	const Native = g.AudioContext;
 	if (typeof Native !== "function") return;
 	const Wrapped = function (
-		this: AudioContext,
+		this: unknown,
 		...args: ConstructorParameters<typeof AudioContext>
 	) {
 		const native = new Native(...args);
@@ -105,30 +105,41 @@ function installAudioSpy(lockUntilGesture: boolean): void {
 			}) as AudioBufferSourceNode["connect"];
 			return source;
 		};
-		const proxy = new Proxy(native, {
-			get(target, property) {
-				if (lockUntilGesture && property === "state") {
-					if (!unlocked) return "suspended";
+		const originalCreateBufferSource = native.createBufferSource.bind(native);
+		native.createBufferSource = () =>
+			wrapSource(originalCreateBufferSource());
+		if (lockUntilGesture) {
+			let stateGetter: (() => AudioContextState) | null = null;
+			for (
+				let proto: object | null = Object.getPrototypeOf(native);
+				proto;
+				proto = Object.getPrototypeOf(proto)
+			) {
+				const desc = Object.getOwnPropertyDescriptor(proto, "state");
+				if (desc?.get) {
+					stateGetter = desc.get as () => AudioContextState;
+					break;
 				}
-				if (lockUntilGesture && property === "resume") {
-					return () => {
-						if (!g.__gestureActive) return new Promise<void>(() => {});
-						unlocked = true;
-						return target.resume();
-					};
-				}
-				if (property === "createBufferSource") {
-					return () => wrapSource(target.createBufferSource());
-				}
-				const value = Reflect.get(target, property, target);
-				return typeof value === "function" ? value.bind(target) : value;
-			},
-			set(target, property, value) {
-				return Reflect.set(target, property, value, target);
-			},
-		});
-		g.__audioContexts?.push(proxy);
-		return proxy;
+			}
+			if (stateGetter) {
+				const readState = stateGetter;
+				Object.defineProperty(native, "state", {
+					configurable: true,
+					get: () => (unlocked ? readState.call(native) : "suspended"),
+				});
+			}
+			const nativeResume = native.resume.bind(native);
+			Object.defineProperty(native, "resume", {
+				configurable: true,
+				value: () => {
+					if (!g.__gestureActive) return new Promise<void>(() => {});
+					unlocked = true;
+					return nativeResume();
+				},
+			});
+		}
+		g.__audioContexts?.push(native);
+		return native;
 	} as unknown as typeof AudioContext;
 	Wrapped.prototype = Native.prototype;
 	Object.setPrototypeOf(Wrapped, Native);
