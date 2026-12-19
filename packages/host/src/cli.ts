@@ -295,9 +295,10 @@ function tableViewFor(token: string) {
 	return withJoinUrl(enriched);
 }
 
-function broadcast(): void {
+function broadcast(exclude?: SocketClient): void {
 	seq += 1;
 	for (const client of [...clients]) {
+		if (client === exclude) continue;
 		const view = tableViewFor(client.token);
 		if (!view) {
 			clients.delete(client);
@@ -1235,7 +1236,7 @@ server.on("upgrade", (req, socket, head) => {
 			});
 			registerBlockedPairs(peerId, session.name);
 			applyCommsPolicy();
-			broadcast();
+			broadcast(client);
 			return;
 		}
 		if (record.type === "ping") {
