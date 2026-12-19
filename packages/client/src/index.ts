@@ -1895,12 +1895,6 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	header.append(hide);
 	panel.append(header);
 
-	if (audioSnapshot.relayedPeers > 0) {
-		const indicator = el("p", "relayed-indicator", "Relayed audio");
-		indicator.dataset.testid = "relayed-indicator";
-		panel.append(indicator);
-	}
-
 	const inConversation =
 		state.conversations?.some(
 			(conversation) => conversation.current === true,
@@ -2609,8 +2603,18 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		);
 		group.append(heading);
 		const chips = el("div", "users-chips");
+		const relayed = comms?.getSnapshot()?.relayedPeerIds ?? [];
 		for (const member of members) {
-			chips.append(el("span", "chip", member.name));
+			const chip = el("span", "chip", member.name);
+			chip.dataset.testid = "users-chip";
+			const isSelf =
+				current?.name === member.name && current?.role === member.role;
+			if (!isSelf && member.peerId && relayed.includes(member.peerId)) {
+				chip.style.borderStyle = "dashed";
+				chip.title = "Through the host";
+				chip.setAttribute("aria-label", "Through the host");
+			}
+			chips.append(chip);
 		}
 		group.append(chips);
 		overlay.append(group);
@@ -6374,17 +6378,11 @@ function renderJoinedViewInner(): void {
 		}
 	}
 	const audioSnapshot = comms?.getSnapshot();
-	const relayedPeerIds = audioSnapshot?.relayedPeerIds ?? [];
 	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
 	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
 	const currentConversation =
 		state.conversations?.find((conversation) => conversation.current) ?? null;
 	if (!currentConversation) conversationAddMenuOpen = false;
-	const relayedBadge = (): HTMLElement => {
-		const badge = el("span", "relayed-badge", "Relayed");
-		badge.dataset.testid = "relayed-badge";
-		return badge;
-	};
 	const focusSelector = focusSelectorFor(document.activeElement);
 	const typingBefore =
 		typingFocusOverride !== null
@@ -6730,13 +6728,6 @@ function renderJoinedViewInner(): void {
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
-		const ownStoryteller = me.role === "storyteller" && me.name === st.name;
-		if (
-			(st.peerId && relayedPeerIds.includes(st.peerId)) ||
-			(ownStoryteller && relayedPeerIds.length > 0)
-		) {
-			stTile.append(relayedBadge());
-		}
 		if (me.role === "player") {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
@@ -6994,12 +6985,6 @@ function renderJoinedViewInner(): void {
 					speakingPeerIds.includes(occupant.peerId ?? ""))
 			) {
 				tile.classList.add("speaking");
-			}
-			if (
-				(occupant.peerId && relayedPeerIds.includes(occupant.peerId)) ||
-				(isMine && relayedPeerIds.length > 0)
-			) {
-				tile.append(relayedBadge());
 			}
 			if (chatIconsOpen && me.role !== "spectator" && !isMine) {
 				const addIcon = (
