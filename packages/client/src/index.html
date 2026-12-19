@@ -582,6 +582,192 @@
 			button.seat-tile.occupied {
 				cursor: pointer;
 			}
+			.seat-reminders {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				z-index: 6;
+				transform: translate(-50%, -50%);
+			}
+			.reminder-controls {
+				display: flex;
+				align-items: center;
+				gap: 3px;
+			}
+			.reminder-add,
+			.reminder-count {
+				min-height: 0;
+				min-width: 26px;
+				width: 26px;
+				height: 26px;
+				padding: 0;
+				border-radius: 999px;
+				display: grid;
+				place-items: center;
+				font-size: 12px;
+				line-height: 1;
+			}
+			.reminder-add {
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+			}
+			.reminder-count {
+				background: #f0b45a;
+				border: 1px solid #f0b45a;
+				color: #120c1c;
+				font-weight: 700;
+			}
+			.reminder-stack {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 0;
+				height: 0;
+				pointer-events: none;
+			}
+			.reminder-chip {
+				display: none;
+				position: absolute;
+				left: 0;
+				top: 0;
+				align-items: center;
+				justify-content: center;
+				min-height: 0;
+				padding: 2px 7px;
+				border-radius: 8px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 10.5px;
+				font-weight: 600;
+				line-height: 1.2;
+				white-space: nowrap;
+				pointer-events: none;
+			}
+			.reminder-chip.custom {
+				border-style: dashed;
+				font-style: italic;
+			}
+			@media (min-width: 769px) {
+				.seat:hover .reminder-stack .reminder-chip,
+				.seat.reminder-open .reminder-stack .reminder-chip {
+					display: inline-flex;
+				}
+				.seat.reminder-open .reminder-stack .reminder-chip {
+					pointer-events: auto;
+				}
+			}
+			.reminder-popup {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, -50%);
+				z-index: 70;
+				display: flex;
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 6px;
+				max-height: 80%;
+				overflow-y: auto;
+				min-width: 200px;
+				padding: 12px;
+				border-radius: 12px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.reminder-popup-title {
+				font-size: 12px;
+				font-weight: 600;
+				color: #efe8f7;
+			}
+			.reminder-popup .reminder-chip {
+				display: inline-flex;
+				position: static;
+				transform: none;
+				pointer-events: auto;
+			}
+			.reminder-picker-overlay {
+				position: fixed;
+				inset: 0;
+				z-index: 85;
+				display: grid;
+				place-items: center;
+				background: rgba(12, 8, 20, 0.72);
+				padding: 16px;
+			}
+			.reminder-picker {
+				width: min(100%, 480px);
+				max-height: 88vh;
+				overflow-y: auto;
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				padding: 16px;
+				border-radius: 16px;
+				border: 1px solid #3a2c52;
+				background: #120c1c;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.reminder-picker-header {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+			}
+			.reminder-picker-header h2 {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 18px;
+			}
+			.reminder-options {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			.reminder-option {
+				min-height: 44px;
+				padding: 6px 10px;
+				background: #181124;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 12px;
+				font-weight: 500;
+			}
+			.reminder-custom {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+			.reminder-custom input {
+				flex: 1;
+				min-width: 0;
+			}
+			.reminder-actions {
+				position: fixed;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, -50%);
+				z-index: 95;
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 12px;
+				border-radius: 12px;
+				background: #120c1c;
+				border: 1px solid #f0b45a;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.reminder-actions select {
+				min-height: 44px;
+				padding: 0 8px;
+				border-radius: 10px;
+				border: 1px solid #3a2c52;
+				background: #181124;
+				color: #efe8f7;
+				font: inherit;
+			}
 			.token-editor-overlay {
 				position: fixed;
 				inset: 0;

@@ -20,6 +20,15 @@ export type SeatAssignment = {
 	shownToken?: CharacterToken;
 };
 
+export type SeatReminder = {
+	id: string;
+	kind: "character" | "global" | "custom";
+	text: string;
+	sourceCharacterId?: string;
+	effects?: Record<string, unknown>;
+};
+
+
 export type Viewer = {
 	role: ViewerRole;
 	seatId?: string;
@@ -42,6 +51,7 @@ export type FullTableState = {
 	seatCount: number;
 	participants: TableParticipantState[];
 	seatTokens: Map<number, SeatAssignment>;
+	seatReminders?: Map<number, SeatReminder[]>;
 };
 
 export type ProjectedParticipant = {
@@ -55,6 +65,7 @@ export type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	reminders?: SeatReminder[];
 };
 
 export type ProjectedTableView = {
@@ -72,6 +83,20 @@ function cloneToken(token: CharacterToken): CharacterToken {
 	return { id: token.id, name: token.name, type: token.type };
 }
 
+function cloneReminder(reminder: SeatReminder): SeatReminder {
+	return {
+		id: reminder.id,
+		kind: reminder.kind,
+		text: reminder.text,
+		...(reminder.sourceCharacterId !== undefined
+			? { sourceCharacterId: reminder.sourceCharacterId }
+			: {}),
+		...(reminder.effects !== undefined
+			? { effects: { ...reminder.effects } }
+			: {}),
+	};
+}
+
 export function projectTableView(
 	state: FullTableState,
 	viewer: Viewer,
@@ -79,17 +104,22 @@ export function projectTableView(
 	const seats: ProjectedSeat[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const assignment = state.seatTokens.get(seatNumber);
-		if (viewer.role !== "storyteller" || !assignment) {
+		if (viewer.role !== "storyteller") {
 			seats.push({ seatNumber });
 			continue;
 		}
-		seats.push({
-			seatNumber,
-			character: cloneToken(assignment.officialToken),
-			shownCharacter: cloneToken(
+		const seat: ProjectedSeat = { seatNumber };
+		if (assignment) {
+			seat.character = cloneToken(assignment.officialToken);
+			seat.shownCharacter = cloneToken(
 				assignment.shownToken ?? assignment.officialToken,
-			),
-		});
+			);
+		}
+		const reminders = state.seatReminders?.get(seatNumber);
+		if (reminders && reminders.length > 0) {
+			seat.reminders = reminders.map(cloneReminder);
+		}
+		seats.push(seat);
 	}
 
 	return {

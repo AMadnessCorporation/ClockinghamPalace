@@ -721,11 +721,16 @@ function bearerToken(req: IncomingMessage): string {
 }
 
 // shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
-let cachedPackCharacters:
-	| Array<{ id: string; name: string; type: string }>
-	| null = null;
+type PackCharacter = {
+	id: string;
+	name: string;
+	type: string;
+	reminders: string[];
+	globalReminders: string[];
+};
+let cachedPackCharacters: PackCharacter[] | null = null;
 
-function packCharacters(): Array<{ id: string; name: string; type: string }> {
+function packCharacters(): PackCharacter[] {
 	if (cachedPackCharacters) return cachedPackCharacters;
 	const dir = fileURLToPath(
 		new URL("../../../packs/issues-arising/characters/", import.meta.url),
@@ -738,8 +743,24 @@ function packCharacters(): Array<{ id: string; name: string; type: string }> {
 				id: string;
 				name: string;
 				team: string;
+				reminders?: unknown;
+				globalReminders?: unknown;
 			};
-			return { id: raw.id, name: raw.name, type: raw.team };
+			return {
+				id: raw.id,
+				name: raw.name,
+				type: raw.team,
+				reminders: Array.isArray(raw.reminders)
+					? raw.reminders.filter(
+							(item): item is string => typeof item === "string",
+						)
+					: [],
+				globalReminders: Array.isArray(raw.globalReminders)
+					? raw.globalReminders.filter(
+							(item): item is string => typeof item === "string",
+						)
+					: [],
+			};
 		});
 	return cachedPackCharacters;
 }

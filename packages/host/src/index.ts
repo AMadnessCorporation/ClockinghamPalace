@@ -11,6 +11,7 @@ import {
 	type ProjectedTableView,
 	projectTableView,
 	type SeatAssignment,
+	type SeatReminder,
 } from "@clockingham/palace-engine";
 import { openEventStore, type StoredEvent } from "./event-store.js";
 
@@ -158,7 +159,8 @@ type SeatError = {
 		| "SEAT_TAKEN"
 		| "MIN_SEATS"
 		| "MAX_SEATS"
-		| "INVALID_CHARACTER";
+		| "INVALID_CHARACTER"
+		| "INVALID_REMINDER";
 	message: string;
 };
 
@@ -171,6 +173,7 @@ export type SeatActionResult =
 	| SeatError;
 
 export type AssignCharacterResult = { ok: true } | SeatError;
+export type ReminderResult = { ok: true } | SeatError;
 
 export type PendingUndoAction = {
 	seq: number;
@@ -200,6 +203,9 @@ export type CommandType =
 	| "seat.add"
 	| "seat.remove"
 	| "character.assign"
+	| "reminder.add"
+	| "reminder.move"
+	| "reminder.remove"
 	| "undo"
 	| "seat.claim";
 
@@ -212,6 +218,9 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.add", role: "storyteller" },
 	{ type: "seat.remove", role: "storyteller" },
 	{ type: "character.assign", role: "storyteller" },
+	{ type: "reminder.add", role: "storyteller" },
+	{ type: "reminder.move", role: "storyteller" },
+	{ type: "reminder.remove", role: "storyteller" },
 	{ type: "undo", role: "storyteller" },
 	{ type: "seat.claim", role: "player" },
 ];
@@ -244,6 +253,7 @@ export type CommandResult =
 				| "MIN_SEATS"
 				| "MAX_SEATS"
 				| "INVALID_CHARACTER"
+				| "INVALID_REMINDER"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -294,6 +304,9 @@ const storytellerActionTypes = new Set([
 	"seat.add",
 	"seat.remove",
 	"character.assign",
+	"reminder.add",
+	"reminder.move",
+	"reminder.remove",
 ]);
 
 function describeStorytellerAction(
@@ -310,7 +323,51 @@ function describeStorytellerAction(
 			? `${actorName} assigned a character to seat ${String(payload.seatNumber)}`
 			: `${actorName} cleared seat ${String(payload.seatNumber)}`;
 	}
+	if (type === "reminder.add") {
+		return `${actorName} added a reminder to seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "reminder.move") {
+		return `${actorName} moved a reminder to seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "reminder.remove") {
+		return `${actorName} removed a reminder`;
+	}
 	return `${actorName} acted`;
+}
+
+const reminderKinds: readonly SeatReminder["kind"][] = [
+	"character",
+	"global",
+	"custom",
+];
+
+function reminderFromPayload(value: unknown): SeatReminder | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return null;
+	}
+	const record = value as Record<string, unknown>;
+	if (
+		typeof record.id !== "string" ||
+		!record.id ||
+		typeof record.kind !== "string" ||
+		!reminderKinds.includes(record.kind as SeatReminder["kind"]) ||
+		typeof record.text !== "string"
+	) {
+		return null;
+	}
+	return {
+		id: record.id,
+		kind: record.kind as SeatReminder["kind"],
+		text: record.text,
+		...(typeof record.sourceCharacterId === "string"
+			? { sourceCharacterId: record.sourceCharacterId }
+			: {}),
+		...(typeof record.effects === "object" &&
+		record.effects !== null &&
+		!Array.isArray(record.effects)
+			? { effects: record.effects as Record<string, unknown> }
+			: {}),
+	};
 }
 
 const characterTypes: readonly CharacterType[] = [
@@ -397,6 +454,8 @@ export function createTable(options: TableOptions = {}): Table {
 	}
 	let seatCount = initialSeatCount;
 	let seatTokens = new Map<number, SeatAssignment>();
+	let seatReminders = new Map<number, SeatReminder[]>();
+	let reminderCounter = 0;
 	const eventLog: StoredEvent[] = store.loadEvents(gameId);
 
 	const saveRecord = () => {
@@ -431,6 +490,45 @@ export function createTable(options: TableOptions = {}): Table {
 	const rebuildFromLog = () => {
 		let nextSeatCount = initialSeatCount;
 		let nextSeatTokens = new Map<number, SeatAssignment>();
+		let nextSeatReminders = new Map<number, SeatReminder[]>();
+		reminderCounter = 0;
+		for (const event of eventLog) {
+			if (event.type !== "reminder.add") continue;
+			const raw = event.payload.reminder;
+			if (
+				typeof raw === "object" &&
+				raw !== null &&
+				typeof (raw as Record<string, unknown>).id === "string"
+			) {
+				const match = /^rem-(\d+)$/.exec(
+					(raw as Record<string, unknown>).id as string,
+				);
+				if (match) {
+					reminderCounter = Math.max(reminderCounter, Number(match[1]));
+				}
+			}
+		}
+		const takeReminder = (reminderId: string) => {
+			for (const [number, list] of nextSeatReminders) {
+				const index = list.findIndex(
+					(reminder) => reminder.id === reminderId,
+				);
+				if (index === -1) continue;
+				const reminder = list[index];
+				const remaining = list.filter((_, i) => i !== index);
+				if (remaining.length > 0) {
+					nextSeatReminders.set(number, remaining);
+				} else {
+					nextSeatReminders.delete(number);
+				}
+				return { seatNumber: number, reminder };
+			}
+			return null;
+		};
+		const appendReminder = (seatNumber: number, reminder: SeatReminder) => {
+			const list = nextSeatReminders.get(seatNumber) ?? [];
+			nextSeatReminders.set(seatNumber, [...list, reminder]);
+		};
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
 		for (const event of eventLog) {
@@ -455,6 +553,15 @@ export function createTable(options: TableOptions = {}): Table {
 					shifted.set(number > target ? number - 1 : number, assignment);
 				}
 				nextSeatTokens = shifted;
+				const shiftedReminders = new Map<number, SeatReminder[]>();
+				for (const [number, reminders] of nextSeatReminders) {
+					if (number === target) continue;
+					shiftedReminders.set(
+						number > target ? number - 1 : number,
+						reminders,
+					);
+				}
+				nextSeatReminders = shiftedReminders;
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
 				const participant = participants.find(
@@ -488,10 +595,30 @@ export function createTable(options: TableOptions = {}): Table {
 							: { officialToken },
 					);
 				}
+			} else if (event.type === "reminder.add") {
+				const reminder = reminderFromPayload(event.payload.reminder);
+				const seatNumber = Number(event.payload.seatNumber);
+				if (reminder) appendReminder(seatNumber, reminder);
+			} else if (event.type === "reminder.move") {
+				const reminderId =
+					typeof event.payload.reminderId === "string"
+						? event.payload.reminderId
+						: "";
+				const moved = takeReminder(reminderId);
+				if (moved) {
+					appendReminder(Number(event.payload.seatNumber), moved.reminder);
+				}
+			} else if (event.type === "reminder.remove") {
+				const reminderId =
+					typeof event.payload.reminderId === "string"
+						? event.payload.reminderId
+						: "";
+				takeReminder(reminderId);
 			}
 		}
 		seatCount = nextSeatCount;
 		seatTokens = nextSeatTokens;
+		seatReminders = nextSeatReminders;
 	};
 	rebuildFromLog();
 
@@ -585,6 +712,18 @@ export function createTable(options: TableOptions = {}): Table {
 	): Record<string, unknown> =>
 		clientMessageId ? { ...payload, clientMessageId } : payload;
 
+	const findReminder = (
+		reminderId: string,
+	): { seatNumber: number; reminder: SeatReminder } | null => {
+		for (const [seatNumber, reminders] of seatReminders) {
+			const reminder = reminders.find(
+				(candidate) => candidate.id === reminderId,
+			);
+			if (reminder) return { seatNumber, reminder };
+		}
+		return null;
+	};
+
 	const commandHandlers: {
 		"seat.claim": (
 			participant: Participant,
@@ -605,6 +744,21 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => AssignCharacterResult;
+		"reminder.add": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => ReminderResult;
+		"reminder.move": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => ReminderResult;
+		"reminder.remove": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => ReminderResult;
 		undo: (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -779,6 +933,153 @@ export function createTable(options: TableOptions = {}): Table {
 						seatNumber,
 						officialToken: official,
 						shownToken: shown ?? null,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"reminder.add": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const raw = payload.reminder;
+			if (
+				typeof raw !== "object" ||
+				raw === null ||
+				Array.isArray(raw)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_REMINDER",
+					message: "That reminder is not valid.",
+				};
+			}
+			const input = raw as Record<string, unknown>;
+			const kind = input.kind;
+			const text = input.text;
+			if (
+				typeof kind !== "string" ||
+				!reminderKinds.includes(kind as SeatReminder["kind"]) ||
+				typeof text !== "string"
+			) {
+				return {
+					ok: false,
+					code: "INVALID_REMINDER",
+					message: "That reminder is not valid.",
+				};
+			}
+			const trimmed = text.trim();
+			if (
+				kind === "custom"
+					? trimmed.length < 1 || trimmed.length > 16
+					: trimmed.length < 1
+			) {
+				return {
+					ok: false,
+					code: "INVALID_REMINDER",
+					message: "That reminder is not valid.",
+				};
+			}
+			const effects = input.effects;
+			reminderCounter += 1;
+			const reminder: SeatReminder = {
+				id: `rem-${reminderCounter}`,
+				kind: kind as SeatReminder["kind"],
+				text: trimmed,
+				...(typeof input.sourceCharacterId === "string" &&
+				input.sourceCharacterId.length > 0
+					? { sourceCharacterId: input.sourceCharacterId }
+					: {}),
+				...(typeof effects === "object" &&
+				effects !== null &&
+				!Array.isArray(effects)
+					? { effects: effects as Record<string, unknown> }
+					: {}),
+			};
+			recordEvent(
+				"reminder.add",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						reminder,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"reminder.move": (participant, payload, clientMessageId) => {
+			const reminderId =
+				typeof payload.reminderId === "string" ? payload.reminderId : "";
+			const found = findReminder(reminderId);
+			if (!found) {
+				return {
+					ok: false,
+					code: "INVALID_REMINDER",
+					message: "That reminder does not exist.",
+				};
+			}
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"reminder.move",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						reminderId,
+						seatNumber,
+						fromSeat: found.seatNumber,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"reminder.remove": (participant, payload, clientMessageId) => {
+			const reminderId =
+				typeof payload.reminderId === "string" ? payload.reminderId : "";
+			const found = findReminder(reminderId);
+			if (!found) {
+				return {
+					ok: false,
+					code: "INVALID_REMINDER",
+					message: "That reminder does not exist.",
+				};
+			}
+			recordEvent(
+				"reminder.remove",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						reminderId,
+						seatNumber: found.seatNumber,
 					},
 					clientMessageId,
 				),
@@ -975,6 +1276,27 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "reminder.add":
+					result = commandHandlers["reminder.add"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reminder.move":
+					result = commandHandlers["reminder.move"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reminder.remove":
+					result = commandHandlers["reminder.remove"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -1041,6 +1363,7 @@ export function createTable(options: TableOptions = {}): Table {
 				seatCount,
 				participants,
 				seatTokens,
+				seatReminders,
 			};
 			return projectTableView(state, {
 				role: session.role,
