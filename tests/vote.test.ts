@@ -1891,6 +1891,80 @@ describe("M1d.4 secret vote and exile mode", () => {
 		);
 		expect(openPlayer.nomination?.yesCount).toBe(2);
 		expect(openPlayer.nomination?.votes).toEqual(nomination.votes);
+
+		const markedBase: FullTableState = {
+			...base,
+			dayNominations: [
+				{
+					nominatorSeat: 1,
+					nomineeSeat: 2,
+					votes: 2,
+					marked: true,
+					secret: true,
+				},
+			],
+			dayHighest: { count: 2, nomineeSeat: 2 },
+		};
+		const markedStoryteller = projectTableView(markedBase, {
+			role: "storyteller",
+			seatId: "st-rae",
+		});
+		expect(markedStoryteller.dayNominations).toEqual([
+			{
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				votes: 2,
+				marked: true,
+				secret: true,
+			},
+		]);
+		expect(markedStoryteller.dayHighest).toEqual({
+			count: 2,
+			nomineeSeat: 2,
+		});
+		const markedGrimoireSpectator = projectTableView(
+			{ ...markedBase, grimoireAccess: "yes" },
+			{ role: "spectator", seatId: "sp-sora" },
+		);
+		expect(markedGrimoireSpectator.dayNominations).toEqual([
+			{
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				votes: 2,
+				marked: true,
+				secret: true,
+			},
+		]);
+		expect(markedGrimoireSpectator.dayHighest).toEqual({
+			count: 2,
+			nomineeSeat: 2,
+		});
+		const markedPlayer = projectTableView(markedBase, {
+			role: "player",
+			seatId: "p-ines",
+			seatNumber: 1,
+		});
+		expect(markedPlayer.dayNominations?.[0]).toMatchObject({
+			nominatorSeat: 1,
+			nomineeSeat: 2,
+			marked: true,
+			secret: true,
+		});
+		expect(markedPlayer.dayNominations?.[0]).not.toHaveProperty("votes");
+		expect(markedPlayer.dayHighest).toEqual({ nomineeSeat: 2 });
+		const markedSpectator = projectTableView(markedBase, {
+			role: "spectator",
+			seatId: "sp-sora",
+		});
+		expect(markedSpectator.dayNominations?.[0]).not.toHaveProperty(
+			"votes",
+		);
+		expect(markedSpectator.dayHighest).toEqual({ nomineeSeat: 2 });
+		const markedPublic = projectTableView(markedBase, { role: "public" });
+		expect(markedPublic.dayNominations?.[0]).not.toHaveProperty(
+			"votes",
+		);
+		expect(markedPublic.dayHighest).toEqual({ nomineeSeat: 2 });
 	});
 
 	it("hides hands, badges and tally from players and spectators during a secret vote while storytellers see them", () => {
@@ -2106,6 +2180,111 @@ describe("M1d.4 secret vote and exile mode", () => {
 		).toMatchObject({ ok: true });
 	});
 
+	it("moves a pending secret ghost vote between seats and return-all cancels pending tokens", () => {
+		const dataDir = tempDataDir();
+		const {
+			table,
+			stToken,
+			inesToken,
+			priyaToken,
+			soraToken,
+		} = setup({ dataDir });
+
+		for (const seatNumber of [1, 2]) {
+			expect(
+				cmd(table, stToken, "shroud.set", {
+					seatNumber,
+					shrouded: true,
+				}),
+			).toMatchObject({ ok: true });
+		}
+		expect(
+			cmd(table, stToken, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 4,
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.secret", { enabled: true }),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		vi.advanceTimersByTime(500);
+		expect(
+			cmd(table, stToken, "ghost-votes", {
+				action: "move",
+				seatNumber: 1,
+				targetSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		for (const token of [stToken, inesToken, priyaToken, soraToken]) {
+			expect(seatOf(table, token, 1)?.ghostVoteUsed).toBeUndefined();
+			expect(seatOf(table, token, 2)?.ghostVoteUsed).toBeUndefined();
+		}
+		expect(
+			cmd(table, stToken, "phase.set", { phase: "night" }),
+		).toMatchObject({ ok: true });
+		for (const token of [stToken, inesToken, priyaToken, soraToken]) {
+			expect(seatOf(table, token, 1)?.ghostVoteUsed).toBeUndefined();
+			expect(seatOf(table, token, 2)?.ghostVoteUsed).toBe(true);
+		}
+
+		expect(
+			cmd(table, stToken, "phase.set", { phase: "day" }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 4,
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.secret", { enabled: true }),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		vi.advanceTimersByTime(500);
+		for (const token of [stToken, inesToken, soraToken]) {
+			expect(seatOf(table, token, 1)?.ghostVoteUsed).toBeUndefined();
+		}
+		expect(
+			cmd(table, stToken, "ghost-votes", { action: "return-all" }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "phase.set", { phase: "night" }),
+		).toMatchObject({ ok: true });
+		for (const token of [stToken, inesToken, soraToken]) {
+			expect(seatOf(table, token, 1)?.ghostVoteUsed).toBeUndefined();
+			expect(seatOf(table, token, 2)?.ghostVoteUsed).toBeUndefined();
+		}
+		expect(
+			cmd(table, stToken, "phase.set", { phase: "day" }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 4,
+			}),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+	});
+
 	it("clears a secret vote's hands, marks and counts at dusk and keeps no vote history into the next day", () => {
 		const dataDir = tempDataDir();
 		const {
@@ -2144,6 +2323,36 @@ describe("M1d.4 secret vote and exile mode", () => {
 			ok: true,
 		});
 		expect(nominationOf(table, stToken).marked).toBe(true);
+		const markedStoryteller = viewOf(table, stToken);
+		expect(markedStoryteller.dayNominations).toEqual([
+			{
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				votes: 1,
+				marked: true,
+				secret: true,
+			},
+		]);
+		expect(markedStoryteller.dayHighest).toEqual({
+			count: 1,
+			nomineeSeat: 2,
+		});
+		for (const token of [inesToken, priyaToken, soraToken]) {
+			const view = viewOf(table, token);
+			expect(view.dayNominations).toHaveLength(1);
+			expect(view.dayNominations?.[0]).toMatchObject({
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				marked: true,
+				secret: true,
+			});
+			expect(view.dayNominations?.[0]).not.toHaveProperty("votes");
+			expect(view.dayHighest).toEqual({ nomineeSeat: 2 });
+			expect(view.dayHighest).not.toHaveProperty("count");
+			const json = JSON.stringify(view);
+			expect(json).not.toContain('"votes":');
+			expect(json).not.toContain('"count":');
+		}
 
 		expect(
 			cmd(table, stToken, "phase.set", { phase: "night" }),
