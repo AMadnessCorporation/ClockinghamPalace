@@ -143,7 +143,7 @@ function loadSettingsFile(): void {
 				? join(value, ".env")
 				: value;
 	} else {
-		file = resolve(process.cwd(), ".env");
+		file = fileURLToPath(new URL("../../../.env", import.meta.url));
 	}
 	if (existsSync(file)) {
 		process.loadEnvFile(file);
