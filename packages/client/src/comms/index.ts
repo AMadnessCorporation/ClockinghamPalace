@@ -23,6 +23,10 @@ export type CommsTunnelAddresses = {
 
 export const RELAY_FALLBACK_TIMEOUT_MS = 10_000;
 
+const SPEAKING_THRESHOLD = 0.02;
+const SPEAKING_HOLD_MS = 500;
+const SPEAKING_POLL_MS = 100;
+
 export type CommsPeerDiagnostics = {
 	peerId: string;
 	connectionState: string;
@@ -59,6 +63,8 @@ export type CommsSnapshot = {
 	connectedPeers: number;
 	relayedPeers: number;
 	relayedPeerIds: string[];
+	selfSpeaking: boolean;
+	speakingPeerIds: string[];
 };
 
 export type CommsTransport = {
@@ -109,6 +115,10 @@ type Peer = {
 	statSamples: Array<{ time: number; sent: number; received: number }>;
 	decoder: AudioDecoder | null;
 	decodeTimestamp: number;
+	lastHeardAt: number;
+	meterSource: MediaStreamAudioSourceNode | null;
+	analyser: AnalyserNode | null;
+	meterSink: GainNode | null;
 };
 
 type OpusEncoderConfig = AudioEncoderConfig & {
@@ -343,6 +353,14 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let captureSource: MediaStreamAudioSourceNode | null = null;
 	let captureProcessor: ScriptProcessorNode | null = null;
 	let captureSink: GainNode | null = null;
+	let localMeterSource: MediaStreamAudioSourceNode | null = null;
+	let localAnalyser: AnalyserNode | null = null;
+	let localMeterSink: GainNode | null = null;
+	let lastSelfHeardAt = 0;
+	let selfSpeaking = false;
+	let meterTimer: number | null = null;
+	const speakingPeerIds = new Set<string>();
+	const meterSamples = new Float32Array(512);
 	const peerPlayheads = new Map<string, number>();
 	const peers = new Map<string, Peer>();
 	const queuedSignals: Array<{ from: string; signal: unknown }> = [];
@@ -357,10 +375,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 		[...peers.values()].filter(
 			(peer) => peer.pc.connectionState === "connected" || peer.relayed,
 		).length;
-	let lastNotifyKey = "0:0:0:0";
+	let lastNotifyKey = "0:0:0:0:0:";
 	const notify = () => {
 		if (stopped) return;
-		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${connectedCount()}:${relayedIds().sort().join(",")}`;
+		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${connectedCount()}:${relayedIds().sort().join(",")}:${selfSpeaking ? 1 : 0}:${[...speakingPeerIds].sort().join(",")}`;
 		if (key === lastNotifyKey) return;
 		lastNotifyKey = key;
 		options.onUpdate?.();
@@ -379,6 +397,19 @@ export function createComms(options: CommsOptions): CommsTransport {
 		return container;
 	};
 
+	const ensurePeerMeter = (peer: Peer): void => {
+		if (!isAllowed(peer.peerId) || peer.analyser) return;
+		const stream = peer.audioElement?.srcObject;
+		if (!stream) return;
+		if (!(stream instanceof MediaStream)) return;
+		const meter = createMeter(stream);
+		if (!meter) return;
+		peer.meterSource = meter.source;
+		peer.analyser = meter.analyser;
+		peer.meterSink = meter.sink;
+		startSpeakingMeter();
+	};
+
 	const applyPolicyToPeer = (peer: Peer): void => {
 		const allowed = isAllowed(peer.peerId);
 		const transceiver = findAudioTransceiver(peer.pc);
@@ -391,7 +422,15 @@ export function createComms(options: CommsOptions): CommsTransport {
 			}
 		}
 		if (peer.audioElement) peer.audioElement.muted = !allowed;
-		if (!allowed) stopPeerDecoder(peer);
+		if (!allowed) {
+			stopPeerDecoder(peer);
+			teardownMeter(peer.meterSource, peer.analyser, peer.meterSink);
+			peer.meterSource = null;
+			peer.analyser = null;
+			peer.meterSink = null;
+		} else {
+			ensurePeerMeter(peer);
+		}
 	};
 
 	const attachRemoteTrack = (peer: Peer, event: RTCTrackEvent) => {
@@ -411,6 +450,11 @@ export function createComms(options: CommsOptions): CommsTransport {
 		void audio.play().catch(() => {
 			// Playback may need a user gesture; the stream stays attached.
 		});
+		teardownMeter(peer.meterSource, peer.analyser, peer.meterSink);
+		peer.meterSource = null;
+		peer.analyser = null;
+		peer.meterSink = null;
+		ensurePeerMeter(peer);
 		notify();
 	};
 
@@ -431,6 +475,101 @@ export function createComms(options: CommsOptions): CommsTransport {
 		return audioContext;
 	};
 
+	const teardownMeter = (
+		source: AudioNode | null,
+		analyser: AnalyserNode | null,
+		sink: AudioNode | null,
+	): void => {
+		try {
+			source?.disconnect();
+			analyser?.disconnect();
+			sink?.disconnect();
+		} catch {
+			// Already disconnected.
+		}
+	};
+
+	const createMeter = (
+		stream: MediaStream,
+	): {
+		source: MediaStreamAudioSourceNode;
+		analyser: AnalyserNode;
+		sink: GainNode;
+	} | null => {
+		const ctx = ensureAudioContext();
+		if (!ctx) return null;
+		try {
+			if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+			const source = ctx.createMediaStreamSource(stream);
+			const analyser = ctx.createAnalyser();
+			analyser.fftSize = meterSamples.length;
+			const sink = ctx.createGain();
+			sink.gain.value = 0;
+			source.connect(analyser);
+			analyser.connect(sink);
+			sink.connect(ctx.destination);
+			return { source, analyser, sink };
+		} catch {
+			return null;
+		}
+	};
+
+	const meterLevel = (analyser: AnalyserNode | null): number => {
+		if (!analyser) return 0;
+		try {
+			analyser.getFloatTimeDomainData(meterSamples);
+		} catch {
+			return 0;
+		}
+		let sum = 0;
+		for (let i = 0; i < meterSamples.length; i += 1) {
+			const sample = meterSamples[i] ?? 0;
+			sum += sample * sample;
+		}
+		return Math.sqrt(sum / meterSamples.length);
+	};
+
+	const updateSpeaking = (): void => {
+		if (stopped) return;
+		const now = Date.now();
+		if (hasMic && !muted && meterLevel(localAnalyser) > SPEAKING_THRESHOLD) {
+			lastSelfHeardAt = now;
+		}
+		const nextSelf =
+			hasMic && !muted && now - lastSelfHeardAt <= SPEAKING_HOLD_MS;
+		const nextPeers = new Set<string>();
+		for (const peer of peers.values()) {
+			if (!isAllowed(peer.peerId)) continue;
+			if (meterLevel(peer.analyser) > SPEAKING_THRESHOLD) {
+				peer.lastHeardAt = now;
+			}
+			if (now - peer.lastHeardAt <= SPEAKING_HOLD_MS) {
+				nextPeers.add(peer.peerId);
+			}
+		}
+		let changed = nextSelf !== selfSpeaking;
+		selfSpeaking = nextSelf;
+		for (const peerId of speakingPeerIds) {
+			if (!nextPeers.has(peerId)) {
+				speakingPeerIds.delete(peerId);
+				changed = true;
+			}
+		}
+		for (const peerId of nextPeers) {
+			if (!speakingPeerIds.has(peerId)) {
+				speakingPeerIds.add(peerId);
+				changed = true;
+			}
+		}
+		if (changed) notify();
+	};
+
+	const startSpeakingMeter = (): void => {
+		if (meterTimer !== null || stopped) return;
+		if (typeof window.setInterval !== "function") return;
+		meterTimer = window.setInterval(updateSpeaking, SPEAKING_POLL_MS);
+	};
+
 	const playSamples = (
 		peerId: string,
 		samples: Float32Array,
@@ -445,11 +584,13 @@ export function createComms(options: CommsOptions): CommsTransport {
 		const peer = peers.get(peerId);
 		if (peer) {
 			const meanSquare = sumSquares / samples.length;
+			const rms = Math.sqrt(meanSquare);
 			peer.relayAudioEnergy += meanSquare * (samples.length / sampleRate);
-			peer.relayAudioLevel = Math.max(
-				peer.relayAudioLevel,
-				Math.sqrt(meanSquare),
-			);
+			peer.relayAudioLevel = Math.max(peer.relayAudioLevel, rms);
+			if (rms > SPEAKING_THRESHOLD) {
+				peer.lastHeardAt = Date.now();
+				startSpeakingMeter();
+			}
 		}
 		const ctx = ensureAudioContext();
 		if (!ctx) return;
@@ -814,6 +955,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			peer.relayTimer = null;
 		}
 		tellPeerNeedPcm16(peer);
+		startSpeakingMeter();
 		notify();
 		updateCapture();
 	};
@@ -910,6 +1052,12 @@ export function createComms(options: CommsOptions): CommsTransport {
 			peer.relayTimer = null;
 		}
 		stopPeerDecoder(peer);
+		teardownMeter(peer.meterSource, peer.analyser, peer.meterSink);
+		peer.meterSource = null;
+		peer.analyser = null;
+		peer.meterSink = null;
+		peer.lastHeardAt = 0;
+		speakingPeerIds.delete(peer.peerId);
 		try {
 			peer.pc.onicecandidate = null;
 			peer.pc.ontrack = null;
@@ -962,6 +1110,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 			statSamples: [],
 			decoder: null,
 			decodeTimestamp: 0,
+			lastHeardAt: 0,
+			meterSource: null,
+			analyser: null,
+			meterSink: null,
 		};
 		pc.onicecandidate = (event) => {
 			if (event.candidate) {
@@ -1237,6 +1389,15 @@ export function createComms(options: CommsOptions): CommsTransport {
 			localTrack = stream.getAudioTracks()[0] ?? null;
 			hasMic = Boolean(localTrack);
 			if (localTrack) localTrack.enabled = !muted;
+			if (localTrack) {
+				const meter = createMeter(new MediaStream([localTrack]));
+				if (meter) {
+					localMeterSource = meter.source;
+					localAnalyser = meter.analyser;
+					localMeterSink = meter.sink;
+					startSpeakingMeter();
+				}
+			}
 		} catch {
 			// Fall back silently to listen-only.
 			hasMic = false;
@@ -1315,6 +1476,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 		setMuted(nextMuted) {
 			muted = nextMuted;
 			if (localTrack) localTrack.enabled = !muted;
+			if (muted) {
+				lastSelfHeardAt = 0;
+				selfSpeaking = false;
+			}
 			updateCapture();
 			notify();
 		},
@@ -1326,6 +1491,8 @@ export function createComms(options: CommsOptions): CommsTransport {
 				connectedPeers: connectedCount(),
 				relayedPeers: relayedPeerIds.length,
 				relayedPeerIds,
+				selfSpeaking,
+				speakingPeerIds: [...speakingPeerIds],
 			};
 		},
 		async getDiagnostics() {
@@ -1436,6 +1603,16 @@ export function createComms(options: CommsOptions): CommsTransport {
 		stop() {
 			if (stopped) return;
 			stopped = true;
+			if (meterTimer !== null) {
+				window.clearInterval(meterTimer);
+				meterTimer = null;
+			}
+			teardownMeter(localMeterSource, localAnalyser, localMeterSink);
+			localMeterSource = null;
+			localAnalyser = null;
+			localMeterSink = null;
+			speakingPeerIds.clear();
+			selfSpeaking = false;
 			stopCapture();
 			window.removeEventListener("pointerdown", unlockAudio);
 			window.removeEventListener("keydown", unlockAudio);

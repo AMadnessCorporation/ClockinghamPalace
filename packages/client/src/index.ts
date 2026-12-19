@@ -759,6 +759,8 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		connectedPeers: 0,
 		relayedPeers: 0,
 		relayedPeerIds: [],
+		selfSpeaking: false,
+		speakingPeerIds: [],
 	};
 	panel.dataset.audioPeers = String(audioSnapshot.connectedPeers);
 	panel.dataset.relayedPeers = String(audioSnapshot.relayedPeers);
@@ -995,7 +997,10 @@ function renderJoinedView(): void {
 			role: current.role,
 			seatNumber: null,
 		};
-	const relayedPeerIds = comms?.getSnapshot().relayedPeerIds ?? [];
+	const audioSnapshot = comms?.getSnapshot();
+	const relayedPeerIds = audioSnapshot?.relayedPeerIds ?? [];
+	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
+	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
 	const relayedBadge = (): HTMLElement => {
 		const badge = el("span", "relayed-badge", "Relayed");
 		badge.dataset.testid = "relayed-badge";
@@ -1172,6 +1177,14 @@ function renderJoinedView(): void {
 			}
 			tile.append(nameplate);
 			const isMine = occupant.name === me.name && me.role === "player";
+			if (
+				(isMine && selfSpeaking) ||
+				(!isMine &&
+					Boolean(occupant.peerId) &&
+					speakingPeerIds.includes(occupant.peerId ?? ""))
+			) {
+				tile.classList.add("speaking");
+			}
 			if (
 				(occupant.peerId && relayedPeerIds.includes(occupant.peerId)) ||
 				(isMine && relayedPeerIds.length > 0)
