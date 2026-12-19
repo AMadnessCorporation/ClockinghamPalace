@@ -3,7 +3,10 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CharacterToken } from "@clockingham/palace-engine";
+import type {
+	CharacterToken,
+	ProjectedTableView,
+} from "@clockingham/palace-engine";
 import {
 	buildIceServers,
 	createSignalingHub,
@@ -106,6 +109,35 @@ function argValue(flag: string): string | undefined {
 	return process.argv[index + 1];
 }
 
+const ALLOWED_ROOMS = new Set([
+	"square",
+	"Tavern",
+	"Orchard",
+	"Mill",
+	"Chapel",
+]);
+
+type FailPair = [string, string];
+
+function failPairsFromArgs(): FailPair[] {
+	const pairs: FailPair[] = [];
+	for (let i = 0; i < process.argv.length; i += 1) {
+		if (process.argv[i] !== "--test-fail-pair") continue;
+		const value = process.argv[i + 1];
+		if (!value || value.startsWith("--")) {
+			throw new Error("Missing pair after --test-fail-pair");
+		}
+		const parts = value.split(",").map((part) => part.trim());
+		if (parts.length !== 2 || !parts[0] || !parts[1]) {
+			throw new Error(
+				`Invalid --test-fail-pair: ${value} (expected NameA,NameB)`,
+			);
+		}
+		pairs.push([parts[0], parts[1]]);
+	}
+	return pairs;
+}
+
 function iceOptionsFromArgs(): IceOptions {
 	const stunRaw = argValue("--stun") ?? process.env.STUN_URLS;
 	const stunUrls = stunRaw
@@ -139,17 +171,30 @@ function resolveScenarioFile(arg: string): string {
 }
 
 const scenarioArg = scenarioFromArgs();
+const failPairFlag = process.argv.includes("--test-fail-pair");
 const tunnelEnabled = process.argv.includes("--tunnel");
 const tunnelBin = tunnelBinFromArgs();
 if (
-	scenarioArg !== undefined &&
+	(scenarioArg !== undefined || failPairFlag) &&
 	(process.env.NODE_ENV === "production" ||
 		process.env.CLOCKINGHAM_RELEASE === "1")
 ) {
 	process.stderr.write(
-		"Scenario mode is not available in production or release builds.\n",
+		"Scenario and test-only modes are not available in production or release builds.\n",
 	);
 	process.exit(1);
+}
+
+let testFailPairs: FailPair[] = [];
+if (failPairFlag) {
+	try {
+		testFailPairs = failPairsFromArgs();
+	} catch (error) {
+		process.stderr.write(
+			`${error instanceof Error ? error.message : String(error)}\n`,
+		);
+		process.exit(1);
+	}
 }
 
 let scenarioDefinition: ScenarioDefinition | null = null;
@@ -189,6 +234,33 @@ try {
 }
 const signalingHub = createSignalingHub({ iceServers });
 
+type ConnectedPeerInfo = {
+	peerId: string;
+	name: string;
+	role: TokenRole;
+	room: string;
+};
+const peerInfo = new Map<string, ConnectedPeerInfo>();
+const roomOf = (peerId: string): string =>
+	peerInfo.get(peerId)?.room ?? "square";
+const applyCommsPolicy = (): void => {
+	signalingHub.setPolicy((from, to) => roomOf(from) === roomOf(to));
+};
+const registerBlockedPairs = (peerId: string, name: string): void => {
+	for (const [a, b] of testFailPairs) {
+		let otherName: string | null = null;
+		if (name === a) otherName = b;
+		else if (name === b) otherName = a;
+		if (!otherName) continue;
+		for (const other of peerInfo.values()) {
+			if (other.peerId !== peerId && other.name === otherName) {
+				signalingHub.blockDirectPair(peerId, other.peerId);
+			}
+		}
+	}
+};
+applyCommsPolicy();
+
 type SocketClient = { token: string; ws: WebSocketConnection };
 const clients = new Set<SocketClient>();
 const sockets = new Set<WebSocketConnection>();
@@ -207,7 +279,20 @@ function publicTableState() {
 
 function tableViewFor(token: string) {
 	const view = table.viewFor(token);
-	return view ? withJoinUrl(view) : null;
+	if (!view) return null;
+	const enriched: ProjectedTableView = {
+		...view,
+		participants: view.participants.map((participant) => {
+			const connected = [...peerInfo.values()].reverse().find(
+				(peer) =>
+					peer.name === participant.name && peer.role === participant.role,
+			);
+			return connected
+				? { ...participant, peerId: connected.peerId, room: connected.room }
+				: participant;
+		}),
+	};
+	return withJoinUrl(enriched);
 }
 
 function broadcast(): void {
@@ -1087,8 +1172,11 @@ server.on("upgrade", (req, socket, head) => {
 		sockets.delete(ws);
 		if (client) clients.delete(client);
 		if (peerId) {
+			peerInfo.delete(peerId);
 			signalingHub.removePeer(peerId);
 			peerId = null;
+			applyCommsPolicy();
+			broadcast();
 		}
 	});
 
@@ -1137,11 +1225,34 @@ server.on("upgrade", (req, socket, head) => {
 			if (ws.isClosed()) {
 				signalingHub.removePeer(peerId);
 				peerId = null;
+				return;
 			}
+			peerInfo.set(peerId, {
+				peerId,
+				name: session.name,
+				role: session.role,
+				room: "square",
+			});
+			registerBlockedPairs(peerId, session.name);
+			applyCommsPolicy();
+			broadcast();
 			return;
 		}
 		if (record.type === "ping") {
 			ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+			return;
+		}
+		if (record.type === "set_room" && peerId) {
+			const info = peerInfo.get(peerId);
+			if (
+				info &&
+				typeof record.room === "string" &&
+				ALLOWED_ROOMS.has(record.room)
+			) {
+				info.room = record.room;
+				applyCommsPolicy();
+				broadcast();
+			}
 			return;
 		}
 		if (

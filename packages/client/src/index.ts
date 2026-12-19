@@ -16,6 +16,8 @@ type PublicParticipant = {
 	pronouns?: string;
 	role: TokenRole;
 	seatNumber: number | null;
+	peerId?: string;
+	room?: string;
 };
 
 type CharacterToken = {
@@ -208,6 +210,7 @@ function subscribe(tableId: string, token: string): void {
 					peers?: string[];
 					from?: string;
 					signal?: unknown;
+					allowedPeers?: string[];
 					codec?: unknown;
 					sampleRate?: unknown;
 					data?: unknown;
@@ -226,6 +229,12 @@ function subscribe(tableId: string, token: string): void {
 				}
 				if (message.type === "comms_peers" && comms) {
 					comms.handlePeers(message.peers ?? []);
+					return;
+				}
+				if (message.type === "comms_policy" && comms) {
+					comms.handlePolicy(
+						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
+					);
 					return;
 				}
 				if (
@@ -305,7 +314,10 @@ function startJoined(
 				}
 			},
 			sendAudio: (to: string, frame: CommsAudioFrame) => {
-				if (socket?.readyState === WebSocket.OPEN) {
+				if (
+					socket?.readyState === WebSocket.OPEN &&
+					socket.bufferedAmount <= 65536
+				) {
 					socket.send(JSON.stringify({ type: "comms_audio", to, ...frame }));
 				}
 			},
@@ -579,6 +591,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 	return node;
 }
 
+function sendRoom(room: string): void {
+	if (socket?.readyState === WebSocket.OPEN) {
+		socket.send(JSON.stringify({ type: "set_room", room }));
+	}
+}
+
 function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
 	const panel = el("aside", "voice-panel");
 	panel.dataset.testid = "voice-panel";
@@ -587,6 +605,7 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		muted: false,
 		connectedPeers: 0,
 		relayedPeers: 0,
+		relayedPeerIds: [],
 	};
 	panel.dataset.audioPeers = String(audioSnapshot.connectedPeers);
 	panel.dataset.relayedPeers = String(audioSnapshot.relayedPeers);
@@ -639,12 +658,22 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 
 	panel.append(el("h3", "section-title", "Rooms"));
 	const rooms = el("div", "rooms");
-	for (const room of ["Tavern", "Orchard", "Mill", "Chapel"]) {
+	const myRoom = me.room ?? "square";
+	const roomRow = (room: string, label: string) => {
 		const row = el("button", "room-row");
 		row.type = "button";
 		row.dataset.action = `room-${room}`;
-		row.append(el("span", undefined, room), el("span", "muted", "empty"));
-		rooms.append(row);
+		const count = state.participants.filter((p) => p.room === room).length;
+		row.append(
+			el("span", undefined, label),
+			el("span", "muted", count > 0 ? String(count) : "empty"),
+		);
+		row.addEventListener("click", () => sendRoom(room));
+		return row;
+	};
+	if (myRoom !== "square") rooms.append(roomRow("square", "Town square"));
+	for (const room of ["Tavern", "Orchard", "Mill", "Chapel"]) {
+		rooms.append(roomRow(room, room));
 	}
 	panel.append(rooms);
 
@@ -813,6 +842,12 @@ function renderJoinedView(): void {
 			role: current.role,
 			seatNumber: null,
 		};
+	const relayedPeerIds = comms?.getSnapshot().relayedPeerIds ?? [];
+	const relayedBadge = (): HTMLElement => {
+		const badge = el("span", "relayed-badge", "Relayed");
+		badge.dataset.testid = "relayed-badge";
+		return badge;
+	};
 	const focusSelector = focusSelectorFor(document.activeElement);
 
 	clearTable();
@@ -910,6 +945,13 @@ function renderJoinedView(): void {
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
+		const ownStoryteller = me.role === "storyteller" && me.name === st.name;
+		if (
+			(st.peerId && relayedPeerIds.includes(st.peerId)) ||
+			(ownStoryteller && relayedPeerIds.length > 0)
+		) {
+			stTile.append(relayedBadge());
+		}
 		stRow.append(stTile);
 	}
 	board.append(stRow);
@@ -976,6 +1018,13 @@ function renderJoinedView(): void {
 				);
 			}
 			tile.append(nameplate);
+			const isMine = occupant.name === me.name && me.role === "player";
+			if (
+				(occupant.peerId && relayedPeerIds.includes(occupant.peerId)) ||
+				(isMine && relayedPeerIds.length > 0)
+			) {
+				tile.append(relayedBadge());
+			}
 			seat.append(tile);
 		} else {
 			const content = [el("span", "seat-label", `Seat ${seatNumber}`), el("span", "seat-claim", "click to claim")];
