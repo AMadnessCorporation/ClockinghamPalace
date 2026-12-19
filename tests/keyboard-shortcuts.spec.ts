@@ -426,6 +426,11 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 			await picker.getByTestId("custom-reminder-input").fill("Checked");
 			await picker.getByTestId("add-custom-reminder").click();
 			await expect(st.page.getByTestId("reminder-picker")).toHaveCount(0);
+			const badge = seatLocator(st.page, 1).getByTestId(
+				"reminder-count-badge",
+			);
+			await expect(badge).toBeVisible();
+			await badge.click();
 			const chip = seatLocator(st.page, 1).getByTestId("reminder-chip");
 			await expect(chip).toBeVisible();
 			await chip.click();
