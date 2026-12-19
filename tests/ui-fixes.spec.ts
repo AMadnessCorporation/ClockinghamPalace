@@ -970,4 +970,94 @@ test.describe("M1i.1 UI fixes", () => {
 			}
 		}
 	});
+
+	test("storyteller tiles have no permanent amber border and are marked with a non-amber style", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await apiStoryteller(host, "Quinn");
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+
+			const amber = { r: 240, g: 180, b: 90 };
+			const parse = (color: string) => {
+				const match = color.match(/rgba?\(([^)]+)\)/);
+				if (!match) return null;
+				const parts = match[1].split(/[,\s/]+/).map(Number);
+				return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] ?? 1 };
+			};
+			const isAmber = (color: string) => {
+				const value = parse(color);
+				if (!value) return false;
+				return (
+					Math.abs(value.r - amber.r) < 45 &&
+					Math.abs(value.g - amber.g) < 50 &&
+					Math.abs(value.b - amber.b) < 50
+				);
+			};
+			const isGoldName = (color: string) => {
+				const value = parse(color);
+				if (!value) return false;
+				return value.r > value.g && value.g > value.b && value.r - value.b > 35;
+			};
+
+			const checkTiles = async (page: Page, label: string) => {
+				const tiles = await page.locator(".storyteller-tile").evaluateAll(
+					(elements) =>
+						elements.map((tile) => {
+							const square = tile.querySelector(".storyteller-square");
+							const name = tile.querySelector(".storyteller-name");
+							if (!square || !name) return null;
+							const squareStyle = window.getComputedStyle(square);
+							const nameStyle = window.getComputedStyle(name);
+							return {
+								borderColor: squareStyle.borderTopColor,
+								borderWidth: Number.parseFloat(squareStyle.borderTopWidth),
+								nameColor: nameStyle.color,
+							};
+						}),
+				);
+				expect(tiles.length, label).toBeGreaterThanOrEqual(2);
+				for (const tile of tiles) {
+					expect(tile, label).not.toBeNull();
+					if (!tile) continue;
+					expect(
+						isAmber(tile.borderColor),
+						`${label}: permanent amber border ${tile.borderColor}`,
+					).toBe(false);
+					const parsedBorder = parse(tile.borderColor);
+					const hasOutline =
+						tile.borderWidth > 0 &&
+						parsedBorder !== null &&
+						parsedBorder.a > 0 &&
+						!isAmber(tile.borderColor);
+					expect(
+						hasOutline || isGoldName(tile.nameColor),
+						`${label}: storyteller tile is marked with a non-amber outline or gold name`,
+					).toBe(true);
+				}
+			};
+
+			for (const page of [st.page, ines.page]) {
+				await checkTiles(page, "day");
+			}
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			for (const page of [st.page, ines.page]) {
+				await checkTiles(page, "night");
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 });
