@@ -4988,13 +4988,17 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 		(seat) => seat.seatNumber === dialog.seatNumber,
 	);
 	const official = seatData?.character;
-	const reference = official
-		? referenceCharacters.find((character) => character.id === official.id)
+	const packCharacter = official
+		? packCharacters.find((character) => character.id === official.id)
 		: undefined;
-	if (reference?.ability) {
+	const reminderLabels = [
+		...(packCharacter?.reminders ?? []),
+		...(packCharacter?.globalReminders ?? []),
+	];
+	if (reminderLabels.length > 0) {
 		const reminder = el("p", "night-reminder");
 		reminder.dataset.testid = "night-reminder";
-		appendNightReminderText(reminder, reference.ability);
+		appendNightReminderText(reminder, reminderLabels.join(" · "));
 		card.append(reminder);
 	}
 	const warning = nightReminderWarning(seatData?.reminders ?? []);
@@ -5142,9 +5146,6 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 	card.append(iconRow);
 
-	const packCharacter = official
-		? packCharacters.find((character) => character.id === official.id)
-		: undefined;
 	if (official && packCharacter?.flags?.includes("grimoire")) {
 		const showGrimoire = el(
 			"button",
