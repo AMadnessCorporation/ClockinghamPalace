@@ -314,6 +314,7 @@ async function expectTokenRevealed(
 	const token = seatLocator(page, seatNumber).getByTestId("token-reveal");
 	await expect(token).toBeVisible();
 	await expect(token).toHaveAttribute("data-character-id", id);
+	await expect(token).toHaveClass(/team-/);
 	await expect(token).toContainText(name);
 }
 
