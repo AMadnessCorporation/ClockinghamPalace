@@ -38,17 +38,23 @@ Picture: `setup.png`
 
 Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Boss Monster bluffs picked by hand; right: the seat table with Official token and Shown to player (the stand-in token case, e.g. the Alcoholic shown as the Altruist). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
 
+The engineer removed the "Duplicates and characters off the script are allowed." line from the setup bag step on purpose.
+
 ## Player view, day
 
 Picture: `main.png`
 
 Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. The board centre shows the phase and day or night number (for example `Day 2`), the nominations line when relevant, and the alive and vote counts; unseated players during setup see `Pick a seat`. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length, text hidden.
 
+The engineer removed the Voice panel's town-square status card (day and night versions) on purpose.
+
 ## Characters reference (right tab)
 
 Picture: `characters-reference.png`
 
 Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows the script's full First night and Other nights order to every role: storytellers see true holders, in-play greying, completion marks and the current step; players see the same plain list with only their own guessed names under the roles (several guesses per role, visible only to that player), never in-play, holder or current-step data.
+
+The engineer removed the "Scroll for every type, then Drifters" hint on purpose.
 
 ## Users overlay (U)
 
@@ -62,6 +68,8 @@ Picture: `conversation.png`
 
 Player in a private conversation. Members hear only each other. Add a player sends a request; Backspace or Leave conversation returns to the square. A request to join shows with its countdown. Cameras keep their on/off state when moving between square, rooms and conversations.
 
+The engineer removed the "you are here" label from the current conversation row on purpose.
+
 ## Player view, vote in progress
 
 Picture: `vote.png`
@@ -74,11 +82,16 @@ Picture: `vote-st.png`
 
 Storyteller vote panel before the count (new). The storyteller opens a nomination by clicking the nominator's seat, choosing Nominate, then clicking the nominee. Both appear in the panel and as clock hands. Until Countdown starts, either can be changed (Change, or drag a hand) and No nominator hides the short hand. Majority is editable. Secret vote appears only when the script has a character whose pack data sets the secret-vote flag: with it on, players see the hand sweep but no hands and no count; storytellers still see both. Countdown locks the hands; Restart clears raised hands; Close cancels. Mark (after the count) sets the execution mark.
 
+The engineer removed the drag-hand hint under the nomination buttons on purpose.
+The engineer removed the hint under No nominator on purpose.
+
 ## Pointing countdown
 
 Picture: `pointing.png`
 
 Pointing (updated). Started from the seat menu of a player whose character has the pointing flag ("<Character>: Choose player"), or from the toolbar. Seats that may point show an X until they point, then a hand turned toward their target. Everyone sees the same Current selection line: the seat or seats with the most fingers. The storyteller's panel adds Countdown and Close. Countdown shows 3, 2, 1, then FREEZE; then the panel reads Chosen player(s). The storyteller resolves the result by hand.
+
+The engineer removed the sentence "Everyone sees this line." from the pointing hint on purpose.
 
 ## Storyteller view, mid vote
 
@@ -102,7 +115,7 @@ Storyteller night card (new). One card per woken player for the night, shared by
 
 Picture: `night-wake.png`
 
-Player woken at night (updated). The card shows who woke you, the Received row (here Make a choice, 2 players) and your Response, built with the same icons (Got it, Yes, No, Player, Character, Custom). With Player on, you click seats on the board; picks appear as chips with a trash button. Send closes the card; there is no separate sleep step. N reopens tonight's card. At night the town square still hears everyone in it and cameras are off; a storyteller chat moves you out of the square until you leave it.
+Player woken at night (updated). The card shows who woke you, the Received row (here Make a choice, 2 players) and your Response, built with the same icons (Got it, Yes, No, Player, Character, Custom). With Player on, you click seats on the board; picks appear as chips with a trash button. Send closes the card; there is no separate sleep step. N reopens tonight's card. At night a storyteller chat moves you out of the square until you leave it.
 
 ## Storyteller text box, Kit thread
 
@@ -169,6 +182,8 @@ Phone, whisper open. Messages gray after a minute and vanish after two; everyone
 Picture: `phone-vote.png`
 
 Phone, vote (updated). Hand up and Hand down; your choice locks when the clock hand reaches you.
+
+The engineer removed the instruction card above the vote controls on purpose.
 
 ## Phone, woken at night
 
