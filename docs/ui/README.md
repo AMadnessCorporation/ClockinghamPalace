@@ -28,7 +28,7 @@ Join screen. A player opens the table link, types a display name and joins with 
 
 Picture: `seats.png`
 
-Claiming a seat. Empty seats are clickable; a player can move until the storyteller locks seating (locking happens on Distribute). The left Voice panel already works here: town square, private conversations, rooms and the collapsed Players list. Spectators never appear on the board.
+Claiming a seat. Empty seats are clickable; a player can move until the storyteller locks seating (locking happens on Distribute). The left Voice panel already works here: town square, private conversations and rooms; the list of who is at the table is in the Users overlay (`U`). Spectators never appear on the board.
 
 ## Storyteller setup: bag and seats
 
@@ -40,7 +40,19 @@ Storyteller setup. Left: the script's characters by type with + buttons; centre:
 
 Picture: `main.png`
 
-Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the night order for the script, with names from your own board. Envelopes flying between seats are whispers seen by everyone, sized by length, text hidden.
+Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length, text hidden.
+
+## Characters reference (right tab)
+
+Picture: `characters-reference.png`
+
+Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type.
+
+## Users overlay (U)
+
+Picture: `users-overlay.png`
+
+Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators are listed to storytellers only.
 
 ## Player in a private conversation
 
@@ -166,4 +178,4 @@ Phone, woken at night (updated). Bottom sheet version of the night card: Receive
 
 Picture: `phone-settings.png`
 
-Phone, settings: avatar (V1.1, kept for this table), name, hear the square quietly while in a room (default still undecided), reduce motion.
+Phone, settings: avatar (V1.1, kept for this table), name, hear the square quietly while in a room (on by default at low volume), reduce motion.

@@ -4,7 +4,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 ## Private conversations
 
-- **Requesting:** a player requests a private chat from another player's seat menu, token hover icon, or `Enter`. A player may have multiple outgoing and incoming requests simultaneously.
+- **Requesting:** a player requests a private chat from another player's seat menu or with `Enter`. Hovering a tile never shows the chat or whisper icons; `Enter` shows a chat bubble and an envelope on every other player's tile, clicking the chat bubble sends the request and clicking the envelope opens a whisper. A player may have multiple outgoing and incoming requests simultaneously.
 - **Expiry:** every request lasts 10 seconds with a visible countdown, then expires.
 - **Accepting:** accepting a request places both players into a private conversation immediately, declines the acceptor's other incoming requests, and cancels their outgoing requests. When your outgoing request is accepted, your other outgoing requests are cancelled.
 - **Adding members:** anyone inside a conversation can invite additional players; each who accepts joins the same conversation.
