@@ -29,6 +29,7 @@ import {
 	projectPointing,
 	projectTableView,
 	projectTimer,
+	type RevealState,
 	type SeatAssignment,
 	type SeatNotice,
 	type SeatReminder,
@@ -407,7 +408,13 @@ export type CommandType =
 	| "nomination.threshold"
 	| "nomination.eligibility"
 	| "nomination.correct"
-	| "ghost-votes";
+	| "ghost-votes"
+	| "reveal.start"
+	| "reveal.cancel"
+	| "reveal.halt"
+	| "reveal.resume"
+	| "reveal.seat"
+	| "reveal.all";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -471,6 +478,12 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "nomination.eligibility", role: "storyteller" },
 	{ type: "nomination.correct", role: "storyteller" },
 	{ type: "ghost-votes", role: "storyteller" },
+	{ type: "reveal.start", role: "storyteller" },
+	{ type: "reveal.cancel", role: "storyteller" },
+	{ type: "reveal.halt", role: "storyteller" },
+	{ type: "reveal.resume", role: "storyteller" },
+	{ type: "reveal.seat", role: "storyteller" },
+	{ type: "reveal.all", role: "storyteller" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -560,6 +573,7 @@ export type Table = {
 	setTimerHold: (held: boolean) => void;
 	stopTimers: (cancelledBy?: string) => void;
 	setChangeListener: (listener: (() => void) | null) => void;
+	onChange: (listener: () => void) => () => void;
 	close: () => void;
 };
 
@@ -956,6 +970,9 @@ export function createTable(options: TableOptions = {}): Table {
 	let timerHeld = false;
 	let pointing: PointingState | null = null;
 	let victory: VictoryView | null = null;
+	let reveal: RevealState | null = null;
+	let revealTimer: ReturnType<typeof setTimeout> | null = null;
+	const changeListeners = new Set<() => void>();
 	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
 	let eventLog: StoredEvent[] = store.loadEvents(gameId);
@@ -1028,6 +1045,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextTimerHeld = false;
 		let nextPointing: PointingState | null = null;
 		let nextVictory: VictoryView | null = null;
+		let nextReveal: RevealState | null = null;
 		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
@@ -2134,6 +2152,86 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			} else if (event.type === "victory.hide") {
 				nextVictory = null;
+			} else if (event.type === "reveal.start") {
+				const countdownMs =
+					typeof event.payload.countdownMs === "number"
+						? event.payload.countdownMs
+						: 3000;
+				const startedAt =
+					typeof event.payload.startedAt === "number"
+						? event.payload.startedAt
+						: event.timestamp;
+				const endsAt =
+					typeof event.payload.endsAt === "number"
+						? event.payload.endsAt
+						: startedAt + countdownMs;
+				nextReveal = {
+					phase: "countdown",
+					countdownMs,
+					startedAt,
+					endsAt,
+					revealedSeats: [],
+				};
+			} else if (event.type === "reveal.cancel") {
+				nextReveal = null;
+			} else if (event.type === "reveal.halt") {
+				const current = nextReveal as RevealState | null;
+				if (current) nextReveal = { ...current, phase: "halted" };
+			} else if (event.type === "reveal.resume") {
+				const current = nextReveal as RevealState | null;
+				if (current) nextReveal = { ...current, phase: "revealing" };
+			} else if (event.type === "reveal.seat") {
+				const current = nextReveal as RevealState | null;
+				if (current) {
+					const seatNumber = Number(event.payload.seatNumber);
+					const revealedSeats =
+						Number.isInteger(seatNumber) &&
+						seatNumber >= 1 &&
+						seatNumber <= nextSeatCount &&
+						!current.revealedSeats.includes(seatNumber)
+							? [...current.revealedSeats, seatNumber].sort(
+									(a, b) => a - b,
+								)
+							: current.revealedSeats;
+					const phase =
+						event.payload.phase === "complete" ||
+						event.payload.phase === "revealing" ||
+						event.payload.phase === "halted"
+							? event.payload.phase
+							: current.phase;
+					nextReveal = { ...current, phase, revealedSeats };
+				}
+			} else if (event.type === "reveal.all") {
+				const current = nextReveal as RevealState | null;
+				if (current) {
+					const allSeats: number[] = [];
+					for (let seatNumber = 1; seatNumber <= nextSeatCount; seatNumber += 1) {
+						if (nextSeatTokens.has(seatNumber)) allSeats.push(seatNumber);
+					}
+					nextReveal = { ...current, phase: "complete", revealedSeats: allSeats };
+				}
+			} else if (event.type === "reveal.tick") {
+				const current = nextReveal as RevealState | null;
+				if (current) {
+					const seatNumber = Number(event.payload.seatNumber);
+					const revealedSeats =
+						event.payload.seatNumber !== undefined &&
+						Number.isInteger(seatNumber) &&
+						seatNumber >= 1 &&
+						seatNumber <= nextSeatCount &&
+						!current.revealedSeats.includes(seatNumber)
+							? [...current.revealedSeats, seatNumber].sort(
+									(a, b) => a - b,
+								)
+							: current.revealedSeats;
+					const phase =
+						event.payload.phase === "complete" ||
+						event.payload.phase === "revealing" ||
+						event.payload.phase === "halted"
+							? event.payload.phase
+							: current.phase;
+					nextReveal = { ...current, phase, revealedSeats };
+				}
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -2195,6 +2293,7 @@ export function createTable(options: TableOptions = {}): Table {
 		timerHeld = nextTimerHeld;
 		pointing = nextPointing;
 		victory = nextVictory;
+		reveal = nextReveal;
 		kickedUntil = nextKicked;
 		syncVoteTimer();
 	};
@@ -2208,6 +2307,11 @@ export function createTable(options: TableOptions = {}): Table {
 		eventLog.push(store.appendEvent(gameId, type, payload, audience));
 		// shortcut: replaying the whole log per append is O(n^2); add 200-event snapshots per docs/architecture.md when logs grow.
 		rebuildFromLog();
+	};
+
+	const notifyChange = () => {
+		changeListener?.();
+		for (const listener of [...changeListeners]) listener();
 	};
 
 	const clearVoteTimer = () => {
@@ -2283,10 +2387,79 @@ export function createTable(options: TableOptions = {}): Table {
 				},
 				["all"],
 			);
-			changeListener?.();
+			notifyChange();
 		}, delay);
 	};
 	syncVoteTimer();
+
+	const clearRevealTimer = () => {
+		if (revealTimer === null) return;
+		clearTimeout(revealTimer);
+		revealTimer = null;
+	};
+
+	const scheduleRevealTimer = (ms: number, callback: () => void) => {
+		clearRevealTimer();
+		revealTimer = setTimeout(() => {
+			revealTimer = null;
+			callback();
+		}, ms);
+	};
+
+	const eligibleRevealSeats = (): number[] => {
+		const seats: number[] = [];
+		for (let seatNumber = 1; seatNumber <= seatCount; seatNumber += 1) {
+			if (seatTokens.has(seatNumber)) seats.push(seatNumber);
+		}
+		return seats;
+	};
+
+	const stepReveal = () => {
+		clearRevealTimer();
+		if (reveal?.phase !== "revealing") return;
+		const eligible = eligibleRevealSeats();
+		const next = eligible.find(
+			(seatNumber) => !reveal?.revealedSeats.includes(seatNumber),
+		);
+		if (next === undefined) {
+			recordEvent("reveal.tick", { phase: "complete" }, ["all"]);
+			notifyChange();
+			return;
+		}
+		const revealedSeats = [...reveal.revealedSeats, next];
+		const phase =
+			revealedSeats.length >= eligible.length ? "complete" : "revealing";
+		recordEvent("reveal.tick", { seatNumber: next, phase }, ["all"]);
+		notifyChange();
+		if (reveal && reveal.phase === "revealing") {
+			scheduleRevealTimer(1000, stepReveal);
+		}
+	};
+
+	const finishRevealCountdown = () => {
+		clearRevealTimer();
+		if (reveal?.phase !== "countdown") return;
+		if (timer) {
+			recordEvent(
+				"timer.cancel",
+				{ cancelledBy: "grimoire-reveal" },
+				["all"],
+			);
+		}
+		if (reveal?.phase !== "countdown") return;
+		recordEvent("reveal.tick", { phase: "revealing" }, ["all"]);
+		stepReveal();
+	};
+
+	const initialReveal = reveal as RevealState | null;
+	if (initialReveal?.phase === "countdown") {
+		scheduleRevealTimer(
+			Math.max(0, initialReveal.endsAt - Date.now()),
+			finishRevealCountdown,
+		);
+	} else if (initialReveal?.phase === "revealing") {
+		scheduleRevealTimer(1000, stepReveal);
+	}
 
 	const findLatestAction = (): PendingUndoAction | null => {
 		const reverted = revertedSeqs();
@@ -2497,6 +2670,36 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => SeatActionResult;
 		"timer.cancel": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.start": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.cancel": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.halt": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.resume": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.seat": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"reveal.all": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -3334,6 +3537,169 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"reveal.start": (participant, payload, clientMessageId) => {
+			if (reveal) {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "A grimoire reveal is already active.",
+				};
+			}
+			const raw = payload.countdownSeconds;
+			let countdownSeconds = 3;
+			if (raw !== undefined) {
+				if (
+					typeof raw !== "number" ||
+					!Number.isInteger(raw) ||
+					raw < 1
+				) {
+					return {
+						ok: false,
+						code: "INVALID_TIMER",
+						message: "Enter a countdown of at least 1 second.",
+					};
+				}
+				countdownSeconds = raw;
+			}
+			const countdownMs = countdownSeconds * 1000;
+			const startedAt = Date.now();
+			recordEvent(
+				"reveal.start",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						countdownMs,
+						startedAt,
+						endsAt: startedAt + countdownMs,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			scheduleRevealTimer(countdownMs, finishRevealCountdown);
+			return { ok: true };
+		},
+		"reveal.cancel": (participant, _payload, clientMessageId) => {
+			if (reveal?.phase !== "countdown") {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "There is no countdown to cancel.",
+				};
+			}
+			clearRevealTimer();
+			recordEvent(
+				"reveal.cancel",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"reveal.halt": (participant, _payload, clientMessageId) => {
+			if (reveal?.phase !== "revealing") {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "The grimoire is not revealing.",
+				};
+			}
+			clearRevealTimer();
+			recordEvent(
+				"reveal.halt",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"reveal.resume": (participant, _payload, clientMessageId) => {
+			if (reveal?.phase !== "halted") {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "The grimoire reveal is not halted.",
+				};
+			}
+			recordEvent(
+				"reveal.resume",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			scheduleRevealTimer(1000, stepReveal);
+			return { ok: true };
+		},
+		"reveal.seat": (participant, payload, clientMessageId) => {
+			if (reveal?.phase !== "revealing" && reveal?.phase !== "halted") {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "The grimoire is not revealing.",
+				};
+			}
+			const seatNumber = payload.seatNumber;
+			if (!validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			if (!reveal.revealedSeats.includes(seatNumber)) {
+				recordEvent(
+					"reveal.seat",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							seatNumber,
+						},
+						clientMessageId,
+					),
+					["all"],
+				);
+			}
+			return { ok: true };
+		},
+		"reveal.all": (participant, _payload, clientMessageId) => {
+			if (reveal?.phase !== "revealing" && reveal?.phase !== "halted") {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "The grimoire is not revealing.",
+				};
+			}
+			clearRevealTimer();
+			recordEvent(
+				"reveal.all",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
 		"night-card.send": (participant, payload, clientMessageId) => {
 			const rawNames = payload.recipientNames;
 			if (
@@ -3792,6 +4158,13 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.open": (participant, payload, clientMessageId) => {
+			if (reveal && reveal.phase !== "countdown") {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "The grimoire is being revealed.",
+				};
+			}
 			if (nomination?.locked && nomination.complete !== true) {
 				return {
 					ok: false,
@@ -4017,6 +4390,13 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.request": (participant, payload, clientMessageId) => {
+			if (reveal && reveal.phase !== "countdown") {
+				return {
+					ok: false,
+					code: "NOMINATION_LOCKED",
+					message: "The grimoire is being revealed.",
+				};
+			}
 			const nomineeSeat = payload.nomineeSeat;
 			const nominatorSeat = participant.seatNumber;
 			if (
@@ -5463,6 +5843,48 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "reveal.start":
+					result = commandHandlers["reveal.start"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reveal.cancel":
+					result = commandHandlers["reveal.cancel"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reveal.halt":
+					result = commandHandlers["reveal.halt"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reveal.resume":
+					result = commandHandlers["reveal.resume"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reveal.seat":
+					result = commandHandlers["reveal.seat"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "reveal.all":
+					result = commandHandlers["reveal.all"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "character.acknowledge":
 					result = commandHandlers["character.acknowledge"](
 						auth.participant,
@@ -5770,6 +6192,7 @@ export function createTable(options: TableOptions = {}): Table {
 					? { pointing: projectPointing(pointing, Date.now()) }
 					: {}),
 				...(victory ? { victory } : {}),
+				...(reveal ? { reveal: { ...reveal, revealedSeats: [...reveal.revealedSeats] } } : {}),
 			};
 			return projectTableView(state, {
 				role: session.role,
@@ -5786,6 +6209,10 @@ export function createTable(options: TableOptions = {}): Table {
 		stopTimers(cancelledBy = "grimoire-reveal") {
 			if (!timer) return;
 			recordEvent("timer.cancel", { cancelledBy }, ["all"]);
+		},
+		onChange(listener) {
+			changeListeners.add(listener);
+			return () => changeListeners.delete(listener);
 		},
 		publicState() {
 			return {
@@ -5813,6 +6240,8 @@ export function createTable(options: TableOptions = {}): Table {
 		close() {
 			clearVoteTimer();
 			changeListener = null;
+			clearRevealTimer();
+			changeListeners.clear();
 			store.close();
 		},
 	};

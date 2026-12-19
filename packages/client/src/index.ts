@@ -69,6 +69,7 @@ type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	revealedCharacter?: CharacterToken;
 	acknowledged?: boolean;
 	reminders?: Reminder[];
 	shrouded?: boolean;
@@ -223,6 +224,14 @@ type VictoryView = {
 	announcedBy: string;
 };
 
+type RevealView = {
+	phase: "countdown" | "revealing" | "halted" | "complete";
+	countdownMs: number;
+	startedAt: number;
+	endsAt: number;
+	revealedSeats: number[];
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -250,6 +259,7 @@ type PublicTableState = {
 	victory?: VictoryView;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
+	reveal?: RevealView;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -2064,7 +2074,9 @@ function renderTextPanel(
 		active === "Table" ||
 		active === "Whispers" ||
 		(me.role === "spectator" && active === "Public");
-	if (!standardTab && active !== null) {
+	const revealActive =
+		state.reveal !== undefined && state.reveal.phase !== "countdown";
+	if (!standardTab && active !== null && !revealActive) {
 		const recipient =
 			active === "Public" || active === "Spectators" ? null : active;
 		const composer = el("div", "whisper-composer");
@@ -2691,6 +2703,14 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
+		const revealLabel = seat.querySelector<HTMLElement>(".reveal-label");
+		if (revealLabel) {
+			const hasToken = tokens.length > 0;
+			const tx = hasToken ? (dx / dist) * tile * tokenOffset : 0;
+			const ty = hasToken ? (dy / dist) * tile * tokenOffset : 0;
+			const labelShift = hasToken ? tile * tokenSize * 0.5 : 0;
+			revealLabel.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty + labelShift}px)`;
+		}
 		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
 		if (remindersBox) {
 			const ux = dx / dist;
@@ -2734,12 +2754,37 @@ function seatTokenElement(
 	return token;
 }
 
+function revealTokenForSeatData(
+	seatData: ProjectedSeat | undefined,
+): CharacterToken | undefined {
+	const character = seatData?.character;
+	if (!character) return undefined;
+	const overrides = (seatData?.reminders ?? []).some((reminder) => {
+		if (reminder.kind === "custom") return false;
+		const value = reminder.effects?.isCharacter;
+		return (
+			value === true ||
+			(typeof value === "string" && value.length > 0) ||
+			/^is the\s+\S/i.test(reminder.text)
+		);
+	});
+	return overrides ? character : (seatData?.shownCharacter ?? character);
+}
+
 function appendStorytellerTokens(
 	tile: HTMLElement,
 	seatNumber: number,
 	seatData: ProjectedSeat | undefined,
+	reveal?: { active: boolean; revealed: boolean },
 ): void {
 	if (!seatData?.character) return;
+	if (reveal?.active) {
+		if (reveal.revealed) return;
+		const hiddenToken = seatTokenElement("token-official", seatData.character);
+		hiddenToken.classList.add("reveal-hidden-token");
+		tile.append(hiddenToken);
+		return;
+	}
 	tile.append(
 		seatTokenElement("token-official", seatData.character, (event) => {
 			event.stopPropagation();
@@ -6106,6 +6151,63 @@ function renderNewGameDialog(): HTMLElement {
 	return overlay;
 }
 
+function renderRevealPanel(
+	reveal: RevealView,
+	seatCount: number,
+): HTMLElement {
+	const shown = reveal.revealedSeats.length;
+	const shownLabel = `${shown} seat${shown === 1 ? "" : "s"} shown`;
+	const supporting =
+		reveal.phase === "countdown"
+			? "Get ready — the grimoire will be revealed clockwise."
+			: reveal.phase === "complete"
+				? `${shownLabel}.`
+				: `${shownLabel}. Click a hidden seat to reveal it.`;
+	const panel = el("section", "reveal-panel");
+	panel.dataset.testid = "reveal-panel";
+	panel.dataset.phase = reveal.phase;
+	panel.setAttribute("role", "status");
+	panel.setAttribute("aria-live", "polite");
+	panel.dataset.shownSeats = String(shown);
+	panel.dataset.seatCount = String(seatCount);
+	panel.append(
+		el("h2", "reveal-title", `Grimoire reveal · ${reveal.phase}`),
+		el("p", "reveal-subtitle", supporting),
+	);
+	const actions = el("div", "reveal-actions");
+	const action = (
+		label: string,
+		testid: string,
+		command: string,
+	): HTMLButtonElement => {
+		const button = el("button", "reveal-action", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.addEventListener("click", () => sendCommand(command, {}));
+		return button;
+	};
+	if (reveal.phase === "revealing") {
+		actions.append(
+			action("Halt", "reveal-halt", "reveal.halt"),
+			action("Reveal all", "reveal-all", "reveal.all"),
+		);
+	} else if (reveal.phase === "halted") {
+		actions.append(
+			action("Resume clockwise", "reveal-resume", "reveal.resume"),
+			action("Reveal all", "reveal-all", "reveal.all"),
+		);
+	}
+	if (actions.childElementCount > 0) panel.append(actions);
+	panel.append(
+		el(
+			"p",
+			"reveal-footnote",
+			"Before the first seat, G or Esc cancels the countdown and nothing is shown.",
+		),
+	);
+	return panel;
+}
+
 function renderJoinedViewInner(): void {
 	if (!current) return;
 	const state = current.state;
@@ -6214,8 +6316,11 @@ function renderJoinedViewInner(): void {
 	titleGroup.append(el("h1", undefined, state.name));
 	const phase = state.phase ?? "day";
 	const gameStarted = state.gameStarted === true || phase === "night";
-	const pillText =
-		phase === "night"
+	const revealStatusActive =
+		state.reveal !== undefined && state.reveal.phase !== "countdown";
+	const pillText = revealStatusActive
+		? "Game over · revealing"
+		: phase === "night"
 			? "Night"
 			: gameStarted
 				? "Day"
@@ -6255,6 +6360,22 @@ function renderJoinedViewInner(): void {
 			});
 			right.append(pointingButton);
 		}
+		const revealButton = el(
+			"button",
+			"topbar-button",
+			"Reveal grimoire",
+		);
+		revealButton.type = "button";
+		revealButton.dataset.testid = "reveal-grimoire";
+		revealButton.addEventListener("click", () => {
+			const reveal = current?.state.reveal;
+			if (reveal?.phase === "countdown") {
+				sendCommand("reveal.cancel", {});
+			} else if (!reveal) {
+				sendCommand("reveal.start", {});
+			}
+		});
+		right.append(revealButton);
 		if (phase === "night") {
 			const dawn = el("button", "topbar-button", "Dawn");
 			dawn.type = "button";
@@ -6449,6 +6570,9 @@ function renderJoinedViewInner(): void {
 	if (pointing && !state.nomination?.locked) {
 		board.append(renderPointingCenter(state, pointing));
 	}
+	if (me.role === "storyteller" && state.reveal) {
+		board.append(renderRevealPanel(state.reveal, state.seatCount));
+	}
 	if (me.role === "player" && state.youAreAwake === true) {
 		const banner = el("div", "woke-banner", "You are a woke");
 		banner.dataset.testid = "woke-banner";
@@ -6462,10 +6586,15 @@ function renderJoinedViewInner(): void {
 		);
 		const seatData = state.seats?.find((s) => s.seatNumber === seatNumber);
 		const voteState = state.nomination?.votes?.[seatNumber];
+		const reveal = state.reveal;
+		const revealed = reveal?.revealedSeats.includes(seatNumber) === true;
+		const revealInProgress =
+			reveal !== undefined && reveal.phase !== "countdown";
 		const seat = el("div", "seat");
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
 		seat.dataset.occupied = occupant ? "true" : "false";
+		if (reveal) seat.dataset.revealed = revealed ? "true" : "false";
 		seat.setAttribute("role", "group");
 		const seatLabel = occupant
 			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}`
@@ -6486,9 +6615,21 @@ function renderJoinedViewInner(): void {
 			tile.dataset.testid = "seat-tile";
 			if (tile instanceof HTMLButtonElement) {
 				tile.type = "button";
-				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
+				tile.setAttribute(
+					"aria-label",
+					revealInProgress
+						? revealed
+							? `Seat ${seatNumber} revealed`
+							: `Reveal seat ${seatNumber}`
+						: `Edit tokens for seat ${seatNumber}`,
+				);
 				tile.addEventListener("click", () => {
 					storytellerMenuName = null;
+					if (revealInProgress && !revealed) {
+						seatMenuSeat = null;
+						sendCommand("reveal.seat", { seatNumber });
+						return;
+					}
 					if (handleNominationSeatPick(seatNumber)) return;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
@@ -6576,9 +6717,21 @@ function renderJoinedViewInner(): void {
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			if (me.role === "storyteller") {
-				appendStorytellerTokens(tile, seatNumber, seatData);
+				appendStorytellerTokens(
+					tile,
+					seatNumber,
+					seatData,
+					revealInProgress
+						? { active: true, revealed }
+						: undefined,
+				);
 			}
-			if (isMine && me.role === "player" && seatData?.shownCharacter) {
+			if (
+				isMine &&
+				me.role === "player" &&
+				seatData?.shownCharacter &&
+				!revealInProgress
+			) {
 				tile.append(seatTokenElement("token-own", seatData.shownCharacter));
 			}
 			const nameplate = el("div", "seat-nameplate");
@@ -6735,11 +6888,30 @@ function renderJoinedViewInner(): void {
 				const tile = el("button", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
 				tile.type = "button";
-				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
-				appendStorytellerTokens(tile, seatNumber, seatData);
+				tile.setAttribute(
+					"aria-label",
+					revealInProgress
+						? revealed
+							? `Seat ${seatNumber} revealed`
+							: `Reveal seat ${seatNumber}`
+						: `Edit tokens for seat ${seatNumber}`,
+				);
+				appendStorytellerTokens(
+					tile,
+					seatNumber,
+					seatData,
+					revealInProgress
+						? { active: true, revealed }
+						: undefined,
+				);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
 					storytellerMenuName = null;
+					if (revealInProgress && !revealed) {
+						seatMenuSeat = null;
+						sendCommand("reveal.seat", { seatNumber });
+						return;
+					}
 					if (handleNominationSeatPick(seatNumber)) return;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
@@ -6792,6 +6964,34 @@ function renderJoinedViewInner(): void {
 				mark.dataset.testid = "pointing-x";
 				mark.setAttribute("aria-label", "Has not pointed");
 				seat.append(mark);
+			}
+		}
+		if (revealInProgress) {
+			if (revealed && seatData?.revealedCharacter) {
+				seat.append(
+					seatTokenElement("token-reveal", seatData.revealedCharacter),
+				);
+			}
+			const label = el(
+				"span",
+				"reveal-label",
+				revealed ? "shown" : "hidden",
+			);
+			label.dataset.testid = "reveal-label";
+			label.dataset.state = revealed ? "shown" : "hidden";
+			seat.append(label);
+		}
+		if (
+			me.role === "storyteller" &&
+			revealInProgress &&
+			!revealed &&
+			seatData?.character
+		) {
+			const peekToken = revealTokenForSeatData(seatData);
+			if (peekToken) {
+				const peek = el("div", "reveal-peek", peekToken.name);
+				peek.dataset.testid = "reveal-peek";
+				seat.append(peek);
 			}
 		}
 		if (seatData?.shrouded) {
@@ -7525,6 +7725,17 @@ function handleKeymapAction(
 			event.preventDefault();
 			sendCommand("recall.gong", {});
 			return;
+		case "reveal-grimoire": {
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			const reveal = current.state.reveal;
+			if (reveal?.phase === "countdown") {
+				sendCommand("reveal.cancel", {});
+			} else if (!reveal) {
+				sendCommand("reveal.start", {});
+			}
+			return;
+		}
 		case "shortcuts": {
 			event.preventDefault();
 			shortcutsOpen = !shortcutsOpen;
@@ -7559,9 +7770,13 @@ function handleKeymapAction(
 			return;
 		}
 		case "close-popup": {
-			if (!closeOpenPopup()) return;
+			const cancelReveal =
+				current.state.reveal?.phase === "countdown";
+			if (cancelReveal) sendCommand("reveal.cancel", {});
+			const closed = closeOpenPopup();
+			if (!closed && !cancelReveal) return;
 			event.preventDefault();
-			renderJoinedView();
+			if (closed) renderJoinedView();
 			return;
 		}
 		case "focus-text": {
