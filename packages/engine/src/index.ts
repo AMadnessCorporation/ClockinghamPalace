@@ -110,6 +110,8 @@ export type NominationState = {
 	complete?: boolean;
 	marked?: boolean;
 	yesCount?: number;
+	secret?: boolean;
+	exile?: boolean;
 	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatState>;
 };
@@ -584,13 +586,38 @@ export function projectTableView(
 	}
 	if (state.nomination) {
 		const nomination: NominationState = { ...state.nomination };
+		const privilegedVoteViewer =
+			viewer.role === "storyteller" ||
+			(viewer.role === "spectator" && state.grimoireAccess === "yes");
+		const hideVotes =
+			state.nomination.secret === true && !privilegedVoteViewer;
 		if (state.nomination.votes) {
 			const votes: Record<number, VoteSeatState> = {};
 			for (const [key, vote] of Object.entries(state.nomination.votes)) {
-				votes[Number(key)] = { ...vote };
+				const seatNumber = Number(key);
+				if (
+					hideVotes &&
+					!(
+						viewer.role === "player" &&
+						typeof viewer.seatNumber === "number" &&
+						viewer.seatNumber === seatNumber
+					)
+				) {
+					continue;
+				}
+				if (hideVotes) {
+					votes[seatNumber] = {
+						raised: vote.raised,
+						counted: vote.counted,
+					};
+				} else {
+					votes[seatNumber] = { ...vote };
+				}
 			}
-			nomination.votes = votes;
+			if (Object.keys(votes).length > 0) nomination.votes = votes;
+			else delete nomination.votes;
 		}
+		if (hideVotes) delete nomination.yesCount;
 		if (state.nomination.ineligibleSeats) {
 			nomination.ineligibleSeats = [...state.nomination.ineligibleSeats];
 		}

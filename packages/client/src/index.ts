@@ -167,6 +167,8 @@ type NominationView = {
 	complete?: boolean;
 	marked?: boolean;
 	yesCount?: number;
+	secret?: boolean;
+	exile?: boolean;
 	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatView>;
 };
@@ -708,7 +710,9 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 			reminderPickerSeat !== null ||
 			setupStep !== null ||
 			nightCardDialog !== null ||
-			seatMenuSeat !== null
+			seatMenuSeat !== null ||
+			(current?.state.nomination !== undefined &&
+				current.state.nomination.locked !== true)
 		)
 			renderJoinedView();
 	} catch {
@@ -5861,6 +5865,28 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 			"Hides the short hand, for nominations opened by an ability or for exiles.",
 		),
 	);
+	const addToggle = (
+		labelText: string,
+		testid: string,
+		checked: boolean,
+		command: string,
+	) => {
+		const label = el("label", "nomination-check");
+		const input = document.createElement("input");
+		input.type = "checkbox";
+		input.dataset.testid = testid;
+		input.checked = checked;
+		input.disabled = nomination.locked;
+		input.addEventListener("change", () => {
+			sendCommand(command, { enabled: input.checked });
+		});
+		label.append(input, document.createTextNode(labelText));
+		panel.append(label);
+	};
+	if (packCharacters.some((character) => character.flags?.includes("secret-vote"))) {
+		addToggle("Secret vote", "nomination-secret", nomination.secret === true, "nomination.secret");
+	}
+	addToggle("Exile mode", "nomination-exile", nomination.exile === true, "nomination.exile");
 	const majorityRow = el("div", "nomination-row");
 	majorityRow.append(el("span", "nomination-label", "Majority"));
 	const majority = el(
@@ -6002,7 +6028,7 @@ function renderVoteCard(
 			(seat) => seat.seatNumber === me.seatNumber,
 		);
 		const blocked =
-			ownSeat?.ghostVoteUsed === true ||
+			(ownSeat?.ghostVoteUsed === true && nomination.exile !== true) ||
 			nomination.ineligibleSeats?.includes(me.seatNumber) === true;
 		const up = voteButton("Hand up", "vote-hand-up", () => {
 			sendCommand("nomination.hand", { raised: true });
@@ -6571,11 +6597,15 @@ function renderJoinedViewInner(): void {
 			(p) => p.role === "player" && p.seatNumber === seatNumber,
 		);
 		const seatData = state.seats?.find((s) => s.seatNumber === seatNumber);
-		const voteState = state.nomination?.votes?.[seatNumber];
 		const reveal = state.reveal;
 		const revealed = reveal?.revealedSeats.includes(seatNumber) === true;
 		const revealInProgress =
 			reveal !== undefined && reveal.phase !== "countdown";
+		const hideSecretVotes =
+			me.role === "player" && state.nomination?.secret === true;
+		const voteState = hideSecretVotes
+			? undefined
+			: state.nomination?.votes?.[seatNumber];
 		const seat = el("div", "seat");
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
@@ -6665,7 +6695,8 @@ function renderJoinedViewInner(): void {
 					if (state.nomination?.locked) {
 						const ownVote = state.nomination.votes?.[seatNumber];
 						const blocked =
-							seatData?.ghostVoteUsed === true ||
+							(seatData?.ghostVoteUsed === true &&
+								state.nomination.exile !== true) ||
 							state.nomination.ineligibleSeats?.includes(
 								seatNumber,
 							) === true;
@@ -7559,7 +7590,7 @@ function handleKeymapAction(
 					(seat) => seat.seatNumber === seatNumber,
 				);
 				if (
-					seatData?.ghostVoteUsed === true ||
+					(seatData?.ghostVoteUsed === true && nomination.exile !== true) ||
 					nomination.ineligibleSeats?.includes(seatNumber) === true
 				) {
 					return;
