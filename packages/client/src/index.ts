@@ -304,7 +304,7 @@ let pendingCommandId: string | null = null;
 let commandQueue: string[] = [];
 let commandCounter = 0;
 let packCharacters: CharacterToken[] = [];
-let setupStep: "characters" | "edition" | "rules" | null = null;
+let setupStep: "characters" | "edition" | "rules" | "seats" | null = null;
 let editorState: { seat: number; slot: "official" | "shown" } | null = null;
 let reminderPickerSeat: number | null = null;
 let expandedReminderSeat: number | null = null;
@@ -2013,6 +2013,66 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		return screen;
 	}
 
+	if (setupStep === "seats") {
+		const editor = el("div", "seat-editor");
+		editor.dataset.testid = "seat-editor";
+		const header = el("div", "seat-editor-header");
+		header.append(el("h2", undefined, "Seats"));
+		const add = el("button", "secondary", "Add seat");
+		add.type = "button";
+		add.dataset.testid = "seat-editor-add";
+		add.disabled = state.seatCount >= 20;
+		add.addEventListener("click", () => sendCommand("seat.add", {}));
+		const shuffle = el("button", "secondary", "Shuffle seats");
+		shuffle.type = "button";
+		shuffle.dataset.testid = "seat-editor-shuffle";
+		shuffle.addEventListener("click", () => sendCommand("seat.shuffle", {}));
+		header.append(add, shuffle);
+		editor.append(header);
+		const list = el("div", "seat-editor-rows");
+		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+			const occupant = state.participants.find(
+				(p) => p.role === "player" && p.seatNumber === seatNumber,
+			);
+			const row = el("div", "seat-editor-row");
+			row.dataset.testid = "seat-editor-row";
+			row.dataset.seat = String(seatNumber);
+			row.append(
+				el("span", "seat-editor-number", String(seatNumber)),
+				el("span", "seat-editor-name", occupant?.name ?? ""),
+			);
+			const up = el("button", "secondary seat-editor-button", "↑");
+			up.type = "button";
+			up.dataset.testid = "seat-editor-move-up";
+			up.disabled = seatNumber === 1;
+			up.setAttribute("aria-label", `Move seat ${seatNumber} up`);
+			up.addEventListener("click", () =>
+				sendCommand("seat.reorder", { seatNumber, direction: "up" }),
+			);
+			const down = el("button", "secondary seat-editor-button", "↓");
+			down.type = "button";
+			down.dataset.testid = "seat-editor-move-down";
+			down.disabled = seatNumber === state.seatCount;
+			down.setAttribute("aria-label", `Move seat ${seatNumber} down`);
+			down.addEventListener("click", () =>
+				sendCommand("seat.reorder", { seatNumber, direction: "down" }),
+			);
+			const remove = el("button", "secondary seat-editor-button", "Remove");
+			remove.type = "button";
+			remove.dataset.testid = "seat-editor-remove";
+			remove.disabled = state.seatCount <= 5;
+			remove.setAttribute("aria-label", `Remove seat ${seatNumber}`);
+			remove.addEventListener("click", () =>
+				sendCommand("seat.remove", { seatNumber }),
+			);
+			row.append(up, down, remove);
+			list.append(row);
+		}
+		editor.append(list);
+		screen.append(editor);
+		return screen;
+	}
+
 	const allowed = allowedSetupCharacters();
 	const setup = state.setup ?? { bag: [], bluffs: [null, null, null] };
 	const layout = el("div", "setup-layout");
@@ -2096,6 +2156,11 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		);
 		chip.dataset.testid = "setup-bag-chip";
 		chip.dataset.characterId = token.id;
+		chip.draggable = true;
+		chip.addEventListener("dragstart", (event) => {
+			event.dataTransfer?.setData("text/plain", token.id);
+			if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+		});
 		bag.append(chip);
 	}
 	main.append(bag);
@@ -2229,7 +2294,197 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 	);
 	main.append(bluffSection);
 
-	layout.append(main);
+	const standin = (() => {
+		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+			const seatData = state.seats?.find(
+				(seat) => seat.seatNumber === seatNumber,
+			);
+			const official = seatData?.character;
+			const shown = seatData?.shownCharacter ?? official;
+			if (!official || !shown || shown.id === official.id) continue;
+			const packCharacter = packCharacters.find(
+				(candidate) => candidate.id === official.id,
+			);
+			if (packCharacter?.bagDisabled !== true) continue;
+			const occupant = state.participants.find(
+				(p) => p.role === "player" && p.seatNumber === seatNumber,
+			);
+			return {
+				shown,
+				official,
+				playerName: occupant?.name ?? "",
+			};
+		}
+		return null;
+	})();
+	if (standin) {
+		const note = el(
+			"p",
+			"setup-standin-note",
+			`The ${standin.shown.name} token stands in for the ${standin.official.name}: ${standin.playerName} will think they are the ${standin.shown.name}.`,
+		);
+		note.dataset.testid = "setup-standin-note";
+		main.append(note);
+	}
+
+	const actions = el("div", "setup-actions");
+	const draw = el("button", "primary", "Draw randomly");
+	draw.type = "button";
+	draw.dataset.testid = "draw-randomly";
+	draw.addEventListener("click", () => sendCommand("bag.draw", {}));
+	actions.append(draw);
+	main.append(actions);
+
+	const seats = el("section", "setup-seats");
+	seats.append(el("h2", undefined, "Seats"));
+	const seatsList = el("div", "setup-seat-list");
+	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+		const occupant = state.participants.find(
+			(p) => p.role === "player" && p.seatNumber === seatNumber,
+		);
+		const seatData = state.seats?.find(
+			(seat) => seat.seatNumber === seatNumber,
+		);
+		const official = seatData?.character;
+		const shown = seatData?.shownCharacter ?? official;
+		const shownMatchesOfficial =
+			!official || !shown || shown.id === official.id;
+		const row = el("div", "setup-seat-row");
+		row.dataset.testid = "setup-seat-row";
+		row.dataset.seat = String(seatNumber);
+		row.addEventListener("dragover", (event) => {
+			event.preventDefault();
+		});
+		row.addEventListener("drop", (event) => {
+			event.preventDefault();
+			const id = event.dataTransfer?.getData("text/plain") ?? "";
+			const token = setup.bag.find((candidate) => candidate.id === id);
+			if (!token) return;
+			sendCommand("character.assign", {
+				seatNumber,
+				character: toCharacterToken(token),
+			});
+		});
+		const officialText = el(
+			"span",
+			"setup-seat-official",
+			official?.name ?? "",
+		);
+		officialText.dataset.testid = "setup-seat-official";
+		if (official) officialText.dataset.characterId = official.id;
+		const shownText = el(
+			"span",
+			"setup-seat-shown",
+			!official
+				? ""
+				: shownMatchesOfficial
+					? "same"
+					: (shown?.name ?? ""),
+		);
+		shownText.dataset.testid = "setup-seat-shown";
+		if (shown) shownText.dataset.characterId = shown.id;
+		const officialSelect = document.createElement("select");
+		officialSelect.dataset.testid = "setup-seat-official-select";
+		officialSelect.className = "setup-seat-select";
+		officialSelect.setAttribute(
+			"aria-label",
+			`Official token for seat ${seatNumber}`,
+		);
+		const noneOption = document.createElement("option");
+		noneOption.value = "";
+		noneOption.textContent = "None";
+		officialSelect.append(noneOption);
+		for (const character of allowed) {
+			const option = document.createElement("option");
+			option.value = character.id;
+			option.textContent = character.name;
+			officialSelect.append(option);
+		}
+		if (official && !allowed.some((c) => c.id === official.id)) {
+			const option = document.createElement("option");
+			option.value = official.id;
+			option.textContent = official.name;
+			officialSelect.append(option);
+		}
+		officialSelect.value = official?.id ?? "";
+		officialSelect.addEventListener("change", () => {
+			const id = officialSelect.value;
+			const chosen =
+				id === ""
+					? undefined
+					: id === official?.id
+						? official
+						: allowed.find((character) => character.id === id);
+			if (!chosen) {
+				sendCommand("character.assign", { seatNumber, character: null });
+				return;
+			}
+			const payload: Record<string, unknown> = {
+				seatNumber,
+				character: toCharacterToken(chosen),
+			};
+			if (!shownMatchesOfficial && shown) {
+				payload.shownCharacter = toCharacterToken(shown);
+			}
+			sendCommand("character.assign", payload);
+		});
+		const shownSelect = document.createElement("select");
+		shownSelect.dataset.testid = "setup-seat-shown-select";
+		shownSelect.className = "setup-seat-select";
+		shownSelect.setAttribute(
+			"aria-label",
+			`Shown token for seat ${seatNumber}`,
+		);
+		const sameOption = document.createElement("option");
+		sameOption.value = "";
+		sameOption.textContent = "same";
+		shownSelect.append(sameOption);
+		for (const character of allowed) {
+			const option = document.createElement("option");
+			option.value = character.id;
+			option.textContent = character.name;
+			shownSelect.append(option);
+		}
+		if (shown && !allowed.some((c) => c.id === shown.id)) {
+			const option = document.createElement("option");
+			option.value = shown.id;
+			option.textContent = shown.name;
+			shownSelect.append(option);
+		}
+		shownSelect.value = shownMatchesOfficial ? "" : (shown?.id ?? "");
+		shownSelect.addEventListener("change", () => {
+			if (!official) return;
+			const id = shownSelect.value;
+			if (id === "") {
+				sendCommand("character.assign", {
+					seatNumber,
+					character: toCharacterToken(official),
+				});
+				return;
+			}
+			const chosen =
+				id === shown?.id
+					? shown
+					: allowed.find((character) => character.id === id);
+			if (!chosen) return;
+			sendCommand("character.assign", {
+				seatNumber,
+				character: toCharacterToken(official),
+				shownCharacter: toCharacterToken(chosen),
+			});
+		});
+		row.append(
+			el("span", "setup-seat-number", String(seatNumber)),
+			el("span", "setup-seat-player", occupant?.name ?? ""),
+			officialText,
+			shownText,
+			officialSelect,
+			shownSelect,
+		);
+		seatsList.append(row);
+	}
+	seats.append(seatsList);
+	layout.append(main, seats);
 	screen.append(layout);
 	return screen;
 }
@@ -3112,6 +3367,12 @@ function handleKeymapAction(
 ): void {
 	if (!current) return;
 	switch (action) {
+		case "gather-players":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			setupStep = "seats";
+			renderJoinedView();
+			return;
 		case "select-characters":
 			if (current.role !== "storyteller") return;
 			event.preventDefault();
