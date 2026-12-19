@@ -414,7 +414,9 @@ function ensureReferenceLoaded(): void {
 			referenceLoaded = true;
 			if (
 				current &&
-				(rightPanelTab === "characters" || rightPanelTab === "night-order")
+				(rightPanelTab === "characters" ||
+					(rightPanelTab === "night-order" &&
+						current.role === "storyteller"))
 			) {
 				renderJoinedView();
 			}
@@ -1569,6 +1571,16 @@ function renderNightOrder(
 	);
 	header.append(tabs);
 	reference.append(header);
+	if (me.role !== "storyteller") {
+		reference.append(
+			el(
+				"p",
+				"muted night-order-note",
+				"Night order is available to the storytellers.",
+			),
+		);
+		return reference;
+	}
 
 	const steps = el("div", "night-order-steps");
 	const fixedStep = (stepId: string, label: string) => {
@@ -1594,13 +1606,12 @@ function renderNightOrder(
 				(a.night?.[selected] ?? 0) - (b.night?.[selected] ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
-	const storyteller = me.role === "storyteller";
 	for (const character of roles) {
 		const step = el("div", "night-order-step");
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
-		if (storyteller) {
+		{
 			const holderSeats = (state.seats ?? []).filter(
 				(seat) => seat.character?.id === character.id,
 			);
@@ -3344,7 +3355,10 @@ function renderJoinedView(): void {
 	if (sheetOpen) view.classList.add("sheet-open");
 	if (setupOpen) view.classList.add("setup-view");
 	if (rightPanelOpen) view.classList.add("right-sheet-open");
-	if (rightPanelTab === "characters" || rightPanelTab === "night-order") {
+	if (
+		rightPanelTab === "characters" ||
+		(rightPanelTab === "night-order" && me.role === "storyteller")
+	) {
 		ensureReferenceLoaded();
 	}
 
