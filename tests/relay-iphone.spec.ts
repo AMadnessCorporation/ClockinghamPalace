@@ -57,9 +57,10 @@ function installAudioSpy(lockUntilGesture: boolean): void {
 	g.__gestureActive = false;
 	const setGesture = () => {
 		g.__gestureActive = true;
-		queueMicrotask(() => {
+		// Clear on a macrotask so every listener of this event still sees the gesture.
+		window.setTimeout(() => {
 			g.__gestureActive = false;
-		});
+		}, 0);
 	};
 	for (const name of ["pointerdown", "keydown", "click", "touchend"]) {
 		window.addEventListener(name, setGesture, true);
