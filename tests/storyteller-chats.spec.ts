@@ -732,7 +732,7 @@ test.describe("M1f.3 storyteller chats", () => {
 					`conversation-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(ines.capture.errors).toEqual([]);
@@ -781,7 +781,7 @@ test.describe("M1f.3 storyteller chats", () => {
 					`night-wake-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(ines.capture.errors).toEqual([]);

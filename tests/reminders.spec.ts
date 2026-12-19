@@ -575,7 +575,7 @@ test.describe("M1a.4 reminders", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`stack-${viewport.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 
 				const addCommands = ackedCommands(st.capture, "reminder.add");
