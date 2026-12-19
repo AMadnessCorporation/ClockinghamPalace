@@ -58,6 +58,7 @@ export type CommsDiagnostics = {
 	peerId: string | null;
 	hasMic: boolean;
 	muted: boolean;
+	deafened: boolean;
 	audioContextState: string;
 	audioBaseLatencyMs: number | null;
 	audioOutputLatencyMs: number | null;
@@ -70,6 +71,7 @@ export type CommsDiagnostics = {
 export type CommsSnapshot = {
 	hasMic: boolean;
 	muted: boolean;
+	deafened: boolean;
 	connectedPeers: number;
 	relayedPeers: number;
 	relayedPeerIds: string[];
@@ -90,6 +92,7 @@ export type CommsTransport = {
 	handleAudio: (from: string, frame: unknown) => void;
 	broadcastTunnelUpdate: (tunnels: CommsTunnelAddresses) => void;
 	setMuted: (muted: boolean) => void;
+	setDeafened: (deafened: boolean) => void;
 	getSnapshot: () => CommsSnapshot;
 	getDiagnostics: () => Promise<CommsDiagnostics>;
 	stop: () => void;
@@ -386,6 +389,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let localTrack: MediaStreamTrack | null = null;
 	let hasMic = false;
 	let muted = false;
+	let deafened = false;
 	let ready = false;
 	let stopped = false;
 	let audioContainer: HTMLDivElement | null = null;
@@ -431,7 +435,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let lastNotifyKey = "0:0:0:0:0:";
 	const notify = () => {
 		if (stopped) return;
-		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${connectedCount()}:${relayedIds().sort().join(",")}:${selfSpeaking ? 1 : 0}:${[...speakingPeerIds].sort().join(",")}`;
+		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${deafened ? 1 : 0}:${connectedCount()}:${relayedIds().sort().join(",")}:${selfSpeaking ? 1 : 0}:${[...speakingPeerIds].sort().join(",")}`;
 		if (key === lastNotifyKey) return;
 		lastNotifyKey = key;
 		options.onUpdate?.();
@@ -475,7 +479,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 				});
 			}
 		}
-		if (peer.audioElement) peer.audioElement.muted = !allowed;
+		if (peer.audioElement) peer.audioElement.muted = !allowed || deafened;
 		if (!allowed) {
 			stopPeerDecoder(peer);
 			teardownMeter(peer.meterSource, peer.analyser, peer.meterSink);
@@ -498,7 +502,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			ensureAudioContainer().append(audio);
 			peer.audioElement = audio;
 		}
-		audio.muted = !isAllowed(peer.peerId);
+		audio.muted = !isAllowed(peer.peerId) || deafened;
 		const stream = event.streams[0] ?? new MediaStream([event.track]);
 		audio.srcObject = stream;
 		void audio.play().catch(() => {
@@ -629,7 +633,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 		samples: Float32Array,
 		sampleRate: number,
 	): void => {
-		if (samples.length === 0) return;
+		if (deafened || samples.length === 0) return;
 		let sumSquares = 0;
 		for (let i = 0; i < samples.length; i += 1) {
 			const sample = samples[i] ?? 0;
@@ -1395,6 +1399,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			if (peer.relayed) clearRelayed(peer);
 			return;
 		}
+		if (deafened) return;
 		const parsed = parseAudioFrame(frame);
 		if (!parsed) return;
 		const bytes = base64ToBytes(parsed.data);
@@ -1645,11 +1650,21 @@ export function createComms(options: CommsOptions): CommsTransport {
 			updateCapture();
 			notify();
 		},
+		setDeafened(nextDeafened) {
+			deafened = nextDeafened;
+			for (const peer of peers.values()) {
+				if (peer.audioElement) {
+					peer.audioElement.muted = !isAllowed(peer.peerId) || deafened;
+				}
+			}
+			notify();
+		},
 		getSnapshot() {
 			const relayedPeerIds = relayedIds();
 			return {
 				hasMic,
 				muted,
+				deafened,
 				connectedPeers: connectedCount(),
 				relayedPeers: relayedPeerIds.length,
 				relayedPeerIds,
@@ -1880,6 +1895,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 				peerId: selfPeerId,
 				hasMic,
 				muted,
+				deafened,
 				audioContextState: audioContext?.state ?? "none",
 				audioBaseLatencyMs:
 					typeof baseLatency === "number" && Number.isFinite(baseLatency)
