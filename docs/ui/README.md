@@ -8,6 +8,7 @@ How to use them:
 - Build from the notes and the docs; do not try to reproduce the pictures pixel for pixel, and never copy markup from the design tool.
 - A chunk names the screens it needs. Read only those.
 - Screenshot baselines in tests come from the built app after Ethan approves them, never from these pictures.
+- The mockups show the night board background throughout. The board background is decided by this repo's day and night rules (see the background rules in `docs/seats-and-joining.md`), not by the pictures; do not compare the board background against them.
 
 ## Look
 
