@@ -592,10 +592,12 @@ test.describe("seated-only audio", () => {
 					await setFakeMicTone(table.pageStoryteller, false);
 					await table.pageStoryteller.waitForTimeout(300);
 
-					// The seated player's tone reaches the storyteller.
+					// The seated player's tone reaches the storyteller and the spectator.
+					await resetHeard(table.pageSpectator);
 					await setFakeMicTone(table.pagePlayer, true);
 					await resetHeard(table.pageStoryteller);
 					await waitUntilHeard(table.pageStoryteller);
+					await waitUntilHeard(table.pageSpectator);
 					await setFakeMicTone(table.pagePlayer, false);
 					await table.pagePlayer.waitForTimeout(500);
 
