@@ -222,6 +222,25 @@ function installAudioOutputProbe(): void {
 			const createBufferSource = ctx.createBufferSource.bind(ctx);
 			ctx.createBufferSource = () => {
 				const source = createBufferSource();
+				let gainNode: GainNode | null = null;
+				const originalConnect = source.connect.bind(source);
+				const wrapped = source as unknown as {
+					connect: (
+						destination: AudioNode,
+						output?: number,
+						input?: number,
+					) => AudioNode;
+				};
+				wrapped.connect = (destination, output, input) => {
+					if (destination instanceof GainNode) gainNode = destination;
+					if (output !== undefined && input !== undefined) {
+						return originalConnect(destination, output, input);
+					}
+					if (output !== undefined) {
+						return originalConnect(destination, output);
+					}
+					return originalConnect(destination);
+				};
 				const start = source.start.bind(source);
 				source.start = (
 					...startArgs: Parameters<AudioBufferSourceNode["start"]>
@@ -234,7 +253,9 @@ function installAudioOutputProbe(): void {
 							const sample = data[i] ?? 0;
 							sum += sample * sample;
 						}
-						const energy = Math.sqrt(sum / Math.max(1, data.length));
+						const gain = gainNode ? gainNode.gain.value : 1;
+						const energy =
+							Math.sqrt(sum / Math.max(1, data.length)) * gain;
 						if (energy > 0) state.heard.push(energy);
 					}
 					return start(...startArgs);
@@ -287,7 +308,8 @@ function installAudioOutputProbe(): void {
 				const value = tap.data[i] ?? 0;
 				sum += value * value;
 			}
-			const rms = Math.sqrt(sum / tap.data.length);
+			// Output level as actually played, including the element's volume.
+			const rms = Math.sqrt(sum / tap.data.length) * audio.volume;
 			if (rms > 0) state.heard.push(rms);
 		}
 	};
@@ -766,6 +788,13 @@ test.describe("M1f.2 rooms and recall", () => {
 			await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible();
 			await expect(juno.page.getByTestId("conversation-overlay")).toBeVisible();
 
+			// The indicator clears itself after a short time.
+			for (const page of [st.page, ines.page]) {
+				await expect(page.getByTestId("recall-indicator")).toHaveCount(0, {
+					timeout: 8_000,
+				});
+			}
+
 			for (const participant of [ines, teo, juno, bram, st]) {
 				expect(participant.capture.errors).toEqual([]);
 			}
@@ -866,6 +895,9 @@ test.describe("M1f.2 rooms and recall", () => {
 					await resetHeard(pageBram);
 					await waitUntilHeard(pageTeo);
 					await waitUntilHeard(pageSora);
+					await pageTeo.waitForTimeout(400);
+					const fullPeak = await maxHeard(pageTeo);
+					expect(fullPeak).toBeGreaterThan(AUDIBLE_THRESHOLD);
 					await expectNeverHeard(pageBram, 1_200);
 					await setFakeMicTone(pageInes, false);
 					await pageInes.waitForTimeout(300);
@@ -905,6 +937,10 @@ test.describe("M1f.2 rooms and recall", () => {
 					await setFakeMicTone(pageBram, true);
 					await waitUntilHeard(pageInes, QUIET_THRESHOLD);
 					await waitUntilHeard(pageTeo, QUIET_THRESHOLD);
+					await pageTeo.waitForTimeout(400);
+					const quietPeak = await maxHeard(pageTeo);
+					expect(quietPeak).toBeGreaterThan(QUIET_THRESHOLD);
+					expect(quietPeak).toBeLessThan(fullPeak * 0.7);
 					await expectNeverHeard(pageSora, 1_000);
 					await setFakeMicTone(pageBram, false);
 
