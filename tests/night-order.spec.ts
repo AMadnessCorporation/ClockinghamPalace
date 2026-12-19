@@ -800,6 +800,10 @@ test.describe("M1c.1 night order and waking", () => {
 					"night",
 				);
 				await page.keyboard.press("n");
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"day",
+				);
 				await page.keyboard.press("n");
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
 					"data-phase",
@@ -811,6 +815,10 @@ test.describe("M1c.1 night order and waking", () => {
 				await expect(
 					seatLocator(page, 1).getByTestId("awake-eye"),
 				).toBeVisible();
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
 				if (viewport.name === "desktop") {
 					const nightOrder = page
 						.getByTestId("right-panel")
@@ -830,6 +838,10 @@ test.describe("M1c.1 night order and waking", () => {
 
 				menu = await openSeatMenu(page, 1);
 				await expect(menu.getByTestId("menu-wake")).toBeEnabled();
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(
