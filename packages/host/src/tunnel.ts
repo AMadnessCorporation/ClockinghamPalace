@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 const MAX_OUTPUT_CHARS = 16 * 1024;
 const TRYCLOUDFLARE_URL =
 	/https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?(?![a-z0-9.-])/i;
+const LOCALHOST_RUN_URL =
+	/https:\/\/[a-z0-9-]+\.lhr\.life\/?(?![a-z0-9.-])/i;
 const LOCAL_BOXED_URL =
 	/\|\s*(https?:\/\/(?:127\.0\.0\.1|localhost):\d+)\/?\s*\|/i;
 const LOCAL_TUNNEL_URL =
@@ -11,6 +13,8 @@ const LOCAL_TUNNEL_URL =
 export function extractTunnelUrl(output: string): string | null {
 	const cloudflare = output.match(TRYCLOUDFLARE_URL);
 	if (cloudflare) return cloudflare[0].replace(/\/$/, "");
+	const localhostRun = output.match(LOCALHOST_RUN_URL);
+	if (localhostRun) return localhostRun[0].replace(/\/$/, "");
 	const boxed = output.match(LOCAL_BOXED_URL);
 	if (boxed) return boxed[1];
 	const line = output.match(LOCAL_TUNNEL_URL);
@@ -27,24 +31,38 @@ export type QuickTunnelOptions = {
 	signal?: AbortSignal;
 };
 
-export function startQuickTunnel(
+export type TunnelHandle = {
+	url: string;
+	stop: () => Promise<void>;
+	exited: Promise<void>;
+};
+
+type TunnelConfig = {
+	command: string;
+	args: string[];
+	missing: string;
+	startError: (message: string) => string;
+	exited: (detail: string | number) => string;
+	timedOut: string;
+	unexpectedStderr: string;
+};
+
+function startTunnel(
 	options: QuickTunnelOptions,
-): Promise<{ url: string; stop: () => Promise<void> }> {
+	config: TunnelConfig,
+): Promise<TunnelHandle> {
 	if (options.signal?.aborted) {
 		return Promise.reject(new Error("Tunnel startup was canceled."));
 	}
-	const command =
-		options.command ?? (process.env.CLOUDFLARED_BIN || "cloudflared");
-	const args = options.args ?? [
-		"tunnel",
-		"--no-autoupdate",
-		"--url",
-		options.targetUrl,
-	];
 	const timeoutMs = options.timeoutMs ?? 30_000;
-	const child = spawn(command, args, {
+	const child = spawn(config.command, config.args, {
 		env: options.env ?? process.env,
 		stdio: ["ignore", "pipe", "pipe"],
+	});
+
+	let resolveExited!: () => void;
+	const exited = new Promise<void>((resolve) => {
+		resolveExited = resolve;
 	});
 
 	let stopPromise: Promise<void> | null = null;
@@ -98,7 +116,7 @@ export function startQuickTunnel(
 			if (url) {
 				finish(() => {
 					started = true;
-					resolve({ url, stop });
+					resolve({ url, stop, exited });
 				});
 			}
 		};
@@ -110,12 +128,11 @@ export function startQuickTunnel(
 
 		child.on("error", (error: NodeJS.ErrnoException) => {
 			const missing = error.code === "ENOENT";
+			resolveExited();
 			finish(() =>
 				reject(
 					new Error(
-						missing
-							? "Could not find cloudflared. Install it or set CLOUDFLARED_BIN to its path. It needs no account or API key."
-							: `Could not start cloudflared: ${error.message}`,
+						missing ? config.missing : config.startError(error.message),
 					),
 				),
 			);
@@ -123,19 +140,16 @@ export function startQuickTunnel(
 
 		child.on("exit", (code, signal) => {
 			detachAbort();
+			resolveExited();
 			if (!settled) {
 				finish(() =>
-					reject(
-						new Error(
-							`Tunnel process exited before printing a URL (${code ?? signal}). Check that cloudflared can reach the internet.`,
-						),
-					),
+					reject(new Error(config.exited(code ?? signal ?? "unknown"))),
 				);
 				return;
 			}
 			if (started && !stoppingProcess) {
 				process.stderr.write(
-					`Tunnel process exited unexpectedly (${code ?? signal}).\n`,
+					`${config.unexpectedStderr} (${code ?? signal}).\n`,
 				);
 			}
 		});
@@ -153,13 +167,63 @@ export function startQuickTunnel(
 
 		timer = setTimeout(() => {
 			child.kill("SIGKILL");
-			finish(() =>
-				reject(
-					new Error(
-						"Tunnel timed out waiting for a URL. Check your connection and that cloudflared can start.",
-					),
-				),
-			);
+			finish(() => reject(new Error(config.timedOut)));
 		}, timeoutMs);
+	});
+}
+
+export function startQuickTunnel(
+	options: QuickTunnelOptions,
+): Promise<TunnelHandle> {
+	const command =
+		options.command ?? (process.env.CLOUDFLARED_BIN || "cloudflared");
+	const args = options.args ?? [
+		"tunnel",
+		"--no-autoupdate",
+		"--url",
+		options.targetUrl,
+	];
+	return startTunnel(options, {
+		command,
+		args,
+		missing:
+			"Could not find cloudflared. Install it or set CLOUDFLARED_BIN to its path. It needs no account or API key.",
+		startError: (message) => `Could not start cloudflared: ${message}`,
+		exited: (detail) =>
+			`Tunnel process exited before printing a URL (${detail}). Check that cloudflared can reach the internet.`,
+		timedOut:
+			"Tunnel timed out waiting for a URL. Check your connection and that cloudflared can start.",
+		unexpectedStderr: "Tunnel process exited unexpectedly",
+	});
+}
+
+export function startLocalhostRunTunnel(
+	options: QuickTunnelOptions,
+): Promise<TunnelHandle> {
+	const command = options.command ?? (process.env.LOCALHOST_RUN_BIN || "ssh");
+	let args = options.args;
+	if (!args) {
+		const target = new URL(options.targetUrl);
+		const port =
+			target.port || (target.protocol === "https:" ? "443" : "80");
+		args = [
+			"-o",
+			"StrictHostKeyChecking=accept-new",
+			"-R",
+			`80:${target.hostname}:${port}`,
+			"nokey@localhost.run",
+		];
+	}
+	return startTunnel(options, {
+		command,
+		args,
+		missing:
+			"Could not find ssh for localhost.run. Install OpenSSH or set LOCALHOST_RUN_BIN to its path. It needs no account or API key.",
+		startError: (message) => `Could not start localhost.run (ssh): ${message}`,
+		exited: (detail) =>
+			`localhost.run tunnel process exited before printing a URL (${detail}). Check that ssh can reach localhost.run.`,
+		timedOut:
+			"localhost.run tunnel timed out waiting for a URL. Check your connection and that ssh can start.",
+		unexpectedStderr: "localhost.run tunnel process exited unexpectedly",
 	});
 }

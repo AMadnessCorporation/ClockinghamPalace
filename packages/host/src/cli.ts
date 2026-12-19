@@ -26,7 +26,11 @@ import {
 	type SeededScenario,
 	seedTableFromScenario,
 } from "./scenario.js";
-import { startQuickTunnel } from "./tunnel.js";
+import {
+	startLocalhostRunTunnel,
+	startQuickTunnel,
+	type TunnelHandle,
+} from "./tunnel.js";
 import {
 	upgradeWebSocket,
 	type WebSocketConnection,
@@ -103,6 +107,16 @@ function tunnelBinFromArgs(): string | undefined {
 	return value;
 }
 
+function localhostRunBinFromArgs(): string | undefined {
+	const index = process.argv.indexOf("--localhost-run-bin");
+	if (index < 0) return undefined;
+	const value = process.argv[index + 1];
+	if (!value || value.startsWith("--")) {
+		throw new Error("Missing path after --localhost-run-bin");
+	}
+	return value;
+}
+
 function argValue(flag: string): string | undefined {
 	const index = process.argv.indexOf(flag);
 	if (index < 0) return undefined;
@@ -174,6 +188,7 @@ const scenarioArg = scenarioFromArgs();
 const failPairFlag = process.argv.includes("--test-fail-pair");
 const tunnelEnabled = process.argv.includes("--tunnel");
 const tunnelBin = tunnelBinFromArgs();
+const localhostRunBin = localhostRunBinFromArgs();
 if (
 	(scenarioArg !== undefined || failPairFlag) &&
 	(process.env.NODE_ENV === "production" ||
@@ -267,7 +282,25 @@ const sockets = new Set<WebSocketConnection>();
 const sseClients = new Set<ServerResponse>();
 let seq = 0;
 let joinUrl: string | undefined;
-let activeTunnel: { url: string; stop: () => Promise<void> } | null = null;
+let activeTunnel: TunnelHandle | null = null;
+let backupTunnel: TunnelHandle | null = null;
+let singleReplaceTimer: NodeJS.Timeout | null = null;
+let singleReplaceSlot: "primary" | "backup" | null = null;
+let localBase = "";
+let stopping = false;
+
+type TunnelAddresses = { cloudflare: string; localhostRun?: string };
+
+function tunnelAddresses(): TunnelAddresses | null {
+	const primaryUrl = activeTunnel?.url;
+	const backupUrl = backupTunnel?.url;
+	if (!primaryUrl && !backupUrl) return null;
+	const cloudflare = primaryUrl ?? backupUrl;
+	if (!cloudflare) return null;
+	return backupUrl && primaryUrl
+		? { cloudflare, localhostRun: backupUrl }
+		: { cloudflare };
+}
 
 function withJoinUrl<T extends object>(state: T): T & { joinUrl?: string } {
 	return joinUrl ? { ...state, joinUrl } : state;
@@ -307,6 +340,11 @@ function broadcast(exclude?: SocketClient): void {
 		}
 		client.ws.send(JSON.stringify({ type: "event", seq, view }));
 	}
+}
+
+function notifyTunnelUpdate(tunnels: TunnelAddresses): void {
+	const frame = JSON.stringify({ type: "tunnel_update", tunnels });
+	for (const client of clients) client.ws.send(frame);
 }
 
 function scenarioMeta() {
@@ -1173,11 +1211,20 @@ server.on("upgrade", (req, socket, head) => {
 		sockets.delete(ws);
 		if (client) clients.delete(client);
 		if (peerId) {
-			peerInfo.delete(peerId);
-			signalingHub.removePeer(peerId);
+			const stalePeerId = peerId;
 			peerId = null;
-			applyCommsPolicy();
-			broadcast();
+			const removePeer = () => {
+				peerInfo.delete(stalePeerId);
+				signalingHub.removePeer(stalePeerId);
+				applyCommsPolicy();
+				broadcast();
+			};
+			// A tunnel swap drops the WS while peer data channels stay up.
+			if (tunnelEnabled) {
+				setTimeout(removePeer, 30_000);
+			} else {
+				removePeer();
+			}
 		}
 	});
 
@@ -1210,6 +1257,7 @@ server.on("upgrade", (req, socket, head) => {
 			authed = true;
 			client = { token: record.token, ws };
 			clients.add(client);
+			const tunnels = tunnelAddresses();
 			ws.send(
 				JSON.stringify({
 					type: "welcome",
@@ -1218,6 +1266,7 @@ server.on("upgrade", (req, socket, head) => {
 					gameId: table.gameId,
 					seq,
 					view,
+					...(tunnels ? { tunnels } : {}),
 				}),
 			);
 			peerId = signalingHub.addPeer((message) => {
@@ -1279,14 +1328,173 @@ server.on("upgrade", (req, socket, head) => {
 
 if (scenarioFilePath) startScenarioWatching(scenarioFilePath);
 
-let stopping = false;
 const tunnelAbort = new AbortController();
+const SINGLE_REPLACEMENT_DELAY_MS = 10_000;
+const REPLACEMENT_RETRY_DELAYS_MS = [500, 1_000, 2_000];
+
+function delay(ms: number): Promise<void> {
+	return new Promise((resolveDelay) => {
+		setTimeout(resolveDelay, ms);
+	});
+}
+
+function cancelSingleReplacement(): void {
+	if (singleReplaceTimer !== null) {
+		clearTimeout(singleReplaceTimer);
+		singleReplaceTimer = null;
+	}
+	singleReplaceSlot = null;
+}
+
+function warnBackupTunnel(error: unknown): void {
+	if (stopping) return;
+	const message = error instanceof Error ? error.message : String(error);
+	process.stderr.write(
+		`Warning: localhost.run backup tunnel is unavailable: ${message}\n`,
+	);
+}
+
+async function startPrimaryTunnel(base: string): Promise<TunnelHandle> {
+	return startQuickTunnel({
+		targetUrl: base,
+		command: tunnelBin,
+		signal: tunnelAbort.signal,
+	});
+}
+
+async function startBackupTunnel(base: string): Promise<TunnelHandle | null> {
+	try {
+		return await startLocalhostRunTunnel({
+			targetUrl: base,
+			command: localhostRunBin,
+			signal: tunnelAbort.signal,
+		});
+	} catch (error) {
+		warnBackupTunnel(error);
+		return null;
+	}
+}
+
+async function startPrimaryWithRetry(base: string): Promise<TunnelHandle | null> {
+	for (let attempt = 0; ; attempt += 1) {
+		if (stopping) return null;
+		try {
+			return await startPrimaryTunnel(base);
+		} catch (error) {
+			if (stopping) return null;
+			process.stderr.write(
+				`${error instanceof Error ? error.message : String(error)}\n`,
+			);
+			const retryDelay = REPLACEMENT_RETRY_DELAYS_MS[attempt];
+			if (retryDelay === undefined) return null;
+			await delay(retryDelay);
+		}
+	}
+}
+
+function publishTunnels(): void {
+	const primaryUrl = activeTunnel?.url;
+	const backupUrl = backupTunnel?.url;
+	if (primaryUrl) {
+		joinUrl = `${primaryUrl}/t/${table.tableId}`;
+	} else if (backupUrl) {
+		joinUrl = `${backupUrl}/t/${table.tableId}`;
+	}
+	const lines: string[] = [];
+	if (primaryUrl) lines.push(`Tunnel: ${primaryUrl}`);
+	if (backupUrl) lines.push(`Backup tunnel: ${backupUrl}`);
+	if (joinUrl) lines.push(`Join link: ${joinUrl}`);
+	if (lines.length > 0) process.stdout.write(`${lines.join("\n")}\n`);
+	const tunnels = tunnelAddresses();
+	if (tunnels) notifyTunnelUpdate(tunnels);
+}
+
+let replenishChain: Promise<void> = Promise.resolve();
+
+async function replenishTunnels(): Promise<void> {
+	if (stopping) return;
+	const needPrimary = !activeTunnel;
+	const needBackup = !backupTunnel;
+	if (!needPrimary && !needBackup) return;
+	let startedPrimary: TunnelHandle | null = null;
+	let startedBackup: TunnelHandle | null = null;
+	if (needPrimary) {
+		startedPrimary = await startPrimaryWithRetry(localBase);
+		if (!startedPrimary) return;
+	}
+	if (stopping) {
+		if (startedPrimary) await startedPrimary.stop();
+		return;
+	}
+	if (needBackup) {
+		startedBackup = await startBackupTunnel(localBase);
+	}
+	if (stopping) {
+		await Promise.allSettled([
+			...(startedPrimary ? [startedPrimary.stop()] : []),
+			...(startedBackup ? [startedBackup.stop()] : []),
+		]);
+		return;
+	}
+	if (startedPrimary) {
+		activeTunnel = startedPrimary;
+		attachTunnelExit("primary", startedPrimary);
+	}
+	if (startedBackup) {
+		backupTunnel = startedBackup;
+		attachTunnelExit("backup", startedBackup);
+	}
+	if (startedPrimary || startedBackup) publishTunnels();
+}
+
+function scheduleReplenish(): void {
+	replenishChain = replenishChain.then(replenishTunnels, replenishTunnels);
+}
+
+function scheduleSingleReplacement(slot: "primary" | "backup"): void {
+	cancelSingleReplacement();
+	singleReplaceSlot = slot;
+	singleReplaceTimer = setTimeout(() => {
+		singleReplaceTimer = null;
+		const target = singleReplaceSlot;
+		singleReplaceSlot = null;
+		if (stopping || !target) return;
+		if (target === "primary" && !activeTunnel && backupTunnel) {
+			scheduleReplenish();
+		} else if (target === "backup" && !backupTunnel && activeTunnel) {
+			scheduleReplenish();
+		}
+	}, SINGLE_REPLACEMENT_DELAY_MS);
+}
+
+function attachTunnelExit(
+	slot: "primary" | "backup",
+	handle: TunnelHandle,
+): void {
+	void handle.exited.then(() => {
+		if (stopping) return;
+		if (slot === "primary") {
+			if (activeTunnel !== handle) return;
+			activeTunnel = null;
+		} else {
+			if (backupTunnel !== handle) return;
+			backupTunnel = null;
+		}
+		if (!activeTunnel && !backupTunnel) {
+			cancelSingleReplacement();
+			scheduleReplenish();
+		} else {
+			scheduleSingleReplacement(slot);
+		}
+	});
+}
 
 server.listen(portFromArgs(), "127.0.0.1", () => {
 	void (async () => {
 		const address = server.address();
 		const port = typeof address === "object" && address ? address.port : 0;
 		const base = `http://127.0.0.1:${port}`;
+		localBase = base;
 		const hostLink = `${base}/t/${table.tableId}?hostToken=${table.hostToken}`;
 		if (!tunnelEnabled) {
 			const links = `${base}\nJoin link: ${base}/t/${table.tableId}\nHost link: ${hostLink}\n`;
@@ -1295,12 +1503,9 @@ server.listen(portFromArgs(), "127.0.0.1", () => {
 			);
 			return;
 		}
+		let primary: TunnelHandle;
 		try {
-			activeTunnel = await startQuickTunnel({
-				targetUrl: base,
-				command: tunnelBin,
-				signal: tunnelAbort.signal,
-			});
+			primary = await startPrimaryTunnel(base);
 		} catch (error) {
 			if (stopping) return;
 			process.stderr.write(
@@ -1310,13 +1515,22 @@ server.listen(portFromArgs(), "127.0.0.1", () => {
 			process.exit(1);
 			return;
 		}
+		const backup = await startBackupTunnel(base);
 		if (stopping) {
-			await activeTunnel.stop();
-			activeTunnel = null;
+			await Promise.allSettled([
+				primary.stop(),
+				...(backup ? [backup.stop()] : []),
+			]);
 			return;
 		}
-		joinUrl = `${activeTunnel.url}/t/${table.tableId}`;
-		const links = `${base}\nTunnel: ${activeTunnel.url}\nJoin link: ${joinUrl}\nHost link: ${hostLink}\n`;
+		activeTunnel = primary;
+		backupTunnel = backup;
+		attachTunnelExit("primary", primary);
+		if (backup) attachTunnelExit("backup", backup);
+		joinUrl = `${primary.url}/t/${table.tableId}`;
+		const links = backup
+			? `${base}\nTunnel: ${primary.url}\nBackup tunnel: ${backup.url}\nJoin link: ${joinUrl}\nHost link: ${hostLink}\n`
+			: `${base}\nTunnel: ${primary.url}\nJoin link: ${joinUrl}\nHost link: ${hostLink}\n`;
 		process.stdout.write(
 			scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
 		);
@@ -1339,14 +1553,14 @@ async function shutdown() {
 	for (const ws of [...sockets]) ws.close(1001);
 	clients.clear();
 	sockets.clear();
+	cancelSingleReplacement();
 	tunnelAbort.abort();
-	if (activeTunnel) {
-		try {
-			await activeTunnel.stop();
-		} catch {
-			// Best-effort cleanup; still exit.
-		}
-	}
+	const tunnels = new Set<TunnelHandle>();
+	if (activeTunnel) tunnels.add(activeTunnel);
+	if (backupTunnel) tunnels.add(backupTunnel);
+	activeTunnel = null;
+	backupTunnel = null;
+	await Promise.allSettled([...tunnels].map((tunnel) => tunnel.stop()));
 	server.close(() => process.exit(0));
 	server.closeAllConnections();
 }
