@@ -1207,6 +1207,14 @@ function renderTokenEditor(
 		button.type = "button";
 		button.dataset.testid = `slot-${slot}`;
 		button.setAttribute("aria-pressed", String(activeSlot === slot));
+		if (slot === "shown" && !official) {
+			button.disabled = true;
+			button.title = "Place an Official token first";
+			button.setAttribute(
+				"aria-label",
+				`${label}: ${character?.name ?? "Empty"}. Place an Official token first`,
+			);
+		}
 		button.addEventListener("click", () => {
 			editorState = { seat: seatNumber, slot };
 			renderJoinedView();

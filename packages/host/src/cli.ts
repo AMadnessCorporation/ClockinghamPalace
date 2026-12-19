@@ -720,6 +720,7 @@ function bearerToken(req: IncomingMessage): string {
 	return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
 
+// shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
 let cachedPackCharacters:
 	| Array<{ id: string; name: string; type: string }>
 	| null = null;
