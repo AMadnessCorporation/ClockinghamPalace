@@ -875,10 +875,14 @@ describe("M1a.0 seed pack: repository checks", () => {
 	it("commits nothing downloaded from OFFICIAL_ROLES_URL", async () => {
 		const roles = await officialRoles();
 		const url = officialRolesUrl();
-		const files = execFileSync("git", ["ls-files", "-z"], {
-			cwd: root,
-			encoding: "utf8",
-		})
+		const files = execFileSync(
+			"git",
+			["-c", "safe.directory=*", "ls-files", "-z"],
+			{
+				cwd: root,
+				encoding: "utf8",
+			},
+		)
 			.split("\0")
 			.filter(Boolean);
 
