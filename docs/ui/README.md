@@ -58,7 +58,7 @@ Users overlay over the board, opened with `U` or a button. It shows the table na
 
 Picture: `conversation.png`
 
-Player in a private conversation. Members hear only each other. Add a player sends a request; Backspace or Leave conversation returns to the square. A request to join shows with its countdown. Tiles of players outside the square are dimmed. Cameras keep their on/off state when moving between square, rooms and conversations.
+Player in a private conversation. Members hear only each other. Add a player sends a request; Backspace or Leave conversation returns to the square. A request to join shows with its countdown. Cameras keep their on/off state when moving between square, rooms and conversations.
 
 ## Player view, vote in progress
 
