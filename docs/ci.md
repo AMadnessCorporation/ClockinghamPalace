@@ -31,6 +31,7 @@ Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/
 - **`scripts/check-tests-changed.mjs`:** runs on pull requests and fails if any file under `packages/` changed without changes under `tests/` or `*.test.*` / `*.spec.*`, unless the PR has the `no-test` label.
 - **`scripts/name-scan.mjs`:** enforces Principle 4 (no official names anywhere). Normalizes text to lowercase words, hashes every 1–4 word run with SHA-256, and compares against `scripts/name-hashes.json` (`always` across all tracked files, commit messages and branch names; `packOnly` inside packs, fixtures and interface strings).
 - **`scripts/make-name-hashes.mjs`:** regenerates `scripts/name-hashes.json` from the official list downloaded at runtime via `OFFICIAL_ROLES_URL`. Contains no official names itself.
+- **`scripts/make-seed-pack.mjs`:** regenerates the Issues Arising seed pack in `packs/issues-arising/` from the official list at `OFFICIAL_ROLES_URL`, matching characters by SHA-256 hash and swapping names and type words to ours. The `test` job receives `OFFICIAL_ROLES_URL` from the repository variable `vars.OFFICIAL_ROLES_URL`; no address or downloaded data is committed.
 
 ## Visual baselines and repository settings
 
