@@ -29,7 +29,10 @@ Our software and seed pack use our own character type names everywhere in the UI
 | Henchman | evil | `henchman` |
 | Boss Monster | evil | `boss-monster` |
 | Drifter | either | `drifter` |
+| Regular | storyteller | `regular` (also accepts the community id for this type, matched by hash and never written in the repo) |
+| House Rule | storyteller | `house-rule` (also accepts the community id for this type, matched by hash and never written in the repo) |
 
+- **V2 types:** Regular and House Rule are V2. Neither is ever assigned to a player: they never go in the bag, on a seat or in the assignment list; the storyteller adds them to the table, and they show beside the board for everyone.
 - **Import compatibility:** the importer hashes each incoming type key (case-insensitive) and looks it up against SHA-256 hashes of both our ids and official community type ids, so scripts written in either vocabulary load seamlessly without storing official names in the repo.
 - **Export compatibility:** because hashes are one-way, the host keeps the original type keys from an imported script with the table and writes them back on export. Packs written in our own format export with our own ids.
 - A pack's theme may customize display labels while internal ids stay fixed.
