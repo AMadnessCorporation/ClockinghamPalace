@@ -376,7 +376,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 		}
 	});
 
-	test("C and O switch the right tab between the character reference and the night order placeholder", async ({
+	test("C and O switch the right tab between the character reference and the night order", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -390,7 +390,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			const rightPanel = page.getByTestId("right-panel");
 			await expect(rightPanel).toBeVisible();
 			await expect(
-				rightPanel.getByTestId("night-order-placeholder"),
+				rightPanel.getByTestId("night-order"),
 			).toBeVisible();
 			await expect(rightPanel).toContainText(/night order/i);
 			await expect(rightPanel.getByTestId("character-reference")).toHaveCount(
@@ -408,7 +408,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await expect(reference).toBeVisible();
 			await expect(reference).toContainText("Issues Arising");
 			await expect(
-				rightPanel.getByTestId("night-order-placeholder"),
+				rightPanel.getByTestId("night-order"),
 			).toHaveCount(0);
 
 			const groups = reference.getByTestId("reference-group");
@@ -499,7 +499,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 
 			await page.keyboard.press("o");
 			await expect(
-				rightPanel.getByTestId("night-order-placeholder"),
+				rightPanel.getByTestId("night-order"),
 			).toBeVisible();
 			await expect(reference).toHaveCount(0);
 
@@ -507,7 +507,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await expect(reference).toBeVisible();
 			await rightPanel.getByRole("button", { name: /night order/i }).click();
 			await expect(
-				rightPanel.getByTestId("night-order-placeholder"),
+				rightPanel.getByTestId("night-order"),
 			).toBeVisible();
 			expect(player.capture.errors).toEqual([]);
 		} finally {
@@ -553,7 +553,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 
 			await bottomTabs.getByRole("button", { name: /^night order/i }).click();
 			await expect(
-				page.getByTestId("night-order-placeholder"),
+				page.getByTestId("night-order"),
 			).toBeVisible();
 			await expect(reference).toHaveCount(0);
 
@@ -561,7 +561,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await expect(reference).toBeVisible();
 			await page.keyboard.press("o");
 			await expect(
-				page.getByTestId("night-order-placeholder"),
+				page.getByTestId("night-order"),
 			).toBeVisible();
 			await bottomTabs.getByRole("button", { name: /^board$/i }).click();
 			await expect(page.getByTestId("right-panel")).toBeHidden();
@@ -634,7 +634,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				if (variant.name === "desktop") {
 					await expect(page.getByTestId("right-panel")).toBeVisible();
 					await expect(
-						page.getByTestId("night-order-placeholder"),
+						page.getByTestId("night-order"),
 					).toBeVisible();
 				} else {
 					await expect(page.getByTestId("right-panel")).toBeHidden();

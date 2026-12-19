@@ -631,7 +631,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			]) {
 				await expect(menu.getByTestId(item)).toBeVisible();
 			}
-			await expect(menu.getByTestId("menu-wake")).toBeDisabled();
+			await expect(menu.getByTestId("menu-wake")).toBeEnabled();
 			await expect(menu.getByTestId("menu-message")).toBeDisabled();
 
 			// Change character opens the existing token editor.
@@ -857,7 +857,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 				).toBeVisible();
 
 				const menu = await openSeatMenu(page, 1);
-				await expect(menu.getByTestId("menu-wake")).toBeDisabled();
+				await expect(menu.getByTestId("menu-wake")).toBeEnabled();
 				await expect(menu.getByTestId("menu-message")).toBeDisabled();
 
 				await page.evaluate(() => document.fonts.ready);
