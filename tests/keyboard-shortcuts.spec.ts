@@ -6,6 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
+import { expectAudioRouteChips } from "./helpers/audio-route.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
@@ -760,10 +761,9 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 					"1",
 					{ timeout: 20_000 },
 				);
-				await expect(page.getByTestId("relayed-indicator")).toBeVisible({
-					timeout: 20_000,
-				});
 			}
+			await expectAudioRouteChips(ines.page, { Ines: "own", Teo: "host" });
+			await expectAudioRouteChips(teo.page, { Teo: "own", Ines: "host" });
 			await expect
 				.poll(
 					() =>

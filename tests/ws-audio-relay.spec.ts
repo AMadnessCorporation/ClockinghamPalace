@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
+import { expectAudioRouteChips } from "./helpers/audio-route.js";
 import { root, startHost } from "./helpers/host.js";
 
 test.use({
@@ -329,12 +330,6 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 					"1",
 					{ timeout: 20_000 },
 				);
-				await expect(page.getByTestId("relayed-indicator")).toBeVisible({
-					timeout: 20_000,
-				});
-				await expect(page.getByTestId("relayed-indicator")).toContainText(
-					/relayed/i,
-				);
 
 				await expect
 					.poll(
@@ -355,6 +350,8 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 					)
 					.toBe(true);
 			}
+			await expectAudioRouteChips(pageA, { Ines: "own", Teo: "host" });
+			await expectAudioRouteChips(pageB, { Teo: "own", Ines: "host" });
 
 			// Muting stops transmitting relayed frames from peer A
 			const muteButton = pageA.locator('[data-action="toggle-mute"]');
@@ -379,7 +376,7 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 				)
 				.toBeGreaterThan(sentWhileMuted2);
 
-			// Closing peer B clears relayed peer count and hides indicator on peer A
+			// Closing peer B clears the relayed peer count and turns the chip back to solid
 			await pageB.close();
 			await expect(pageA.getByTestId("voice-panel")).toHaveAttribute(
 				"data-audio-peers",
@@ -391,7 +388,7 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 				"0",
 				{ timeout: 10_000 },
 			);
-			await expect(pageA.getByTestId("relayed-indicator")).toHaveCount(0);
+			await expectAudioRouteChips(pageA, { Ines: "own", Teo: "direct" });
 
 			expect(errors).toEqual([]);
 		} finally {
