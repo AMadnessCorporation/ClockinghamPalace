@@ -2163,6 +2163,12 @@
 				color: #efe8f7;
 				font-size: 12px;
 			}
+			.night-message-chip.grimoire,
+			.player-night-chip.grimoire {
+				color: #b48cff;
+				border-color: #b48cff;
+				background-color: #241a35;
+			}
 			.night-card-suggestion {
 				display: inline-flex;
 				align-items: center;
@@ -2231,6 +2237,289 @@
 			}
 			.night-card-send {
 				padding: 0 18px;
+			}
+			.night-show-grimoire {
+				min-height: 44px;
+				padding: 0 12px;
+				background: #241a35;
+				border: 1px solid #b48cff;
+				color: #b48cff;
+				font-size: 12.5px;
+			}
+			.grimoire-copy-overlay {
+				position: fixed;
+				inset: 0;
+				z-index: 94;
+				display: grid;
+				place-items: center;
+				padding: 16px;
+				background: rgba(12, 8, 20, 0.84);
+				overflow-y: auto;
+			}
+			.grimoire-copy-overlay.player {
+				padding-bottom: 156px;
+			}
+			.grimoire-copy {
+				width: min(100%, 730px);
+				max-height: 90vh;
+				overflow-y: auto;
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				padding: 24px 28px 20px;
+				border-radius: 16px;
+				border: 1px solid #3a2c52;
+				background: #120c1c;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.grimoire-copy-overlay.player .grimoire-copy {
+				max-height: calc(100vh - 188px);
+			}
+			.grimoire-copy-title {
+				margin: 0;
+				text-align: center;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 26px;
+				font-weight: 600;
+			}
+			.grimoire-copy-subtitle {
+				margin: 0;
+				text-align: center;
+				color: #cbbfe0;
+				font-size: 13px;
+			}
+			.grimoire-copy-board {
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+			}
+			.grimoire-copy-arena {
+				position: relative;
+				width: 100%;
+				min-height: 460px;
+			}
+			.grimoire-copy-seat {
+				position: absolute;
+				left: var(--x, 50%);
+				top: var(--y, 50%);
+				transform: translate(-50%, -50%);
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 4px;
+				width: 104px;
+			}
+			.grimoire-copy-token,
+			.grimoire-copy-bluff,
+			.grimoire-copy-empty {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				text-align: center;
+				width: 92px;
+				height: 92px;
+				min-width: 44px;
+				min-height: 44px;
+				padding: 5px;
+				border-radius: 50%;
+				border: 2px solid #3a2c52;
+				background: #241a35;
+				color: #efe8f7;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 8.5px;
+				font-weight: 600;
+				line-height: 1.1;
+				letter-spacing: 0;
+				text-transform: uppercase;
+				overflow-wrap: normal;
+				word-break: normal;
+				hyphens: none;
+			}
+			.grimoire-copy-token.team-innocent,
+			.grimoire-copy-token.team-stranger,
+			.grimoire-copy-bluff.team-innocent,
+			.grimoire-copy-bluff.team-stranger {
+				border-color: #6ea8ff;
+				color: #6ea8ff;
+				background-color: rgba(110, 168, 255, 0.12);
+			}
+			.grimoire-copy-token.team-henchman,
+			.grimoire-copy-token.team-boss-monster,
+			.grimoire-copy-bluff.team-henchman,
+			.grimoire-copy-bluff.team-boss-monster {
+				border-color: #ff6b7a;
+				color: #ff6b7a;
+				background-color: rgba(255, 107, 122, 0.12);
+			}
+			.grimoire-copy-token.team-drifter,
+			.grimoire-copy-bluff.team-drifter {
+				border-color: #ff6b7a;
+				color: #6ea8ff;
+				background: linear-gradient(
+					135deg,
+					rgba(110, 168, 255, 0.16),
+					rgba(255, 107, 122, 0.16)
+				);
+			}
+			.grimoire-copy-token.editing,
+			.grimoire-copy-bluff.editing,
+			.grimoire-copy-empty.editing {
+				border-color: #f0b45a;
+				box-shadow: 0 0 0 3px rgba(240, 180, 90, 0.35);
+			}
+			.grimoire-copy-empty {
+				border-style: dashed;
+				background: transparent;
+				color: #b4a7c7;
+				text-transform: none;
+				letter-spacing: 0;
+			}
+			.grimoire-copy-reminders {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 4px;
+				max-width: 104px;
+			}
+			.grimoire-copy-reminder {
+				padding: 2px 7px;
+				border-radius: 999px;
+				border: 1px solid #b48cff;
+				background: #241a35;
+				font-size: 10px;
+				line-height: 1.3;
+				color: #b48cff;
+				white-space: nowrap;
+			}
+			.grimoire-copy-reminder.custom {
+				border-style: dashed;
+				font-style: italic;
+			}
+			.grimoire-bluffs {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, -50%);
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 8px;
+			}
+			.grimoire-bluffs-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 16px;
+				font-weight: 600;
+				color: #efe8f7;
+			}
+			.grimoire-bluff-list {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 10px;
+				max-width: 320px;
+			}
+			.grimoire-copy-picker {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 10px;
+				border-radius: 12px;
+				border: 1px solid #b48cff;
+				background: #181124;
+				max-height: 220px;
+				overflow-y: auto;
+			}
+			.grimoire-copy-picker h3 {
+				margin: 0;
+				font-size: 13px;
+				color: #cbbfe0;
+			}
+			.grimoire-copy-options,
+			.grimoire-copy-reminder-options,
+			.grimoire-copy-existing-reminders {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			.grimoire-copy-character-option,
+			.grimoire-copy-reminder-option,
+			.grimoire-copy-reminder-remove,
+			.grimoire-copy-picker-cancel {
+				min-height: 44px;
+				padding: 4px 10px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 12px;
+			}
+			.grimoire-copy-footer {
+				display: flex;
+				justify-content: center;
+				gap: 12px;
+				flex-wrap: wrap;
+				padding-top: 2px;
+			}
+			.grimoire-copy-footer button {
+				min-width: 96px;
+				min-height: 44px;
+				padding: 0 18px;
+			}
+			.grimoire-copy-footer .primary {
+				box-shadow: 0 0 0 1px #f0b45a;
+			}
+			.player-night-card {
+				position: fixed;
+				left: 50%;
+				bottom: 16px;
+				transform: translateX(-50%);
+				z-index: 40;
+				width: min(620px, calc(100% - 32px));
+				max-height: 45vh;
+				overflow-y: auto;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 12px 14px;
+				border-radius: 14px;
+				border: 1px solid #3a2c52;
+				background: #120c1c;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.player-night-card-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 16px;
+			}
+			.player-night-received {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 8px;
+			}
+			.player-night-received-label {
+				font-size: 12px;
+				font-weight: 600;
+				color: #b48cff;
+			}
+			.player-night-chips {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			.player-night-chip {
+				display: inline-flex;
+				align-items: center;
+				min-height: 44px;
+				padding: 4px 10px;
+				border-radius: 999px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 12px;
+			}
+			button.player-night-chip {
+				cursor: pointer;
 			}
 			.woke-banner {
 				position: absolute;
@@ -2641,6 +2930,54 @@
 				}
 				.night-card-heading-row {
 					gap: 4px;
+				}
+				.grimoire-copy-overlay,
+				.grimoire-copy-overlay.player {
+					padding: 8px;
+					align-items: start;
+				}
+				.grimoire-copy,
+				.grimoire-copy-overlay.player .grimoire-copy {
+					padding: 14px 10px;
+					max-height: none;
+				}
+				.grimoire-copy-title {
+					font-size: 22px;
+				}
+				.grimoire-copy-arena {
+					min-height: 0;
+					display: flex;
+					flex-wrap: wrap;
+					justify-content: center;
+					align-items: flex-start;
+					gap: 10px;
+					padding: 4px 0;
+				}
+				.grimoire-copy-seat {
+					position: static;
+					transform: none;
+					width: 92px;
+				}
+				.grimoire-copy-token,
+				.grimoire-copy-bluff,
+				.grimoire-copy-empty {
+					width: 80px;
+					height: 80px;
+					font-size: 7.5px;
+				}
+				.grimoire-copy-reminders {
+					max-width: 92px;
+				}
+				.grimoire-bluffs {
+					position: static;
+					transform: none;
+				}
+				.grimoire-bluff-list {
+					max-width: 100%;
+				}
+				.player-night-card {
+					bottom: 64px;
+					width: calc(100% - 16px);
 				}
 			}
 			.diagnostics {

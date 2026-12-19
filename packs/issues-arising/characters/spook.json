@@ -5,6 +5,9 @@
 	"ability": "Each night, you see the Grimoire. You might register as good & as a Innocent or Stranger, even if dead.",
 	"reminders": [],
 	"globalReminders": [],
+	"flags": [
+		"grimoire"
+	],
 	"night": {
 		"first": 48,
 		"other": 68

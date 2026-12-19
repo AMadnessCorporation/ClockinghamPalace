@@ -1094,6 +1094,7 @@ type PackCharacter = {
 	ability: string;
 	reminders: string[];
 	globalReminders: string[];
+	flags?: string[];
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
 	night?: { first?: number; other?: number };
@@ -1116,6 +1117,7 @@ function packCharacters(): PackCharacter[] {
 				ability?: unknown;
 				reminders?: unknown;
 				globalReminders?: unknown;
+				flags?: unknown;
 				setupModifier?: unknown;
 				bagDisabled?: unknown;
 				night?: unknown;
@@ -1141,6 +1143,13 @@ function packCharacters(): PackCharacter[] {
 							(item): item is string => typeof item === "string",
 						)
 					: [],
+				...(Array.isArray(raw.flags)
+					? {
+							flags: raw.flags.filter(
+								(item): item is string => typeof item === "string",
+							),
+						}
+					: {}),
 				...(raw.setupModifier === true ? { setupModifier: true } : {}),
 				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
 				...(night ? { night } : {}),

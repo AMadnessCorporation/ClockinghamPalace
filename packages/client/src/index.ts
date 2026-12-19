@@ -33,6 +33,7 @@ type CharacterToken = {
 	type: string;
 	reminders?: string[];
 	globalReminders?: string[];
+	flags?: string[];
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
 };
@@ -75,12 +76,28 @@ type ProjectedSeat = {
 	cardWaiting?: boolean;
 };
 
+type GrimoireToken = { id: string; name: string; type: string };
+
+type GrimoireReminder = { text: string; kind: string };
+
+type GrimoireSeat = {
+	seatNumber: number;
+	character: GrimoireToken | null;
+	reminders: GrimoireReminder[];
+};
+
+type GrimoireSnapshot = {
+	seats: GrimoireSeat[];
+	bluffs: GrimoireToken[];
+};
+
 type CardChip =
 	| { kind: "icon"; icon: string }
 	| { kind: "card"; heading: string; values: CardChip[] }
 	| { kind: "player"; name: string }
 	| { kind: "character"; name: string }
-	| { kind: "text"; text: string };
+	| { kind: "text"; text: string }
+	| { kind: "grimoire"; snapshot: GrimoireSnapshot };
 
 type NightCardView = {
 	id: string;
@@ -378,6 +395,17 @@ let nightCardDialog: {
 	message: CardChip[];
 	pickerOpen: boolean;
 } | null = null;
+let grimoireCopyEditor: {
+	snapshot: GrimoireSnapshot;
+	picker:
+		| { kind: "seat"; seatIndex: number }
+		| { kind: "bluff"; index: number }
+		| null;
+} | null = null;
+let playerGrimoireCopy: {
+	snapshot: GrimoireSnapshot;
+	nightNumber: number;
+} | null = null;
 let pendingNightCardSendId: string | null = null;
 let shortcutsOpen = false;
 let leaveConfirm = false;
@@ -422,7 +450,12 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 		const body = (await res.json()) as { characters?: CharacterToken[] };
 		if (current?.role !== "storyteller") return;
 		packCharacters = Array.isArray(body.characters) ? body.characters : [];
-		if (editorState || reminderPickerSeat !== null || setupStep !== null)
+		if (
+			editorState ||
+			reminderPickerSeat !== null ||
+			setupStep !== null ||
+			nightCardDialog !== null
+		)
 			renderJoinedView();
 	} catch {
 		// Pack is only needed for the storyteller picker.
@@ -822,6 +855,8 @@ function startJoined(
 	unseatConfirmSeat = null;
 	undoAction = null;
 	nightCardDialog = null;
+	grimoireCopyEditor = null;
+	playerGrimoireCopy = null;
 	pendingNightCardSendId = null;
 	shortcutsOpen = false;
 	leaveConfirm = false;
@@ -3439,6 +3474,7 @@ function nightChipLabel(chip: CardChip): string {
 	}
 	if (chip.kind === "card") return chip.heading;
 	if (chip.kind === "text") return chip.text;
+	if (chip.kind === "grimoire") return "The Grimoire";
 	return chip.name;
 }
 
@@ -3514,6 +3550,408 @@ function appendNightReminderText(container: HTMLElement, text: string): void {
 	}
 }
 
+function grimoireSnapshotFromTable(
+	state: PublicTableState,
+): GrimoireSnapshot {
+	const seats: GrimoireSeat[] = [];
+	for (
+		let seatNumber = 1;
+		seatNumber <= state.seatCount;
+		seatNumber += 1
+	) {
+		const seat = state.seats?.find(
+			(candidate) => candidate.seatNumber === seatNumber,
+		);
+		const character = seat?.character
+			? {
+					id: seat.character.id,
+					name: seat.character.name,
+					type: seat.character.type,
+				}
+			: null;
+		const reminders = (seat?.reminders ?? []).map((reminder) => ({
+			text: reminder.text,
+			kind: reminder.kind,
+		}));
+		seats.push({ seatNumber, character, reminders });
+	}
+	const bluffs = (state.setup?.bluffs ?? [])
+		.filter((token): token is CharacterToken => token !== null)
+		.map((token) => ({ id: token.id, name: token.name, type: token.type }));
+	return { seats, bluffs };
+}
+
+function renderGrimoireCopyOverlay(
+	snapshot: GrimoireSnapshot,
+	editor: {
+		snapshot: GrimoireSnapshot;
+		picker:
+			| { kind: "seat"; seatIndex: number }
+			| { kind: "bluff"; index: number }
+			| null;
+	} | null,
+	playerInfo?: { nightNumber: number },
+): HTMLElement {
+	const overlay = el(
+		"div",
+		editor ? "grimoire-copy-overlay" : "grimoire-copy-overlay player",
+	);
+	overlay.dataset.testid = "grimoire-copy-overlay";
+	overlay.setAttribute("role", "dialog");
+	overlay.setAttribute("aria-label", "The Grimoire");
+	const panel = el("section", "grimoire-copy");
+	const title = el("h2", "grimoire-copy-title", "The Grimoire");
+	title.dataset.testid = "grimoire-copy-title";
+	panel.append(title);
+	let subtitle = "Changes here never touch the real grimoire.";
+	if (editor) {
+		const recipient = nightCardDialog?.recipients[0];
+		const recipientSeat = recipient
+			? current?.state.seats?.find(
+					(seat) => seat.seatNumber === recipient.seatNumber,
+				)
+			: undefined;
+		const characterName = recipientSeat?.character?.name;
+		if (recipient && characterName) {
+			subtitle = `Copy for ${recipient.name} (${characterName}). Changes here never touch the real grimoire.`;
+		} else if (recipient) {
+			subtitle = `Copy for ${recipient.name}. Changes here never touch the real grimoire.`;
+		}
+	} else {
+		const storyteller = current?.state.storytellerName ?? "the storyteller";
+		subtitle = `Sent by ${storyteller}, night ${playerInfo?.nightNumber ?? 1}. Read only.`;
+	}
+	panel.append(el("p", "grimoire-copy-subtitle", subtitle));
+
+	const board = el("div", "grimoire-copy-board");
+	board.dataset.testid = "grimoire-copy-board";
+	const arena = el("div", "grimoire-copy-arena");
+	const totalSeats = Math.max(1, snapshot.seats.length);
+	for (const [seatIndex, seat] of snapshot.seats.entries()) {
+		const seatEl = el("div", "grimoire-copy-seat");
+		seatEl.dataset.testid = "grimoire-copy-seat";
+		seatEl.dataset.seat = String(seat.seatNumber);
+		const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / totalSeats;
+		seatEl.style.setProperty("--x", `${50 + 42 * Math.cos(angle)}%`);
+		seatEl.style.setProperty("--y", `${50 + 37 * Math.sin(angle)}%`);
+		const openPicker = () => {
+			if (!editor) return;
+			editor.picker = { kind: "seat", seatIndex };
+			renderJoinedView();
+		};
+		const editing =
+			editor?.picker?.kind === "seat" &&
+			editor.picker.seatIndex === seatIndex;
+		if (seat.character) {
+			const token = el(
+				editor ? "button" : "span",
+				[
+					"grimoire-copy-token",
+					`team-${seat.character.type}`,
+					editing ? "editing" : "",
+				]
+					.filter(Boolean)
+					.join(" "),
+				seat.character.name,
+			);
+			token.dataset.testid = "grimoire-copy-token";
+			token.dataset.characterId = seat.character.id;
+			if (token instanceof HTMLButtonElement) {
+				token.type = "button";
+				token.addEventListener("click", openPicker);
+			}
+			seatEl.append(token);
+		} else if (editor) {
+			const empty = el(
+				"button",
+				editing ? "grimoire-copy-empty editing" : "grimoire-copy-empty",
+				"Empty",
+			);
+			empty.type = "button";
+			empty.addEventListener("click", openPicker);
+			seatEl.append(empty);
+		}
+		if (seat.reminders.length > 0) {
+			const reminders = el("div", "grimoire-copy-reminders");
+			for (const reminder of seat.reminders) {
+				const chip = el(
+					"span",
+					reminder.kind === "custom"
+						? "grimoire-copy-reminder custom"
+						: "grimoire-copy-reminder",
+					reminder.text,
+				);
+				chip.dataset.testid = "grimoire-copy-reminder";
+				chip.dataset.reminderText = reminder.text;
+				reminders.append(chip);
+			}
+			seatEl.append(reminders);
+		}
+		arena.append(seatEl);
+	}
+
+	if (snapshot.bluffs.length > 0) {
+		const bluffs = el("div", "grimoire-bluffs");
+		bluffs.dataset.testid = "grimoire-bluffs";
+		bluffs.append(el("h3", "grimoire-bluffs-title", "Bluffs"));
+		const list = el("div", "grimoire-bluff-list");
+		for (const [index, bluff] of snapshot.bluffs.entries()) {
+			const editing =
+				editor?.picker?.kind === "bluff" && editor.picker.index === index;
+			const node = el(
+				editor ? "button" : "span",
+				[
+					"grimoire-copy-bluff",
+					`team-${bluff.type}`,
+					editing ? "editing" : "",
+				]
+					.filter(Boolean)
+					.join(" "),
+				bluff.name,
+			);
+			node.dataset.testid = "grimoire-copy-bluff";
+			node.dataset.characterId = bluff.id;
+			if (node instanceof HTMLButtonElement) {
+				node.type = "button";
+				node.addEventListener("click", () => {
+					if (!editor) return;
+					editor.picker = { kind: "bluff", index };
+					renderJoinedView();
+				});
+			}
+			list.append(node);
+		}
+		bluffs.append(list);
+		arena.append(bluffs);
+	}
+	board.append(arena);
+	panel.append(board);
+
+	if (editor?.picker) {
+		const target = editor.picker;
+		const closePicker = () => {
+			editor.picker = null;
+			renderJoinedView();
+		};
+		const picker = el("div", "grimoire-copy-picker");
+		picker.dataset.testid = "grimoire-copy-picker";
+		picker.append(el("h3", undefined, "Choose character"));
+		const options = el("div", "grimoire-copy-options");
+		for (const character of packCharacters) {
+			const option = el(
+				"button",
+				"grimoire-copy-character-option",
+				character.name,
+			);
+			option.type = "button";
+			option.dataset.testid = "grimoire-copy-character-option";
+			option.dataset.characterId = character.id;
+			option.addEventListener("click", () => {
+				const token = {
+					id: character.id,
+					name: character.name,
+					type: character.type,
+				};
+				if (target.kind === "seat") {
+					const seat = editor.snapshot.seats[target.seatIndex];
+					if (seat) {
+						const previous = seat.character;
+						const staleReminders = new Set(
+							previous
+								? (packCharacters.find(
+										(character) => character.id === previous.id,
+									)?.reminders ?? [])
+								: [],
+						);
+						seat.character = token;
+						seat.reminders = seat.reminders.filter(
+							(reminder) =>
+								reminder.kind !== "character" ||
+								!staleReminders.has(reminder.text),
+						);
+					}
+				} else {
+					editor.snapshot.bluffs[target.index] = token;
+				}
+				closePicker();
+			});
+			options.append(option);
+		}
+		picker.append(options);
+		const cancel = el(
+			"button",
+			"secondary grimoire-copy-picker-cancel",
+			"Cancel",
+		);
+		cancel.type = "button";
+		cancel.dataset.testid = "grimoire-copy-picker-cancel";
+		cancel.addEventListener("click", () => {
+			if (target.kind === "seat") {
+				const seat = editor.snapshot.seats[target.seatIndex];
+				if (seat) {
+					seat.character = null;
+				}
+			} else {
+				editor.snapshot.bluffs.splice(target.index, 1);
+			}
+			closePicker();
+		});
+		picker.append(cancel);
+
+		if (target.kind === "seat") {
+			const seat = editor.snapshot.seats[target.seatIndex];
+			if (seat) {
+				if (seat.reminders.length > 0) {
+					const existing = el(
+						"div",
+						"grimoire-copy-existing-reminders",
+					);
+					for (const [reminderIndex, reminder] of seat.reminders.entries()) {
+						const remove = el(
+							"button",
+							"grimoire-copy-reminder-remove",
+							`× ${reminder.text}`,
+						);
+						remove.type = "button";
+						remove.dataset.testid = "grimoire-copy-reminder-remove";
+						remove.dataset.reminderText = reminder.text;
+						remove.addEventListener("click", () => {
+							seat.reminders.splice(reminderIndex, 1);
+							closePicker();
+						});
+						existing.append(remove);
+					}
+					picker.append(existing);
+				}
+				const reminderOptions = el(
+					"div",
+					"grimoire-copy-reminder-options",
+				);
+				const inPlay = new Set(
+					editor.snapshot.seats
+						.map((copySeat) => copySeat.character?.id)
+						.filter(
+							(id): id is string => typeof id === "string",
+						),
+				);
+				const seen = new Set<string>();
+				const addReminderOption = (
+					kind: "character" | "global",
+					text: string,
+				) => {
+					const key = `${kind}:${text}`;
+					if (seen.has(key)) return;
+					seen.add(key);
+					const option = el(
+						"button",
+						"grimoire-copy-reminder-option",
+						text,
+					);
+					option.type = "button";
+					option.dataset.testid = "grimoire-copy-reminder-option";
+					option.dataset.reminderText = text;
+					option.addEventListener("click", () => {
+						seat.reminders.push({ text, kind });
+						closePicker();
+					});
+					reminderOptions.append(option);
+				};
+				for (const character of packCharacters) {
+					if (!inPlay.has(character.id)) continue;
+					for (const reminder of character.reminders ?? []) {
+						addReminderOption("character", reminder);
+					}
+				}
+				for (const character of packCharacters) {
+					for (const reminder of character.globalReminders ?? []) {
+						addReminderOption("global", reminder);
+					}
+				}
+				if (reminderOptions.childElementCount > 0) {
+					picker.append(reminderOptions);
+				}
+			}
+		}
+		panel.append(picker);
+	}
+
+	const footer = el("div", "grimoire-copy-footer");
+	if (editor) {
+		const save = el("button", "primary grimoire-copy-save", "Save");
+		save.type = "button";
+		save.dataset.testid = "grimoire-copy-save";
+		save.addEventListener("click", () => {
+			if (!nightCardDialog || !grimoireCopyEditor) return;
+			nightCardDialog.message.push({
+				kind: "grimoire",
+				snapshot: grimoireCopyEditor.snapshot,
+			});
+			grimoireCopyEditor = null;
+			renderJoinedView();
+		});
+		const cancel = el("button", "secondary grimoire-copy-cancel", "Cancel");
+		cancel.type = "button";
+		cancel.dataset.testid = "grimoire-copy-cancel";
+		cancel.addEventListener("click", () => {
+			grimoireCopyEditor = null;
+			renderJoinedView();
+		});
+		footer.append(save, cancel);
+	} else {
+		const close = el("button", "secondary grimoire-copy-close", "Close");
+		close.type = "button";
+		close.dataset.testid = "grimoire-copy-close";
+		close.addEventListener("click", () => {
+			playerGrimoireCopy = null;
+			renderJoinedView();
+		});
+		footer.append(close);
+	}
+	panel.append(footer);
+	overlay.append(panel);
+	return overlay;
+}
+
+function renderPlayerNightCard(state: PublicTableState): HTMLElement {
+	const panel = el("section", "player-night-card");
+	panel.dataset.testid = "player-night-card";
+	panel.setAttribute("aria-label", "The Storyteller woke you:");
+	panel.append(el("h2", "player-night-card-title", "The Storyteller woke you:"));
+	const received = el("div", "player-night-received");
+	received.dataset.testid = "player-night-received";
+	received.append(
+		el("span", "player-night-received-label", "← Received"),
+	);
+	const chips = el("div", "player-night-chips");
+	for (const card of state.nightCards ?? []) {
+		for (const messageChip of card.message ?? []) {
+			const label = nightChipLabel(messageChip);
+			const isGrimoire = messageChip.kind === "grimoire";
+			const chip = el(
+				isGrimoire ? "button" : "span",
+				isGrimoire ? "player-night-chip grimoire" : "player-night-chip",
+				label,
+			);
+			chip.dataset.testid = "player-night-chip";
+			chip.dataset.chipLabel = label;
+			if (messageChip.kind === "grimoire" && chip instanceof HTMLButtonElement) {
+				chip.type = "button";
+				chip.addEventListener("click", () => {
+					playerGrimoireCopy = {
+						snapshot: messageChip.snapshot,
+						nightNumber: card.nightNumber,
+					};
+					renderJoinedView();
+				});
+			}
+			chips.append(chip);
+		}
+	}
+	received.append(chips);
+	panel.append(received);
+	return panel;
+}
+
 function renderNightCard(state: PublicTableState): HTMLElement {
 	const dialog = nightCardDialog;
 	const overlay = el("div", "night-card-overlay");
@@ -3554,6 +3992,7 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	close.setAttribute("aria-label", "Close night card");
 	close.addEventListener("click", () => {
 		nightCardDialog = null;
+		grimoireCopyEditor = null;
 		renderJoinedView();
 	});
 	header.append(headingGroup, close);
@@ -3644,7 +4083,12 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	messageRow.append(el("span", "night-message-label", "New message"));
 	const chips = el("div", "night-message-chips");
 	for (const [chipIndex, messageChip] of dialog.message.entries()) {
-		const chip = el("span", "night-message-chip");
+		const chip = el(
+			"span",
+			messageChip.kind === "grimoire"
+				? "night-message-chip grimoire"
+				: "night-message-chip",
+		);
 		chip.dataset.testid = "night-message-chip";
 		const label = nightChipLabel(messageChip);
 		chip.dataset.chipLabel = label;
@@ -3702,6 +4146,27 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 		iconRow.append(button);
 	}
 	card.append(iconRow);
+
+	const packCharacter = official
+		? packCharacters.find((character) => character.id === official.id)
+		: undefined;
+	if (official && packCharacter?.flags?.includes("grimoire")) {
+		const showGrimoire = el(
+			"button",
+			"night-show-grimoire",
+			`${official.name}: Show Grimoire`,
+		);
+		showGrimoire.type = "button";
+		showGrimoire.dataset.testid = "night-show-grimoire";
+		showGrimoire.addEventListener("click", () => {
+			grimoireCopyEditor = {
+				snapshot: grimoireSnapshotFromTable(state),
+				picker: null,
+			};
+			renderJoinedView();
+		});
+		card.append(showGrimoire);
+	}
 
 	const headingRow = el("div", "night-card-heading-row");
 	for (const heading of nightHeadings) {
@@ -3941,6 +4406,7 @@ function renderJoinedView(): void {
 
 	const board = el("main", "board");
 	board.dataset.testid = "board";
+	if (me.role === "player" && playerGrimoireCopy !== null) board.hidden = true;
 
 	const storytellers = state.participants.filter(
 		(p) => p.role === "storyteller",
@@ -4308,8 +4774,23 @@ function renderJoinedView(): void {
 		}
 		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
+	if (me.role === "player" && (state.nightCards?.length ?? 0) > 0) {
+		view.append(renderPlayerNightCard(state));
+	}
 	if (nightCardDialog !== null && me.role === "storyteller") {
 		view.append(renderNightCard(state));
+	}
+	if (grimoireCopyEditor !== null && me.role === "storyteller") {
+		view.append(
+			renderGrimoireCopyOverlay(grimoireCopyEditor.snapshot, grimoireCopyEditor),
+		);
+	}
+	if (me.role === "player" && playerGrimoireCopy !== null) {
+		view.append(
+			renderGrimoireCopyOverlay(playerGrimoireCopy.snapshot, null, {
+				nightNumber: playerGrimoireCopy.nightNumber,
+			}),
+		);
 	}
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
@@ -4551,6 +5032,11 @@ function closeOpenPopup(): boolean {
 	}
 	if (nightCardDialog !== null) {
 		nightCardDialog = null;
+		grimoireCopyEditor = null;
+		closed = true;
+	}
+	if (playerGrimoireCopy !== null) {
+		playerGrimoireCopy = null;
 		closed = true;
 	}
 	if (selectedReminderId !== null) {
