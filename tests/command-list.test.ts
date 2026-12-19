@@ -67,6 +67,9 @@ const STORYTELLER_COMMANDS = [
 	"nomination.pause",
 	"nomination.restart",
 	"nomination.mark",
+	"victory.show",
+	"victory.hide",
+	"game.new",
 	"undo",
 ] as const;
 
@@ -121,6 +124,9 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"nomination.pause": { paused: true },
 	"nomination.restart": {},
 	"nomination.mark": {},
+	"victory.show": { winner: "good" },
+	"victory.hide": {},
+	"game.new": {},
 	undo: { seq: 0 },
 };
 
