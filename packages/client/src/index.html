@@ -554,6 +554,67 @@
 				background: linear-gradient(145deg, #3a2c52, #241a35);
 				border-color: #f0b45a;
 			}
+			.seat-token.clickable {
+				pointer-events: auto;
+				cursor: pointer;
+			}
+			.shroud-preview {
+				position: absolute;
+				inset: 0;
+				z-index: 3;
+				border-radius: 12px;
+				background: rgba(6, 4, 12, 0.65);
+				opacity: 0;
+				pointer-events: none;
+			}
+			.seat:has([data-testid="token-official"]:hover) .shroud-preview {
+				opacity: 0.7;
+			}
+			.shroud {
+				position: absolute;
+				inset: 0;
+				z-index: 4;
+				border-radius: 12px;
+				background: rgba(6, 4, 12, 0.72);
+				pointer-events: none;
+			}
+			.seat-menu {
+				position: fixed;
+				z-index: 70;
+				display: flex;
+				flex-direction: column;
+				gap: 2px;
+				min-width: 170px;
+				padding: 6px;
+				border-radius: 10px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.seat-menu-item {
+				min-height: 36px;
+				padding: 4px 10px;
+				border-radius: 8px;
+				border: 1px solid transparent;
+				background: transparent;
+				color: #efe8f7;
+				font-size: 12.5px;
+				font-weight: 500;
+				text-align: left;
+				cursor: pointer;
+			}
+			.seat-menu-item:disabled {
+				opacity: 0.45;
+				cursor: not-allowed;
+			}
+			.seat-menu-item:hover:not(:disabled) {
+				background: #241a35;
+			}
+			.unseat-actions {
+				display: flex;
+				gap: 8px;
+				justify-content: flex-end;
+			}
 			.seat-character {
 				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
 				font-size: clamp(1px, 11.5cqw, 8.5px);

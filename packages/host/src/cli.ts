@@ -767,7 +767,7 @@ function packCharacters(): PackCharacter[] {
 
 function seatErrorStatus(code: string): number {
 	if (code === "UNAUTHORIZED") return 401;
-	if (code === "FORBIDDEN") return 403;
+	if (code === "FORBIDDEN" || code === "KICKED") return 403;
 	if (code === "SEAT_TAKEN" || code === "UNDO_CONFLICT") return 409;
 	return 400;
 }
@@ -1035,7 +1035,7 @@ async function handler(
 				});
 				if (!result.ok) {
 					const status =
-						result.code === "FORBIDDEN"
+						result.code === "FORBIDDEN" || result.code === "KICKED"
 							? 403
 							: result.code === "NAME_TAKEN"
 								? 409
