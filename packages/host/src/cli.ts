@@ -5,6 +5,11 @@ import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CharacterToken } from "@clockingham/palace-engine";
 import {
+	buildIceServers,
+	createSignalingHub,
+	type IceOptions,
+} from "./comms.js";
+import {
 	createTable,
 	MAX_SEATS,
 	MIN_SEATS,
@@ -94,6 +99,26 @@ function tunnelBinFromArgs(): string | undefined {
 	return value;
 }
 
+function argValue(flag: string): string | undefined {
+	const index = process.argv.indexOf(flag);
+	if (index < 0) return undefined;
+	return process.argv[index + 1];
+}
+
+function iceOptionsFromArgs(): IceOptions {
+	const stunRaw = argValue("--stun") ?? process.env.STUN_URLS;
+	const stunUrls = stunRaw
+		?.split(",")
+		.map((url) => url.trim())
+		.filter(Boolean);
+	return {
+		stunUrls: stunUrls && stunUrls.length > 0 ? stunUrls : undefined,
+		turnUrl: argValue("--turn-url") ?? process.env.TURN_URL,
+		turnUsername: argValue("--turn-user") ?? process.env.TURN_USERNAME,
+		turnCredential: argValue("--turn-pass") ?? process.env.TURN_CREDENTIAL,
+	};
+}
+
 function resolveScenarioFile(arg: string): string {
 	const direct = resolve(arg);
 	try {
@@ -151,6 +176,17 @@ if (scenarioArg !== undefined) {
 		seatCount: seatsFromArgs(),
 	});
 }
+
+let iceServers: ReturnType<typeof buildIceServers>;
+try {
+	iceServers = buildIceServers(iceOptionsFromArgs());
+} catch (error) {
+	process.stderr.write(
+		`${error instanceof Error ? error.message : String(error)}\n`,
+	);
+	process.exit(1);
+}
+const signalingHub = createSignalingHub({ iceServers });
 
 type SocketClient = { token: string; ws: WebSocketConnection };
 const clients = new Set<SocketClient>();
@@ -1044,10 +1080,15 @@ server.on("upgrade", (req, socket, head) => {
 		if (!authed) ws.close(4401);
 	}, AUTH_TIMEOUT_MS);
 
+	let peerId: string | null = null;
 	ws.onClose(() => {
 		clearTimeout(authTimer);
 		sockets.delete(ws);
 		if (client) clients.delete(client);
+		if (peerId) {
+			signalingHub.removePeer(peerId);
+			peerId = null;
+		}
 	});
 
 	ws.onMessage((text) => {
@@ -1089,10 +1130,25 @@ server.on("upgrade", (req, socket, head) => {
 					view,
 				}),
 			);
+			peerId = signalingHub.addPeer((message) => {
+				ws.send(JSON.stringify(message));
+			});
+			if (ws.isClosed()) {
+				signalingHub.removePeer(peerId);
+				peerId = null;
+			}
 			return;
 		}
 		if (record.type === "ping") {
 			ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+			return;
+		}
+		if (
+			record.type === "comms_signal" &&
+			peerId &&
+			typeof record.to === "string"
+		) {
+			signalingHub.relaySignal(peerId, record.to, record.signal);
 		}
 	});
 });
