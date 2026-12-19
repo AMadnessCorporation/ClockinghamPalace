@@ -1,3 +1,11 @@
+import {
+	type CommsDiagnostics,
+	type CommsIceServer,
+	type CommsSignal,
+	type CommsTransport,
+	createComms,
+} from "./comms/index.js";
+
 export const packageName = "@clockingham/palace-client";
 
 type TokenRole = "storyteller" | "player" | "spectator";
@@ -40,6 +48,7 @@ type StoredSession = {
 	token: string;
 	name: string;
 	pronouns: string;
+	mic: boolean;
 };
 
 const storageKey = `clockingham:${window.location.origin}`;
@@ -77,6 +86,7 @@ function readStored(): StoredSession | null {
 			token: value.token,
 			name: typeof value.name === "string" ? value.name : "",
 			pronouns: typeof value.pronouns === "string" ? value.pronouns : "",
+			mic: typeof value.mic === "boolean" ? value.mic : false,
 		};
 	} catch {
 		return null;
@@ -128,6 +138,7 @@ let current: {
 	name: string;
 	role: TokenRole;
 } | null = null;
+let comms: CommsTransport | null = null;
 let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let reconnectAttempt = 0;
@@ -144,6 +155,17 @@ function clearTable(): void {
 	boardObserver?.disconnect();
 	boardObserver = null;
 	table.replaceChildren();
+}
+
+function stopComms(): void {
+	const previous = comms;
+	comms = null;
+	if (!previous) return;
+	previous.stop();
+	const holder = window as unknown as {
+		__clockinghamComms?: { getDiagnostics: () => Promise<CommsDiagnostics> };
+	};
+	delete holder.__clockinghamComms;
 }
 
 function closeSocket(): void {
@@ -180,7 +202,36 @@ function subscribe(tableId: string, token: string): void {
 				const message = JSON.parse(String(event.data)) as {
 					type?: string;
 					view?: PublicTableState;
+					peerId?: string;
+					iceServers?: CommsIceServer[];
+					peers?: string[];
+					from?: string;
+					signal?: unknown;
 				};
+				if (
+					message.type === "comms_welcome" &&
+					comms &&
+					typeof message.peerId === "string"
+				) {
+					comms.handleWelcome({
+						peerId: message.peerId,
+						iceServers: message.iceServers ?? [],
+						peers: message.peers ?? [],
+					});
+					return;
+				}
+				if (message.type === "comms_peers" && comms) {
+					comms.handlePeers(message.peers ?? []);
+					return;
+				}
+				if (
+					message.type === "comms_signal" &&
+					comms &&
+					typeof message.from === "string"
+				) {
+					comms.handleSignal(message.from, message.signal);
+					return;
+				}
 				if (
 					(message.type === "welcome" || message.type === "event") &&
 					message.view?.tableId === current.state.tableId
@@ -216,7 +267,9 @@ function startJoined(
 	token: string,
 	name: string,
 	role: TokenRole,
+	mic: boolean,
 ): void {
+	stopComms();
 	current = { state, token, name, role };
 	sidebarHidden = false;
 	sheetOpen = false;
@@ -227,6 +280,28 @@ function startJoined(
 	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
 	noticeTimer = null;
 	mutating = false;
+	if (!scenarioMode) {
+		const transport = createComms({
+			mic,
+			sendSignal: (to: string, signal: CommsSignal) => {
+				if (socket?.readyState === WebSocket.OPEN) {
+					socket.send(JSON.stringify({ type: "comms_signal", to, signal }));
+				}
+			},
+			onUpdate: () => {
+				if (current && comms) renderJoinedView();
+			},
+		});
+		comms = transport;
+		const holder = window as unknown as {
+			__clockinghamComms?: {
+				getDiagnostics: () => Promise<CommsDiagnostics>;
+			};
+		};
+		holder.__clockinghamComms = {
+			getDiagnostics: () => transport.getDiagnostics(),
+		};
+	}
 	renderJoinedView();
 	subscribe(state.tableId, token);
 }
@@ -290,7 +365,7 @@ function renderJoinScreen(
 		for (const button of joinButtons) button.disabled = busy;
 	}
 
-	async function join(role: TokenRole): Promise<void> {
+	async function join(role: TokenRole, mic: boolean): Promise<void> {
 		if (joining) return;
 		joining = true;
 		setBusy(true);
@@ -329,6 +404,7 @@ function renderJoinScreen(
 				token: body.token,
 				name: body.participant.name,
 				pronouns: body.participant.pronouns ?? "",
+				mic,
 			});
 			stripHostToken();
 			startJoined(
@@ -336,6 +412,7 @@ function renderJoinScreen(
 				body.token,
 				body.participant.name,
 				body.participant.role,
+				mic,
 			);
 		} catch {
 			showError("Could not reach the host. Check the link and try again.");
@@ -352,7 +429,7 @@ function renderJoinScreen(
 	joinButtons.push(primary);
 	form.addEventListener("submit", (event) => {
 		event.preventDefault();
-		void join("player");
+		void join("player", true);
 	});
 
 	const micNote = document.createElement("p");
@@ -363,14 +440,14 @@ function renderJoinScreen(
 	noMic.type = "button";
 	noMic.className = "secondary";
 	noMic.textContent = "Join without microphone";
-	noMic.addEventListener("click", () => void join("player"));
+	noMic.addEventListener("click", () => void join("player", false));
 	joinButtons.push(noMic);
 
 	const spectator = document.createElement("button");
 	spectator.type = "button";
 	spectator.className = "secondary outline";
 	spectator.textContent = "Watch as spectator";
-	spectator.addEventListener("click", () => void join("spectator"));
+	spectator.addEventListener("click", () => void join("spectator", false));
 	joinButtons.push(spectator);
 
 	const secondaryRow = document.createElement("div");
@@ -392,7 +469,7 @@ function renderJoinScreen(
 		storyteller.type = "button";
 		storyteller.className = "secondary";
 		storyteller.textContent = "Join as Storyteller";
-		storyteller.addEventListener("click", () => void join("storyteller"));
+		storyteller.addEventListener("click", () => void join("storyteller", true));
 		joinButtons.push(storyteller);
 		form.append(storyteller);
 	}
@@ -484,6 +561,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
 function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
 	const panel = el("aside", "voice-panel");
 	panel.dataset.testid = "voice-panel";
+	const audioSnapshot = comms?.getSnapshot() ?? {
+		hasMic: false,
+		muted: false,
+		connectedPeers: 0,
+	};
+	panel.dataset.audioPeers = String(audioSnapshot.connectedPeers);
 
 	const header = el("div", "voice-header");
 	header.append(el("h2", undefined, "Voice"));
@@ -505,6 +588,22 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		el("span", undefined, "Everyone in the square hears you"),
 	);
 	panel.append(square);
+
+	if (audioSnapshot.hasMic) {
+		const mute = el(
+			"button",
+			"secondary voice-mute",
+			audioSnapshot.muted ? "Unmute" : "Mute",
+		);
+		mute.type = "button";
+		mute.dataset.action = "toggle-mute";
+		mute.setAttribute("aria-pressed", String(audioSnapshot.muted));
+		mute.addEventListener("click", () => {
+			const snapshot = comms?.getSnapshot();
+			if (snapshot) comms?.setMuted(!snapshot.muted);
+		});
+		panel.append(mute);
+	}
 
 	panel.append(el("h3", "section-title", "Private Conversations"));
 	panel.append(el("p", "muted", "None yet"));
@@ -967,6 +1066,7 @@ async function boot(): Promise<void> {
 						embeddedToken,
 						body.session.name,
 						body.session.role,
+						false,
 					);
 					return;
 				}
@@ -999,6 +1099,7 @@ async function boot(): Promise<void> {
 						stored.token,
 						body.session.name,
 						body.session.role,
+						stored.mic ?? false,
 					);
 					return;
 				}
