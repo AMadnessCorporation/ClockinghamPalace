@@ -10,6 +10,7 @@ import {
 } from "./comms/index.js";
 import {
 	bindingForEvent,
+	KEY_BINDINGS,
 	type KeymapAction,
 } from "./keymap.js";
 
@@ -290,6 +291,18 @@ let undoAction: {
 	actorName: string;
 	description: string;
 } | null = null;
+let shortcutsOpen = false;
+let leaveConfirm = false;
+let pushToTalkTimer: number | null = null;
+let pushToTalkHeld = false;
+
+function pushToTalkEnabled(): boolean {
+	try {
+		return window.localStorage.getItem("clockingham:push-to-talk") === "true";
+	} catch {
+		return false;
+	}
+}
 
 function isPhoneViewport(): boolean {
 	return window.innerWidth <= 768;
@@ -609,6 +622,8 @@ function startJoined(
 	alignmentPickerSeat = null;
 	unseatConfirmSeat = null;
 	undoAction = null;
+	shortcutsOpen = false;
+	leaveConfirm = false;
 	sidebarHidden = false;
 	sheetOpen = false;
 	copyFeedback = false;
@@ -642,6 +657,7 @@ function startJoined(
 			},
 			onTunnelUpdate: (tunnels) => handlePeerTunnelUpdate(tunnels),
 		});
+		if (pushToTalkEnabled()) transport.setMuted(true);
 		comms = transport;
 		const holder = window as unknown as {
 			__clockinghamComms?: {
@@ -962,6 +978,7 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	const audioSnapshot = comms?.getSnapshot() ?? {
 		hasMic: false,
 		muted: false,
+		deafened: false,
 		connectedPeers: 0,
 		relayedPeers: 0,
 		relayedPeerIds: [],
@@ -2109,7 +2126,8 @@ function renderJoinedView(): void {
 					renderJoinedView();
 				});
 			}
-			if (occupant.name === me.name && me.role === "player") {
+			const isMine = occupant.name === me.name && me.role === "player";
+			if (isMine) {
 				tile.classList.add("mine");
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
@@ -2117,14 +2135,19 @@ function renderJoinedView(): void {
 				appendStorytellerTokens(tile, seatNumber, seatData);
 			}
 			const nameplate = el("div", "seat-nameplate");
+			nameplate.dataset.testid = "seat-nameplate";
 			nameplate.append(el("span", "seat-name", occupant.name));
 			if (occupant.pronouns) {
 				nameplate.append(
 					el("span", "seat-pronouns", occupant.pronouns),
 				);
 			}
+			if (isMine && (audioSnapshot?.deafened ?? false)) {
+				const indicator = el("span", "deafened-indicator", "Deafened");
+				indicator.dataset.testid = "deafened-indicator";
+				nameplate.append(indicator);
+			}
 			tile.append(nameplate);
-			const isMine = occupant.name === me.name && me.role === "player";
 			if (
 				(isMine && selfSpeaking) ||
 				(!isMine &&
@@ -2245,6 +2268,8 @@ function renderJoinedView(): void {
 	if (undoAction !== null && me.role === "storyteller") {
 		view.append(renderUndoConfirm(undoAction));
 	}
+	if (shortcutsOpen) view.append(renderShortcutsOverlay());
+	if (leaveConfirm) view.append(renderLeaveConfirm());
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
@@ -2319,12 +2344,210 @@ function renderJoinedView(): void {
 	}
 }
 
-function handleKeymapAction(action: KeymapAction): void {
+function keyLabel(code: string): string {
+	if (code.startsWith("Key")) return code.slice(3);
+	if (code.startsWith("Digit")) return code.slice(5);
+	if (code === "Slash") return "/";
+	if (code === "Period") return ".";
+	if (code === "Comma") return ",";
+	if (code === "Escape") return "Esc";
+	return code;
+}
+
+function renderShortcutsOverlay(): HTMLElement {
+	const overlay = el("div", "shortcuts-overlay");
+	overlay.dataset.testid = "shortcuts-overlay";
+	overlay.setAttribute("role", "dialog");
+	overlay.setAttribute("aria-label", "Keyboard shortcuts");
+	for (const binding of KEY_BINDINGS) {
+		const row = el("div", "shortcut-row");
+		row.dataset.testid = "shortcut-row";
+		row.dataset.code = binding.code;
+		row.dataset.action = binding.action;
+		row.append(
+			el("span", "shortcut-key", keyLabel(binding.code)),
+			el("span", "shortcut-description", binding.description),
+		);
+		overlay.append(row);
+	}
+	return overlay;
+}
+
+function renderLeaveConfirm(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor leave-confirm");
+	dialog.dataset.testid = "leave-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Leave session");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Leave this session?"));
+	dialog.append(header);
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-leave";
+	cancel.addEventListener("click", () => {
+		leaveConfirm = false;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Leave");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-leave";
+	confirm.addEventListener("click", () => leaveSession());
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+function leaveSession(): void {
 	if (!current) return;
-	if (action === "toggle-phase") {
-		const next =
-			(current.state.phase ?? "day") === "night" ? "day" : "night";
-		sendCommand("phase.set", { phase: next });
+	const state = current.state;
+	leaveConfirm = false;
+	shortcutsOpen = false;
+	closeSocket();
+	stopComms();
+	try {
+		window.localStorage.removeItem(storageKeyFor(state.tableId));
+	} catch {
+		// Storage may be unavailable.
+	}
+	current = null;
+	renderJoinScreen(
+		state,
+		null,
+		new URLSearchParams(window.location.search).get("hostToken"),
+	);
+}
+
+function firstVisibleTextField(): HTMLElement | null {
+	const fields = document.querySelectorAll<HTMLElement>(
+		'input, textarea, [contenteditable]:not([contenteditable="false"])',
+	);
+	for (const field of fields) {
+		if (
+			(field instanceof HTMLInputElement && field.disabled) ||
+			(field instanceof HTMLTextAreaElement && field.disabled) ||
+			(field instanceof HTMLInputElement && field.type === "hidden") ||
+			field.getClientRects().length === 0
+		) {
+			continue;
+		}
+		return field;
+	}
+	return null;
+}
+
+function closeOpenPopup(): boolean {
+	let closed = false;
+	if (leaveConfirm) {
+		leaveConfirm = false;
+		closed = true;
+	}
+	if (shortcutsOpen) {
+		shortcutsOpen = false;
+		closed = true;
+	}
+	if (seatMenuSeat !== null) {
+		seatMenuSeat = null;
+		closed = true;
+	}
+	if (editorState) {
+		editorState = null;
+		closed = true;
+	}
+	if (alignmentPickerSeat !== null) {
+		alignmentPickerSeat = null;
+		closed = true;
+	}
+	if (unseatConfirmSeat !== null) {
+		unseatConfirmSeat = null;
+		closed = true;
+	}
+	if (selectedReminderId !== null) {
+		selectedReminderId = null;
+		closed = true;
+	}
+	if (reminderPopupSeat !== null) {
+		reminderPopupSeat = null;
+		closed = true;
+	}
+	if (expandedReminderSeat !== null) {
+		expandedReminderSeat = null;
+		closed = true;
+	}
+	if (reminderPickerSeat !== null) {
+		reminderPickerSeat = null;
+		closed = true;
+	}
+	return closed;
+}
+
+function handleKeymapAction(
+	action: KeymapAction,
+	event: KeyboardEvent,
+): void {
+	if (!current) return;
+	switch (action) {
+		case "toggle-phase": {
+			const next =
+				(current.state.phase ?? "day") === "night" ? "day" : "night";
+			sendCommand("phase.set", { phase: next });
+			return;
+		}
+		case "shortcuts": {
+			event.preventDefault();
+			shortcutsOpen = !shortcutsOpen;
+			renderJoinedView();
+			return;
+		}
+		case "close-popup": {
+			if (!closeOpenPopup()) return;
+			event.preventDefault();
+			renderJoinedView();
+			return;
+		}
+		case "focus-text": {
+			const field = firstVisibleTextField();
+			if (!field) return;
+			event.preventDefault();
+			field.focus();
+			return;
+		}
+		case "mute": {
+			if (!comms) return;
+			if (pushToTalkEnabled()) {
+				if (pushToTalkTimer !== null) {
+					window.clearTimeout(pushToTalkTimer);
+					pushToTalkTimer = null;
+				}
+				pushToTalkHeld = true;
+				comms.setMuted(false);
+			} else {
+				comms.setMuted(!comms.getSnapshot().muted);
+			}
+			return;
+		}
+		case "deafen": {
+			if (!comms) return;
+			comms.setDeafened(!comms.getSnapshot().deafened);
+			return;
+		}
+		case "leave": {
+			leaveConfirm = true;
+			renderJoinedView();
+			return;
+		}
+		case "fullscreen": {
+			event.preventDefault();
+			const result = document.fullscreenElement
+				? document.exitFullscreen()
+				: document.documentElement.requestFullscreen();
+			void Promise.resolve(result).catch(() => {});
+			return;
+		}
+		default:
+			return;
 	}
 }
 
@@ -2334,7 +2557,17 @@ async function boot(): Promise<void> {
 	document.addEventListener("keydown", (event) => {
 		if (!current) return;
 		const binding = bindingForEvent(event, current.role);
-		if (binding) handleKeymapAction(binding.action);
+		if (binding) handleKeymapAction(binding.action, event);
+	});
+	document.addEventListener("keyup", (event) => {
+		if (event.code !== "Period" || !pushToTalkHeld) return;
+		pushToTalkHeld = false;
+		if (!comms) return;
+		if (pushToTalkTimer !== null) window.clearTimeout(pushToTalkTimer);
+		pushToTalkTimer = window.setTimeout(() => {
+			pushToTalkTimer = null;
+			comms?.setMuted(true);
+		}, 250);
 	});
 
 	const pathMatch = window.location.pathname.match(/^\/t\/([^/]+)\/?$/);
