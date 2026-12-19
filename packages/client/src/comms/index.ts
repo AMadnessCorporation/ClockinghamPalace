@@ -46,6 +46,12 @@ export type CommsPeerDiagnostics = {
 	videoTransceivers: number;
 	playbackBufferMs: number;
 	framesDropped: number;
+	localCandidateType: string | null;
+	remoteCandidateType: string | null;
+	roundTripMs: number | null;
+	jitterBufferDelayMs: number | null;
+	packetsLost: number;
+	packetsLostLastSecond: number;
 };
 
 export type CommsDiagnostics = {
@@ -53,6 +59,8 @@ export type CommsDiagnostics = {
 	hasMic: boolean;
 	muted: boolean;
 	audioContextState: string;
+	audioBaseLatencyMs: number | null;
+	audioOutputLatencyMs: number | null;
 	videoAvailable: false;
 	relayDtx: boolean;
 	iceServers: CommsIceServer[];
@@ -116,7 +124,14 @@ type Peer = {
 	relayAudioLevel: number;
 	framesDropped: number;
 	catchingUp: boolean;
-	statSamples: Array<{ time: number; sent: number; received: number }>;
+	statSamples: Array<{
+		time: number;
+		sent: number;
+		received: number;
+		packetsLost: number;
+		jitterBufferDelay: number | null;
+		jitterBufferEmittedCount: number | null;
+	}>;
 	decoder: AudioDecoder | null;
 	decodeTimestamp: number;
 	lastHeardAt: number;
@@ -1657,9 +1672,12 @@ export function createComms(options: CommsOptions): CommsTransport {
 				let packetsReceived = 0;
 				let totalAudioEnergy = 0;
 				let audioLevel = 0;
+				let packetsLost = 0;
+				const stats: Array<Record<string, unknown>> = [];
 				const codecs = new Set<string>();
 				report?.forEach((value) => {
 					const stat = value as unknown as Record<string, unknown>;
+					stats.push(stat);
 					const audio =
 						stat.kind === "audio" || stat.mediaType === "audio";
 					if (stat.type === "outbound-rtp" && audio) {
@@ -1668,12 +1686,70 @@ export function createComms(options: CommsOptions): CommsTransport {
 					} else if (stat.type === "inbound-rtp" && audio) {
 						bytesReceived += numberValue(stat.bytesReceived);
 						packetsReceived += numberValue(stat.packetsReceived);
+						packetsLost += numberValue(stat.packetsLost);
 						totalAudioEnergy += numberValue(stat.totalAudioEnergy);
 						audioLevel = Math.max(audioLevel, numberValue(stat.audioLevel));
 					} else if (stat.type === "codec" && typeof stat.mimeType === "string") {
 						codecs.add(stat.mimeType);
 					}
 				});
+				const byId = new Map<string, Record<string, unknown>>();
+				for (const stat of stats) {
+					if (typeof stat.id === "string") byId.set(stat.id, stat);
+				}
+				const transport = stats.find((stat) => stat.type === "transport");
+				const selectedId =
+					typeof transport?.selectedCandidatePairId === "string"
+						? transport.selectedCandidatePairId
+						: null;
+				const pair =
+					(selectedId ? byId.get(selectedId) : undefined) ??
+					stats.find(
+						(stat) =>
+							stat.type === "candidate-pair" &&
+							stat.state === "succeeded" &&
+							stat.nominated === true,
+					) ??
+					stats.find(
+						(stat) =>
+							stat.type === "candidate-pair" && stat.state === "succeeded",
+					) ??
+					stats.find(
+						(stat) =>
+							stat.type === "candidate-pair" &&
+							(stat.selected === true || stat.nominated === true),
+					);
+				const candidateType = (id: unknown): string | null => {
+					if (typeof id !== "string") return null;
+					const candidate = byId.get(id);
+					return candidate && typeof candidate.candidateType === "string"
+						? candidate.candidateType
+						: null;
+				};
+				const inboundAudio = stats.find(
+					(stat) =>
+						stat.type === "inbound-rtp" &&
+						(stat.kind === "audio" || stat.mediaType === "audio"),
+				);
+				const localCandidateType = candidateType(pair?.localCandidateId);
+				const remoteCandidateType = candidateType(pair?.remoteCandidateId);
+				const rawRoundTrip = pair?.currentRoundTripTime;
+				const roundTripMs =
+					typeof rawRoundTrip === "number" && Number.isFinite(rawRoundTrip)
+						? rawRoundTrip * 1000
+						: null;
+				const rawJitterDelay = inboundAudio?.jitterBufferDelay;
+				const rawJitterEmitted = inboundAudio?.jitterBufferEmittedCount;
+				const jitterDelay =
+					typeof rawJitterDelay === "number" &&
+					Number.isFinite(rawJitterDelay)
+						? rawJitterDelay
+						: null;
+				const jitterEmitted =
+					typeof rawJitterEmitted === "number" &&
+					Number.isFinite(rawJitterEmitted)
+						? rawJitterEmitted
+						: null;
 				bytesSent += peer.relayBytesSent;
 				bytesReceived += peer.relayBytesReceived;
 				packetsSent += peer.relayPacketsSent;
@@ -1690,10 +1766,49 @@ export function createComms(options: CommsOptions): CommsTransport {
 						: peer.lastRelayCodec ?? directCodecs[0] ?? ""
 					: directCodecs[0] ?? peer.lastRelayCodec ?? "";
 				const now = Date.now();
+				let baseline: Peer["statSamples"][number] | null = null;
+				for (let i = peer.statSamples.length - 1; i >= 0; i -= 1) {
+					const sample = peer.statSamples[i];
+					if (!sample) continue;
+					if (now - sample.time >= 900) {
+						baseline = sample;
+						break;
+					}
+				}
+				if (!baseline) {
+					const oldestSample = peer.statSamples[0];
+					if (oldestSample && now - oldestSample.time >= 250) {
+						baseline = oldestSample;
+					}
+				}
+				let packetsLostLastSecond = 0;
+				let jitterBufferDelayMs: number | null = null;
+				if (baseline) {
+					packetsLostLastSecond = Math.max(
+						0,
+						Math.round(packetsLost - baseline.packetsLost),
+					);
+					if (
+						jitterDelay !== null &&
+						jitterEmitted !== null &&
+						baseline.jitterBufferDelay !== null &&
+						baseline.jitterBufferEmittedCount !== null
+					) {
+						const emittedDelta =
+							jitterEmitted - baseline.jitterBufferEmittedCount;
+						const delayDelta = jitterDelay - baseline.jitterBufferDelay;
+						if (emittedDelta > 0 && delayDelta >= 0) {
+							jitterBufferDelayMs = (delayDelta / emittedDelta) * 1000;
+						}
+					}
+				}
 				peer.statSamples.push({
 					time: now,
 					sent: bytesSent,
 					received: bytesReceived,
+					packetsLost,
+					jitterBufferDelay: jitterDelay,
+					jitterBufferEmittedCount: jitterEmitted,
 				});
 				while (
 					peer.statSamples.length > 1 &&
@@ -1740,13 +1855,29 @@ export function createComms(options: CommsOptions): CommsTransport {
 					videoTransceivers,
 					playbackBufferMs,
 					framesDropped: peer.framesDropped,
+					localCandidateType,
+					remoteCandidateType,
+					roundTripMs,
+					jitterBufferDelayMs,
+					packetsLost,
+					packetsLostLastSecond,
 				});
 			}
+			const baseLatency = audioContext?.baseLatency;
+			const outputLatency = audioContext?.outputLatency;
 			return {
 				peerId: selfPeerId,
 				hasMic,
 				muted,
 				audioContextState: audioContext?.state ?? "none",
+				audioBaseLatencyMs:
+					typeof baseLatency === "number" && Number.isFinite(baseLatency)
+						? baseLatency * 1000
+						: null,
+				audioOutputLatencyMs:
+					typeof outputLatency === "number" && Number.isFinite(outputLatency)
+						? outputLatency * 1000
+						: null,
 				videoAvailable: false,
 				relayDtx,
 				iceServers,
