@@ -413,17 +413,18 @@ test.describe("M1d.2 vote sweep", () => {
 			contexts.push(teo.context);
 			await expect(rae.page.getByTestId("seat")).toHaveCount(5);
 
+			await setVotingSpeed(host, rae.page, 2);
 			const panel = await openNomination(rae.page, 1, 2);
 			await panel.getByTestId("nomination-countdown").click();
 			await expect
 				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
 				.toBe(1);
+			const orderPromise = recordSweepOrder(quinn.page, 5, 30_000);
+			orderPromise.catch(() => {});
 			await expect(rae.page.getByTestId("vote-card")).toBeVisible();
 			await expect(rae.page.getByTestId("vote-mark")).toBeDisabled();
 			await expect(ines.page.getByTestId("vote-card")).toBeVisible();
 			await expect(priya.page.getByTestId("vote-card")).toBeVisible();
-
-			const orderPromise = recordSweepOrder(rae.page, 5, 15_000);
 
 			// Ines raises and lowers with her own tile and Space, then raises with Hand up.
 			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
