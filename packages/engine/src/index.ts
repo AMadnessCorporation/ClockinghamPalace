@@ -143,6 +143,82 @@ export function projectTimer(timer: TimerState, now: number): ProjectedTimer {
 		pauseDuringNominations: timer.pauseDuringNominations,
 	};
 }
+export type PointingPoint = {
+	seatNumber: number;
+	targetSeat: number;
+};
+
+export type PointingState = {
+	eligibleSeats: number[];
+	points: PointingPoint[];
+	startedBy: string;
+	countdown?: {
+		durationMs: number;
+		startedAt: number;
+		endsAt: number;
+	};
+};
+
+export type PointingCountdownView = {
+	durationMs: number;
+	startedAt: number;
+	endsAt: number;
+	remainingMs: number;
+	seconds: number;
+	status: "running" | "frozen";
+};
+
+export type PointingView = {
+	eligibleSeats: number[];
+	points: PointingPoint[];
+	currentSelection: number[];
+	startedBy: string;
+	countdown?: PointingCountdownView;
+	chosenSeats?: number[];
+};
+
+export function projectPointing(
+	pointing: PointingState,
+	now: number,
+): PointingView {
+	const counts = new Map<number, number>();
+	for (const point of pointing.points) {
+		counts.set(point.targetSeat, (counts.get(point.targetSeat) ?? 0) + 1);
+	}
+	let max = 0;
+	for (const count of counts.values()) max = Math.max(max, count);
+	const currentSelection =
+		max === 0
+			? []
+			: [...counts.entries()]
+					.filter(([, count]) => count === max)
+					.map(([seatNumber]) => seatNumber)
+					.sort((a, b) => a - b);
+	const view: PointingView = {
+		eligibleSeats: [...pointing.eligibleSeats],
+		points: pointing.points
+			.map((point) => ({ ...point }))
+			.sort((a, b) => a.seatNumber - b.seatNumber),
+		currentSelection,
+		startedBy: pointing.startedBy,
+	};
+	if (pointing.countdown) {
+		const remainingMs = Math.max(
+			0,
+			pointing.countdown.endsAt - now,
+		);
+		const frozen = remainingMs <= 0;
+		view.countdown = {
+			...pointing.countdown,
+			remainingMs,
+			seconds: frozen ? 0 : Math.ceil(remainingMs / 1000),
+			status: frozen ? "frozen" : "running",
+		};
+		if (frozen) view.chosenSeats = [...currentSelection];
+	}
+	return view;
+}
+
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -170,6 +246,7 @@ export type FullTableState = {
 	nomination?: NominationState;
 	nominationRequests?: NominationRequestState[];
 	timer?: ProjectedTimer;
+	pointing?: PointingView;
 };
 
 export type ProjectedParticipant = {
@@ -218,6 +295,7 @@ export type ProjectedTableView = {
 	nomination?: NominationState;
 	nominationRequests?: NominationRequestState[];
 	timer?: ProjectedTimer;
+	pointing?: PointingView;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -362,6 +440,24 @@ export function projectTableView(
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
 		...(state.timer ? { timer: { ...state.timer } } : {}),
+		...(state.pointing
+			? {
+					pointing: {
+						...state.pointing,
+						eligibleSeats: [...state.pointing.eligibleSeats],
+						points: state.pointing.points.map((point) => ({
+							...point,
+						})),
+						currentSelection: [...state.pointing.currentSelection],
+						...(state.pointing.countdown
+							? { countdown: { ...state.pointing.countdown } }
+							: {}),
+						...(state.pointing.chosenSeats
+							? { chosenSeats: [...state.pointing.chosenSeats] }
+							: {}),
+					},
+				}
+			: {}),
 	};
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;

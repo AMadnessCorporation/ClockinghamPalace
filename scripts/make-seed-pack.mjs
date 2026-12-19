@@ -226,7 +226,7 @@ const NIGHT_ORDER = {
 
 // Our own pack data; never taken from the downloaded official payload.
 const ROOMS = ["Tavern", "Orchard", "Mill", "Chapel"];
-const FLAGS = { spook: ["grimoire"] };
+const FLAGS = { spook: ["grimoire"], hero: ["pointing"] };
 
 const TYPES_BY_HASH = {
 	"9b206f30a66610e7a20afe9459743d2947f9c15772ace1dd7ac836af76fca086": {

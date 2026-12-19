@@ -3555,6 +3555,202 @@
 					max-width: calc(100% - 16px);
 				}
 			}
+			.pointing-center {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, -50%);
+				width: min(66%, 440px);
+				z-index: 6;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 8px;
+				text-align: center;
+				pointer-events: none;
+				color: #efe8f7;
+			}
+			.pointing-countdown-display {
+				display: grid;
+				place-items: center;
+				width: 112px;
+				height: 112px;
+				border-radius: 50%;
+				border: 4px solid #b48cff;
+				background: #181126;
+				color: #c9a8ff;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 52px;
+				font-weight: 700;
+				line-height: 1;
+				box-shadow: 0 0 0 10px rgba(180, 140, 255, 0.08);
+			}
+			.pointing-countdown-display[data-frozen="true"] {
+				font-size: 24px;
+				letter-spacing: 0.06em;
+			}
+			.pointing-current-selection {
+				font-size: 16px;
+				font-weight: 600;
+			}
+			.pointing-hint {
+				margin: 0;
+				font-size: 11px;
+				line-height: 1.35;
+				color: #b4a7c7;
+			}
+			.pointing-panel {
+				position: absolute;
+				right: 4px;
+				top: calc(50% - 40px);
+				z-index: 40;
+				width: 220px;
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 10px 12px;
+				border-radius: 12px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+				color: #efe8f7;
+				font-size: 12px;
+			}
+			.pointing-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 15px;
+				font-weight: 600;
+			}
+			.pointing-label {
+				display: block;
+				margin-bottom: 4px;
+				font-size: 11px;
+				color: #b4a7c7;
+			}
+			.pointing-eligible-row {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+			}
+			.pointing-eligible-toggle {
+				min-width: 44px;
+				min-height: 44px;
+				border-radius: 8px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #cbbfe0;
+				font-size: 12.5px;
+				font-weight: 600;
+				cursor: pointer;
+			}
+			.pointing-eligible-toggle.active {
+				background: #f0b45a;
+				border-color: #f0b45a;
+				color: #1b1326;
+			}
+			.pointing-actions {
+				display: flex;
+				gap: 6px;
+				justify-content: flex-end;
+				flex-wrap: wrap;
+			}
+			.pointing-button {
+				min-width: 44px;
+				min-height: 44px;
+				padding: 0 10px;
+				border-radius: 8px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 11.5px;
+				font-weight: 500;
+				cursor: pointer;
+			}
+			.pointing-button.primary {
+				background: #f0b45a;
+				border-color: #f0b45a;
+				color: #1b1326;
+				font-weight: 600;
+			}
+			.pointing-button:disabled {
+				opacity: 0.45;
+				cursor: not-allowed;
+			}
+			.pointing-chosen {
+				font-size: 12.5px;
+				font-weight: 600;
+				color: #f0b45a;
+			}
+			.pointing-x,
+			.pointing-hand {
+				position: absolute;
+				top: -7px;
+				right: -7px;
+				z-index: 5;
+				width: 30px;
+				height: 30px;
+				border-radius: 50%;
+				display: grid;
+				place-items: center;
+				pointer-events: none;
+				box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+			}
+			.pointing-x {
+				background: #120c1c;
+				border: 2px solid #f0b45a;
+				color: #efe8f7;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 15px;
+				font-weight: 800;
+				line-height: 1;
+			}
+			.pointing-hand {
+				background: #efe8f7;
+				border: 2px solid #f0b45a;
+				color: #120c1c;
+				line-height: 1;
+			}
+			.pointing-hand-icon {
+				width: 18px;
+				height: 18px;
+				fill: currentColor;
+				display: block;
+			}
+			@media (max-width: 768px) {
+				.pointing-center {
+					width: min(78%, 320px);
+				}
+				.pointing-countdown-display {
+					width: 88px;
+					height: 88px;
+					font-size: 40px;
+				}
+				.pointing-countdown-display[data-frozen="true"] {
+					font-size: 18px;
+				}
+				.pointing-current-selection {
+					font-size: 13px;
+				}
+				.pointing-panel {
+					position: fixed;
+					left: 8px;
+					right: 8px;
+					top: auto;
+					bottom: 70px;
+					width: auto;
+					display: grid;
+					grid-template-columns: 1fr 1fr;
+					gap: 6px 8px;
+					padding: 8px 10px;
+				}
+				.pointing-panel > .pointing-title,
+				.pointing-panel > .pointing-eligible,
+				.pointing-panel > .pointing-actions,
+				.pointing-panel > .pointing-chosen {
+					grid-column: 1 / -1;
+				}
+			}
 			.timer-display {
 				position: fixed;
 				right: 16px;

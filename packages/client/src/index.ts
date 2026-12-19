@@ -170,6 +170,24 @@ type TimerView = {
 	pauseDuringNominations: boolean;
 };
 
+type PointingCountdownView = {
+	durationMs: number;
+	startedAt: number;
+	endsAt: number;
+	remainingMs: number;
+	seconds: number;
+	status: "running" | "frozen";
+};
+
+type PointingView = {
+	eligibleSeats: number[];
+	points: Array<{ seatNumber: number; targetSeat: number }>;
+	currentSelection: number[];
+	startedBy: string;
+	countdown?: PointingCountdownView;
+	chosenSeats?: number[];
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -192,6 +210,7 @@ type PublicTableState = {
 	nomination?: NominationView;
 	nominationRequests?: NominationRequestView[];
 	timer?: TimerView;
+	pointing?: PointingView;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -389,6 +408,27 @@ function seatPlayerName(
 	return occupant?.name ?? `Seat ${seatNumber}`;
 }
 
+function pointingFrozen(pointing: PointingView): boolean {
+	const countdown = pointing.countdown;
+	if (!countdown) return false;
+	return countdown.status === "frozen" || Date.now() >= countdown.endsAt;
+}
+
+function pointingAngle(
+	seatNumber: number,
+	targetSeat: number,
+	seatCount: number,
+): number {
+	const step = (Math.PI * 2) / Math.max(1, seatCount);
+	const fromAngle = (seatNumber - 1) * step;
+	const toAngle = (targetSeat - 1) * step;
+	const dx = Math.sin(toAngle) - Math.sin(fromAngle);
+	const dy = -Math.cos(toAngle) + Math.cos(fromAngle);
+	if (dx === 0 && dy === 0) return 0;
+	const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+	return Math.round(angle * 100) / 100;
+}
+
 function handleNominationSeatPick(seatNumber: number): boolean {
 	if (!nominationPick) return false;
 	const pick = nominationPick;
@@ -562,7 +602,8 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 			editorState ||
 			reminderPickerSeat !== null ||
 			setupStep !== null ||
-			nightCardDialog !== null
+			nightCardDialog !== null ||
+			seatMenuSeat !== null
 		)
 			renderJoinedView();
 	} catch {
@@ -2627,6 +2668,14 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		close();
 		renderJoinedView();
 	};
+	const pointingCharacter = packCharacters.find(
+		(character) =>
+			character.flags?.includes("pointing") === true &&
+			character.id ===
+				current?.state.seats?.find(
+					(seat) => seat.seatNumber === seatNumber,
+				)?.character?.id,
+	);
 	if (current?.role === "player") {
 		const target = current.state.participants.find(
 			(participant) =>
@@ -2650,6 +2699,18 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			}),
 		);
 		return menu;
+	}
+	if (pointingCharacter && !current?.state.pointing) {
+		menu.append(
+			item(
+				`${pointingCharacter.name}: Choose player`,
+				"menu-pointing",
+				false,
+				() => {
+					act("pointing.open", {});
+				},
+			),
+		);
 	}
 	menu.append(
 		item("Nominate", "menu-nominate", false, () => {
@@ -5051,6 +5112,27 @@ function updateTimerDisplays(): void {
 	}
 }
 
+function updatePointingCountdownDisplays(): void {
+	for (const display of document.querySelectorAll<HTMLElement>(
+		'[data-testid="pointing-countdown-display"]',
+	)) {
+		const endsAt = Number(display.dataset.endsAt);
+		if (!Number.isFinite(endsAt)) continue;
+		if (Date.now() >= endsAt) {
+			if (display.dataset.frozen === "true") continue;
+			display.dataset.frozen = "true";
+			display.textContent = "FREEZE";
+			renderJoinedView();
+			return;
+		}
+		const seconds = Math.max(
+			1,
+			Math.ceil((endsAt - Date.now()) / 1000),
+		);
+		display.textContent = String(seconds);
+	}
+}
+
 function renderTimerDisplay(timer: TimerView): HTMLElement {
 	const display = el("div", "timer-display");
 	display.dataset.testid = "timer-display";
@@ -5230,6 +5312,145 @@ function attachHandDrag(
 		window.addEventListener("pointerup", onUp);
 		window.addEventListener("pointercancel", onCancel);
 	});
+}
+
+function renderPointingCenter(
+	state: PublicTableState,
+	pointing: PointingView,
+): HTMLElement {
+	const center = el("div", "pointing-center");
+	const frozen = pointingFrozen(pointing);
+	if (pointing.countdown) {
+		const display = el("div", "pointing-countdown-display");
+		display.dataset.testid = "pointing-countdown-display";
+		display.dataset.endsAt = String(pointing.countdown.endsAt);
+		if (frozen) {
+			display.dataset.frozen = "true";
+			display.textContent = "FREEZE";
+		} else {
+			const seconds = Math.max(
+				1,
+				Math.ceil((pointing.countdown.endsAt - Date.now()) / 1000),
+			);
+			display.textContent = String(seconds);
+		}
+		center.append(display);
+	}
+	const names = pointing.currentSelection.map((seatNumber) =>
+		seatPlayerName(state, seatNumber),
+	);
+	const selection = el(
+		"div",
+		"pointing-current-selection",
+		`Current selection: ${names.length > 0 ? names.join(", ") : "—"}`,
+	);
+	selection.dataset.testid = "pointing-current-selection";
+	center.append(
+		selection,
+		el(
+			"p",
+			"pointing-hint",
+			"Everyone sees this line. Click a token to point; change or withdraw until FREEZE.",
+		),
+	);
+	return center;
+}
+
+function renderPointingPanel(
+	state: PublicTableState,
+	pointing: PointingView,
+): HTMLElement {
+	const panel = el("section", "pointing-panel");
+	panel.dataset.testid = "pointing-panel";
+	panel.setAttribute("role", "dialog");
+	panel.setAttribute("aria-label", "Pointing");
+	panel.append(el("h2", "pointing-title", "Pointing"));
+	const button = (
+		label: string,
+		testid: string,
+		onClick: () => void,
+	): HTMLButtonElement => {
+		const node = el("button", "pointing-button", label);
+		node.type = "button";
+		node.dataset.testid = testid;
+		node.addEventListener("click", onClick);
+		return node;
+	};
+	const started = Boolean(pointing.countdown);
+	if (!started) {
+		const eligibility = el("div", "pointing-eligible");
+		eligibility.append(el("span", "pointing-label", "Eligible seats"));
+		const row = el("div", "pointing-eligible-row");
+		const seatedSeats = state.participants
+			.filter(
+				(participant) =>
+					participant.role === "player" &&
+					participant.seatNumber !== null,
+			)
+			.map((participant) => participant.seatNumber as number)
+			.sort((a, b) => a - b);
+		for (const seatNumber of seatedSeats) {
+			const eligible = pointing.eligibleSeats.includes(seatNumber);
+			const toggle = el(
+				"button",
+				eligible
+					? "pointing-eligible-toggle active"
+					: "pointing-eligible-toggle",
+				String(seatNumber),
+			);
+			toggle.type = "button";
+			toggle.dataset.testid = "pointing-eligible-toggle";
+			toggle.dataset.seat = String(seatNumber);
+			toggle.setAttribute("aria-pressed", eligible ? "true" : "false");
+			toggle.setAttribute(
+				"aria-label",
+				`Seat ${seatNumber} ${eligible ? "eligible" : "not eligible"}`,
+			);
+			toggle.addEventListener("click", () => {
+				const next = eligible
+					? pointing.eligibleSeats.filter(
+							(value) => value !== seatNumber,
+						)
+					: [...pointing.eligibleSeats, seatNumber].sort(
+							(a, b) => a - b,
+						);
+				if (next.length === 0) return;
+				sendCommand("pointing.eligible", { eligibleSeats: next });
+				renderJoinedView();
+			});
+			row.append(toggle);
+		}
+		eligibility.append(row);
+		panel.append(eligibility);
+	}
+	const actions = el("div", "pointing-actions");
+	const countdown = button("Countdown", "pointing-countdown", () => {
+		sendCommand("pointing.countdown", {});
+		renderJoinedView();
+	});
+	countdown.classList.add("primary");
+	countdown.disabled = started;
+	const close = button("Close", "pointing-close", () => {
+		sendCommand("pointing.close", {});
+		renderJoinedView();
+	});
+	actions.append(countdown, close);
+	panel.append(actions);
+	const frozen = pointingFrozen(pointing);
+	if (frozen) {
+		const chosen = pointing.chosenSeats ?? pointing.currentSelection;
+		const names = chosen.map((seatNumber) =>
+			seatPlayerName(state, seatNumber),
+		);
+		const chosenLine = el(
+			"div",
+			"pointing-chosen",
+			`Chosen player(s): ${names.length > 0 ? names.join(", ") : "—"}`,
+		);
+		chosenLine.dataset.testid = "pointing-chosen";
+		panel.append(chosenLine);
+	}
+	return panel;
 }
 
 function renderNominationClock(
@@ -5428,6 +5649,7 @@ function renderNominationRequest(
 function renderJoinedView(): void {
 	if (!current) return;
 	const state = current.state;
+	const pointing = state.pointing;
 	if (!state.nomination) {
 		if (nominationPick && nominationPick.kind !== "nominate") {
 			nominationPick = null;
@@ -5556,6 +5778,19 @@ function renderJoinedView(): void {
 		),
 	);
 	if (me.role === "storyteller") {
+		if (!pointing) {
+			const pointingButton = el(
+				"button",
+				"topbar-button",
+				"Pointing",
+			);
+			pointingButton.type = "button";
+			pointingButton.dataset.testid = "toolbar-pointing";
+			pointingButton.addEventListener("click", () => {
+				sendCommand("pointing.open", {});
+			});
+			right.append(pointingButton);
+		}
 		if (phase === "night") {
 			const dawn = el("button", "topbar-button", "Dawn");
 			dawn.type = "button";
@@ -5687,7 +5922,8 @@ function renderJoinedView(): void {
 	} else if (me.role === "spectator") {
 		prompt.append(el("h2", undefined, "Watching"));
 	}
-	board.append(prompt);
+	if (!pointing) board.append(prompt);
+	if (pointing) board.append(renderPointingCenter(state, pointing));
 	if (me.role === "player" && state.youAreAwake === true) {
 		const banner = el("div", "woke-banner", "You are a woke");
 		banner.dataset.testid = "woke-banner";
@@ -5731,6 +5967,22 @@ function renderJoinedView(): void {
 				});
 			} else if (me.role === "player" && occupant.name !== me.name) {
 				tile.addEventListener("click", () => {
+					if (
+						pointing &&
+						me.seatNumber !== null &&
+						pointing.eligibleSeats.includes(me.seatNumber) &&
+						!pointingFrozen(pointing)
+					) {
+						const mine = pointing.points.find(
+							(point) => point.seatNumber === me.seatNumber,
+						);
+						if (mine && mine.targetSeat === seatNumber) {
+							sendCommand("pointing.withdraw", {});
+						} else {
+							sendCommand("pointing.point", { targetSeat: seatNumber });
+						}
+						return;
+					}
 					if (playerNightPickMode && playerNightPanelOpen) {
 						const index = playerNightResponse.findIndex(
 							(chip) =>
@@ -5953,6 +6205,47 @@ function renderJoinedView(): void {
 				seat.append(tile);
 			}
 		}
+		if (pointing) {
+			const point = pointing.points.find(
+				(candidate) => candidate.seatNumber === seatNumber,
+			);
+			if (point) {
+				const hand = el("span", "pointing-hand");
+				hand.dataset.testid = "pointing-hand";
+				hand.dataset.targetSeat = String(point.targetSeat);
+				hand.style.transform = `rotate(${pointingAngle(seatNumber, point.targetSeat, state.seatCount)}deg)`;
+				hand.setAttribute("role", "img");
+				hand.setAttribute(
+					"aria-label",
+					`Pointing at ${seatPlayerName(state, point.targetSeat)}`,
+				);
+				const ns = "http://www.w3.org/2000/svg";
+				const svg = document.createElementNS(ns, "svg");
+				svg.setAttribute("viewBox", "0 0 24 24");
+				svg.setAttribute("aria-hidden", "true");
+				svg.setAttribute("focusable", "false");
+				svg.classList.add("pointing-hand-icon");
+				const finger = document.createElementNS(ns, "rect");
+				finger.setAttribute("x", "10.25");
+				finger.setAttribute("y", "2");
+				finger.setAttribute("width", "3.5");
+				finger.setAttribute("height", "11");
+				finger.setAttribute("rx", "1.75");
+				const palm = document.createElementNS(ns, "path");
+				palm.setAttribute(
+					"d",
+					"M10 9.5h5.5a3 3 0 0 1 3 3v3.5A5 5 0 0 1 13.5 21h-2.2a4.5 4.5 0 0 1-3.5-1.7l-3-3.9a1.6 1.6 0 0 1 2.3-2.1l2.9 2.2V9.5Z",
+				);
+				svg.append(finger, palm);
+				hand.append(svg);
+				seat.append(hand);
+			} else if (pointing.eligibleSeats.includes(seatNumber)) {
+				const mark = el("span", "pointing-x", "X");
+				mark.dataset.testid = "pointing-x";
+				mark.setAttribute("aria-label", "Has not pointed");
+				seat.append(mark);
+			}
+		}
 		if (seatData?.shrouded) {
 			const shroud = el("div", "shroud");
 			shroud.dataset.testid = "shroud";
@@ -6000,6 +6293,9 @@ function renderJoinedView(): void {
 	view.append(renderRightPanel(state, me));
 	if (me.role === "storyteller" && state.nomination) {
 		board.append(renderNominationPanel(state));
+	}
+	if (me.role === "storyteller" && pointing) {
+		board.append(renderPointingPanel(state, pointing));
 	}
 	if (me.role === "storyteller") {
 		const requests = state.nominationRequests ?? [];
@@ -6617,6 +6913,7 @@ async function boot(): Promise<void> {
 	window.setInterval(() => {
 		updateRequestCountdowns();
 		updateTimerDisplays();
+		updatePointingCountdownDisplays();
 	}, 250);
 	window.setInterval(updateTextFades, 1000);
 	document.addEventListener("keydown", (event) => {
