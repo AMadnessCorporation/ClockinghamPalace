@@ -76,6 +76,7 @@ describe("repo workspaces and build", () => {
 	});
 
 	it("host prints a clear message and exits on an older Node instead of crashing on node:sqlite", () => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 		const dir = mkdtempSync(join(tmpdir(), "old-node-"));
 		try {
 			const preload = join(dir, "old-node.mjs");

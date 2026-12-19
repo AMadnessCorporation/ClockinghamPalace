@@ -1,13 +1,12 @@
 import { spawn } from "node:child_process";
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,21 +92,9 @@ function runVitest(
 	});
 }
 
-async function withMockRolesServer(fn: (url: string) => Promise<void>) {
-	const server = createServer((_req, res) => {
-		res.writeHead(200, { "content-type": "application/json" });
-		res.end("[]");
-	});
-	await new Promise<void>((resolveListen) => {
-		server.listen(0, "127.0.0.1", () => resolveListen());
-	});
-	const { port } = server.address() as AddressInfo;
-	try {
-		await fn(`http://127.0.0.1:${port}/roles.json`);
-	} finally {
-		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-	}
-}
+const rolesAvailable =
+	Boolean(process.env.OFFICIAL_ROLES_URL) ||
+	existsSync(resolve(root, ".env"));
 
 describe("seed-pack test skip", () => {
 	it("skips the seed tests with a clear reason when OFFICIAL_ROLES_URL is not set", async () => {
@@ -132,15 +119,17 @@ describe("seed-pack test skip", () => {
 		expect(report.numPendingTests).toBe(report.numTotalTests);
 	});
 
-	it("runs the seed tests when OFFICIAL_ROLES_URL is set", async () => {
-		await withMockRolesServer(async (url) => {
-			const { report } = await runVitest([seedTest], {
+	it.skipIf(!rolesAvailable)(
+		"runs and passes the seed tests when OFFICIAL_ROLES_URL is set",
+		async () => {
+			const { status, report } = await runVitest([seedTest], {
 				...process.env,
-				OFFICIAL_ROLES_URL: url,
 			});
 
+			expect(status).toBe(0);
 			expect(report.numTotalTests).toBeGreaterThan(0);
+			expect(report.numFailedTests).toBe(0);
 			expect(report.numPendingTests).toBe(0);
-		});
-	});
+		},
+	);
 });
