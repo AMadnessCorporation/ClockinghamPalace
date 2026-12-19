@@ -626,6 +626,15 @@
 				hyphens: none;
 				text-wrap: balance;
 			}
+			.seat-token[data-testid="token-own"] .seat-character {
+				font-size: clamp(6px, 18cqw, 11px);
+				line-height: 1;
+				letter-spacing: -0.02em;
+				white-space: nowrap;
+				word-break: normal;
+				overflow-wrap: normal;
+				hyphens: none;
+			}
 			.seat-token.has-character.team-innocent {
 				border-color: #6ea8ff;
 			}
@@ -886,6 +895,14 @@
 			}
 			.token-remove {
 				min-height: 44px;
+			}
+			.notify-player-toggle {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				min-height: 32px;
+				font-size: 12.5px;
+				color: #efe8f7;
 			}
 			.character-picker {
 				flex: 1 1 auto;
@@ -1265,6 +1282,11 @@
 				font-weight: 600;
 				color: #efe8f7;
 			}
+			.setup-seat-ack {
+				font-size: 11px;
+				font-weight: 600;
+				color: #8fd19e;
+			}
 			.setup-seat-select {
 				grid-column: span 2;
 				min-width: 0;
@@ -1493,6 +1515,31 @@
 				background: #0e0917;
 				border-left: 1px solid #241a35;
 				overflow: hidden;
+			}
+			.your-character {
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				padding: 10px 12px;
+				border-radius: 10px;
+				border: 1px solid #3a2c52;
+				background: #181124;
+			}
+			.your-character h2 {
+				margin: 0;
+				font-size: 12px;
+				font-weight: 500;
+				color: #cbbfe0;
+			}
+			.your-character-name {
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 16px;
+				color: #efe8f7;
+			}
+			.your-character-alignment {
+				font-size: 12px;
+				font-weight: 600;
+				color: #efe8f7;
 			}
 			.right-panel-header {
 				display: flex;

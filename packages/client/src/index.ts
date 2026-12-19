@@ -57,10 +57,15 @@ type Reminder = {
 	effects?: Record<string, unknown>;
 };
 
+type SeatNotice =
+	| { kind: "character"; character: CharacterToken }
+	| { kind: "alignment"; alignment: "good" | "evil" | null };
+
 type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	acknowledged?: boolean;
 	reminders?: Reminder[];
 	shrouded?: boolean;
 	alignment?: "good" | "evil";
@@ -77,6 +82,9 @@ type PublicTableState = {
 	gameStarted?: boolean;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	distributed?: boolean;
+	seatingLocked?: boolean;
+	notice?: SeatNotice;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -1010,21 +1018,28 @@ function assignTokenToSeat(
 	seatNumber: number,
 	slot: "official" | "shown",
 	token: CharacterToken,
+	notify: boolean | null = null,
 ): void {
 	const seatData = current?.state.seats?.find(
 		(seat) => seat.seatNumber === seatNumber,
 	);
 	const official = seatData?.character;
 	const shown = seatData?.shownCharacter ?? official;
+	const notifyPayload = notify === null ? {} : { notify };
 	if (slot === "official") {
 		if (official && shown && shown.id !== official.id) {
 			sendCommand("character.assign", {
 				seatNumber,
 				character: token,
 				shownCharacter: shown,
+				...notifyPayload,
 			});
 		} else {
-			sendCommand("character.assign", { seatNumber, character: token });
+			sendCommand("character.assign", {
+				seatNumber,
+				character: token,
+				...notifyPayload,
+			});
 		}
 		return;
 	}
@@ -1033,10 +1048,24 @@ function assignTokenToSeat(
 			seatNumber,
 			character: official,
 			shownCharacter: token,
+			...notifyPayload,
 		});
 	} else {
-		sendCommand("character.assign", { seatNumber, character: token });
+		sendCommand("character.assign", {
+			seatNumber,
+			character: token,
+			...notifyPayload,
+		});
 	}
+}
+
+function notifyToggle(): { label: HTMLLabelElement; input: HTMLInputElement } {
+	const label = el("label", "notify-player-toggle");
+	const input = document.createElement("input");
+	input.type = "checkbox";
+	input.dataset.testid = "notify-player";
+	label.append(input, document.createTextNode(" Notify player"));
+	return { label, input };
 }
 
 function slugify(name: string): string {
@@ -1212,9 +1241,35 @@ function renderCharacterReference(state: PublicTableState): HTMLElement {
 	return reference;
 }
 
-function renderRightPanel(state: PublicTableState): HTMLElement {
+function renderRightPanel(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement {
 	const panel = el("aside", "right-panel");
 	panel.dataset.testid = "right-panel";
+	if (me.role === "player" && me.seatNumber !== null) {
+		const ownSeat = state.seats?.find(
+			(seat) => seat.seatNumber === me.seatNumber,
+		);
+		if (ownSeat?.shownCharacter) {
+			const card = el("section", "your-character");
+			card.dataset.testid = "your-character";
+			card.append(
+				el("h2", undefined, "Your character"),
+				el("strong", "your-character-name", ownSeat.shownCharacter.name),
+			);
+			if (ownSeat.alignment) {
+				card.append(
+					el(
+						"span",
+						`your-character-alignment team-${ownSeat.shownCharacter.type}`,
+						ownSeat.alignment === "good" ? "Good" : "Evil",
+					),
+				);
+			}
+			panel.append(card);
+		}
+	}
 	const header = el("div", "right-panel-header");
 	const tabs = el("div", "right-panel-tabs");
 	const tabButton = (label: string, tab: "characters" | "night-order") => {
@@ -1515,6 +1570,7 @@ function seatTokenElement(
 		`seat-token has-character team-${character.type}`,
 	);
 	token.dataset.testid = testid;
+	token.dataset.characterId = character.id;
 	token.append(el("span", "seat-character", character.name));
 	if (onClick) {
 		token.classList.add("clickable");
@@ -1635,6 +1691,9 @@ function renderAlignmentPicker(seatNumber: number): HTMLElement {
 	const header = el("div", "token-editor-header");
 	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
 	picker.append(header);
+	const notify =
+		current?.state.distributed === true ? notifyToggle() : null;
+	if (notify) picker.append(notify.label);
 	const option = (
 		label: string,
 		testid: string,
@@ -1644,7 +1703,11 @@ function renderAlignmentPicker(seatNumber: number): HTMLElement {
 		button.type = "button";
 		button.dataset.testid = testid;
 		button.addEventListener("click", () => {
-			sendCommand("alignment.set", { seatNumber, alignment });
+			sendCommand("alignment.set", {
+				seatNumber,
+				alignment,
+				...(notify ? { notify: notify.input.checked } : {}),
+			});
 			alignmentPickerSeat = null;
 			renderJoinedView();
 		});
@@ -1656,6 +1719,50 @@ function renderAlignmentPicker(seatNumber: number): HTMLElement {
 		option("Clear", "alignment-clear", null),
 	);
 	overlay.append(picker);
+	return overlay;
+}
+
+function renderCharacterReveal(character: CharacterToken): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor character-reveal");
+	dialog.dataset.testid = "character-reveal";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Your character");
+	dialog.append(
+		el("h2", undefined, "Your character"),
+		el("strong", "character-reveal-name", character.name),
+	);
+	const acknowledge = el("button", "primary", "Acknowledge");
+	acknowledge.type = "button";
+	acknowledge.dataset.testid = "acknowledge-character";
+	acknowledge.addEventListener("click", () =>
+		sendCommand("character.acknowledge", {}),
+	);
+	dialog.append(acknowledge);
+	overlay.append(dialog);
+	return overlay;
+}
+
+function renderChangeNotice(notice: SeatNotice): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor change-notice");
+	dialog.dataset.testid = "change-notice";
+	dialog.setAttribute("role", "dialog");
+	const text =
+		notice.kind === "character"
+			? `The storyteller changed your character to ${notice.character.name}.`
+			: notice.alignment === null
+				? "The storyteller cleared your alignment."
+				: `The storyteller changed your alignment to ${notice.alignment === "good" ? "Good" : "Evil"}.`;
+	dialog.append(el("p", undefined, text));
+	const dismiss = el("button", "primary", "Got it");
+	dismiss.type = "button";
+	dismiss.dataset.testid = "dismiss-notice";
+	dismiss.addEventListener("click", () =>
+		sendCommand("character.acknowledge", {}),
+	);
+	dialog.append(dismiss);
+	overlay.append(dialog);
 	return overlay;
 }
 
@@ -1869,6 +1976,9 @@ function renderTokenEditor(
 		slotButton("shown", "Shown", shown),
 	);
 	editor.append(slots);
+	const notify =
+		current?.state.distributed === true ? notifyToggle() : null;
+	if (notify) editor.append(notify.label);
 
 	const remove = el("button", "secondary token-remove", "Remove tokens");
 	remove.type = "button";
@@ -1891,7 +2001,12 @@ function renderTokenEditor(
 			option.dataset.testid = "character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => {
-				assignTokenToSeat(seatNumber, activeSlot, character);
+				assignTokenToSeat(
+					seatNumber,
+					activeSlot,
+					character,
+					notify ? notify.input.checked : null,
+				);
 			});
 			options.append(option);
 		}
@@ -1926,11 +2041,16 @@ function renderTokenEditor(
 	add.addEventListener("click", () => {
 		const name = nameInput.value.trim();
 		if (!name) return;
-		assignTokenToSeat(seatNumber, activeSlot, {
-			id: slugify(name),
-			name,
-			type: typeSelect.value,
-		});
+		assignTokenToSeat(
+			seatNumber,
+			activeSlot,
+			{
+				id: slugify(name),
+				name,
+				type: typeSelect.value,
+			},
+			notify ? notify.input.checked : null,
+		);
 	});
 	offPack.append(nameInput, typeSelect, add);
 	editor.append(offPack);
@@ -2027,7 +2147,17 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		shuffle.type = "button";
 		shuffle.dataset.testid = "seat-editor-shuffle";
 		shuffle.addEventListener("click", () => sendCommand("seat.shuffle", {}));
-		header.append(add, shuffle);
+		const seatingLock = el(
+			"button",
+			"secondary",
+			state.seatingLocked === true ? "Unlock seating" : "Lock seating",
+		);
+		seatingLock.type = "button";
+		seatingLock.dataset.testid = "seat-editor-seating-lock";
+		seatingLock.addEventListener("click", () =>
+			sendCommand("seating.set", { locked: state.seatingLocked !== true }),
+		);
+		header.append(add, shuffle, seatingLock);
 		editor.append(header);
 		const list = el("div", "seat-editor-rows");
 		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
@@ -2332,7 +2462,12 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 	draw.type = "button";
 	draw.dataset.testid = "draw-randomly";
 	draw.addEventListener("click", () => sendCommand("bag.draw", {}));
-	actions.append(draw);
+	const distribute = el("button", "primary", "Distribute characters");
+	distribute.type = "button";
+	distribute.dataset.testid = "distribute-characters";
+	distribute.disabled = state.distributed === true;
+	distribute.addEventListener("click", () => sendCommand("distribute", {}));
+	actions.append(draw, distribute);
 	main.append(actions);
 
 	const seats = el("section", "setup-seats");
@@ -2473,14 +2608,20 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 				shownCharacter: toCharacterToken(chosen),
 			});
 		});
-		row.append(
+		const rowChildren = [
 			el("span", "setup-seat-number", String(seatNumber)),
 			el("span", "setup-seat-player", occupant?.name ?? ""),
 			officialText,
 			shownText,
 			officialSelect,
 			shownSelect,
-		);
+		];
+		if (seatData?.acknowledged === true) {
+			const ack = el("span", "setup-seat-ack", "Acknowledged");
+			ack.dataset.testid = "setup-seat-ack";
+			rowChildren.push(ack);
+		}
+		row.append(...rowChildren);
 		seatsList.append(row);
 	}
 	seats.append(seatsList);
@@ -2979,6 +3120,9 @@ function renderJoinedView(): void {
 			if (me.role === "storyteller") {
 				appendStorytellerTokens(tile, seatNumber, seatData);
 			}
+			if (isMine && me.role === "player" && seatData?.shownCharacter) {
+				tile.append(seatTokenElement("token-own", seatData.shownCharacter));
+			}
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.dataset.testid = "seat-nameplate";
 			nameplate.append(el("span", "seat-name", occupant.name));
@@ -3009,11 +3153,15 @@ function renderJoinedView(): void {
 			}
 			seat.append(tile);
 		} else {
-			const content = [
-				el("span", "seat-label", `Seat ${seatNumber}`),
-				el("span", "seat-claim", "click to claim"),
-			];
-			if (me.role === "player") {
+			const lockedForPlayer =
+				me.role === "player" && state.seatingLocked === true;
+			const content = lockedForPlayer
+				? [el("span", "seat-label", `Seat ${seatNumber}`)]
+				: [
+						el("span", "seat-label", `Seat ${seatNumber}`),
+						el("span", "seat-claim", "click to claim"),
+					];
+			if (me.role === "player" && state.seatingLocked !== true) {
 				const tile = el("button", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
 				tile.dataset.action = "claim";
@@ -3063,7 +3211,7 @@ function renderJoinedView(): void {
 		seatElements.push(seat);
 	}
 	view.append(board);
-	view.append(renderRightPanel(state));
+	view.append(renderRightPanel(state, me));
 
 	if (me.role === "storyteller") {
 		if (reminderPopupSeat !== null) {
@@ -3113,6 +3261,16 @@ function renderJoinedView(): void {
 	}
 	if (undoAction !== null && me.role === "storyteller") {
 		view.append(renderUndoConfirm(undoAction));
+	}
+	if (me.role === "player") {
+		const ownSeat =
+			me.seatNumber !== null
+				? state.seats?.find((seat) => seat.seatNumber === me.seatNumber)
+				: undefined;
+		if (ownSeat?.shownCharacter && ownSeat.acknowledged !== true) {
+			view.append(renderCharacterReveal(ownSeat.shownCharacter));
+		}
+		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());

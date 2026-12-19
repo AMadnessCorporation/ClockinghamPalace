@@ -51,6 +51,10 @@ export type TableParticipantState = {
 	seatNumber: number | null;
 };
 
+export type SeatNotice =
+	| { kind: "character"; character: CharacterToken }
+	| { kind: "alignment"; alignment: Alignment | null };
+
 export type SetupState = {
 	bag: CharacterToken[];
 	bluffs: Array<CharacterToken | null>;
@@ -72,6 +76,10 @@ export type FullTableState = {
 	seatShrouds?: Map<number, SeatShroudState>;
 	seatAlignments?: Map<number, Alignment>;
 	setup?: SetupState;
+	distributed?: boolean;
+	seatingLocked?: boolean;
+	seatAcknowledgements?: Map<number, boolean>;
+	seatNotices?: Map<number, SeatNotice>;
 };
 
 export type ProjectedParticipant = {
@@ -85,6 +93,7 @@ export type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	acknowledged?: true;
 	reminders?: SeatReminder[];
 	shrouded?: boolean;
 	alignment?: Alignment;
@@ -99,11 +108,14 @@ export type ProjectedTableView = {
 	seatCount: number;
 	phase: Phase;
 	gameStarted: boolean;
+	distributed: boolean;
+	seatingLocked: boolean;
 	participants: ProjectedParticipant[];
 	seats: ProjectedSeat[];
 	setup?: SetupState;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	notice?: SeatNotice;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -124,10 +136,17 @@ function cloneReminder(reminder: SeatReminder): SeatReminder {
 	};
 }
 
+function cloneNotice(notice: SeatNotice): SeatNotice {
+	return notice.kind === "character"
+		? { kind: "character", character: cloneToken(notice.character) }
+		: { kind: "alignment", alignment: notice.alignment };
+}
+
 export function projectTableView(
 	state: FullTableState,
 	viewer: Viewer,
 ): ProjectedTableView {
+	const distributed = state.distributed === true;
 	const seats: ProjectedSeat[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const assignment = state.seatTokens.get(seatNumber);
@@ -135,6 +154,22 @@ export function projectTableView(
 		if (viewer.role !== "storyteller") {
 			const seat: ProjectedSeat = { seatNumber };
 			if (shroud?.published === true) seat.shrouded = true;
+			if (
+				distributed &&
+				viewer.role === "player" &&
+				viewer.seatNumber === seatNumber
+			) {
+				if (assignment) {
+					seat.shownCharacter = cloneToken(
+						assignment.shownToken ?? assignment.officialToken,
+					);
+				}
+				if (state.seatAcknowledgements?.get(seatNumber) === true) {
+					seat.acknowledged = true;
+				}
+				const alignment = state.seatAlignments?.get(seatNumber);
+				if (alignment) seat.alignment = alignment;
+			}
 			seats.push(seat);
 			continue;
 		}
@@ -144,6 +179,9 @@ export function projectTableView(
 			seat.shownCharacter = cloneToken(
 				assignment.shownToken ?? assignment.officialToken,
 			);
+		}
+		if (state.seatAcknowledgements?.get(seatNumber) === true) {
+			seat.acknowledged = true;
 		}
 		const reminders = state.seatReminders?.get(seatNumber);
 		if (reminders && reminders.length > 0) {
@@ -165,6 +203,8 @@ export function projectTableView(
 		seatCount: state.seatCount,
 		phase: state.phase ?? "day",
 		gameStarted: state.gameStarted ?? false,
+		distributed,
+		seatingLocked: state.seatingLocked === true,
 		locked: state.locked ?? false,
 		participants: state.participants
 			.filter((p) => viewer.role === "storyteller" || p.role !== "spectator")
@@ -179,6 +219,14 @@ export function projectTableView(
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
 	};
+	if (
+		distributed &&
+		viewer.role === "player" &&
+		typeof viewer.seatNumber === "number"
+	) {
+		const notice = state.seatNotices?.get(viewer.seatNumber);
+		if (notice) view.notice = cloneNotice(notice);
+	}
 	if (viewer.role === "storyteller" && state.setup) {
 		view.setup = {
 			bag: state.setup.bag.map(cloneToken),
