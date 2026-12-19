@@ -466,26 +466,39 @@ function tableViewFor(token: string) {
 				? { ...participant, peerId: connected.peerId, room: connected.room }
 				: participant;
 		}),
-		conversations: [...conversations.values()].map((conversation) => ({
-			id: conversation.id,
-			members: conversation.members
-				.map((seatId) => knownParticipants.get(seatId))
-				.filter(
-					(member): member is ChatParticipant =>
-						Boolean(member) && member?.role !== "spectator",
-				)
-				.map((member) => ({
-					name: member.name,
-					role: member.role,
-					seatNumber: member.seatNumber,
-				})),
-			current: session ? conversation.members.includes(session.seatId) : false,
-			...(session &&
-			session.role === "spectator" &&
-			conversation.listeners.has(session.seatId)
-				? { listening: true }
-				: {}),
-		})),
+		conversations: [...conversations.values()]
+			.filter((conversation) => {
+				const hasStoryteller = conversation.members.some(
+					(seatId) =>
+						knownParticipants.get(seatId)?.role === "storyteller",
+				);
+				return (
+					!hasStoryteller ||
+					Boolean(session && conversation.members.includes(session.seatId))
+				);
+			})
+			.map((conversation) => ({
+				id: conversation.id,
+				members: conversation.members
+					.map((seatId) => knownParticipants.get(seatId))
+					.filter(
+						(member): member is ChatParticipant =>
+							Boolean(member) && member?.role !== "spectator",
+					)
+					.map((member) => ({
+						name: member.name,
+						role: member.role,
+						seatNumber: member.seatNumber,
+					})),
+				current: session
+					? conversation.members.includes(session.seatId)
+					: false,
+				...(session &&
+				session.role === "spectator" &&
+				conversation.listeners.has(session.seatId)
+					? { listening: true }
+					: {}),
+			})),
 		requests: session
 			? chatRequests
 					.filter(
@@ -631,17 +644,31 @@ function createChatRequest(fromSeatId: string, toSeatId: string): void {
 }
 
 function acceptChatRequest(request: ChatRequest): void {
-	const requesterConversation = conversationOfSeat(request.from);
-	const targetConversation = conversationOfSeat(request.to);
-	const conversation =
-		requesterConversation ??
-		targetConversation ?? {
+	const requester = knownParticipants.get(request.from);
+	const target = knownParticipants.get(request.to);
+	const isStorytellerChat =
+		requester?.role === "storyteller" || target?.role === "storyteller";
+	let conversation: ChatConversation;
+	if (isStorytellerChat) {
+		conversation = {
 			id: nextChatId("conv"),
 			members: [],
 			listeners: new Set<string>(),
 		};
-	if (!conversations.has(conversation.id)) {
 		conversations.set(conversation.id, conversation);
+	} else {
+		const requesterConversation = conversationOfSeat(request.from);
+		const targetConversation = conversationOfSeat(request.to);
+		conversation =
+			requesterConversation ??
+			targetConversation ?? {
+				id: nextChatId("conv"),
+				members: [],
+				listeners: new Set<string>(),
+			};
+		if (!conversations.has(conversation.id)) {
+			conversations.set(conversation.id, conversation);
+		}
 	}
 	removeRequestsWhere(
 		(candidate) =>
@@ -679,6 +706,7 @@ function joinConversation(seatId: string, conversationId: string): boolean {
 	const conversation = conversations.get(conversationId);
 	if (!conversation) return false;
 	moveMemberToConversation(conversation, seatId);
+	conversation.listeners.clear();
 	return true;
 }
 
