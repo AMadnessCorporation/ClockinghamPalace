@@ -20,7 +20,7 @@ Night interactions follow the official app's messaging model: storytellers compo
 1. **Wake:** storyteller wakes one or more seats from the seat menu, night order tab, or shortcut. Storytellers see an eye icon on woken seats.
 2. **Compose:** clicking a woken seat opens its night card; selecting multiple seats composes one entry for all of them.
    - **Header:** `Wake` + recipient chips, with a `+` button to add more recipients to the same card.
-   - **Night reminder line (gold):** the current character's night reminder text from the script with keywords highlighted.
+   - **Night reminder line (gold):** the current character's reminder labels from the pack (`reminders` and `globalReminders`, if any) with keywords highlighted, never the character's ability text; omitted when none apply.
    - **Drunk/poisoned warning (red):** shown automatically under the reminder line whenever a reminder token on that seat carries a drunk or poisoned tag. Never blocks sending.
    - **History:** `Sent` and `Received` rows showing earlier messages and replies.
    - **New message row:** ordered chips built by clicking icons/cards, with a trash button to clear.
