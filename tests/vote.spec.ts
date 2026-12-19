@@ -1887,7 +1887,10 @@ test.describe("M1d.4 secret vote and exile mode", () => {
 				seatLocator(rae.page, 4).getByTestId("seat-vote-count"),
 			).toHaveText("2");
 			await expect(
-				seatLocator(rae.page, 5).getByTestId("seat-vote-x"),
+				seatLocator(rae.page, 5).getByTestId("seat-vote-count"),
+			).toHaveText("3");
+			await expect(
+				seatLocator(rae.page, 2).getByTestId("seat-vote-x"),
 			).toBeVisible();
 
 			const inesNoms = nominationFrames(ines.capture).filter(
