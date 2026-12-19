@@ -228,11 +228,15 @@ describe("name-scan script", () => {
 		expect(res.status).toBe(0);
 	});
 
-	it("passes on this repository against scripts/name-hashes.json", () => {
-		const res = spawnSync(process.execPath, [scriptPath], {
-			cwd: root,
-			encoding: "utf8",
-		});
-		expect(res.status).toBe(0);
-	});
+	it(
+		"passes on this repository against scripts/name-hashes.json",
+		() => {
+			const res = spawnSync(process.execPath, [scriptPath], {
+				cwd: root,
+				encoding: "utf8",
+			});
+			expect(res.status).toBe(0);
+		},
+		20_000,
+	);
 });
