@@ -4,6 +4,6 @@
 	"type": "module",
 	"main": "dist/index.js",
 	"scripts": {
-		"build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/index.html','dist/index.html')\""
+		"build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');fs.copyFileSync('src/index.html','dist/index.html');fs.cpSync('src/fonts','dist/fonts',{recursive:true})\""
 	}
 }

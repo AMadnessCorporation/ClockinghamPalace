@@ -155,6 +155,24 @@ test.describe("M0.2 host serves client", () => {
 		}
 	});
 
+	test("serves bundled local Inter and Space Grotesk fonts with font/woff2", async () => {
+		const host = await startHost();
+		try {
+			for (const fontPath of [
+				"/fonts/inter-latin-wght-normal.woff2",
+				"/fonts/space-grotesk-latin-wght-normal.woff2",
+			]) {
+				const res = await fetch(`${host.url}${fontPath}`);
+				expect(res.status).toBe(200);
+				expect(res.headers.get("content-type")).toBe("font/woff2");
+				const buf = await res.arrayBuffer();
+				expect(buf.byteLength).toBeGreaterThan(10_000);
+			}
+		} finally {
+			await host.stop();
+		}
+	});
+
 	test("returns 404 for missing client assets", async () => {
 		const host = await startHost();
 		try {

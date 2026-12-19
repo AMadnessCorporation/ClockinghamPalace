@@ -4,7 +4,7 @@ All game content lives in content packs: characters, optional hook modules, toke
 
 ## Seed pack: Issues Arising
 
-V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Travellers. It ships with M1 so the table core can be developed and tested end to end.
+V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Drifters. It ships with M1 so the table core can be developed and tested end to end.
 
 - Ability mechanics match standard introductory play using our type names and character names; reminder labels match (e.g., `"Is the Alcoholic"`).
 - Default tokens are drawn in code from the character's name and team color until community art is contributed (never AI-generated).
@@ -16,7 +16,7 @@ V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Trav
 - **Stranger (4):** Majordomo, Alcoholic, Introvert, Angel
 - **Henchman (4):** Toxin Mixer, Spook, Adulterer, Aristocrat
 - **Boss Monster (1):** Devil
-- **Traveller (5):** Paper Pusher, Bandit, Cowboy, Escape Hatch, Poboy
+- **Drifter (5):** Paper Pusher, Bandit, Cowboy, Escape Hatch, Poboy
 
 ## Character type names
 
@@ -28,7 +28,7 @@ Our software and seed pack use our own character type names everywhere in the UI
 | Stranger | good | `stranger` |
 | Henchman | evil | `henchman` |
 | Boss Monster | evil | `boss-monster` |
-| Traveller | either | `traveller` |
+| Drifter | either | `drifter` |
 
 - **Import compatibility:** the importer hashes each incoming type key (case-insensitive) and looks it up against SHA-256 hashes of both our ids and official community type ids, so scripts written in either vocabulary load seamlessly without storing official names in the repo.
 - **Export compatibility:** because hashes are one-way, the host keeps the original type keys from an imported script with the table and writes them back on export. Packs written in our own format export with our own ids.
@@ -86,7 +86,7 @@ V1 ships with Issues Arising plus any pack copied into `PACKS_DIR`. In-app scrip
   2. Installed pack character with matching normalized id (ignoring case, spaces, hyphens and underscores).
   3. Installed pack character whose stand-in SHA-256 hash matches the normalized id.
   4. Placeholder token showing the raw id, with a storyteller warning.
-- **Image caching:** the host downloads referenced token images once (supporting 1-icon, 2-icon alignment-flip, and 3-icon Traveller lists), stores them with the table, and serves them locally so client CSP stays strict and transfers keep them. Failed downloads fall back to drawn tokens with a warning.
+- **Image caching:** the host downloads referenced token images once (supporting 1-icon, 2-icon alignment-flip, and 3-icon Drifter lists), stores them with the table, and serves them locally so client CSP stays strict and transfers keep them. Failed downloads fall back to drawn tokens with a warning.
 - **Schema and special flags:** validates against standard script limits (5–201 entries, field lengths, teams, flags) while still loading slightly malformed scripts with warnings. Bag flags (`bag-disabled`, `bag-duplicate`, `evil-duplicate`, `good-duplicate`) display as non-enforced bag notes; supported flags map to built-in features (pointing, ghost-votes, distribute-roles, `open-eyes`, signal types, hidden votes, vote multipliers, replace-character, public reminders); unknown flags import as data-only with a warning.
 
 ## Tooling

@@ -20,9 +20,9 @@ Each conformance test is a scenario file specifying seating, characters, scripte
 | `surviving-dead-boss` | player shown dead on the board who is still woken for night picks |
 | `execution-without-death` | storyteller ending a vote without a death |
 | `nomination-trigger-innocent` | storyteller executing the nominator mid-nomination and ending nominations |
-| `vote-weight-travellers` | triple and negative vote multipliers in the tally |
-| `dead-only-voting-traveller` | changed threshold and voting eligibility |
-| `seat-swapping-traveller` | reordering seats mid-game |
+| `vote-weight-drifters` | triple and negative vote multipliers in the tally |
+| `dead-only-voting-drifter` | changed threshold and voting eligibility |
+| `seat-swapping-drifter` | reordering seats mid-game |
 
 ## UI scenarios
 
