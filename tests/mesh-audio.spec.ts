@@ -174,6 +174,21 @@ test.describe("M0.8 mesh audio", () => {
 			await pageB.getByRole("button", { name: /^join$/i }).click();
 			await expect(pageB.getByTestId("join-screen")).toBeHidden();
 
+			for (const [page, seatNumber] of [
+				[pageA, 1],
+				[pageB, 2],
+			] as const) {
+				await page
+					.locator(`[data-testid="seat"][data-seat="${seatNumber}"]`)
+					.getByRole("button")
+					.click();
+				await expect(
+					page.locator(
+						`[data-testid="seat"][data-seat="${seatNumber}"]`,
+					),
+				).toHaveAttribute("data-occupied", "true");
+			}
+
 			// Both browsers establish a connected audio-only WebRTC peer and exchange real Opus audio
 			for (const page of [pageA, pageB]) {
 				await expect(page.getByTestId("voice-panel")).toHaveAttribute(
@@ -251,14 +266,17 @@ test.describe("M0.8 mesh audio", () => {
 			await expect(muteButton).toHaveAttribute("aria-pressed", "false");
 			expect((await readCommsDiagnostics(pageA)).muted).toBe(false);
 
-			// Claiming a seat triggers a table UI re-render without interrupting remote audio playback
+			// Moving to another seat triggers a table UI re-render without interrupting remote audio playback
 			await pageA
-				.locator('[data-testid="seat"][data-seat="1"]')
+				.locator('[data-testid="seat"][data-seat="3"]')
 				.getByRole("button")
 				.click();
 			await expect(
-				pageA.locator('[data-testid="seat"][data-seat="1"]'),
+				pageA.locator('[data-testid="seat"][data-seat="3"]'),
 			).toHaveAttribute("data-occupied", "true");
+			await expect(
+				pageA.locator('[data-testid="seat"][data-seat="1"]'),
+			).toHaveAttribute("data-occupied", "false");
 			await expect(pageA.getByTestId("remote-audio")).toHaveCount(1);
 			const afterRender = await readCommsDiagnostics(pageA);
 			expect(afterRender.peers[0]?.connectionState).toBe("connected");
@@ -300,6 +318,13 @@ test.describe("M0.8 mesh audio", () => {
 			await speaker.getByLabel(/display name/i).fill("Ines");
 			await speaker.getByRole("button", { name: /^join$/i }).click();
 			await expect(speaker.getByTestId("join-screen")).toBeHidden();
+			await speaker
+				.locator('[data-testid="seat"][data-seat="1"]')
+				.getByRole("button")
+				.click();
+			await expect(
+				speaker.locator('[data-testid="seat"][data-seat="1"]'),
+			).toHaveAttribute("data-occupied", "true");
 
 			await listener.goto(host.joinUrl);
 			await listener.getByLabel(/display name/i).fill("Teo");

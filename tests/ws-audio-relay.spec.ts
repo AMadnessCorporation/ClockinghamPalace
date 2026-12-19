@@ -63,6 +63,7 @@ type WsPeer = {
 async function connectWsPeer(
 	host: { url: string; tableId: string },
 	name: string,
+	seatNumber?: number,
 ): Promise<WsPeer> {
 	const res = await fetch(
 		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,
@@ -74,6 +75,20 @@ async function connectWsPeer(
 	);
 	expect(res.ok).toBe(true);
 	const body = (await res.json()) as { token: string };
+	if (seatNumber !== undefined) {
+		const claim = await fetch(
+			`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/seats/claim`,
+			{
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${body.token}`,
+				},
+				body: JSON.stringify({ seatNumber }),
+			},
+		);
+		expect(claim.ok).toBe(true);
+	}
 	const wsUrl = host.url.replace(/^http/, "ws");
 	const ws = new WebSocket(
 		`${wsUrl}/api/tables/${encodeURIComponent(host.tableId)}/ws`,
@@ -142,6 +157,14 @@ function disableWebCodecsScript(): void {
 	delete g.AudioData;
 }
 
+async function claimSeat(page: Page, seatNumber: number): Promise<void> {
+	const seat = page.locator(
+		`[data-testid="seat"][data-seat="${seatNumber}"]`,
+	);
+	await seat.getByRole("button").click();
+	await expect(seat).toHaveAttribute("data-occupied", "true");
+}
+
 test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -156,8 +179,8 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 		let peerOtherTable: WsPeer | null = null;
 
 		try {
-			peerA = await connectWsPeer(host1, "Ines");
-			peerB = await connectWsPeer(host1, "Teo");
+			peerA = await connectWsPeer(host1, "Ines", 1);
+			peerB = await connectWsPeer(host1, "Teo", 2);
 			peerC = await connectWsPeer(host1, "Nora");
 			peerOtherTable = await connectWsPeer(host2, "Bram");
 
@@ -286,11 +309,13 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 			await pageA.getByLabel(/display name/i).fill("Ines");
 			await pageA.getByRole("button", { name: /^join$/i }).click();
 			await expect(pageA.getByTestId("join-screen")).toBeHidden();
+			await claimSeat(pageA, 1);
 
 			await pageB.goto(host.joinUrl);
 			await pageB.getByLabel(/display name/i).fill("Teo");
 			await pageB.getByRole("button", { name: /^join$/i }).click();
 			await expect(pageB.getByTestId("join-screen")).toBeHidden();
+			await claimSeat(pageB, 2);
 
 			// Both browsers fall back to WS relay and exchange audio frames
 			for (const page of [pageA, pageB]) {
@@ -409,11 +434,13 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 			await pageA.getByLabel(/display name/i).fill("Ines");
 			await pageA.getByRole("button", { name: /^join$/i }).click();
 			await expect(pageA.getByTestId("join-screen")).toBeHidden();
+			await claimSeat(pageA, 1);
 
 			await pageB.goto(host.joinUrl);
 			await pageB.getByLabel(/display name/i).fill("Teo");
 			await pageB.getByRole("button", { name: /^join$/i }).click();
 			await expect(pageB.getByTestId("join-screen")).toBeHidden();
+			await claimSeat(pageB, 2);
 
 			for (const page of [pageA, pageB]) {
 				await expect
@@ -474,6 +501,7 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 			await speaker.getByLabel(/display name/i).fill("Ines");
 			await speaker.getByRole("button", { name: /^join$/i }).click();
 			await expect(speaker.getByTestId("join-screen")).toBeHidden();
+			await claimSeat(speaker, 1);
 
 			await listener.goto(host.joinUrl);
 			await listener.getByLabel(/display name/i).fill("Teo");
