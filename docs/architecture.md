@@ -55,9 +55,9 @@ The engine uses a small set of defaults from standard play; the rest is referenc
 - **Reference type counts (Innocent / Stranger / Henchman / Boss Monster):**
   - 5: 3/0/1/1 · 6: 3/1/1/1 · 7: 5/0/1/1 · 8: 5/1/1/1 · 9: 5/2/1/1
   - 10: 7/0/2/1 · 11: 7/1/2/1 · 12: 7/2/2/1 · 13: 9/0/3/1 · 14: 9/1/3/1 · 15: 9/2/3/1
-  - Over 15 players: extra seats are Travellers. Counts are shown for reference only and never enforced.
+  - Over 15 players: extra seats are Drifters. Counts are shown for reference only and never enforced.
 - **First-night evil info:** standard at 7+ players (Henchmen learn each other and the Boss Monster; Boss Monster learns Henchmen and 3 not-in-play good bluffs). Steps stay in the night order at every player count so the storyteller chooses whether to run them.
-- **Core mechanics:** character and alignment are independent; dead players get one ghost vote; living players nominate once and can be nominated once per day; votes sweep clockwise from the nominee's left ending on the nominee; execution requires at least half of living players (rounded up) and strictly more than earlier nominees; Travellers join/leave mid-game and are exiled by half of all players (dead included).
+- **Core mechanics:** character and alignment are independent; dead players get one ghost vote; living players nominate once and can be nominated once per day; votes sweep clockwise from the nominee's left ending on the nominee; execution requires at least half of living players (rounded up) and strictly more than earlier nominees; Drifters join/leave mid-game and are exiled by half of all players (dead included).
 
 ### Required table capabilities
 

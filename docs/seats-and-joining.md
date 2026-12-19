@@ -10,7 +10,7 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
 4. **Unique names:** display names are unique at the table, case-insensitively. Taken names show an inline error with no automatic suffixes. Players can rename themselves in Settings, and storytellers can rename anyone.
 5. **Claiming a seat:** new joiners start unseated in the town square and can hear everyone. Empty seats show chair art and "Seat N, click to claim". Clicking claims the seat immediately (first click wins on contention). Claiming can optionally show a one-line code of conduct to accept (storyteller-configurable). Players can move to another empty seat until seating locks (automatically on Distribute). Storytellers can drag players between seats, add/remove up to 20 seats, shuffle, or seat someone directly.
 6. **Reconnecting and reclaiming:** claiming a seat stores the seat token in browser storage for that address, so refreshes return straight to the seat. On a new device or cleared browser, the player clicks their seat and chooses **This is me**; storyteller approval transfers the seat and invalidates the old token.
-7. **Late joiners:** after seating locks, newcomers join unseated as spectators. The storyteller can seat them as a Traveller or in place of a departed player.
+7. **Late joiners:** after seating locks, newcomers join unseated as spectators. The storyteller can seat them as a Drifter or in place of a departed player.
 8. **Co-storytellers:** a storyteller can promote any participant (with confirmation), and co-storytellers can step down to a seat or spectator.
 
 ## Board layout
@@ -26,7 +26,7 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
   - Dimmed tile = player is in a private conversation, room or storyteller visit (not the town square).
   - Offline = marked on tile; cleared only when the storyteller presses "Clear empty seats" (after 5 minutes offline), never automatically.
 - **Hover actions:** hovering another player's token reveals icons to request a private chat or send a whisper.
-- **Center:** script emblem, living/total player count (Travellers counted separately), vote count, expected team breakdown (standard reference counts for non-Travellers, never adjusted for setup modifiers, hidden outside 5–15), and phase display with start time. During a vote, the center holds only the two clock hands.
+- **Center:** script emblem, living/total player count (Drifters counted separately), vote count, expected team breakdown (standard reference counts for non-Drifters, never adjusted for setup modifiers, hidden outside 5–15), and phase display with start time. During a vote, the center holds only the two clock hands.
 - **Top-left:** one fixed tile per storyteller.
 - **Left edge:** Voice tab (requests with countdowns, conversations, rooms), collapsed Players list (all storytellers, players and spectators), and Text tab.
 - **Right edge:** Character tab (short list + full sheet with jinxes and house-rule notes) and expandable Night order tab (First night / Other nights, showing true holders for storytellers and personal guesses for players).

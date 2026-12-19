@@ -8,7 +8,7 @@ Storytellers run the game through manual table operations. The software never ad
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
 - Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived token in the bag and setting the true token at assignment.
 - Storytellers pick three Boss Monster bluffs here or later from any characters.
-- Travellers pick from the Traveller list; the storyteller sets their alignment privately.
+- Drifters pick from the Drifter list; the storyteller sets their alignment privately.
 
 ## Assigning characters
 
@@ -37,7 +37,7 @@ Storytellers run the game through manual table operations. The software never ad
 - **Vote modifiers and overrides:** reminders with a vote-multiplier flag (e.g., `3` or `-1`) adjust that seat's count while placed. Storytellers can change thresholds, change who may vote, or correct counts by hand.
 - **Marking for execution:** **Mark** (or storyteller `Space`) marks the nominee "about to die" and ends the vote; the day's highest count and nominee are shown (ties mark nobody; storyteller decides). Only the current day's nominations are shown; no long-term vote history is stored. Storytellers can execute or kill at any time.
 - **Secret votes:** when the script includes a character with the secret-vote flag, the storyteller's vote panel shows a **Secret vote** toggle. While enabled, players see the clock hand sweep with no raised hands, no vote badges and no tally; storytellers and grimoire-access spectators still see both. Dead players' ghost tokens are removed at end of day rather than after each vote.
-- **Exile mode:** uses the same screen for Travellers; any player (alive or dead) may support, dead players do not spend ghost tokens, and threshold is half of all players.
+- **Exile mode:** uses the same screen for Drifters; any player (alive or dead) may support, dead players do not spend ghost tokens, and threshold is half of all players.
 
 ## Pointing countdown
 
@@ -70,7 +70,7 @@ Separate from the grimoire reveal (can be shown before, during or after it, and 
 | Stranger | light blue |
 | Henchman | red |
 | Boss Monster | red |
-| Traveller | split blue and red |
+| Drifter | split blue and red |
 | Storyteller-side rule characters (V2) | gold |
 
 Themes may adjust shades, not this color mapping.

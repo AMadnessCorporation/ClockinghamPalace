@@ -240,4 +240,35 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 			}
 		});
 	}
+
+	test("storyteller Copy join link button stays unsquished at mobile width", async ({
+		page,
+	}) => {
+		const viewport = { width: 390, height: 844 };
+		await page.setViewportSize(viewport);
+		const host = await startHost({ name: "Thornfield", seats: 12 });
+		try {
+			await page.goto(host.hostUrl);
+			await page.getByLabel(/display name/i).fill("Rae");
+			await page.getByRole("button", { name: /join as storyteller/i }).click();
+			await expect(page.getByTestId("join-screen")).toBeHidden();
+
+			const copyButton = page.getByRole("button", { name: /copy join link/i });
+			await expect(copyButton).toBeVisible();
+			const box = await copyButton.boundingBox();
+			expect(box).not.toBeNull();
+			if (box) {
+				expect(box.height).toBeGreaterThanOrEqual(44);
+				expect(box.height).toBeLessThanOrEqual(52);
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+			}
+			const clipped = await copyButton.evaluate(
+				(el) => el.scrollWidth > el.clientWidth + 1,
+			);
+			expect(clipped).toBe(false);
+		} finally {
+			await host.stop();
+		}
+	});
 });
