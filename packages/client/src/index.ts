@@ -1885,11 +1885,6 @@ function renderConversationNodes(state: PublicTableState): HTMLElement[] {
 				conversation.members.map((member) => member.name).join(", "),
 			),
 		);
-		if (conversation.current === true) {
-			row.append(
-				el("span", "conversation-current-label", "you are here"),
-			);
-		}
 		row.addEventListener("click", () => {
 			if (current?.role === "storyteller") {
 				sendChat("join", { conversationId: conversation.id });
@@ -1933,31 +1928,7 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	header.append(hide);
 	panel.append(header);
 
-	const inConversation =
-		state.conversations?.some(
-			(conversation) => conversation.current === true,
-		) ?? false;
 	const myRoom = me.room ?? "square";
-	if (!inConversation && myRoom === "square") {
-		const square = el("div", "square-card");
-		square.dataset.testid = "square-card";
-		if ((state.phase ?? "day") === "night") {
-			square.append(
-				el("strong", undefined, "Night"),
-				el(
-					"span",
-					undefined,
-					"Everyone in the town square still hears you. Cameras are off.",
-				),
-			);
-		} else {
-			square.append(
-				el("strong", undefined, "You're in the town square"),
-				el("span", undefined, "Everyone in the square hears you"),
-			);
-		}
-		panel.append(square);
-	}
 
 	if (audioSnapshot.hasMic) {
 		const mute = el(
@@ -2276,11 +2247,6 @@ function renderCharacterReference(state: PublicTableState): HTMLElement {
 	const header = el("div", "character-reference-header");
 	header.append(
 		el("h2", "character-reference-title", state.scriptName),
-		el(
-			"p",
-			"character-reference-hint",
-			"Scroll for every type, then Drifters",
-		),
 	);
 	reference.append(header);
 	const list = el("div", "character-reference-list");
@@ -3792,13 +3758,6 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		el("p", "muted", `Standard for ${state.seatCount} (reference only)`),
 	);
 	main.append(counts);
-	main.append(
-		el(
-			"p",
-			"muted",
-			"Duplicates and characters off the script are allowed.",
-		),
-	);
 
 	const bluffSection = el("section", "setup-bluffs");
 	bluffSection.append(el("h3", undefined, "Boss Monster bluffs"));
@@ -5714,7 +5673,7 @@ function renderPointingCenter(
 		el(
 			"p",
 			"pointing-hint",
-			"Everyone sees this line. Click a token to point; change or withdraw until FREEZE.",
+			"Click a token to point; change or withdraw until FREEZE.",
 		),
 	);
 	return center;
@@ -6047,14 +6006,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 		sendCommand("nomination.no-nominator", { enabled: checkbox.checked });
 	});
 	checkLabel.append(checkbox, document.createTextNode("No nominator"));
-	panel.append(
-		checkLabel,
-		el(
-			"p",
-			"nomination-hint nomination-check-hint",
-			"Hides the short hand, for nominations opened by an ability or for exiles.",
-		),
-	);
+	panel.append(checkLabel);
 	const addToggle = (
 		labelText: string,
 		testid: string,
@@ -6125,14 +6077,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 		renderJoinedView();
 	});
 	actions.append(countdown, close);
-	panel.append(
-		actions,
-		el(
-			"p",
-			"nomination-hint",
-			"Drag either clock hand to another seat to fix a misclick. Both lock when the countdown starts.",
-		),
-	);
+	panel.append(actions);
 	return panel;
 }
 
@@ -7511,20 +7456,6 @@ function renderJoinedViewInner(): void {
 		view.append(renderGhostVotesPanel(ghostVotesSeat));
 	}
 	if (nominationsOpen) view.append(renderNominationsPanel(state));
-	if (
-		me.role === "player" &&
-		state.nomination?.locked === true &&
-		me.seatNumber !== null &&
-		isPhoneViewport()
-	) {
-		const hint = el(
-			"div",
-			"vote-hint",
-			"Tap your token, or use Hand up and Hand down to raise or lower your hand. It locks when the clock hand reaches you.",
-		);
-		hint.dataset.testid = "vote-hint";
-		view.append(hint);
-	}
 	if (
 		me.role === "player" &&
 		state.nomination?.locked === true &&
