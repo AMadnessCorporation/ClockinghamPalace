@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
 	type Browser,
 	type BrowserContext,
@@ -263,6 +265,41 @@ async function sendCardFromStoryteller(
 
 function slotText(box: { x: number; y: number; width: number; height: number }) {
 	return `${box.x},${box.y},${box.width},${box.height}`;
+}
+
+async function placeToken(
+	page: Page,
+	seatNumber: number,
+	characterId: string,
+): Promise<void> {
+	const menu = await openSeatMenu(page, seatNumber);
+	await menu.getByTestId("menu-change-character").click();
+	const editor = page.getByTestId("token-editor");
+	await expect(editor).toBeVisible();
+	await editor
+		.locator(
+			`[data-testid="character-option"][data-character-id="${characterId}"]`,
+		)
+		.click();
+	await page.getByTestId("close-token-editor").click();
+	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+}
+
+function packAbilities(): string[] {
+	const dir = join(root, "packs", "issues-arising", "characters");
+	return readdirSync(dir)
+		.filter((file) => file.endsWith(".json"))
+		.map((file) => {
+			const character = JSON.parse(
+				readFileSync(join(dir, file), "utf8"),
+			) as { ability?: unknown };
+			return typeof character.ability === "string" ? character.ability : "";
+		})
+		.filter((ability) => ability.length > 0);
+}
+
+function squash(text: string): string {
+	return text.replace(/\s+/g, " ").trim();
 }
 
 test.describe("M1c.3 player replies and card history", () => {
@@ -1079,6 +1116,98 @@ test.describe("M1c.3 player replies and card history", () => {
 			await inesContext?.close();
 			await teoContext?.close();
 			await soraContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("leak check: a player's received card and history never contain any character's ability text", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let raeContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		try {
+			await apiJoinClaim(host, "Juno", 2);
+			await apiJoinClaim(host, "Bram", 4);
+			const rae = await joinStorytellerWithCapture(browser, host);
+			raeContext = rae.context;
+			const ines = await joinPlayerWithCapture(
+				browser,
+				host,
+				"Ines",
+				1,
+				DESKTOP,
+			);
+			inesContext = ines.context;
+
+			await placeToken(rae.page, 1, "clairvoyant");
+			await rae.page.keyboard.press("n");
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(rae.page, 1);
+			const mark = ines.capture.wsFrames.length;
+			await sendCardFromStoryteller(rae.page, 1, {
+				heading: "use-your-ability",
+			});
+
+			const panel = ines.page.getByTestId("player-night-card");
+			await expect(panel).toBeVisible();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "night-card.open").length)
+				.toBe(1);
+			await replyButton(panel, "got-it").click();
+			await panel.getByTestId("player-night-send").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "night-card.reply").length)
+				.toBe(1);
+			await expect(panel).toHaveCount(0);
+			await ines.page.keyboard.press("n");
+			await expect(panel).toBeVisible();
+			await expect(panel.getByTestId("player-night-received")).toBeVisible();
+			await expect(panel.getByTestId("player-night-sent")).toBeVisible();
+
+			const panelText = squash(await panel.innerText());
+			for (const ability of packAbilities()) {
+				expect(
+					panelText,
+					`player card must not show ability: ${ability}`,
+				).not.toContain(squash(ability));
+			}
+			await expect(panel.getByTestId("night-reminder")).toHaveCount(0);
+
+			for (const raw of ines.capture.wsFrames.slice(mark)) {
+				const view = parseMessage(raw)?.view as
+					| { nightCards?: unknown }
+					| undefined;
+				if (!view || view.nightCards === undefined) continue;
+				const cardsText = squash(JSON.stringify(view.nightCards));
+				for (const ability of packAbilities()) {
+					expect(cardsText).not.toContain(squash(ability));
+				}
+			}
+
+			const inesToken = await readStoredToken(ines.page);
+			const session = (await (
+				await fetch(`${host.url}/api/tables/${host.tableId}/session`, {
+					headers: { Authorization: `Bearer ${inesToken}` },
+				})
+			).json()) as { table?: { nightCards?: unknown } };
+			expect(session.table?.nightCards).toBeDefined();
+			const sessionCardsText = squash(
+				JSON.stringify(session.table?.nightCards),
+			);
+			for (const ability of packAbilities()) {
+				expect(sessionCardsText).not.toContain(squash(ability));
+			}
+
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			await raeContext?.close();
+			await inesContext?.close();
 			await host.stop();
 		}
 	});
