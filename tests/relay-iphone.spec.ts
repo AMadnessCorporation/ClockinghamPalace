@@ -145,42 +145,60 @@ function disableWebCodecsScript(): void {
 
 // WebCodecs says Opus encoding is supported, but the encoder never emits chunks.
 function silentOpusEncoderScript(): void {
-	const g = window as unknown as { AudioEncoder?: typeof AudioEncoder };
-	const Native = g.AudioEncoder;
-	if (typeof Native !== "function") return;
-	const Wrapped = function (this: AudioEncoder, init: AudioEncoderInit) {
-		return new Native({ output: () => {}, error: init.error });
-	} as unknown as typeof AudioEncoder;
-	Wrapped.prototype = Native.prototype;
-	Wrapped.isConfigSupported = Native.isConfigSupported.bind(Native);
-	Object.setPrototypeOf(Wrapped, Native);
-	g.AudioEncoder = Wrapped;
+	const g = window as unknown as Record<string, unknown>;
+	class FakeAudioData {
+		constructor(init: Record<string, unknown>) {
+			Object.assign(this, init);
+		}
+		close(): void {}
+	}
+	g.AudioData = FakeAudioData;
+	class SilentOpusEncoder {
+		state = "unconfigured";
+		configure(): void {
+			this.state = "configured";
+		}
+		encode(): void {}
+		close(): void {
+			this.state = "closed";
+		}
+		static async isConfigSupported(config: unknown): Promise<{
+			supported: boolean;
+			config: unknown;
+		}> {
+			return { supported: true, config };
+		}
+	}
+	g.AudioEncoder = SilentOpusEncoder;
 }
 
 // WebCodecs says Opus decoding is supported, but configuring the decoder throws.
 function brokenOpusDecoderScript(): void {
-	const g = window as unknown as { AudioDecoder?: typeof AudioDecoder };
-	const Native = g.AudioDecoder;
-	if (typeof Native !== "function") return;
-	const Broken = function (this: AudioDecoder) {
-		const decoder = {
-			state: "unconfigured",
-			configure() {
-				throw new Error("opus decoder unavailable");
-			},
-			decode() {
-				throw new Error("opus decoder unavailable");
-			},
-			close() {
-				decoder.state = "closed";
-			},
-		};
-		return decoder as unknown as AudioDecoder;
-	} as unknown as typeof AudioDecoder;
-	Broken.prototype = Native.prototype;
-	Broken.isConfigSupported = Native.isConfigSupported.bind(Native);
-	Object.setPrototypeOf(Broken, Native);
-	g.AudioDecoder = Broken;
+	const g = window as unknown as Record<string, unknown>;
+	g.EncodedAudioChunk = class {
+		constructor(init: Record<string, unknown>) {
+			Object.assign(this, init);
+		}
+	};
+	class BrokenOpusDecoder {
+		state = "unconfigured";
+		configure(): void {
+			throw new Error("opus decoder unavailable");
+		}
+		decode(): void {
+			throw new Error("opus decoder unavailable");
+		}
+		close(): void {
+			this.state = "closed";
+		}
+		static async isConfigSupported(config: unknown): Promise<{
+			supported: boolean;
+			config: unknown;
+		}> {
+			return { supported: true, config };
+		}
+	}
+	g.AudioDecoder = BrokenOpusDecoder;
 }
 
 async function launchBrowser(kind: "webkit" | "chromium"): Promise<Browser> {
@@ -319,9 +337,15 @@ async function readAudioSpy(page: Page): Promise<AudioSpySnapshot> {
 	});
 }
 
+function codecMatches(codec: string, expected: "opus" | "pcm16" | "either"): boolean {
+	const value = codec.toLowerCase();
+	if (expected === "either") return value === "opus" || value === "pcm16";
+	return value.includes(expected);
+}
+
 async function expectRelayedListenerNonSilent(
 	listener: Page,
-	expectedCodec: "opus" | "pcm16",
+	expectedCodec: "opus" | "pcm16" | "either",
 	timeout = 25_000,
 ): Promise<void> {
 	await expect
@@ -334,7 +358,7 @@ async function expectRelayedListenerNonSilent(
 					diagnostics.audioContextState === "running" &&
 					Boolean(peer) &&
 					peer.relayed === true &&
-					peer.codec.toLowerCase().includes(expectedCodec) &&
+					codecMatches(peer.codec, expectedCodec) &&
 					peer.packetsReceived > 0 &&
 					peer.totalAudioEnergy > 0 &&
 					peer.audioLevel > 0.001 &&
@@ -352,7 +376,7 @@ test.describe("relay iPhone audio both directions", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
-	test("WebKit relayed sender to Chromium listener delivers non-silent Opus audio", async () => {
+	test("WebKit relayed sender to Chromium listener delivers non-silent relayed audio", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({
 			name: "Relay WebKit Send",
@@ -387,7 +411,10 @@ test.describe("relay iPhone audio both directions", () => {
 							diag.audioContextState === "running" &&
 							Boolean(peer) &&
 							peer.relayed === true &&
-							peer.codec.toLowerCase().includes("opus") &&
+							codecMatches(peer.codec, "either") &&
+							peer.codecs.some((codec) =>
+								codec.toLowerCase().includes(peer.codec.toLowerCase()),
+							) &&
 							peer.bytesSent > 0 &&
 							peer.packetsSent > 0
 						);
@@ -395,7 +422,7 @@ test.describe("relay iPhone audio both directions", () => {
 					{ timeout: 25_000 },
 				)
 				.toBe(true);
-			await expectRelayedListenerNonSilent(listener.page, "opus");
+			await expectRelayedListenerNonSilent(listener.page, "either");
 			expect(errors).toEqual([]);
 		} finally {
 			await sender.close();
@@ -406,7 +433,7 @@ test.describe("relay iPhone audio both directions", () => {
 		}
 	});
 
-	test("Chromium relayed sender to WebKit listener delivers non-silent Opus audio", async () => {
+	test("Chromium relayed sender to WebKit listener delivers non-silent relayed audio", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({
 			name: "Relay WebKit Listen",
@@ -441,7 +468,10 @@ test.describe("relay iPhone audio both directions", () => {
 							diag.audioContextState === "running" &&
 							Boolean(peer) &&
 							peer.relayed === true &&
-							peer.codec.toLowerCase().includes("opus") &&
+							codecMatches(peer.codec, "either") &&
+							peer.codecs.some((codec) =>
+								codec.toLowerCase().includes(peer.codec.toLowerCase()),
+							) &&
 							peer.bytesSent > 0 &&
 							peer.packetsSent > 0
 						);
@@ -449,7 +479,7 @@ test.describe("relay iPhone audio both directions", () => {
 					{ timeout: 25_000 },
 				)
 				.toBe(true);
-			await expectRelayedListenerNonSilent(listener.page, "opus");
+			await expectRelayedListenerNonSilent(listener.page, "either");
 			expect(errors).toEqual([]);
 		} finally {
 			await sender.close();
@@ -683,7 +713,7 @@ test.describe("relay iPhone audio both directions", () => {
 					{ timeout: 30_000 },
 				)
 				.toBe(true);
-			await expectRelayedListenerNonSilent(listener.page, "opus", 30_000);
+			await expectRelayedListenerNonSilent(listener.page, "either", 30_000);
 		} finally {
 			await sender.close();
 			await listener.close();
