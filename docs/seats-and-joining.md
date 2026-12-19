@@ -31,7 +31,7 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
 - **Top-left:** one fixed tile per storyteller.
 - **Left edge:** Voice tab (requests with countdowns, conversations, rooms) and Text tab; in V2 a Regulars tab is added. The list of who is at the table is not here; it lives in the Users overlay.
 - **Right edge:** one tab with a Characters / Night order toggle. Characters is the character reference from the seed pack grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows First night / Other nights, with true holders for storytellers and personal guesses for players. On phones both become bottom-tab sheets.
-- **Users overlay:** opened with `U` or a button, covering the board: the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts; spectators are listed to storytellers only.
+- **Users overlay:** opened with `U` or a button, covering the board: the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts; spectators appear only in the Users overlay.
 - **Personal board:** each player can place private guessed character tokens, reminders and shrouds on any seat.
 
 ## Responsive layout and phones

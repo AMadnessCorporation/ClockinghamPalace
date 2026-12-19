@@ -2552,8 +2552,8 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	const groups: Array<[string, string, PublicParticipant["role"]]> = [
 		["storytellers", "Storytellers", "storyteller"],
 		["players", "Players", "player"],
+		["spectators", "Spectators", "spectator"],
 	];
-	if (storyteller) groups.push(["spectators", "Spectators", "spectator"]);
 	for (const [key, label, role] of groups) {
 		const members = state.participants.filter(
 			(participant) => participant.role === role,
@@ -2572,15 +2572,6 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		}
 		group.append(chips);
 		overlay.append(group);
-	}
-	if (!storyteller) {
-		overlay.append(
-			el(
-				"p",
-				"users-note",
-				"Spectators are listed here for storytellers only.",
-			),
-		);
 	}
 	return overlay;
 }

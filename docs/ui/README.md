@@ -52,7 +52,7 @@ Characters reference. The right edge is one tab with a Characters / Night order 
 
 Picture: `users-overlay.png`
 
-Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators are listed to storytellers only.
+Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators appear only in the Users overlay.
 
 ## Player in a private conversation
 
