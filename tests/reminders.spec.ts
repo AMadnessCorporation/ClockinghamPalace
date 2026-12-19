@@ -56,6 +56,27 @@ type CapturedTraffic = {
 	errors: string[];
 };
 
+// The script reference is public to every role (Characters and Night order tabs).
+function withoutScriptReference(bodies: string[]): string {
+	return bodies
+		.filter((body) => {
+			try {
+				const parsed = JSON.parse(body) as {
+					characters?: Array<{ ability?: unknown }>;
+				};
+				return !(
+					Array.isArray(parsed.characters) &&
+					parsed.characters.some(
+						(character) => typeof character.ability === "string",
+					)
+				);
+			} catch {
+				return true;
+			}
+		})
+		.join("\n");
+}
+
 function attachCapture(page: Page): CapturedTraffic {
 	const capture: CapturedTraffic = {
 		wsFrames: [],
@@ -575,7 +596,7 @@ test.describe("M1a.4 reminders", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`stack-${viewport.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 
 				const addCommands = ackedCommands(st.capture, "reminder.add");
@@ -867,14 +888,14 @@ test.describe("M1a.4 reminders", () => {
 				await entry.page.waitForTimeout(100);
 
 				const domText = (
-					await entry.page.getByTestId("table").innerText()
+					await entry.page.getByTestId("board").innerText()
 				).toLowerCase();
 				for (const term of terms) {
 					expect(domText, `DOM leaked ${term}`).not.toContain(term);
 				}
 				const wire = [
 					...entry.capture.wsFrames,
-					...entry.capture.apiBodies,
+					withoutScriptReference(entry.capture.apiBodies),
 				]
 					.join("\n")
 					.toLowerCase();
@@ -901,7 +922,7 @@ test.describe("M1a.4 reminders", () => {
 				.toBeGreaterThan(beforeReload);
 			await reloaded.page.waitForTimeout(100);
 			const reloadedDom = (
-				await reloaded.page.getByTestId("table").innerText()
+				await reloaded.page.getByTestId("board").innerText()
 			).toLowerCase();
 			for (const term of terms) {
 				expect(reloadedDom, `reloaded DOM leaked ${term}`).not.toContain(
@@ -910,7 +931,7 @@ test.describe("M1a.4 reminders", () => {
 			}
 			const reloadedWire = [
 				...reloaded.capture.wsFrames,
-				...reloaded.capture.apiBodies,
+				withoutScriptReference(reloaded.capture.apiBodies),
 			]
 				.join("\n")
 				.toLowerCase();

@@ -529,6 +529,26 @@
 			.vote-speed-label {
 				white-space: nowrap;
 			}
+			.toolbar-more-menu {
+				position: fixed;
+				top: 60px;
+				right: 14px;
+				z-index: 70;
+				display: flex;
+				flex-direction: column;
+				gap: 2px;
+				min-width: 180px;
+				max-height: calc(100vh - 80px);
+				overflow-y: auto;
+				padding: 6px;
+				border-radius: 10px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.toolbar-more-menu .topbar-button {
+				width: 100%;
+			}
 
 			.board {
 				grid-column: 2;
@@ -565,7 +585,7 @@
 				width: 56px;
 				height: 56px;
 				border-radius: 10px;
-				border: 2px solid #f0b45a;
+				border: 2px solid #8a7bd8;
 				background: #1b1330;
 				display: grid;
 				place-items: center;
@@ -583,6 +603,12 @@
 			.storyteller-role {
 				font-size: 9.5px;
 				color: #b4a7c7;
+			}
+			.board[data-phase="day"] .storyteller-name {
+				color: var(--board-onboard-heading);
+			}
+			.board[data-phase="day"] .storyteller-role {
+				color: var(--board-onboard-subline);
 			}
 			.ellipse {
 				position: absolute;
@@ -1060,6 +1086,7 @@
 				top: 0;
 				align-items: center;
 				justify-content: center;
+				gap: 4px;
 				min-height: 0;
 				padding: 2px 7px;
 				border-radius: 8px;
@@ -1072,6 +1099,27 @@
 				white-space: nowrap;
 				pointer-events: none;
 			}
+			.reminder-source-initials {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 14px;
+				height: 14px;
+				flex: 0 0 14px;
+				border-radius: 999px;
+				background: #3a2c52;
+				color: #efe8f7;
+				font-size: 7px;
+				font-weight: 700;
+				line-height: 1;
+			}
+			.reminder-source-name {
+				display: none;
+				font-size: 8px;
+				font-weight: 500;
+				line-height: 1;
+				color: #b9a8d1;
+			}
 			.reminder-chip.custom {
 				border-style: dashed;
 				font-style: italic;
@@ -1083,6 +1131,22 @@
 				.seat:hover .reminder-stack .reminder-chip,
 				.seat.reminder-open .reminder-stack .reminder-chip {
 					display: inline-flex;
+					flex-direction: column;
+					gap: 1px;
+				}
+				.seat:hover .reminder-stack .reminder-chip .reminder-source-initials,
+				.seat.reminder-open
+					.reminder-stack
+					.reminder-chip
+					.reminder-source-initials {
+					display: none;
+				}
+				.seat:hover .reminder-stack .reminder-chip .reminder-source-name,
+				.seat.reminder-open
+					.reminder-stack
+					.reminder-chip
+					.reminder-source-name {
+					display: block;
 				}
 				.seat.reminder-open .reminder-stack .reminder-chip {
 					pointer-events: auto;
@@ -1118,6 +1182,17 @@
 				transform: none;
 				pointer-events: auto;
 			}
+			@media (max-width: 768px) {
+				.reminder-popup {
+					left: 8px;
+					right: 8px;
+					top: auto;
+					bottom: 8px;
+					transform: none;
+					min-width: 0;
+					max-height: calc(100% - 16px);
+				}
+			}
 			.reminder-picker-overlay {
 				position: fixed;
 				inset: 0;
@@ -1152,6 +1227,21 @@
 				font-size: 18px;
 			}
 			.reminder-options {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+			.reminder-picker-group {
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
+			.reminder-picker-group-name {
+				font-size: 12px;
+				font-weight: 600;
+				color: #efe8f7;
+			}
+			.reminder-picker-group-options {
 				display: flex;
 				flex-wrap: wrap;
 				gap: 6px;
@@ -2432,7 +2522,8 @@
 				font-size: 11px;
 				line-height: 1.15;
 				white-space: normal;
-				overflow-wrap: anywhere;
+				overflow-wrap: normal;
+				word-break: normal;
 			}
 			.night-card-heading-row {
 				display: grid;
@@ -2450,6 +2541,8 @@
 				line-height: 1.2;
 				text-transform: uppercase;
 				letter-spacing: 0.04em;
+				overflow-wrap: normal;
+				word-break: normal;
 			}
 			.night-card-footer {
 				display: flex;
@@ -3150,6 +3243,16 @@
 					width: 100%;
 					justify-content: flex-start;
 					font-size: 11.5px;
+				}
+				.topbar.phone-storyteller {
+					flex-wrap: nowrap;
+					align-items: center;
+				}
+				.topbar.phone-storyteller .topbar-right {
+					width: auto;
+					margin-left: auto;
+					flex-wrap: nowrap;
+					justify-content: flex-end;
 				}
 				.join-link {
 					flex-basis: 100%;

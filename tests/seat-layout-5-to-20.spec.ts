@@ -185,7 +185,7 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 
 				await expect(page).toHaveScreenshot(`desktop-${seatCount}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 
 				// Sidebar can be hidden and restored
@@ -226,7 +226,7 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 
 				await expect(page).toHaveScreenshot(`phone-${seatCount}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 
 				// Tapping Voice opens the Voice/Text sheet without listing anyone; tapping Board closes it
@@ -254,7 +254,10 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 			await page.getByRole("button", { name: /join as storyteller/i }).click();
 			await expect(page.getByTestId("join-screen")).toBeHidden();
 
-			const copyButton = page.getByRole("button", { name: /copy join link/i });
+			await page.getByTestId("toolbar-more").click();
+			const copyButton = page
+				.getByTestId("toolbar-more-menu")
+				.getByRole("button", { name: /copy join link/i });
 			await expect(copyButton).toBeVisible();
 			const box = await copyButton.boundingBox();
 			expect(box).not.toBeNull();

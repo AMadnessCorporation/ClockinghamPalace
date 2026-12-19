@@ -16,8 +16,9 @@ How to use them:
 - Background #0c0814 to #120c1c, panels #120c1c with 1px #3a2c52 borders, chips #241a35.
 - Text #efe8f7, secondary #cbbfe0, muted #b4a7c7.
 - Accent gold #f0b45a (storyteller actions, wake, primary buttons, raised hands), purple #b48cff (received, counted no), blue #6ea8ff (good team, you), red #ff6b7a (evil team), orange #ff8a3d (counted votes) and #ff9a6b (nominee).
-- Amber border on a tile means that player is talking, and amber is used for nothing else on tiles; your own tile has a light blue border while you are silent and switches to amber while you speak. White outlines are selection cues.
-- Touch targets at least 44 px; text contrast at least 4.5:1.
+- Amber border on a tile means that player is talking, and amber is used for nothing else on tiles; your own tile has a light blue border while you are silent and switches to amber while you speak. White outlines are selection cues. Storyteller tiles are marked with a non-amber outline or name style, never a permanent amber border.
+- Touch targets at least 44 px; text contrast at least 4.5:1; on-board labels use day colours with at least 4.5:1 contrast against #f4ecdb.
+- Reminder chips show their source character: on desktop the reminder text with the character's name in smaller text beneath it; in collapsed stacks and on phones the character's two-letter initials in a small circle before the text; fanned-out stacks show full names. Global reminders name the character that added them, custom notes are unchanged, and the reminder picker groups reminders under their character's name.
 
 ## Join screen
 
@@ -41,19 +42,19 @@ Storyteller setup. Left: the script's characters by type with + buttons; centre:
 
 Picture: `main.png`
 
-Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length, text hidden.
+Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. The board centre shows the phase and day or night number (for example `Day 2`), the nominations line when relevant, and the alive and vote counts; unseated players during setup see `Pick a seat`. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length, text hidden.
 
 ## Characters reference (right tab)
 
 Picture: `characters-reference.png`
 
-Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type.
+Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows the script's full First night and Other nights order to every role: storytellers see true holders, in-play greying, completion marks and the current step; players see the same plain list with only their own guessed names under the roles (several guesses per role, visible only to that player), never in-play, holder or current-step data.
 
 ## Users overlay (U)
 
 Picture: `users-overlay.png`
 
-Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators appear only in the Users overlay.
+Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
 
 ## Player in a private conversation
 
@@ -89,7 +90,7 @@ Storyteller view, mid vote (updated). Same board as the player view: the short h
 
 Picture: `storyteller.png`
 
-Storyteller view at night with a seat menu open (updated). The seat menu: Wake (opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Execute, Unseat, Kick, Empty seat). Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal.
+Storyteller view at night with a seat menu open (updated). The seat menu: Wake (opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Execute, Unseat, Kick, Empty seat). Nominate appears by day only. Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal. On phones the storyteller toolbar is one row: Dawn (by night) or Night (by day) stays visible and every other action lives in the More menu.
 
 ## Storyteller night card for a woken player
 
@@ -149,7 +150,7 @@ Settings, Scripts and packs tab (storytellers only, V1.1). Use custom pack loads
 
 Picture: `phone.png`
 
-Phone, day. Same table component as desktop; side panels become bottom tabs. Tap a token to open its reminders; long-press a seat for its menu.
+Phone, day. Same table component as desktop; side panels become bottom tabs. Tap a token to open its reminders; long-press a seat for its menu. The table ring is a circle sized to the board's width and centred in the board area; only when tiles would overlap may it grow taller, up to 1.25 times its width. The spare height stays free above and below the table for bottom sheets such as the vote panel and the night card; the vote clock, centre text and reminder slots follow the same centre.
 
 ## Phone, voice panel open
 

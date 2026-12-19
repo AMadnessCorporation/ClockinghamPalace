@@ -78,6 +78,27 @@ function attachCapture(page: Page): TrafficCapture {
 	return capture;
 }
 
+// The script reference is public to every role (Characters and Night order tabs).
+function withoutScriptReference(bodies: string[]): string {
+	return bodies
+		.filter((body) => {
+			try {
+				const parsed = JSON.parse(body) as {
+					characters?: Array<{ ability?: unknown }>;
+				};
+				return !(
+					Array.isArray(parsed.characters) &&
+					parsed.characters.some(
+						(character) => typeof character.ability === "string",
+					)
+				);
+			} catch {
+				return true;
+			}
+		})
+		.join("\n");
+}
+
 async function readStoredToken(page: Page): Promise<string> {
 	const token = await page.evaluate(() => {
 		for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -297,9 +318,9 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				await expect(seat).toContainText(player.character.name);
 			}
 
-			// None of the 5 players sees any token data yet
+			// None of the 5 players sees any token data yet on the board
 			for (const player of playerPages) {
-				const pageText = await player.page.getByTestId("table").innerText();
+				const pageText = await player.page.getByTestId("board").innerText();
 				for (const entry of playerPages) {
 					expect(pageText).not.toContain(entry.character.name);
 					expect(pageText).not.toContain(entry.character.id);
@@ -315,7 +336,7 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				reloadedPlayer.page.locator('[data-testid="seat"][data-seat="1"]'),
 			).toBeVisible();
 			expect(
-				await reloadedPlayer.page.getByTestId("table").innerText(),
+				await reloadedPlayer.page.getByTestId("board").innerText(),
 			).not.toContain(reloadedPlayer.character.name);
 
 			// Players trying a storyteller command directly are rejected with no state change
@@ -350,7 +371,10 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				).toBeGreaterThan(0);
 
 				const allWs = player.capture.wsFrames.join("\n");
-				const allWire = [allWs, ...player.capture.apiBodies].join("\n");
+				const allWire = [
+					allWs,
+					withoutScriptReference(player.capture.apiBodies),
+				].join("\n");
 
 				expect(allWire).not.toContain(stToken);
 				expect(allWire).not.toContain(stSeatId);
@@ -390,9 +414,9 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 			expect(specCapture.wsFrames.length).toBeGreaterThan(0);
 			const specWire = [
 				...specCapture.wsFrames,
-				...specCapture.apiBodies,
+				withoutScriptReference(specCapture.apiBodies),
 			].join("\n");
-			const specText = await specPage.getByTestId("table").innerText();
+			const specText = await specPage.getByTestId("board").innerText();
 			expect(specWire).not.toContain(stSeatId);
 			expect(specWire).not.toContain("officialToken");
 			expect(specWire).not.toContain("shownCharacter");
@@ -531,13 +555,13 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				'[data-testid="seat"][data-seat="1"]',
 			);
 			await expect(playerSeat1).not.toContainText(ALTRUIST.name);
-			const playerText = await playerPage.getByTestId("table").innerText();
+			const playerText = await playerPage.getByTestId("board").innerText();
 			expect(playerText).not.toContain(ALCOHOLIC.name);
 			expect(playerText).not.toContain(ALTRUIST.name);
 
 			const playerWire = [
 				...playerCapture.wsFrames,
-				...playerCapture.apiBodies,
+				withoutScriptReference(playerCapture.apiBodies),
 			].join("\n");
 			expect(playerWire).not.toContain(ALTRUIST.name);
 			expect(playerWire).not.toContain(ALTRUIST.id);

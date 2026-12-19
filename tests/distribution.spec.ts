@@ -343,7 +343,7 @@ test.describe("M1b.3 distribution", () => {
 			// Before Distribute: no token data in any player's DOM or wire traffic.
 			const hiddenNames = ["Alcoholic", "Altruist", "Cook", "Devil"];
 			for (const entry of [ines, teo, spectator]) {
-				const domText = await entry.page.getByTestId("table").innerText();
+				const domText = await entry.page.getByTestId("board").innerText();
 				for (const term of hiddenNames) {
 					expect(domText, `before distribute DOM leaked ${term}`).not.toContain(
 						term,
@@ -383,7 +383,7 @@ test.describe("M1b.3 distribution", () => {
 				const reveal = entry.page.getByTestId("character-reveal");
 				await expect(reveal).toBeVisible();
 				await expect(reveal).toContainText(own);
-				const domText = await entry.page.getByTestId("table").innerText();
+				const domText = await entry.page.getByTestId("board").innerText();
 				expect(domText).toContain(own);
 				for (const term of foreign) {
 					expect(domText, `DOM leaked ${term}`).not.toContain(term);
@@ -403,7 +403,7 @@ test.describe("M1b.3 distribution", () => {
 			}
 			// The spectator receives no token data at all.
 			{
-				const domText = await spectator.page.getByTestId("table").innerText();
+				const domText = await spectator.page.getByTestId("board").innerText();
 				const wire = [
 					...spectator.capture.received,
 					...spectator.capture.sent,
@@ -671,7 +671,7 @@ test.describe("M1b.3 distribution", () => {
 			).toHaveText("Altruist");
 			await expect(teo.page.getByTestId("change-notice")).toHaveCount(0);
 			await expect(
-				teo.page.getByTestId("table").getByText("Altruist", { exact: false }),
+				teo.page.getByTestId("board").getByText("Altruist", { exact: false }),
 			).toHaveCount(0);
 			await expect(
 				seatLocator(teo.page, 1).getByTestId("token-own"),
@@ -861,7 +861,7 @@ test.describe("M1b.3 distribution", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`main-${viewport.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 				expect(ines.capture.errors).toEqual([]);
 			} finally {

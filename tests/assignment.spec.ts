@@ -451,7 +451,7 @@ test.describe("M1b.2 assignment", () => {
 			// Players receive no bag or token data.
 			await expect(setupScreen(player.page)).toHaveCount(0);
 			const playerTraffic = player.capture.received.join("\n");
-			const playerText = await player.page.locator("body").innerText();
+			const playerText = await player.page.getByTestId("board").innerText();
 			for (const hidden of [
 				"Clairvoyant",
 				"Devil",
@@ -552,7 +552,7 @@ test.describe("M1b.2 assignment", () => {
 
 			// Players receive no true or shown token data before distribution.
 			const playerTraffic = player.capture.received.join("\n");
-			const playerText = await player.page.locator("body").innerText();
+			const playerText = await player.page.getByTestId("board").innerText();
 			for (const hidden of ["Alcoholic", "Altruist"]) {
 				expect(playerTraffic).not.toContain(hidden);
 				expect(playerText).not.toContain(hidden);
@@ -675,7 +675,7 @@ test.describe("M1b.2 assignment", () => {
 					`setup-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

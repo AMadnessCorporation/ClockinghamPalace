@@ -35,7 +35,7 @@ Every interaction gets a runnable scenario that opens straight into the target s
 - **Determinism:** random draws take a fixed seed, client clocks use a test clock to freeze timers/countdowns/fading messages, and animations (whisper envelopes, hand raises) skip or freeze on their final frame.
 - **Table view:** `npm run scenario <name>` starts a host in that state and opens all seats plus the storyteller side by side in one window, with step controls (next, previous, jump, reset) and hot reload.
 - **Functional tests:** Playwright opens one browser context per seat and per storyteller (including phone viewports with touch) against a real host process, acting as any participant and asserting what every other context sees.
-- **Visual tests:** captures each seat's view at desktop and phone widths and compares against approved baselines. Baselines are only created or updated with the engineer's explicit approval.
+- **Visual tests:** captures each seat's view at desktop and phone widths and compares against approved baselines at `maxDiffPixelRatio: 0.01`. Baselines are only created or updated with the engineer's explicit approval, and each new baseline is checked by eye against `docs/ui`.
 - **Leak checks (run on every scenario):** records every WebSocket message each context receives and fails if any seat receives hidden data outside its audience (another seat's character, someone else's night card, hidden votes, Spectators chat).
 - **Audio tests:** Chromium's fake microphone flag runs audio scenarios without real hardware.
 

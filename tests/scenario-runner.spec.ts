@@ -440,7 +440,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
 			).not.toContainText("Altruist");
-			const p1Text = await p1Frame.getByTestId("table").innerText();
+			const p1Text = await p1Frame.getByTestId("board").innerText();
 			expect(p1Text).not.toContain("Alcoholic");
 			expect(p1Text).not.toContain("Altruist");
 			await expect(nextBtn).toBeDisabled();
@@ -459,7 +459,11 @@ test.describe("M0.6 scenario runner and table view", () => {
 			).toContainText("Alcoholic");
 
 			// Mutate live state via storyteller Add seat, then Reset back to initial 5 seats
-			await stFrame.locator('[data-action="add-seat"]').click();
+			await stFrame.getByTestId("toolbar-more").click();
+			await stFrame
+				.getByTestId("toolbar-more-menu")
+				.locator('[data-action="add-seat"]')
+				.click();
 			await expect(stFrame.getByTestId("seat")).toHaveCount(6);
 
 			await resetBtn.click();

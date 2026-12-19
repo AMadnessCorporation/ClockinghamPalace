@@ -537,9 +537,11 @@ let rightPanelOpen = false;
 let rightPanelTab: "characters" | "night-order" = "night-order";
 let nightOrderTab: "first" | "other" | null = null;
 let usersOpen = false;
+let toolbarMoreOpen = false;
 let referenceCharacters: ReferenceCharacter[] = [];
 let referenceLoaded = false;
 let referenceLoading = false;
+let playerNightGuesses: Record<string, Record<string, string[]>> = {};
 let latencyMs: number | null = null;
 let pingSentAt: number | null = null;
 let copyFeedback = false;
@@ -637,6 +639,7 @@ function resetForNewGame(): void {
 	referenceCharacters = [];
 	referenceLoaded = false;
 	referenceLoading = false;
+	playerNightGuesses = {};
 	setupStep = null;
 	editorState = null;
 	reminderPickerSeat = null;
@@ -671,6 +674,7 @@ function resetForNewGame(): void {
 	victoryPanelOpen = false;
 	newGameDialogOpen = false;
 	usersOpen = false;
+	toolbarMoreOpen = false;
 	rightPanelOpen = false;
 	sheetOpen = false;
 	recallActive = false;
@@ -753,9 +757,7 @@ function ensureReferenceLoaded(): void {
 				current &&
 				(nightCardDialog !== null ||
 					playerNightCharacterPickerOpen ||
-					rightPanelTab === "characters" ||
-					(rightPanelTab === "night-order" &&
-						current.role === "storyteller"))
+					(rightPanelTab === "characters" || rightPanelTab === "night-order"))
 			) {
 				renderJoinedView();
 			}
@@ -1226,9 +1228,11 @@ function startJoined(
 	rightPanelTab = "night-order";
 	nightOrderTab = null;
 	usersOpen = false;
+	toolbarMoreOpen = false;
 	referenceCharacters = [];
 	referenceLoaded = false;
 	referenceLoading = false;
+	playerNightGuesses = {};
 	latencyMs = null;
 	pingSentAt = null;
 	copyFeedback = false;
@@ -1891,12 +1895,6 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	header.append(hide);
 	panel.append(header);
 
-	if (audioSnapshot.relayedPeers > 0) {
-		const indicator = el("p", "relayed-indicator", "Relayed audio");
-		indicator.dataset.testid = "relayed-indicator";
-		panel.append(indicator);
-	}
-
 	const inConversation =
 		state.conversations?.some(
 			(conversation) => conversation.current === true,
@@ -2313,16 +2311,8 @@ function renderNightOrder(
 	);
 	header.append(tabs);
 	reference.append(header);
-	if (me.role !== "storyteller") {
-		reference.append(
-			el(
-				"p",
-				"muted night-order-note",
-				"Night order is available to the storytellers.",
-			),
-		);
-		return reference;
-	}
+	const isPlayer = me.role !== "storyteller";
+	const guessKey = `${state.tableId}:${me.seatNumber ?? me.name}`;
 
 	const steps = el("div", "night-order-steps");
 	const fixedStep = (stepId: string, label: string) => {
@@ -2353,7 +2343,38 @@ function renderNightOrder(
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
-		{
+		if (isPlayer) {
+			// shortcut: guesses live in client memory keyed by table and seat; move to saved personal-board storage later.
+			let tableGuesses = playerNightGuesses[guessKey];
+			if (!tableGuesses) {
+				tableGuesses = {};
+				playerNightGuesses[guessKey] = tableGuesses;
+			}
+			for (const guess of tableGuesses[character.id] ?? []) {
+				const item = el("span", "night-order-guess", guess);
+				item.dataset.testid = "night-order-guess";
+				step.append(item);
+			}
+			const input = el("input", "night-order-guess-input");
+			input.type = "text";
+			input.placeholder = "Guess a name";
+			input.setAttribute("aria-label", "Guess a name");
+			input.dataset.testid = "night-order-guess-input";
+			input.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter") return;
+				event.preventDefault();
+				const name = input.value.trim();
+				if (!name) return;
+				let guesses = tableGuesses[character.id];
+				if (!guesses) {
+					guesses = [];
+					tableGuesses[character.id] = guesses;
+				}
+				guesses.push(name);
+				renderJoinedView();
+			});
+			step.append(input);
+		} else {
 			const holderSeats = (state.seats ?? []).filter(
 				(seat) => seat.character?.id === character.id,
 			);
@@ -2592,8 +2613,18 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		);
 		group.append(heading);
 		const chips = el("div", "users-chips");
+		const relayed = comms?.getSnapshot()?.relayedPeerIds ?? [];
 		for (const member of members) {
-			chips.append(el("span", "chip", member.name));
+			const chip = el("span", "chip", member.name);
+			chip.dataset.testid = "users-chip";
+			const isSelf =
+				current?.name === member.name && current?.role === member.role;
+			if (!isSelf && member.peerId && relayed.includes(member.peerId)) {
+				chip.style.borderStyle = "dashed";
+				chip.title = "Through the host";
+				chip.setAttribute("aria-label", "Through the host");
+			}
+			chips.append(chip);
 		}
 		group.append(chips);
 		overlay.append(group);
@@ -2610,7 +2641,6 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 
 	const phone = window.innerWidth <= 768;
 	const dense = n >= 14;
-	const hasAnyTokens = board.querySelector(".seat-token") !== null;
 	const tile = phone
 		? n <= 5
 			? 60
@@ -2629,43 +2659,48 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 						? 58
 						: 54;
 	const half = tile / 2;
-	const gapX = 12;
-	const verticalMargin = phone
-		? dense
-			? hasAnyTokens
-				? 20
-				: 34
-			: 46
-		: dense
-			? 38
-			: 52;
+	const gapX = phone ? 0.5 : 12;
+	const verticalMargin = dense ? 38 : 52;
 	const maxRx = Math.max(40, width / 2 - half - gapX);
 	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
-	let bottomReserve = 0;
-	if (phone) {
-		const boardRect = board.getBoundingClientRect();
-		for (const overlay of table.querySelectorAll<HTMLElement>(
-			'[data-testid="vote-card"], [data-testid="vote-hint"]',
-		)) {
-			const overlayRect = overlay.getBoundingClientRect();
-			if (boardRect.height > 0 && overlayRect.height > 0) {
-				bottomReserve = Math.max(
-					bottomReserve,
-					Math.min(height * 0.55, boardRect.bottom - overlayRect.top + 12),
-				);
-			}
-		}
-	}
 	const cx = width / 2;
-	const cy = bottomReserve > 0 ? (height - bottomReserve) / 2 : height / 2;
+	const cy = height / 2;
 	let rx: number;
 	let ry: number;
 	if (phone) {
 		rx = maxRx;
-		ry =
-			bottomReserve > 0
-				? Math.max(40, cy - half - verticalMargin)
-				: maxRy;
+		ry = rx;
+		const seatBoxesOverlap = (candidateRy: number) => {
+			const centers = seats.map((_, index) => {
+				const angle = (index / n) * Math.PI * 2;
+				return {
+					x: rx * Math.sin(angle),
+					y: -candidateRy * Math.cos(angle),
+				};
+			});
+			for (let i = 0; i < centers.length; i += 1) {
+				for (let j = i + 1; j < centers.length; j += 1) {
+					const overlapX =
+						tile - Math.abs(centers[i].x - centers[j].x);
+					const overlapY =
+						tile - Math.abs(centers[i].y - centers[j].y);
+					if (overlapX > 0.4 && overlapY > 0.4) return true;
+				}
+			}
+			return false;
+		};
+		if (seatBoxesOverlap(ry)) {
+			let lo = rx;
+			let hi = rx * 1.25;
+			if (!seatBoxesOverlap(hi)) {
+				for (let step = 0; step < 16; step += 1) {
+					const mid = (lo + hi) / 2;
+					if (seatBoxesOverlap(mid)) lo = mid;
+					else hi = mid;
+				}
+			}
+			ry = hi;
+		}
 	} else {
 		rx = Math.min(maxRx, width * 0.36);
 		ry = Math.min(maxRy, height * 0.42);
@@ -2702,7 +2737,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 							: 0.9
 					: 0.8;
 		const tokenOffset =
-			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.7 : 0.6;
+			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.9 : 0.6;
 		const baseFont = phone ? (n <= 5 ? 9 : 8) : n <= 5 ? 10 : n <= 12 ? 9 : 8;
 		tokens.forEach((token, tokenIndex) => {
 			const tokenPixels = tile * tokenSize;
@@ -2740,18 +2775,20 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			const ux = dx / dist;
 			const uy = dy / dist;
 			const hasToken = tokens.length > 0;
-			const stackOffset = hasToken
-				? tile * (phone ? 1.55 : 1.4)
-				: tile * (phone ? 1.22 : 1.05);
+			const stackOffset = phone
+				? tile * (hasToken ? 1.55 : 1.22)
+				: tile * (hasToken ? 1.4 : 1.05);
 			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
 			const controls =
 				remindersBox.querySelector<HTMLElement>(".reminder-controls");
 			if (controls) {
 				if (hasToken) {
-					const controlOffset = tile * (phone ? 0.35 : 0.3);
+					const controlOffset = phone
+						? -(stackOffset + tile * 0.3)
+						: tile * 0.3;
 					if (phone) {
 						controls.style.flexDirection =
-							Math.abs(dx) > Math.abs(dy) * 0.6 ? "row" : "column";
+							Math.abs(dx) > Math.abs(dy) ? "column" : "row";
 					}
 					controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
 				} else {
@@ -2920,11 +2957,6 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		);
 	}
 	menu.append(
-		item("Nominate", "menu-nominate", false, () => {
-			close();
-			nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
-			renderJoinedView();
-		}),
 		item("Wake", "menu-wake", false, () => {
 			act("seat.wake", { seatNumbers: [seatNumber] });
 		}),
@@ -2936,6 +2968,10 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		item("Change alignment", "menu-change-alignment", false, () => {
 			close();
 			alignmentPickerSeat = seatNumber;
+			renderJoinedView();
+		}),
+		item("Follow player", "menu-follow-player", false, () => {
+			close();
 			renderJoinedView();
 		}),
 		item("Add reminder", "menu-add-reminder", false, () => {
@@ -2990,6 +3026,15 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			act("seat.empty", { seatNumber });
 		}),
 	);
+	if ((current?.state.phase ?? "day") !== "night") {
+		menu.append(
+			item("Nominate", "menu-nominate", false, () => {
+				close();
+				nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
+				renderJoinedView();
+			}),
+		);
+	}
 	return menu;
 }
 
@@ -3967,13 +4012,39 @@ function reminderChipElement(
 	const chip = el(
 		"button",
 		`reminder-chip${reminder.kind === "custom" ? " custom" : ""}`,
-		reminder.text,
 	);
 	chip.type = "button";
 	chip.dataset.testid = "reminder-chip";
 	chip.dataset.reminderId = reminder.id;
 	chip.dataset.reminderKind = reminder.kind;
 	chip.dataset.reminderText = reminder.text;
+	const sourceCharacter =
+		reminder.kind !== "custom" && reminder.sourceCharacterId
+			? packCharacters.find(
+					(character) => character.id === reminder.sourceCharacterId,
+				)
+			: undefined;
+	if (sourceCharacter) {
+		const badge = el(
+			"span",
+			"reminder-source-initials",
+			initials(sourceCharacter.name),
+		);
+		badge.dataset.testid = "reminder-source-initials";
+		chip.append(badge);
+	}
+	const text = el("span", "reminder-text", reminder.text);
+	text.dataset.testid = "reminder-text";
+	chip.append(text);
+	if (sourceCharacter) {
+		const name = el(
+			"span",
+			"reminder-source-name",
+			sourceCharacter.name,
+		);
+		name.dataset.testid = "reminder-source-name";
+		chip.append(name);
+	}
 	chip.addEventListener("click", (event) => {
 		event.stopPropagation();
 		selectedReminderId = reminder.id;
@@ -4136,12 +4207,13 @@ function renderReminderPicker(
 	const seen = new Set<string>();
 	const options = el("div", "reminder-options");
 	const addOption = (
+		container: HTMLElement,
 		kind: "character" | "global",
 		text: string,
 		sourceCharacterId: string,
 		effects?: Record<string, unknown>,
 	) => {
-		const key = `${kind}:${text}`;
+		const key = `${sourceCharacterId}:${kind}:${text}`;
 		if (seen.has(key)) return;
 		seen.add(key);
 		const option = el("button", "reminder-option", text);
@@ -4162,23 +4234,37 @@ function renderReminderPicker(
 			reminderPickerSeat = null;
 			renderJoinedView();
 		});
-		options.append(option);
+		container.append(option);
 	};
 	for (const character of packCharacters) {
-		if (!inPlay.has(character.id)) continue;
-		for (const reminder of character.reminders ?? []) {
+		const characterReminders = inPlay.has(character.id)
+			? (character.reminders ?? [])
+			: [];
+		const globalReminders = character.globalReminders ?? [];
+		if (characterReminders.length === 0 && globalReminders.length === 0) {
+			continue;
+		}
+		const group = el("div", "reminder-picker-group");
+		group.dataset.testid = "reminder-picker-group";
+		group.dataset.sourceCharacterId = character.id;
+		group.append(
+			el("div", "reminder-picker-group-name", character.name),
+		);
+		const groupOptions = el("div", "reminder-picker-group-options");
+		for (const reminder of characterReminders) {
 			addOption(
+				groupOptions,
 				"character",
 				reminder,
 				character.id,
 				character.reminderEffects?.[reminder],
 			);
 		}
-	}
-	for (const character of packCharacters) {
-		for (const reminder of character.globalReminders ?? []) {
-			addOption("global", reminder, character.id);
+		for (const reminder of globalReminders) {
+			addOption(groupOptions, "global", reminder, character.id);
 		}
+		group.append(groupOptions);
+		options.append(group);
 	}
 	picker.append(options);
 
@@ -6331,17 +6417,11 @@ function renderJoinedViewInner(): void {
 		}
 	}
 	const audioSnapshot = comms?.getSnapshot();
-	const relayedPeerIds = audioSnapshot?.relayedPeerIds ?? [];
 	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
 	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
 	const currentConversation =
 		state.conversations?.find((conversation) => conversation.current) ?? null;
 	if (!currentConversation) conversationAddMenuOpen = false;
-	const relayedBadge = (): HTMLElement => {
-		const badge = el("span", "relayed-badge", "Relayed");
-		badge.dataset.testid = "relayed-badge";
-		return badge;
-	};
 	const focusSelector = focusSelectorFor(document.activeElement);
 	const typingBefore =
 		typingFocusOverride !== null
@@ -6359,8 +6439,7 @@ function renderJoinedViewInner(): void {
 	if (
 		(nightCardDialog !== null && me.role === "storyteller") ||
 		(me.role === "player" && playerNightCharacterPickerOpen) ||
-		rightPanelTab === "characters" ||
-		(rightPanelTab === "night-order" && me.role === "storyteller")
+		(rightPanelTab === "characters" || rightPanelTab === "night-order")
 	) {
 		ensureReferenceLoaded();
 	}
@@ -6381,6 +6460,8 @@ function renderJoinedViewInner(): void {
 	}
 
 	const topbar = el("header", "topbar");
+	const phoneStoryteller = me.role === "storyteller" && isPhoneViewport();
+	if (phoneStoryteller) topbar.classList.add("phone-storyteller");
 	const titleGroup = el("div", "title-group");
 	titleGroup.append(el("h1", undefined, state.name));
 	const phase = state.phase ?? "day";
@@ -6398,130 +6479,184 @@ function renderJoinedViewInner(): void {
 	statusPill.dataset.testid = "phase-indicator";
 	statusPill.dataset.phase = phase;
 	titleGroup.append(statusPill);
+	if (me.role === "spectator") {
+		titleGroup.append(el("span", "status-pill", "Watching"));
+	}
 	topbar.append(titleGroup);
 
 	const right = el("div", "topbar-right");
 	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
-	if (state.joinUrl) {
+	if (state.joinUrl && !phoneStoryteller) {
 		const joinLinkDisplay = el("span", "join-link", joinLink);
 		joinLinkDisplay.dataset.testid = "join-link";
 		right.append(joinLinkDisplay);
 	}
-	const seated = seatedCount(state);
-	right.append(
-		el(
-			"span",
-			"seat-count",
-			`${seated} seated · ${state.seatCount - seated} seats open`,
-		),
-	);
+	if (!phoneStoryteller) {
+		const seated = seatedCount(state);
+		right.append(
+			el(
+				"span",
+				"seat-count",
+				`${seated} seated · ${state.seatCount - seated} seats open`,
+			),
+		);
+	}
+	let actionTarget: HTMLElement = right;
+	let moreMenu: HTMLElement | null = null;
 	if (me.role === "storyteller") {
-		if (!pointing) {
-			const pointingButton = el(
+		if (phoneStoryteller) {
+			const phaseButton = el(
 				"button",
 				"topbar-button",
-				"Pointing",
+				phase === "night" ? "Dawn" : "Night",
 			);
-			pointingButton.type = "button";
-			pointingButton.dataset.testid = "toolbar-pointing";
-			pointingButton.addEventListener("click", () => {
-				sendCommand("pointing.open", {});
+			phaseButton.type = "button";
+			phaseButton.dataset.testid = phase === "night" ? "dawn-button" : "night-button";
+			phaseButton.addEventListener("click", () => {
+				sendCommand("phase.set", { phase: phase === "night" ? "day" : "night" });
 			});
-			right.append(pointingButton);
-		}
-		const revealButton = el(
-			"button",
-			"topbar-button",
-			"Reveal grimoire",
-		);
-		revealButton.type = "button";
-		revealButton.dataset.testid = "reveal-grimoire";
-		revealButton.addEventListener("click", () => {
-			const reveal = current?.state.reveal;
-			if (reveal?.phase === "countdown") {
-				sendCommand("reveal.cancel", {});
-			} else if (!reveal) {
-				sendCommand("reveal.start", {});
+			right.append(phaseButton);
+			const more = el(
+				"button",
+				"topbar-button",
+				"More",
+			);
+			more.type = "button";
+			more.dataset.testid = "toolbar-more";
+			more.setAttribute("aria-expanded", String(toolbarMoreOpen));
+			more.addEventListener("click", () => {
+				toolbarMoreOpen = !toolbarMoreOpen;
+				renderJoinedView();
+			});
+			right.append(more);
+			if (toolbarMoreOpen) {
+				moreMenu = el("div", "toolbar-more-menu");
+				moreMenu.dataset.testid = "toolbar-more-menu";
+				moreMenu.addEventListener("click", (event) => {
+					if (
+						!(event.target instanceof Element) ||
+						!event.target.closest("button") ||
+						!toolbarMoreOpen
+					) {
+						return;
+					}
+					toolbarMoreOpen = false;
+					renderJoinedView();
+				});
+				actionTarget = moreMenu;
 			}
-		});
-		right.append(revealButton);
-		if (phase === "night") {
-			const dawn = el("button", "topbar-button", "Dawn");
-			dawn.type = "button";
-			dawn.dataset.testid = "dawn-button";
-			dawn.addEventListener("click", () => {
-				sendCommand("phase.set", { phase: "day" });
-			});
-			right.append(dawn);
 		}
-		const undo = el("button", "topbar-button", "Undo last action");
-		undo.type = "button";
-		undo.dataset.testid = "undo-button";
-		undo.addEventListener("click", () => void requestUndo());
-		right.append(undo);
-		const remove = el("button", "topbar-button", "Remove seat");
-		remove.type = "button";
-		remove.dataset.action = "remove-seat";
-		remove.disabled = state.seatCount <= 5;
-		remove.addEventListener("click", () => void seatAction("seat.remove"));
-		const add = el("button", "topbar-button", "Add seat");
-		add.type = "button";
-		add.dataset.action = "add-seat";
-		add.disabled = state.seatCount >= 20;
-		add.addEventListener("click", () => void seatAction("seat.add"));
-		right.append(remove, add);
-		if (state.nomination?.locked) {
-			const control = el("div", "vote-speed-control");
-			const step = Math.round((state.votingSpeed ?? 1) * 4);
-			const down = el("button", "topbar-button vote-speed-button", "−");
-			down.type = "button";
-			down.dataset.testid = "vote-speed-down";
-			down.setAttribute("aria-label", "Slower voting speed");
-			down.disabled = step <= 1;
-			down.addEventListener("click", () => {
-				sendCommand("nomination.speed", {
-					seconds: Math.max(1, step - 1) / 4,
+		if (!phoneStoryteller || toolbarMoreOpen) {
+			if (!pointing) {
+				const pointingButton = el(
+					"button",
+					"topbar-button",
+					"Pointing",
+				);
+				pointingButton.type = "button";
+				pointingButton.dataset.testid = "toolbar-pointing";
+				pointingButton.addEventListener("click", () => {
+					sendCommand("pointing.open", {});
 				});
-			});
-			const value = el(
-				"span",
-				"vote-speed-label",
-				`Voting speed ${String(Number((step / 4).toFixed(2)))} s`,
+				actionTarget.append(pointingButton);
+			}
+			const revealButton = el(
+				"button",
+				"topbar-button",
+				"Reveal grimoire",
 			);
-			value.dataset.testid = "vote-speed";
-			const up = el("button", "topbar-button vote-speed-button", "+");
-			up.type = "button";
-			up.dataset.testid = "vote-speed-up";
-			up.setAttribute("aria-label", "Faster voting speed");
-			up.disabled = step >= 240;
-			up.addEventListener("click", () => {
-				sendCommand("nomination.speed", {
-					seconds: Math.min(240, step + 1) / 4,
-				});
+			revealButton.type = "button";
+			revealButton.dataset.testid = "reveal-grimoire";
+			revealButton.addEventListener("click", () => {
+				const reveal = current?.state.reveal;
+				if (reveal?.phase === "countdown") {
+					sendCommand("reveal.cancel", {});
+				} else if (!reveal) {
+					sendCommand("reveal.start", {});
+				}
 			});
-			control.append(down, value, up);
-			right.append(control);
+			actionTarget.append(revealButton);
+			if (!phoneStoryteller && phase === "night") {
+				const dawn = el("button", "topbar-button", "Dawn");
+				dawn.type = "button";
+				dawn.dataset.testid = "dawn-button";
+				dawn.addEventListener("click", () => {
+					sendCommand("phase.set", { phase: "day" });
+				});
+				actionTarget.append(dawn);
+			}
+			const undo = el("button", "topbar-button", "Undo last action");
+			undo.type = "button";
+			undo.dataset.testid = "undo-button";
+			undo.addEventListener("click", () => void requestUndo());
+			actionTarget.append(undo);
+			const remove = el("button", "topbar-button", "Remove seat");
+			remove.type = "button";
+			remove.dataset.action = "remove-seat";
+			remove.disabled = state.seatCount <= 5;
+			remove.addEventListener("click", () => void seatAction("seat.remove"));
+			const add = el("button", "topbar-button", "Add seat");
+			add.type = "button";
+			add.dataset.action = "add-seat";
+			add.disabled = state.seatCount >= 20;
+			add.addEventListener("click", () => void seatAction("seat.add"));
+			actionTarget.append(remove, add);
+			if (state.nomination?.locked) {
+				const control = el("div", "vote-speed-control");
+				const step = Math.round((state.votingSpeed ?? 1) * 4);
+				const down = el("button", "topbar-button vote-speed-button", "−");
+				down.type = "button";
+				down.dataset.testid = "vote-speed-down";
+				down.setAttribute("aria-label", "Slower voting speed");
+				down.disabled = step <= 1;
+				down.addEventListener("click", () => {
+					sendCommand("nomination.speed", {
+						seconds: Math.max(1, step - 1) / 4,
+					});
+				});
+				const value = el(
+					"span",
+					"vote-speed-label",
+					`Voting speed ${String(Number((step / 4).toFixed(2)))} s`,
+				);
+				value.dataset.testid = "vote-speed";
+				const up = el("button", "topbar-button vote-speed-button", "+");
+				up.type = "button";
+				up.dataset.testid = "vote-speed-up";
+				up.setAttribute("aria-label", "Faster voting speed");
+				up.disabled = step >= 240;
+				up.addEventListener("click", () => {
+					sendCommand("nomination.speed", {
+						seconds: Math.min(240, step + 1) / 4,
+					});
+				});
+				control.append(down, value, up);
+				actionTarget.append(control);
+			}
+			const gameResult = el("button", "topbar-button", "Game result");
+			gameResult.type = "button";
+			gameResult.dataset.testid = "game-result-button";
+			gameResult.addEventListener("click", () => {
+				victoryPanelOpen = !victoryPanelOpen;
+				newGameDialogOpen = false;
+				renderJoinedView();
+			});
+			actionTarget.append(gameResult);
+			const newGame = el("button", "topbar-button", "New game");
+			newGame.type = "button";
+			newGame.dataset.testid = "new-game-button";
+			newGame.addEventListener("click", () => {
+				newGameDialogOpen = !newGameDialogOpen;
+				victoryPanelOpen = false;
+				renderJoinedView();
+			});
+			actionTarget.append(newGame);
 		}
-		const gameResult = el("button", "topbar-button", "Game result");
-		gameResult.type = "button";
-		gameResult.dataset.testid = "game-result-button";
-		gameResult.addEventListener("click", () => {
-			victoryPanelOpen = !victoryPanelOpen;
-			newGameDialogOpen = false;
-			renderJoinedView();
-		});
-		right.append(gameResult);
-		const newGame = el("button", "topbar-button", "New game");
-		newGame.type = "button";
-		newGame.dataset.testid = "new-game-button";
-		newGame.addEventListener("click", () => {
-			newGameDialogOpen = !newGameDialogOpen;
-			victoryPanelOpen = false;
-			renderJoinedView();
-		});
-		right.append(newGame);
 	}
-	if (me.role === "storyteller" || state.joinUrl) {
+	if (
+		(me.role === "storyteller" || state.joinUrl) &&
+		(!phoneStoryteller || toolbarMoreOpen)
+	) {
 		const copy = el(
 			"button",
 			"topbar-button",
@@ -6546,17 +6681,20 @@ function renderJoinedViewInner(): void {
 			}, 2000);
 			renderJoinedView();
 		});
-		right.append(copy);
+		actionTarget.append(copy);
 	}
-	const users = el("button", "topbar-button", "Users");
-	users.type = "button";
-	users.dataset.testid = "open-users";
-	users.addEventListener("click", () => {
-		usersOpen = true;
-		requestLatencyPing();
-		renderJoinedView();
-	});
-	right.append(users);
+	if (!phoneStoryteller || toolbarMoreOpen) {
+		const users = el("button", "topbar-button", "Users");
+		users.type = "button";
+		users.dataset.testid = "open-users";
+		users.addEventListener("click", () => {
+			usersOpen = true;
+			requestLatencyPing();
+			renderJoinedView();
+		});
+		actionTarget.append(users);
+	}
+	if (moreMenu) right.append(moreMenu);
 	topbar.append(right);
 	view.append(topbar);
 	if (state.timer) view.append(renderTimerDisplay(state.timer));
@@ -6629,13 +6767,6 @@ function renderJoinedViewInner(): void {
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
-		const ownStoryteller = me.role === "storyteller" && me.name === st.name;
-		if (
-			(st.peerId && relayedPeerIds.includes(st.peerId)) ||
-			(ownStoryteller && relayedPeerIds.length > 0)
-		) {
-			stTile.append(relayedBadge());
-		}
 		if (me.role === "player") {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
@@ -6665,10 +6796,38 @@ function renderJoinedViewInner(): void {
 					"Click an empty seat to take it. You can move until the storyteller locks seating.",
 				),
 			);
-		} else if (me.role === "player" && me.seatNumber !== null) {
-			prompt.append(el("h2", undefined, `Seat ${me.seatNumber}`));
-		} else if (me.role === "spectator") {
-			prompt.append(el("h2", undefined, "Watching"));
+		} else if (me.role === "player" || me.role === "spectator") {
+			const nightNumber = state.nightNumber ?? 0;
+			if (state.gameStarted !== true) {
+				prompt.append(
+					el("h2", undefined, "Setup"),
+					" ",
+					el("p", undefined, "Waiting for the game to start."),
+					" ",
+				);
+			} else {
+				const label = boardPhase === "night" ? "Night" : "Day";
+				prompt.append(el("h2", undefined, `${label} ${nightNumber}`), " ");
+				if (boardPhase === "day") {
+					prompt.append(
+						el("p", "center-nominations", "Nominations open"),
+						" ",
+					);
+				}
+			}
+			const seated = state.participants.filter(
+				(p) => p.role === "player" && p.seatNumber !== null,
+			).length;
+			const shrouded = state.seats?.filter((s) => s.shrouded).length ?? 0;
+			const usedGhostVotes =
+				state.seats?.filter((s) => s.ghostVoteUsed).length ?? 0;
+			prompt.append(
+				el(
+					"p",
+					"center-counts",
+					`${Math.max(0, seated - shrouded)} alive · ${Math.max(0, seated - usedGhostVotes)} votes`,
+				),
+			);
 		}
 		board.append(prompt);
 	}
@@ -6865,12 +7024,6 @@ function renderJoinedViewInner(): void {
 					speakingPeerIds.includes(occupant.peerId ?? ""))
 			) {
 				tile.classList.add("speaking");
-			}
-			if (
-				(occupant.peerId && relayedPeerIds.includes(occupant.peerId)) ||
-				(isMine && relayedPeerIds.length > 0)
-			) {
-				tile.append(relayedBadge());
 			}
 			if (chatIconsOpen && me.role !== "spectator" && !isMine) {
 				const addIcon = (
@@ -7561,6 +7714,10 @@ function closeOpenPopup(): boolean {
 	}
 	if (usersOpen) {
 		usersOpen = false;
+		closed = true;
+	}
+	if (toolbarMoreOpen) {
+		toolbarMoreOpen = false;
 		closed = true;
 	}
 	if (leaveConfirm) {
