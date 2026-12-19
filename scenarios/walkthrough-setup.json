@@ -4,6 +4,7 @@
 	"seed": "walkthrough-setup-v1",
 	"seatCount": 7,
 	"storyteller": { "name": "Rae" },
+	"coStorytellers": [{ "name": "Quinn" }],
 	"seats": [
 		{
 			"seatNumber": 1,
