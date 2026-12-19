@@ -44,6 +44,8 @@ export type CommsPeerDiagnostics = {
 	codecs: string[];
 	remoteAudioTracks: number;
 	videoTransceivers: number;
+	playbackBufferMs: number;
+	framesDropped: number;
 };
 
 export type CommsDiagnostics = {
@@ -112,6 +114,8 @@ type Peer = {
 	lastRelayCodec: string | null;
 	relayAudioEnergy: number;
 	relayAudioLevel: number;
+	framesDropped: number;
+	catchingUp: boolean;
 	statSamples: Array<{ time: number; sent: number; received: number }>;
 	decoder: AudioDecoder | null;
 	decodeTimestamp: number;
@@ -140,6 +144,35 @@ function numberValue(value: unknown): number {
 }
 
 const MAX_QUEUE = 128;
+const PLAYBACK_TARGET_SECONDS = 0.06;
+const PLAYBACK_MAX_SECONDS = 0.15;
+
+const CAPTURE_WORKLET_SOURCE = `
+class CaptureFrameProcessor extends AudioWorkletProcessor {
+	constructor(options) {
+		super();
+		this.frameSize = options.processorOptions.frameSize;
+		this.buffer = new Float32Array(this.frameSize);
+		this.offset = 0;
+	}
+	process(inputs) {
+		const input = inputs[0] && inputs[0][0];
+		if (!input) return true;
+		for (let i = 0; i < input.length; i += 1) {
+			this.buffer[this.offset] = input[i];
+			this.offset += 1;
+			if (this.offset === this.frameSize) {
+				const frame = this.buffer;
+				this.buffer = new Float32Array(this.frameSize);
+				this.offset = 0;
+				this.port.postMessage(frame, [frame.buffer]);
+			}
+		}
+		return true;
+	}
+}
+registerProcessor("clockingham-capture", CaptureFrameProcessor);
+`;
 
 function findAudioTransceiver(
 	pc: RTCPeerConnection,
@@ -351,8 +384,11 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let captureActive = false;
 	let captureStarting = false;
 	let captureSource: MediaStreamAudioSourceNode | null = null;
+	let captureWorklet: AudioWorkletNode | null = null;
 	let captureProcessor: ScriptProcessorNode | null = null;
 	let captureSink: GainNode | null = null;
+	let captureWorkletUrl: string | null = null;
+	let captureWorkletModule: Promise<boolean> | null = null;
 	let localMeterSource: MediaStreamAudioSourceNode | null = null;
 	let localAnalyser: AnalyserNode | null = null;
 	let localMeterSink: GainNode | null = null;
@@ -471,7 +507,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 		if (audioContext) return audioContext;
 		const Ctor = audioContextCtor();
 		if (!Ctor) return null;
-		audioContext = new Ctor();
+		audioContext = new Ctor({ latencyHint: "interactive" });
 		return audioContext;
 	};
 
@@ -599,16 +635,26 @@ export function createComms(options: CommsOptions): CommsTransport {
 			if (ctx.state === "suspended") void ctx.resume().catch(() => {});
 			return;
 		}
+		const now = ctx.currentTime;
+		const scheduled = peerPlayheads.get(peerId) ?? 0;
+		const start = Math.max(now + PLAYBACK_TARGET_SECONDS, scheduled);
+		const projectedEnd = start + samples.length / sampleRate;
+		if (peer) {
+			if (projectedEnd - now > PLAYBACK_MAX_SECONDS) peer.catchingUp = true;
+			if (peer.catchingUp) {
+				if (scheduled - now > PLAYBACK_TARGET_SECONDS) {
+					peer.framesDropped += 1;
+					return;
+				}
+				peer.catchingUp = false;
+			}
+		}
 		try {
 			const buffer = ctx.createBuffer(1, samples.length, sampleRate);
 			buffer.getChannelData(0).set(samples);
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
 			source.connect(ctx.destination);
-			const now = ctx.currentTime;
-			const scheduled = peerPlayheads.get(peerId) ?? 0;
-			const start =
-				scheduled > now + 0.35 ? now + 0.05 : Math.max(now + 0.05, scheduled);
 			source.start(start);
 			peerPlayheads.set(peerId, start + buffer.duration);
 		} catch {
@@ -697,8 +743,24 @@ export function createComms(options: CommsOptions): CommsTransport {
 		relayDtx = false;
 	};
 
+	const revokeCaptureWorkletUrl = (): void => {
+		if (!captureWorkletUrl) return;
+		try {
+			URL.revokeObjectURL(captureWorkletUrl);
+		} catch {
+			// Ignore URLs the browser already released.
+		}
+		captureWorkletUrl = null;
+	};
+
 	const stopCapture = (): void => {
 		captureGeneration += 1;
+		revokeCaptureWorkletUrl();
+		if (captureWorklet) {
+			captureWorklet.port.onmessage = null;
+			captureWorklet.disconnect();
+			captureWorklet = null;
+		}
 		if (captureProcessor) {
 			captureProcessor.onaudioprocess = null;
 			captureProcessor.disconnect();
@@ -710,6 +772,34 @@ export function createComms(options: CommsOptions): CommsTransport {
 		captureSink = null;
 		closeEncoder();
 		captureActive = false;
+	};
+
+	const loadCaptureWorklet = (ctx: AudioContext): Promise<boolean> => {
+		if (captureWorkletModule) return captureWorkletModule;
+		const audioWorklet = ctx.audioWorklet as AudioWorklet | undefined;
+		if (!audioWorklet || typeof audioWorklet.addModule !== "function") {
+			return Promise.resolve(false);
+		}
+		const load = Promise.resolve()
+			.then(() => {
+				revokeCaptureWorkletUrl();
+				const url = URL.createObjectURL(
+					new Blob([CAPTURE_WORKLET_SOURCE], { type: "application/javascript" }),
+				);
+				captureWorkletUrl = url;
+				return audioWorklet.addModule(url);
+			})
+			.then(
+				() => true,
+				() => false,
+			)
+			.then((loaded) => {
+				revokeCaptureWorkletUrl();
+				if (!loaded) captureWorkletModule = null;
+				return loaded;
+			});
+		captureWorkletModule = load;
+		return load;
 	};
 
 	const startCapture = async (): Promise<void> => {
@@ -775,15 +865,19 @@ export function createComms(options: CommsOptions): CommsTransport {
 					fallbackToPcm16();
 				}
 			}
+			let useWorklet = typeof window.AudioWorkletNode === "function";
+			if (useWorklet) {
+				useWorklet = await loadCaptureWorklet(ctx);
+				if (stopped || generation !== captureGeneration || !wantsCapture()) {
+					return;
+				}
+			}
 			const source = ctx.createMediaStreamSource(
 				new MediaStream([localTrack]),
 			);
-			const processor = ctx.createScriptProcessor(4096, 1, 1);
 			const sink = ctx.createGain();
 			sink.gain.value = 0;
-			processor.onaudioprocess = (event) => {
-				if (stopped || muted || !wantsCapture()) return;
-				const input = event.inputBuffer.getChannelData(0);
+			const handleSamples = (input: Float32Array): void => {
 				if (codec === "opus") {
 					if (encoderRef?.state === "configured") {
 						const samples = resample(input, ctx.sampleRate, sampleRate);
@@ -846,23 +940,66 @@ export function createComms(options: CommsOptions): CommsTransport {
 					"all",
 				);
 			};
-			try {
-				source.connect(processor);
-				processor.connect(sink);
-				sink.connect(ctx.destination);
-			} catch {
-				processor.onaudioprocess = null;
+			let workletNode: AudioWorkletNode | null = null;
+			if (useWorklet) {
 				try {
-					source.disconnect();
-					processor.disconnect();
-					sink.disconnect();
+					const frameSize = Math.max(1, Math.round(ctx.sampleRate * 0.02));
+					workletNode = new window.AudioWorkletNode(
+						ctx,
+						"clockingham-capture",
+						{
+							numberOfInputs: 1,
+							numberOfOutputs: 1,
+							channelCount: 1,
+							processorOptions: { frameSize },
+						},
+					);
+					workletNode.port.onmessage = (event) => {
+						if (stopped || muted || !wantsCapture()) return;
+						handleSamples(event.data as Float32Array);
+					};
+					source.connect(workletNode);
+					workletNode.connect(sink);
+					sink.connect(ctx.destination);
 				} catch {
-					// Ignore partial disconnects.
+					if (workletNode) workletNode.port.onmessage = null;
+					try {
+						source.disconnect();
+						workletNode?.disconnect();
+						sink.disconnect();
+					} catch {
+						// Ignore partial disconnects.
+					}
+					workletNode = null;
+					useWorklet = false;
 				}
-				fallbackToPcm16();
-				throw new Error("Could not start capture");
+			}
+			let processor: ScriptProcessorNode | null = null;
+			if (!useWorklet) {
+				try {
+					processor = ctx.createScriptProcessor(4096, 1, 1);
+					processor.onaudioprocess = (event) => {
+						if (stopped || muted || !wantsCapture()) return;
+						handleSamples(event.inputBuffer.getChannelData(0));
+					};
+					source.connect(processor);
+					processor.connect(sink);
+					sink.connect(ctx.destination);
+				} catch {
+					if (processor) processor.onaudioprocess = null;
+					try {
+						source.disconnect();
+						processor?.disconnect();
+						sink.disconnect();
+					} catch {
+						// Ignore partial disconnects.
+					}
+					fallbackToPcm16();
+					throw new Error("Could not start capture");
+				}
 			}
 			captureSource = source;
+			captureWorklet = workletNode;
 			captureProcessor = processor;
 			captureSink = sink;
 			captureActive = true;
@@ -904,6 +1041,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 
 	const stopPeerDecoder = (peer: Peer): void => {
 		peerPlayheads.delete(peer.peerId);
+		peer.catchingUp = false;
 		resetPeerDecoder(peer);
 	};
 
@@ -1107,6 +1245,8 @@ export function createComms(options: CommsOptions): CommsTransport {
 			lastRelayCodec: null,
 			relayAudioEnergy: 0,
 			relayAudioLevel: 0,
+			framesDropped: 0,
+			catchingUp: false,
 			statSamples: [],
 			decoder: null,
 			decodeTimestamp: 0,
@@ -1570,6 +1710,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 							transceiver.receiver.track?.kind === "video" ||
 							transceiver.sender.track?.kind === "video",
 					).length;
+				const playbackEnd = peerPlayheads.get(peer.peerId) ?? 0;
+				const playbackBufferMs = audioContext
+					? Math.max(0, (playbackEnd - audioContext.currentTime) * 1000)
+					: 0;
 				peerStats.push({
 					peerId: peer.peerId,
 					connectionState: peer.pc.connectionState,
@@ -1587,6 +1731,8 @@ export function createComms(options: CommsOptions): CommsTransport {
 					codecs: [...codecs],
 					remoteAudioTracks,
 					videoTransceivers,
+					playbackBufferMs,
+					framesDropped: peer.framesDropped,
 				});
 			}
 			return {

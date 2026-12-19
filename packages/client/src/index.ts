@@ -85,7 +85,10 @@ function startDiagnosticsView(): void {
 			row.dataset.codec = peer.codec;
 			row.dataset.bytesSent = String(peer.bytesSentLast5s);
 			row.dataset.bytesReceived = String(peer.bytesReceivedLast5s);
-			row.textContent = `${peer.peerId} ${mode} ${peer.codec} sent ${peer.bytesSentLast5s} received ${peer.bytesReceivedLast5s}`;
+			const bufferMs = Math.round(peer.playbackBufferMs);
+			row.dataset.playbackBufferMs = String(bufferMs);
+			row.dataset.framesDropped = String(peer.framesDropped);
+			row.textContent = `${peer.peerId} ${mode} ${peer.codec} sent ${peer.bytesSentLast5s} received ${peer.bytesReceivedLast5s} buffer ${bufferMs} ms dropped ${peer.framesDropped}`;
 			return row;
 		});
 		container.replaceChildren(state, ...rows);
