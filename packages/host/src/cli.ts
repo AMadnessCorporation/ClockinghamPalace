@@ -1078,6 +1078,7 @@ type PackCharacter = {
 	globalReminders: string[];
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
+	night?: { first?: number; other?: number };
 };
 let cachedPackCharacters: PackCharacter[] | null = null;
 
@@ -1099,7 +1100,14 @@ function packCharacters(): PackCharacter[] {
 				globalReminders?: unknown;
 				setupModifier?: unknown;
 				bagDisabled?: unknown;
+				night?: unknown;
 			};
+			const night =
+				typeof raw.night === "object" &&
+				raw.night !== null &&
+				!Array.isArray(raw.night)
+					? (raw.night as { first?: number; other?: number })
+					: undefined;
 			return {
 				id: raw.id,
 				name: raw.name,
@@ -1117,6 +1125,7 @@ function packCharacters(): PackCharacter[] {
 					: [],
 				...(raw.setupModifier === true ? { setupModifier: true } : {}),
 				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
+				...(night ? { night } : {}),
 			};
 		});
 	return cachedPackCharacters;
@@ -1421,12 +1430,15 @@ async function handler(
 					return;
 				}
 				sendJson(res, 200, {
-					characters: packCharacters().map(({ id, name, type, ability }) => ({
-						id,
-						name,
-						type,
-						ability,
-					})),
+					characters: packCharacters().map(
+						({ id, name, type, ability, night }) => ({
+							id,
+							name,
+							type,
+							ability,
+							...(night ? { night } : {}),
+						}),
+					),
 				});
 				return;
 			}

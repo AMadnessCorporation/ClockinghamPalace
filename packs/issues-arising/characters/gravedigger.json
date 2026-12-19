@@ -7,5 +7,8 @@
 		"Died Today"
 	],
 	"globalReminders": [],
+	"night": {
+		"other": 54
+	},
 	"officialIdHash": "fd3aaa3b66ef9ee1013c6a368843653b322b8257c43149d979e44b82acd09810"
 }

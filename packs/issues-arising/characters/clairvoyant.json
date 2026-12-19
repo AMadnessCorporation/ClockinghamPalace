@@ -7,5 +7,9 @@
 		"Red Herring"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 31,
+		"other": 53
+	},
 	"officialIdHash": "632544cda191a6215794ad9978120443e708a7f08a696fd9533b5df59eb0e7a9"
 }

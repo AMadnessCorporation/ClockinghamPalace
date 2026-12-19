@@ -228,6 +228,7 @@ export type CommandType =
 	| "reminder.move"
 	| "reminder.remove"
 	| "phase.set"
+	| "seat.wake"
 	| "shroud.set"
 	| "alignment.set"
 	| "seat.unseat"
@@ -257,6 +258,7 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "reminder.move", role: "storyteller" },
 	{ type: "reminder.remove", role: "storyteller" },
 	{ type: "phase.set", role: "storyteller" },
+	{ type: "seat.wake", role: "storyteller" },
 	{ type: "shroud.set", role: "storyteller" },
 	{ type: "alignment.set", role: "storyteller" },
 	{ type: "seat.unseat", role: "storyteller" },
@@ -363,6 +365,7 @@ const storytellerActionTypes = new Set([
 	"reminder.move",
 	"reminder.remove",
 	"phase.set",
+	"seat.wake",
 	"shroud.set",
 	"alignment.set",
 	"seat.unseat",
@@ -412,6 +415,12 @@ function describeStorytellerAction(
 	}
 	if (type === "phase.set") {
 		return `${actorName} changed the phase to ${String(payload.phase)}`;
+	}
+	if (type === "seat.wake") {
+		const seats = Array.isArray(payload.seatNumbers)
+			? payload.seatNumbers.join(", ")
+			: "";
+		return `${actorName} woke seat(s) ${seats}`;
 	}
 	if (type === "shroud.set") {
 		return `${actorName} changed the shroud on seat ${String(payload.seatNumber)}`;
@@ -570,6 +579,9 @@ export function createTable(options: TableOptions = {}): Table {
 	let seatingLocked = false;
 	let seatAcknowledgements = new Map<number, boolean>();
 	let seatNotices = new Map<number, SeatNotice>();
+	let awakeSeats = new Map<number, string>();
+	let lastWokenSeat: number | null = null;
+	let nightNumber = 0;
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let kickedUntil = new Map<string, number>();
@@ -618,6 +630,9 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextSeatingLocked = false;
 		let nextAcknowledgements = new Map<number, boolean>();
 		let nextNotices = new Map<number, SeatNotice>();
+		let nextAwakeSeats = new Map<number, string>();
+		let nextLastWokenSeat: number | null = null;
+		let nextNightNumber = 0;
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
 		const nextKicked = new Map<string, number>();
@@ -680,6 +695,9 @@ export function createTable(options: TableOptions = {}): Table {
 			swapMap(nextAlignments);
 			swapMap(nextAcknowledgements);
 			swapMap(nextNotices);
+			swapMap(nextAwakeSeats);
+			if (nextLastWokenSeat === a) nextLastWokenSeat = b;
+			else if (nextLastWokenSeat === b) nextLastWokenSeat = a;
 		};
 		const permuteSeats = (rawOrder: unknown) => {
 			if (!Array.isArray(rawOrder) || rawOrder.length !== nextSeatCount) return;
@@ -717,6 +735,11 @@ export function createTable(options: TableOptions = {}): Table {
 			nextAlignments = permuteMap(nextAlignments);
 			nextAcknowledgements = permuteMap(nextAcknowledgements);
 			nextNotices = permuteMap(nextNotices);
+			nextAwakeSeats = permuteMap(nextAwakeSeats);
+			if (nextLastWokenSeat !== null) {
+				nextLastWokenSeat =
+					destinationOf.get(nextLastWokenSeat) ?? null;
+			}
 		};
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
@@ -810,6 +833,14 @@ export function createTable(options: TableOptions = {}): Table {
 				nextAlignments = shiftMap(nextAlignments);
 				nextAcknowledgements = shiftMap(nextAcknowledgements);
 				nextNotices = shiftMap(nextNotices);
+				nextAwakeSeats = shiftMap(nextAwakeSeats);
+				if (nextLastWokenSeat === target) nextLastWokenSeat = null;
+				else if (
+					nextLastWokenSeat !== null &&
+					nextLastWokenSeat > target
+				) {
+					nextLastWokenSeat -= 1;
+				}
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
 				const participant = participants.find(
@@ -949,11 +980,35 @@ export function createTable(options: TableOptions = {}): Table {
 				takeReminder(reminderId);
 			} else if (event.type === "phase.set") {
 				if (event.payload.phase === "night") {
+					if (nextPhase !== "night") {
+						nextNightNumber += 1;
+						nextAwakeSeats = new Map();
+						nextLastWokenSeat = null;
+					}
 					nextPhase = "night";
 					nextGameStarted = true;
 				} else if (event.payload.phase === "day") {
+					if (nextPhase !== "day") {
+						nextAwakeSeats = new Map();
+						nextLastWokenSeat = null;
+					}
 					nextPhase = "day";
 					nextPublishedShrouds = new Map(nextActualShrouds);
+				}
+			} else if (event.type === "seat.wake") {
+				const actorName =
+					typeof event.payload.actorName === "string"
+						? event.payload.actorName
+						: "";
+				const seatNumbers = Array.isArray(event.payload.seatNumbers)
+					? event.payload.seatNumbers
+					: [];
+				for (const raw of seatNumbers) {
+					const seatNumber = Number(raw);
+					if (Number.isInteger(seatNumber)) {
+						nextAwakeSeats.set(seatNumber, actorName);
+						nextLastWokenSeat = seatNumber;
+					}
 				}
 			} else if (event.type === "shroud.set") {
 				const seatNumber = Number(event.payload.seatNumber);
@@ -1010,6 +1065,8 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 				nextAcknowledgements.delete(seatNumber);
 				nextNotices.delete(seatNumber);
+				nextAwakeSeats.delete(seatNumber);
+				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
 			} else if (event.type === "seat.empty") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -1024,6 +1081,8 @@ export function createTable(options: TableOptions = {}): Table {
 				nextAlignments.delete(seatNumber);
 				nextAcknowledgements.delete(seatNumber);
 				nextNotices.delete(seatNumber);
+				nextAwakeSeats.delete(seatNumber);
+				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -1050,6 +1109,8 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 				nextAcknowledgements.delete(seatNumber);
 				nextNotices.delete(seatNumber);
+				nextAwakeSeats.delete(seatNumber);
+				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
 			}
 		}
 		seatCount = nextSeatCount;
@@ -1064,6 +1125,9 @@ export function createTable(options: TableOptions = {}): Table {
 		seatingLocked = nextSeatingLocked;
 		seatAcknowledgements = nextAcknowledgements;
 		seatNotices = nextNotices;
+		awakeSeats = nextAwakeSeats;
+		lastWokenSeat = nextLastWokenSeat;
+		nightNumber = nextNightNumber;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		kickedUntil = nextKicked;
@@ -1233,6 +1297,11 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => ReminderResult;
 		"phase.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.wake": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -1799,6 +1868,45 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"seat.wake": (participant, payload, clientMessageId) => {
+			const raw = payload.seatNumbers;
+			const seated = new Set(
+				participants
+					.filter((p) => p.role === "player" && p.seatNumber !== null)
+					.map((p) => p.seatNumber as number),
+			);
+			if (
+				!Array.isArray(raw) ||
+				raw.length === 0 ||
+				!raw.every(
+					(value) =>
+						typeof value === "number" &&
+						Number.isInteger(value) &&
+						value >= 1 &&
+						value <= seatCount &&
+						seated.has(value),
+				)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "Choose one or more seated players to wake.",
+				};
+			}
+			recordEvent(
+				"seat.wake",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumbers: raw,
+					},
+					clientMessageId,
+				),
+				["storyteller", "grimoire-access-spectators"],
+			);
+			return { ok: true };
+		},
 		"shroud.set": (participant, payload, clientMessageId) => {
 			const seatNumber = payload.seatNumber as number;
 			if (
@@ -2322,6 +2430,13 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "seat.wake":
+					result = commandHandlers["seat.wake"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "shroud.set":
 					result = commandHandlers["shroud.set"](
 						auth.participant,
@@ -2474,6 +2589,9 @@ export function createTable(options: TableOptions = {}): Table {
 				seatingLocked,
 				seatAcknowledgements,
 				seatNotices,
+				awakeSeats,
+				lastWokenSeat,
+				nightNumber,
 			};
 			return projectTableView(state, {
 				role: session.role,

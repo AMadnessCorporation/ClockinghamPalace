@@ -7,5 +7,9 @@
 		"3 Votes"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 11,
+		"other": 7
+	},
 	"officialIdHash": "c576c6ee6eebf884515823f2202ede5799821db5cfae148d9fa3159445fcb2e4"
 }

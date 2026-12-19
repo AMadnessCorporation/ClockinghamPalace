@@ -47,6 +47,7 @@ type ReferenceCharacter = {
 	name: string;
 	type: string;
 	ability: string;
+	night?: { first?: number; other?: number };
 };
 
 type Reminder = {
@@ -69,6 +70,8 @@ type ProjectedSeat = {
 	reminders?: Reminder[];
 	shrouded?: boolean;
 	alignment?: "good" | "evil";
+	awake?: true;
+	wokenBy?: string;
 };
 
 type ChatMemberView = {
@@ -105,6 +108,9 @@ type PublicTableState = {
 	distributed?: boolean;
 	seatingLocked?: boolean;
 	notice?: SeatNotice;
+	nightType?: "first" | "other";
+	youAreAwake?: boolean;
+	lastWokenSeat?: number;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -318,6 +324,7 @@ let sheetOpen = false;
 let voiceTab: "voice" | "text" = "voice";
 let rightPanelOpen = false;
 let rightPanelTab: "characters" | "night-order" = "night-order";
+let nightOrderTab: "first" | "other" | null = null;
 let usersOpen = false;
 let referenceCharacters: ReferenceCharacter[] = [];
 let referenceLoaded = false;
@@ -405,7 +412,12 @@ function ensureReferenceLoaded(): void {
 				? body.characters
 				: [];
 			referenceLoaded = true;
-			if (current && rightPanelTab === "characters") renderJoinedView();
+			if (
+				current &&
+				(rightPanelTab === "characters" || rightPanelTab === "night-order")
+			) {
+				renderJoinedView();
+			}
 		} catch {
 			// The reference loads again the next time Characters is opened.
 		} finally {
@@ -749,6 +761,7 @@ function startJoined(
 	voiceTab = "voice";
 	rightPanelOpen = false;
 	rightPanelTab = "night-order";
+	nightOrderTab = null;
 	usersOpen = false;
 	referenceCharacters = [];
 	referenceLoaded = false;
@@ -1524,6 +1537,125 @@ function renderCharacterReference(state: PublicTableState): HTMLElement {
 	return reference;
 }
 
+function renderNightOrder(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement {
+	const reference = el("section", "night-order");
+	reference.dataset.testid = "night-order";
+	const selected =
+		nightOrderTab ?? (state.nightType === "other" ? "other" : "first");
+	const header = el("div", "night-order-header");
+	header.append(el("h2", "night-order-title", "Night order"));
+	const tabs = el("div", "night-order-tabs");
+	const tab = (label: string, value: "first" | "other", testid: string) => {
+		const button = el(
+			"button",
+			selected === value ? "night-order-tab active" : "night-order-tab",
+			label,
+		);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.setAttribute("aria-pressed", String(selected === value));
+		button.addEventListener("click", () => {
+			nightOrderTab = value;
+			renderJoinedView();
+		});
+		return button;
+	};
+	tabs.append(
+		tab("First night", "first", "night-order-tab-first"),
+		tab("Other nights", "other", "night-order-tab-other"),
+	);
+	header.append(tabs);
+	reference.append(header);
+
+	const steps = el("div", "night-order-steps");
+	const fixedStep = (stepId: string, label: string) => {
+		const step = el("div", "night-order-step fixed", label);
+		step.dataset.testid = "night-order-step";
+		step.dataset.stepId = stepId;
+		return step;
+	};
+	steps.append(fixedStep("dusk", "Dusk"));
+	if (selected === "first") {
+		steps.append(
+			fixedStep("henchman-info", "Henchman info"),
+			fixedStep("boss-monster-info", "Boss Monster info"),
+		);
+	}
+	const roles = referenceCharacters
+		.filter((character) => {
+			const number = character.night?.[selected];
+			return typeof number === "number" && number > 0;
+		})
+		.sort((a, b) => {
+			const diff =
+				(a.night?.[selected] ?? 0) - (b.night?.[selected] ?? 0);
+			return diff !== 0 ? diff : a.id.localeCompare(b.id);
+		});
+	const storyteller = me.role === "storyteller";
+	for (const character of roles) {
+		const step = el("div", "night-order-step");
+		step.dataset.testid = "night-order-step";
+		step.dataset.characterId = character.id;
+		step.append(el("span", "night-order-role", character.name));
+		if (storyteller) {
+			const holderSeats = (state.seats ?? []).filter(
+				(seat) => seat.character?.id === character.id,
+			);
+			const inPlay = holderSeats.length > 0;
+			const complete =
+				inPlay && holderSeats.every((seat) => seat.awake === true);
+			const current =
+				typeof state.lastWokenSeat === "number" &&
+				holderSeats.some(
+					(seat) => seat.seatNumber === state.lastWokenSeat,
+				);
+			step.dataset.inPlay = String(inPlay);
+			step.dataset.complete = String(complete);
+			step.dataset.current = String(current);
+			if (!inPlay) step.classList.add("not-in-play");
+			if (complete) step.classList.add("complete");
+			if (current) step.classList.add("current");
+			for (const seat of holderSeats) {
+				const occupant = state.participants.find(
+					(participant) =>
+						participant.role === "player" &&
+						participant.seatNumber === seat.seatNumber,
+				);
+				const holder = el(
+					"button",
+					seat.awake === true
+						? "night-order-holder awake"
+						: "night-order-holder",
+					seat.awake === true && seat.wokenBy
+						? `${occupant?.name ?? `Seat ${seat.seatNumber}`} · with ${seat.wokenBy}`
+						: (occupant?.name ?? `Seat ${seat.seatNumber}`),
+				);
+				holder.type = "button";
+				holder.dataset.testid = "night-order-holder";
+				holder.dataset.seat = String(seat.seatNumber);
+				holder.addEventListener("click", () =>
+					sendCommand("seat.wake", {
+						seatNumbers: [seat.seatNumber],
+					}),
+				);
+				step.append(holder);
+			}
+			if (complete) {
+				const mark = el("span", "night-order-complete", "✓");
+				mark.dataset.testid = "night-order-complete";
+				step.append(mark);
+			}
+		}
+		steps.append(step);
+	}
+	steps.append(fixedStep("dawn", "Dawn"));
+	reference.append(steps);
+	return reference;
+}
+
 function renderRightPanel(
 	state: PublicTableState,
 	me: PublicParticipant,
@@ -1584,13 +1716,7 @@ function renderRightPanel(
 	if (rightPanelTab === "characters") {
 		panel.append(renderCharacterReference(state));
 	} else {
-		const placeholder = el("div", "night-order-placeholder");
-		placeholder.dataset.testid = "night-order-placeholder";
-		placeholder.append(
-			el("h2", undefined, "Night order"),
-			el("p", "muted", "The night order will appear here."),
-		);
-		panel.append(placeholder);
+		panel.append(renderNightOrder(state, me));
 	}
 	return panel;
 }
@@ -1938,7 +2064,9 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		return menu;
 	}
 	menu.append(
-		item("Wake", "menu-wake", true, () => {}),
+		item("Wake", "menu-wake", false, () => {
+			act("seat.wake", { seatNumbers: [seatNumber] });
+		}),
 		item("Change character", "menu-change-character", false, () => {
 			close();
 			editorState = { seat: seatNumber, slot: "official" };
@@ -3216,7 +3344,9 @@ function renderJoinedView(): void {
 	if (sheetOpen) view.classList.add("sheet-open");
 	if (setupOpen) view.classList.add("setup-view");
 	if (rightPanelOpen) view.classList.add("right-sheet-open");
-	if (rightPanelTab === "characters") ensureReferenceLoaded();
+	if (rightPanelTab === "characters" || rightPanelTab === "night-order") {
+		ensureReferenceLoaded();
+	}
 
 	if (!setupOpen) {
 		const panel = renderVoicePanel(state, me);
@@ -3380,6 +3510,11 @@ function renderJoinedView(): void {
 		prompt.append(el("h2", undefined, "Watching"));
 	}
 	board.append(prompt);
+	if (me.role === "player" && state.youAreAwake === true) {
+		const banner = el("div", "woke-banner", "You are a woke");
+		banner.dataset.testid = "woke-banner";
+		board.append(banner);
+	}
 
 	const seatElements: HTMLElement[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
@@ -3524,6 +3659,12 @@ function renderJoinedView(): void {
 						},
 					);
 				}
+			}
+			if (seatData?.awake === true) {
+				const eye = el("span", "awake-eye", "👁");
+				eye.dataset.testid = "awake-eye";
+				eye.setAttribute("aria-label", "Awake");
+				tile.append(eye);
 			}
 			seat.append(tile);
 		} else {

@@ -5,5 +5,9 @@
 	"ability": "Each night, you learn how many of your 2 alive neighbors are evil.",
 	"reminders": [],
 	"globalReminders": [],
+	"night": {
+		"first": 30,
+		"other": 52
+	},
 	"officialIdHash": "85697bf1d578e72240d7f6ed0118893cd0d2b60bc58297376c6e0dff364bdc5e"
 }
