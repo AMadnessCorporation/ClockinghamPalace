@@ -353,16 +353,55 @@ function readPack() {
 }
 
 function applySwaps(text: string, swaps: SwapEntry[]): string {
-	let result = text;
-	const sorted = [...swaps].sort((a, b) => b.from.length - a.from.length);
-	for (const { from, to } of sorted) {
-		const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		result = result.replace(
-			new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, "gi"),
-			() => to,
-		);
+	const entries = swaps
+		.map((swap) => ({
+			words: swap.from.toLowerCase().split(/\s+/),
+			to: swap.to,
+		}))
+		.sort((a, b) => b.words.length - a.words.length);
+	const tokens = text.split(/([A-Za-z]+)/);
+	let result = "";
+	let pos = 0;
+	while (pos < tokens.length) {
+		if (pos % 2 === 0) {
+			result += tokens[pos];
+			pos += 1;
+			continue;
+		}
+		let matched = false;
+		for (const entry of entries) {
+			const end = pos + 2 * (entry.words.length - 1);
+			if (end >= tokens.length) continue;
+			let ok = true;
+			for (let k = 0; k < entry.words.length; k += 1) {
+				if (tokens[pos + 2 * k].toLowerCase() !== entry.words[k]) {
+					ok = false;
+					break;
+				}
+			}
+			if (ok) {
+				result += entry.to;
+				pos += 2 * entry.words.length - 1;
+				matched = true;
+				break;
+			}
+		}
+		if (!matched) {
+			result += tokens[pos];
+			pos += 1;
+		}
 	}
 	return result;
+}
+
+function hasWordSequence(text: string, phrase: string): boolean {
+	const words = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+	const target = phrase.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+	if (target.length === 0) return false;
+	for (let i = 0; i + target.length <= words.length; i += 1) {
+		if (target.every((word, j) => words[i + j] === word)) return true;
+	}
+	return false;
 }
 
 function displayTeamWord(team: string): string {
@@ -644,9 +683,7 @@ describe("M1a.0 seed pack: generator script", () => {
 		expect(serialized).not.toContain("mockdecoyone");
 		for (const display of officialTeamDisplays) {
 			for (const word of [display, `${display}s`]) {
-				expect(serialized).not.toMatch(
-					new RegExp(`(?<![A-Za-z])${word}(?![A-Za-z])`, "i"),
-				);
+				expect(hasWordSequence(serialized, word)).toBe(false);
 			}
 		}
 	});
@@ -752,11 +789,8 @@ describe("M1a.0 seed pack: pack content", () => {
 				...character.globalReminders,
 			].join("\n");
 			for (const term of officialTerms) {
-				const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 				expect(
-					new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, "i").test(
-						text,
-					),
+					hasWordSequence(text, term),
 					`${entry.id} still contains an official name or type`,
 				).toBe(false);
 			}
