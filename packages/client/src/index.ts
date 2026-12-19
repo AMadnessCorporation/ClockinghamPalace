@@ -350,6 +350,7 @@ function subscribe(tableId: string, token: string): void {
 					from?: string;
 					signal?: unknown;
 					allowedPeers?: string[];
+					sendPeers?: string[];
 					codec?: unknown;
 					sampleRate?: unknown;
 					data?: unknown;
@@ -382,6 +383,7 @@ function subscribe(tableId: string, token: string): void {
 				if (message.type === "comms_policy" && comms) {
 					comms.handlePolicy(
 						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
+						Array.isArray(message.sendPeers) ? message.sendPeers : undefined,
 					);
 					return;
 				}

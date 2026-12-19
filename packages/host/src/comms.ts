@@ -211,7 +211,7 @@ type CommsMessage =
 			peers: string[];
 	  }
 	| { type: "comms_peers"; peers: string[] }
-	| { type: "comms_policy"; allowedPeers: string[] }
+	| { type: "comms_policy"; allowedPeers: string[]; sendPeers?: string[] }
 	| { type: "comms_signal"; from: string; signal: SignalPayload }
 	| ({ type: "comms_audio"; from: string } & CommsAudioFrame);
 
@@ -296,7 +296,9 @@ function normalizeSignal(signal: unknown): SignalPayload | null {
 export type SignalingHub = {
 	addPeer: (send: (message: CommsMessage) => void) => string;
 	removePeer: (peerId: string) => void;
-	setPolicy: (canHear: (fromPeerId: string, toPeerId: string) => boolean) => void;
+	setPolicy: (
+		canHear: (listenerPeerId: string, speakerPeerId: string) => boolean,
+	) => void;
 	blockDirectPair: (peerA: string, peerB: string) => void;
 	relaySignal: (fromPeerId: string, toPeerId: string, signal: unknown) => boolean;
 	relayAudio: (fromPeerId: string, toPeerId: string, frame: unknown) => boolean;
@@ -325,10 +327,20 @@ export function createSignalingHub({
 			const allowedPeers = peerListFor(peerId).filter((other) =>
 				policy?.(peerId, other),
 			);
-			const key = JSON.stringify(allowedPeers);
+			const sendPeers = peerListFor(peerId).filter((other) =>
+				policy?.(other, peerId),
+			);
+			const key = JSON.stringify([allowedPeers, sendPeers]);
 			if (lastPolicy.get(peerId) === key) continue;
 			lastPolicy.set(peerId, key);
-			send({ type: "comms_policy", allowedPeers });
+			const sameSend =
+				sendPeers.length === allowedPeers.length &&
+				sendPeers.every((id, index) => id === allowedPeers[index]);
+			send({
+				type: "comms_policy",
+				allowedPeers,
+				...(sameSend ? {} : { sendPeers }),
+			});
 		}
 	};
 
@@ -415,7 +427,7 @@ export function createSignalingHub({
 		relayAudio(fromPeerId, toPeerId, frame) {
 			if (fromPeerId === toPeerId) return false;
 			if (!peers.has(fromPeerId) || !peers.has(toPeerId)) return false;
-			if (policy && !policy(fromPeerId, toPeerId)) return false;
+			if (policy && !policy(toPeerId, fromPeerId)) return false;
 			const audio = normalizeAudio(frame);
 			if (!audio) return false;
 			peers.get(toPeerId)?.({

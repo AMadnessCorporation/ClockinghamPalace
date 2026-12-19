@@ -77,7 +77,7 @@ export type CommsTransport = {
 		peers: string[];
 	}) => void;
 	handlePeers: (peers: string[]) => void;
-	handlePolicy: (allowedPeers: string[]) => void;
+	handlePolicy: (allowedPeers: string[], sendPeers?: string[]) => void;
 	handleSignal: (from: string, signal: unknown) => void;
 	handleAudio: (from: string, frame: unknown) => void;
 	broadcastTunnelUpdate: (tunnels: CommsTunnelAddresses) => void;
@@ -380,6 +380,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let encoder: AudioEncoder | null = null;
 	let relayDtx = false;
 	let allowedPeerIds = new Set<string>();
+	let sendPeerIds = new Set<string>();
 	let captureGeneration = 0;
 	let captureActive = false;
 	let captureStarting = false;
@@ -403,6 +404,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 
 	const isAllowed = (peerId: string): boolean =>
 		allowedPeerIds.has(peerId);
+	const canSendTo = (peerId: string): boolean => sendPeerIds.has(peerId);
 	const relayedIds = (): string[] =>
 		[...peers.values()]
 			.filter((peer) => peer.relayed && isAllowed(peer.peerId))
@@ -450,7 +452,8 @@ export function createComms(options: CommsOptions): CommsTransport {
 		const allowed = isAllowed(peer.peerId);
 		const transceiver = findAudioTransceiver(peer.pc);
 		if (transceiver) {
-			const nextTrack = allowed && localTrack ? localTrack : null;
+			const nextTrack =
+				canSendTo(peer.peerId) && localTrack ? localTrack : null;
 			if (transceiver.sender.track !== nextTrack) {
 				void transceiver.sender.replaceTrack(nextTrack).catch(() => {
 					// Keep the current sender track.
@@ -691,7 +694,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}
 		const data = bytesToBase64(bytes);
 		for (const peer of peers.values()) {
-			if (!peer.relayed || !isAllowed(peer.peerId)) continue;
+			if (!peer.relayed || !canSendTo(peer.peerId)) continue;
 			if (target === "opus" && peer.forcePcm16) continue;
 			if (target === "pcm16" && !peer.forcePcm16) continue;
 			options.sendAudio(peer.peerId, { codec, sampleRate, data });
@@ -729,7 +732,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 		!muted &&
 		Boolean(localTrack) &&
 		[...peers.values()].some(
-			(peer) => peer.relayed && isAllowed(peer.peerId),
+			(peer) => peer.relayed && canSendTo(peer.peerId),
 		);
 
 	const closeEncoder = (): void => {
@@ -1310,7 +1313,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			const transceiver = peer.pc.addTransceiver("audio", {
 				direction: "sendrecv",
 			});
-			if (localTrack && isAllowed(peer.peerId)) {
+			if (localTrack && canSendTo(peer.peerId)) {
 				await transceiver.sender.replaceTrack(localTrack);
 			}
 			if (!isAlive(peer)) return;
@@ -1337,7 +1340,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			if (transceiver) {
 				transceiver.direction = "sendrecv";
 				const nextTrack =
-					isAllowed(peer.peerId) && localTrack ? localTrack : null;
+					canSendTo(peer.peerId) && localTrack ? localTrack : null;
 				if (transceiver.sender.track !== nextTrack) {
 					await transceiver.sender.replaceTrack(nextTrack).catch(() => {
 						// Keep the sender without a track.
@@ -1569,6 +1572,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			}
 			selfPeerId = message.peerId;
 			allowedPeerIds = new Set<string>();
+			sendPeerIds = new Set<string>();
 			iceServers = Array.isArray(message.iceServers)
 				? message.iceServers
 				: [];
@@ -1580,10 +1584,13 @@ export function createComms(options: CommsOptions): CommsTransport {
 			desiredPeers = Array.isArray(peersList) ? peersList : [];
 			if (ready) syncPeers(desiredPeers);
 		},
-		handlePolicy(allowedPeers) {
+		handlePolicy(allowedPeers, sendPeers) {
 			if (stopped) return;
 			allowedPeerIds = new Set(
 				Array.isArray(allowedPeers) ? allowedPeers : [],
+			);
+			sendPeerIds = new Set(
+				Array.isArray(sendPeers) ? sendPeers : allowedPeerIds,
 			);
 			for (const peer of peers.values()) applyPolicyToPeer(peer);
 			updateCapture();

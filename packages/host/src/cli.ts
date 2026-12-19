@@ -260,12 +260,22 @@ type ConnectedPeerInfo = {
 	name: string;
 	role: TokenRole;
 	room: string;
+	token: string;
 };
 const peerInfo = new Map<string, ConnectedPeerInfo>();
 const roomOf = (peerId: string): string =>
 	peerInfo.get(peerId)?.room ?? "square";
+const seatedOf = (peerId: string): boolean => {
+	const info = peerInfo.get(peerId);
+	if (!info) return false;
+	const session = table.verifySession(info.token);
+	return session?.role === "player" && session.seatNumber !== null;
+};
 const applyCommsPolicy = (): void => {
-	signalingHub.setPolicy((from, to) => roomOf(from) === roomOf(to));
+	signalingHub.setPolicy(
+		(listener, speaker) =>
+			roomOf(listener) === roomOf(speaker) && seatedOf(speaker),
+	);
 };
 const registerBlockedPairs = (peerId: string, name: string): void => {
 	for (const [a, b] of testFailPairs) {
@@ -1010,6 +1020,7 @@ async function handler(
 					return;
 				}
 				const p = result.participant;
+				applyCommsPolicy();
 				broadcast();
 				sendJson(res, 200, {
 					participant: {
@@ -1065,6 +1076,7 @@ async function handler(
 					});
 					return;
 				}
+				applyCommsPolicy();
 				broadcast();
 				sendJson(res, 200, {
 					table: tableViewFor(token) ?? publicTableState(),
@@ -1288,6 +1300,7 @@ server.on("upgrade", (req, socket, head) => {
 				name: session.name,
 				role: session.role,
 				room: "square",
+				token: record.token,
 			});
 			registerBlockedPairs(peerId, session.name);
 			applyCommsPolicy();
