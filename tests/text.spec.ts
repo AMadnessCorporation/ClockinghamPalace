@@ -883,7 +883,7 @@ test.describe("M1f.4 text", () => {
 						`main-${variant.name}.png`,
 						{
 							animations: "disabled",
-							maxDiffPixelRatio: 0.06,
+							maxDiffPixelRatio: 0.01,
 						},
 					);
 				} else {
@@ -895,7 +895,7 @@ test.describe("M1f.4 text", () => {
 						`main-${variant.name}.png`,
 						{
 							animations: "disabled",
-							maxDiffPixelRatio: 0.06,
+							maxDiffPixelRatio: 0.01,
 							mask: [ines.page.locator('[data-testid="text-message-time"]')],
 						},
 					);
@@ -952,7 +952,7 @@ test.describe("M1f.4 text", () => {
 					`inbox-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 						mask: [rae.page.locator('[data-testid="text-message-time"]')],
 					},
 				);
@@ -1009,7 +1009,7 @@ test.describe("M1f.4 text", () => {
 					`whispers-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 						mask: [rae.page.locator('[data-testid="text-message-time"]')],
 					},
 				);
@@ -1056,7 +1056,7 @@ test.describe("M1f.4 text", () => {
 					`phone-text-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 						mask: [ines.page.locator('[data-testid="text-message-time"]')],
 					},
 				);

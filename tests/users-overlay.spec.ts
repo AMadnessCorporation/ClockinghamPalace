@@ -648,7 +648,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`main-${variant.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 				expect(player.capture.errors).toEqual([]);
 			} finally {
@@ -692,7 +692,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 					`users-overlay-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(player.capture.errors).toEqual([]);
@@ -738,7 +738,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 					`characters-reference-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(player.capture.errors).toEqual([]);

@@ -871,7 +871,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 					`reveal-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

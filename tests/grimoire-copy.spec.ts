@@ -1037,7 +1037,7 @@ test.describe("M1c.4 grimoire copy", () => {
 					`grimoire-copy-st-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);
@@ -1119,7 +1119,7 @@ test.describe("M1c.4 grimoire copy", () => {
 					`grimoire-copy-player-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

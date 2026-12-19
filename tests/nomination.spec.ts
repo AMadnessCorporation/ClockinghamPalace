@@ -779,7 +779,7 @@ test.describe("M1d.1 opening a nomination", () => {
 					`vote-st-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

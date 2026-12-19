@@ -861,7 +861,7 @@ test.describe("M1b.3 distribution", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`main-${viewport.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.06,
+					maxDiffPixelRatio: 0.01,
 				});
 				expect(ines.capture.errors).toEqual([]);
 			} finally {
