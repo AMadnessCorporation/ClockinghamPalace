@@ -49,6 +49,13 @@ const STORYTELLER_COMMANDS = [
 	"night-card.send",
 	"distribute",
 	"seating.set",
+	"nomination.open",
+	"nomination.nominator",
+	"nomination.nominee",
+	"nomination.no-nominator",
+	"nomination.majority",
+	"nomination.start",
+	"nomination.close",
 	"undo",
 ] as const;
 
@@ -85,6 +92,13 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	},
 	distribute: {},
 	"seating.set": { locked: false },
+	"nomination.open": { nominatorSeat: 1, nomineeSeat: 2 },
+	"nomination.nominator": { seatNumber: 1 },
+	"nomination.nominee": { seatNumber: 2 },
+	"nomination.no-nominator": { enabled: true },
+	"nomination.majority": { majority: 4 },
+	"nomination.start": {},
+	"nomination.close": {},
 	undo: { seq: 0 },
 };
 
