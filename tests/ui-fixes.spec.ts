@@ -1615,10 +1615,10 @@ test.describe("M1i.1 UI fixes", () => {
 						}),
 					);
 					for (const chip of visible) {
-						expect(chip.nameVisible, `${chip.reminderText} full name`).toBe(
-							true,
-						);
 						if (chip.kind !== "custom") {
+							expect(chip.nameVisible, `${chip.reminderText} full name`).toBe(
+								true,
+							);
 							expect(chip.nameText.length).toBeGreaterThan(0);
 							expect(chip.nameSize).toBeLessThan(chip.textSize);
 							expect(chip.nameBox?.top ?? 0).toBeGreaterThanOrEqual(
@@ -1627,6 +1627,7 @@ test.describe("M1i.1 UI fixes", () => {
 							expect(chip.initialsVisible).toBe(false);
 						} else {
 							expect(chip.nameVisible).toBe(false);
+							expect(chip.initialsVisible).toBe(false);
 						}
 					}
 					const visibleWrong = visible.filter(
