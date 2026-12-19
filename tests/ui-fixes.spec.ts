@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
 	type BrowserContext,
 	expect,
@@ -138,6 +140,33 @@ async function boardDirectLabels(
 		}
 		return labels;
 	});
+}
+
+type PackCharacter = {
+	id: string;
+	name: string;
+	team: string;
+	ability: string;
+	night?: { first?: number; other?: number };
+};
+
+function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
+	const dir = resolve(root, "packs", "issues-arising", "characters");
+	return readdirSync(dir)
+		.filter((file) => file.endsWith(".json"))
+		.sort()
+		.map(
+			(file) =>
+				JSON.parse(readFileSync(resolve(dir, file), "utf8")) as PackCharacter,
+		)
+		.filter((character) => {
+			const value = character.night?.[type];
+			return typeof value === "number" && value > 0;
+		})
+		.sort((a, b) => {
+			const diff = (a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);
+			return diff !== 0 ? diff : a.id.localeCompare(b.id);
+		});
 }
 
 async function expectBoardDirectLabelsContrast(page: Page): Promise<void> {
@@ -1055,6 +1084,278 @@ test.describe("M1i.1 UI fixes", () => {
 			}
 			expect(st.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("player night order shows the full script list with only that player's guessed names and no in-play or holder data", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const stToken = await apiStoryteller(host);
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+			const junoToken = await apiJoin(host, { name: "Juno", role: "player" });
+			await apiClaim(host, junoToken, 2);
+			const bramToken = await apiJoin(host, { name: "Bram", role: "player" });
+			await apiClaim(host, bramToken, 4);
+			const odileToken = await apiJoin(host, { name: "Odile", role: "player" });
+			await apiClaim(host, odileToken, 5);
+
+			await wsCommand(host, stToken, "character.assign", {
+				seatNumber: 1,
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
+			});
+			await wsCommand(host, stToken, "character.assign", {
+				seatNumber: 3,
+				character: { id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
+			});
+			await wsCommand(host, stToken, "phase.set", { phase: "night" });
+			await wsCommand(host, stToken, "seat.wake", { seatNumbers: [3] });
+
+			const first = expectedNightOrder("first");
+			const other = expectedNightOrder("other");
+			expect(first.length).toBeGreaterThan(10);
+			expect(other.length).toBeGreaterThan(10);
+
+			const firstIds = async (page: Page) => {
+				const nightOrder = page
+					.getByTestId("right-panel")
+					.getByTestId("night-order");
+				await expect(nightOrder).toBeVisible();
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id]',
+					),
+				).toHaveCount(first.length);
+				return nightOrder
+					.locator(
+						'[data-testid="night-order-step"][data-character-id]',
+					)
+					.evaluateAll((elements) =>
+						elements.map((element) =>
+							element.getAttribute("data-character-id"),
+						),
+					);
+			};
+			const otherIds = async (page: Page) => {
+				const nightOrder = page
+					.getByTestId("right-panel")
+					.getByTestId("night-order");
+				await nightOrder.getByTestId("night-order-tab-other").click();
+				await expect(
+					nightOrder.getByTestId("night-order-tab-other"),
+				).toHaveAttribute("aria-pressed", "true");
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id]',
+					),
+				).toHaveCount(other.length);
+				return nightOrder
+					.locator(
+						'[data-testid="night-order-step"][data-character-id]',
+					)
+					.evaluateAll((elements) =>
+						elements.map((element) =>
+							element.getAttribute("data-character-id"),
+						),
+					);
+			};
+
+			// Storyteller sees holders, in-play and current data; save the list order.
+			const stOrder = st.page
+				.getByTestId("right-panel")
+				.getByTestId("night-order");
+			await expect(
+				stOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="toxin-mixer"] [data-testid="night-order-holder"]',
+				),
+			).toContainText("Teo");
+			const stFirstIds = await firstIds(st.page);
+			expect(stFirstIds).toEqual(first.map((character) => character.id));
+
+			// Player default right tab is the Night order, loaded without pressing C.
+			const inesOrder = ines.page
+				.getByTestId("right-panel")
+				.getByTestId("night-order");
+			await expect(inesOrder).toBeVisible();
+			await expect(inesOrder).not.toContainText(
+				/night order is available to the storytellers/i,
+			);
+			const inesFirstIds = await firstIds(ines.page);
+			expect(inesFirstIds).toEqual(stFirstIds);
+			const inesStepsText = await inesOrder.innerText();
+			expect(inesStepsText).not.toMatch(/\b(?:Ines|Teo)\b/);
+
+			// No in-play greying, holders, completion marks or current position for players.
+			const stepAttributes = await inesOrder
+				.locator('[data-testid="night-order-step"][data-character-id]')
+				.evaluateAll((elements) =>
+					elements.map((element) => ({
+						id: element.getAttribute("data-character-id"),
+						inPlay: element.getAttribute("data-in-play"),
+						complete: element.getAttribute("data-complete"),
+						current: element.getAttribute("data-current"),
+						className: element.className,
+						text: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+					})),
+				);
+			for (const step of stepAttributes) {
+				expect(step.inPlay, String(step.id)).toBeNull();
+				expect(step.complete, String(step.id)).toBeNull();
+				expect(step.current, String(step.id)).toBeNull();
+				expect(step.className, String(step.id)).not.toMatch(
+					/not-in-play|complete|current/,
+				);
+			}
+			await expect(
+				inesOrder.getByTestId("night-order-holder"),
+			).toHaveCount(0);
+			await expect(
+				inesOrder.getByTestId("night-order-complete"),
+			).toHaveCount(0);
+			const inPlayStyle = await inesOrder
+				.locator(
+					'[data-testid="night-order-step"][data-character-id="clairvoyant"]',
+				)
+				.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return {
+						opacity: style.opacity,
+						color: style.color,
+						backgroundColor: style.backgroundColor,
+						borderColor: style.borderTopColor,
+					};
+				});
+			const notInPlayStyle = await inesOrder
+				.locator(
+					'[data-testid="night-order-step"][data-character-id="cook"]',
+				)
+				.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return {
+						opacity: style.opacity,
+						color: style.color,
+						backgroundColor: style.backgroundColor,
+						borderColor: style.borderTopColor,
+					};
+				});
+			expect(inPlayStyle).toEqual(notInPlayStyle);
+			const currentStyle = await inesOrder
+				.locator(
+					'[data-testid="night-order-step"][data-character-id="toxin-mixer"]',
+				)
+				.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return {
+						opacity: style.opacity,
+						color: style.color,
+						backgroundColor: style.backgroundColor,
+						borderColor: style.borderTopColor,
+					};
+				});
+			expect(currentStyle).toEqual(notInPlayStyle);
+
+			// Other nights tab matches the storyteller order too.
+			const stOtherIds = await otherIds(st.page);
+			expect(stOtherIds).toEqual(other.map((character) => character.id));
+			const inesOtherIds = await otherIds(ines.page);
+			expect(inesOtherIds).toEqual(stOtherIds);
+
+			// Back to First night to add private guesses under roles.
+			await inesOrder.getByTestId("night-order-tab-first").click();
+			await expect(
+				inesOrder.getByTestId("night-order-tab-first"),
+			).toHaveAttribute("aria-pressed", "true");
+			const addGuess = async (characterId: string, name: string) => {
+				const step = inesOrder.locator(
+					`[data-testid="night-order-step"][data-character-id="${characterId}"]`,
+				);
+				const input = step.getByTestId("night-order-guess-input");
+				await expect(input, `${characterId} guess input`).toBeVisible();
+				await input.fill(name);
+				await input.press("Enter");
+				await expect(
+					step
+						.getByTestId("night-order-guess")
+						.filter({ hasText: new RegExp(`^${name}$`) }),
+				).toBeVisible();
+			};
+			const wsSentMark = ines.capture.wsSent.length;
+			await addGuess("clairvoyant", "Odile");
+			await addGuess("clairvoyant", "Juno");
+			await addGuess("toxin-mixer", "Bram");
+			const clairvoyantStep = inesOrder.locator(
+				'[data-testid="night-order-step"][data-character-id="clairvoyant"]',
+			);
+			await expect(
+				clairvoyantStep.getByTestId("night-order-guess"),
+			).toHaveText(["Odile", "Juno"]);
+			await expect(
+				inesOrder
+					.locator(
+						'[data-testid="night-order-step"][data-character-id="toxin-mixer"]',
+					)
+					.getByTestId("night-order-guess"),
+			).toHaveText(["Bram"]);
+
+			// Guesses persist across a tab round-trip and never leave this player's view.
+			await inesOrder.getByTestId("night-order-tab-other").click();
+			await expect(
+				inesOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="clairvoyant"] [data-testid="night-order-guess"]',
+				),
+			).toHaveText(["Odile", "Juno"]);
+			await inesOrder.getByTestId("night-order-tab-first").click();
+			await expect(clairvoyantStep.getByTestId("night-order-guess")).toHaveText(
+				["Odile", "Juno"],
+			);
+
+			const teoOrder = teo.page
+				.getByTestId("right-panel")
+				.getByTestId("night-order");
+			await expect(teoOrder).toBeVisible();
+			await expect(teoOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			const teoText = await teoOrder.innerText();
+			for (const guessed of ["Odile", "Juno", "Bram"]) {
+				expect(teoText).not.toContain(guessed);
+			}
+			const stText = await stOrder.innerText();
+			for (const guessed of ["Odile", "Juno", "Bram"]) {
+				expect(stText).not.toContain(guessed);
+			}
+			expect(stOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			const sentAfterMark = ines.capture.wsSent.slice(wsSentMark).join("\n");
+			for (const guessed of ["Odile", "Juno", "Bram"]) {
+				expect(sentAfterMark).not.toContain(guessed);
+			}
+
+			// Leak check: the player's night-order view carries no in-play or holder data.
+			const inesWire = ines.capture.wsFrames.join("\n");
+			expect(inesWire).not.toMatch(
+				/"inPlay"|"in-play"|"holder"|"holders"|"wokenBy"|"lastWokenSeat"/i,
+			);
+			expect(inesWire).not.toMatch(/"awake"\s*:/);
+			expect(inesWire).not.toMatch(/toxin-mixer|toxin mixer/i);
+			const teoWire = teo.capture.wsFrames.join("\n");
+			expect(teoWire).not.toMatch(
+				/"inPlay"|"in-play"|"holder"|"holders"|"wokenBy"|"lastWokenSeat"/i,
+			);
+			const apiWire = ines.capture.apiBodies.join("\n");
+			expect(apiWire).not.toMatch(
+				/"inPlay"|"in-play"|"holder"|"holders"|"wokenBy"|"lastWokenSeat"/i,
+			);
+			for (const joined of [st, ines, teo]) {
+				expect(joined.capture.errors).toEqual([]);
+			}
 		} finally {
 			for (const context of contexts) await context.close();
 			await host.stop();
