@@ -46,6 +46,7 @@ const STORYTELLER_COMMANDS = [
 	"seat.kick",
 	"seat.empty",
 	"seat.wake",
+	"night-card.send",
 	"distribute",
 	"seating.set",
 	"undo",
@@ -78,6 +79,10 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"seat.kick": { seatNumber: 1 },
 	"seat.empty": { seatNumber: 1 },
 	"seat.wake": { seatNumbers: [1] },
+	"night-card.send": {
+		recipientNames: ["Ines"],
+		message: [{ kind: "icon", icon: "yes" }],
+	},
 	distribute: {},
 	"seating.set": { locked: false },
 	undo: { seq: 0 },

@@ -1,0 +1,1060 @@
+import { execFileSync } from "node:child_process";
+import {
+	type Browser,
+	type BrowserContext,
+	expect,
+	type Locator,
+	type Page,
+	test,
+} from "@playwright/test";
+import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+
+type CapturedTraffic = {
+	wsFrames: string[];
+	wsSent: string[];
+	errors: string[];
+};
+
+function attachCapture(page: Page): CapturedTraffic {
+	const capture: CapturedTraffic = {
+		wsFrames: [],
+		wsSent: [],
+		errors: [],
+	};
+	page.on("pageerror", (error) => capture.errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") capture.errors.push(message.text());
+	});
+	page.on("websocket", (ws) => {
+		ws.on("framereceived", (frame) =>
+			capture.wsFrames.push(String(frame.payload)),
+		);
+		ws.on("framesent", (frame) =>
+			capture.wsSent.push(String(frame.payload)),
+		);
+	});
+	return capture;
+}
+
+function parseMessage(raw: string): Record<string, unknown> | null {
+	try {
+		const parsed = JSON.parse(raw) as unknown;
+		return typeof parsed === "object" && parsed !== null
+			? (parsed as Record<string, unknown>)
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+function ackedCommands(
+	capture: CapturedTraffic,
+	name: string,
+): Array<Record<string, unknown>> {
+	const acks = new Set(
+		capture.wsFrames
+			.map(parseMessage)
+			.filter((message) => message?.type === "ack" && message.ok === true)
+			.map((message) => String(message?.clientMessageId)),
+	);
+	return capture.wsSent
+		.map(parseMessage)
+		.filter(
+			(message): message is Record<string, unknown> =>
+				message?.type === "command" &&
+				message.command === name &&
+				acks.has(String(message.clientMessageId)),
+		);
+}
+
+type WireView = {
+	seats?: Array<Record<string, unknown>>;
+	nightCards?: Array<Record<string, unknown>>;
+};
+
+function viewFrames(capture: CapturedTraffic, from: number): WireView[] {
+	return capture.wsFrames
+		.slice(from)
+		.map(parseMessage)
+		.filter(
+			(message): message is Record<string, unknown> =>
+				(message?.type === "event" || message?.type === "welcome") &&
+				typeof message.view === "object" &&
+				message.view !== null,
+		)
+		.map((message) => message.view as WireView);
+}
+
+async function apiJoin(
+	host: RunningHost,
+	body: {
+		name: string;
+		pronouns?: string;
+		role: "storyteller" | "player" | "spectator";
+		hostToken?: string;
+	},
+): Promise<string> {
+	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	expect(res.status).toBe(200);
+	const data = (await res.json()) as { token: string };
+	return data.token;
+}
+
+async function apiClaim(
+	host: RunningHost,
+	token: string,
+	seatNumber: number,
+): Promise<void> {
+	const res = await fetch(
+		`${host.url}/api/tables/${host.tableId}/seats/claim`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({ seatNumber }),
+		},
+	);
+	expect(res.status).toBe(200);
+}
+
+async function joinStorytellerPage(
+	browser: Browser,
+	host: RunningHost,
+	options: {
+		name?: string;
+		viewport?: { width: number; height: number };
+	} = {},
+) {
+	const context = await browser.newContext({
+		viewport: options.viewport ?? { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	const capture = attachCapture(page);
+	await page.goto(host.hostUrl);
+	await page.getByLabel(/display name/i).fill(options.name ?? "Rae");
+	await page
+		.getByRole("button", { name: /join as storyteller/i })
+		.click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page, capture };
+}
+
+async function joinPlayerPage(
+	browser: Browser,
+	host: RunningHost,
+	name: string,
+	seatNumber: number,
+) {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	const capture = attachCapture(page);
+	await page.goto(host.joinUrl);
+	await page.getByLabel(/display name/i).fill(name);
+	await page.getByRole("button", { name: /^join$/i }).click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	const seat = seatLocator(page, seatNumber);
+	await seat.getByTestId("seat-tile").click();
+	await expect(seat).toHaveAttribute("data-occupied", "true");
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page, capture };
+}
+
+async function joinSpectatorPage(browser: Browser, host: RunningHost) {
+	const context = await browser.newContext({
+		viewport: { width: 1440, height: 900 },
+	});
+	const page = await context.newPage();
+	const capture = attachCapture(page);
+	await page.goto(host.joinUrl);
+	await page.getByLabel(/display name/i).fill("Sora");
+	await page
+		.getByRole("button", { name: /watch as spectator/i })
+		.click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page, capture };
+}
+
+async function readStoredToken(page: Page): Promise<string> {
+	const token = await page.evaluate(() => {
+		for (let i = 0; i < window.localStorage.length; i += 1) {
+			const key = window.localStorage.key(i);
+			if (!key?.startsWith("clockingham:")) continue;
+			const raw = window.localStorage.getItem(key);
+			if (!raw) continue;
+			try {
+				const parsed = JSON.parse(raw) as { token?: unknown };
+				if (typeof parsed.token === "string" && parsed.token.length > 0) {
+					return parsed.token;
+				}
+			} catch {
+				// Ignore non-JSON values.
+			}
+		}
+		return null;
+	});
+	expect(token).toBeTruthy();
+	return token as string;
+}
+
+async function openSeatMenu(
+	page: Page,
+	seatNumber: number,
+): Promise<Locator> {
+	await clickSeatTile(page, seatNumber);
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toBeVisible();
+	await expect(menu).toHaveAttribute("data-seat", String(seatNumber));
+	return menu;
+}
+
+async function wakeSeat(page: Page, seatNumber: number): Promise<void> {
+	const menu = await openSeatMenu(page, seatNumber);
+	await menu.getByTestId("menu-wake").click();
+	await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+	await expect(
+		seatLocator(page, seatNumber).getByTestId("awake-eye"),
+	).toBeVisible();
+}
+
+async function openNightCard(page: Page, seatNumber: number): Promise<Locator> {
+	const eye = seatLocator(page, seatNumber).getByTestId("awake-eye");
+	await expect(eye).toBeVisible();
+	await eye.click();
+	const card = page.getByTestId("night-card");
+	await expect(card).toBeVisible();
+	return card;
+}
+
+async function placeToken(
+	page: Page,
+	seatNumber: number,
+	characterId: string,
+): Promise<void> {
+	const menu = await openSeatMenu(page, seatNumber);
+	await menu.getByTestId("menu-change-character").click();
+	const editor = page.getByTestId("token-editor");
+	await expect(editor).toBeVisible();
+	await editor
+		.locator(
+			`[data-testid="character-option"][data-character-id="${characterId}"]`,
+		)
+		.click();
+	await page.getByTestId("close-token-editor").click();
+	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+}
+
+async function setShownToken(
+	page: Page,
+	seatNumber: number,
+	characterId: string,
+): Promise<void> {
+	const menu = await openSeatMenu(page, seatNumber);
+	await menu.getByTestId("menu-change-character").click();
+	const editor = page.getByTestId("token-editor");
+	await expect(editor).toBeVisible();
+	await editor.getByTestId("slot-shown").click();
+	await editor
+		.locator(
+			`[data-testid="character-option"][data-character-id="${characterId}"]`,
+		)
+		.click();
+	await page.getByTestId("close-token-editor").click();
+	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+}
+
+async function setBluffs(page: Page, ids: string[]): Promise<void> {
+	await page.keyboard.press("5");
+	const setup = page.getByTestId("setup-screen");
+	await expect(setup).toBeVisible();
+	for (const [index, id] of ids.entries()) {
+		await page
+			.locator(`[data-testid="bluff-select"][data-slot="${index}"]`)
+			.selectOption(id);
+	}
+	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("setup-screen")).toHaveCount(0);
+}
+
+async function closeNightCardIfOpen(page: Page): Promise<void> {
+	if ((await page.getByTestId("night-card").count()) > 0) {
+		await page.getByTestId("night-card-close").click();
+		await expect(page.getByTestId("night-card")).toHaveCount(0);
+	}
+}
+
+async function computedColor(locator: Locator): Promise<string> {
+	return locator.evaluate((element) => window.getComputedStyle(element).color);
+}
+
+async function computedColors(locator: Locator): Promise<string> {
+	return locator.evaluate((element) => {
+		const style = window.getComputedStyle(element);
+		return [
+			style.color,
+			style.backgroundColor,
+			style.borderColor,
+			style.outlineColor,
+		].join(" ");
+	});
+}
+
+function iconButton(card: Locator, icon: string): Locator {
+	return card.locator(`[data-testid="night-icon"][data-icon="${icon}"]`);
+}
+
+function headingButton(card: Locator, heading: string): Locator {
+	return card.locator(
+		`[data-testid="night-card-heading"][data-heading="${heading}"]`,
+	);
+}
+
+async function messageChipLabels(card: Locator): Promise<Array<string | null>> {
+	return card
+		.getByTestId("night-message-chip")
+		.evaluateAll((elements) =>
+			elements.map((element) => element.getAttribute("data-chip-label")),
+		);
+}
+
+async function suggestionNames(chip: Locator): Promise<Array<string | null>> {
+	return chip
+		.getByTestId("night-card-suggestion")
+		.evaluateAll((elements) =>
+			elements.map((element) => element.getAttribute("data-name")),
+		);
+}
+
+async function seededTable(
+	host: RunningHost,
+	names: Array<[string, number]>,
+): Promise<void> {
+	for (const [name, seatNumber] of names) {
+		const token = await apiJoin(host, { name, role: "player" });
+		await apiClaim(host, token, seatNumber);
+	}
+}
+
+test.describe("M1c.2 composing and sending night cards", () => {
+	test.beforeAll(() => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
+	});
+
+	test("a woken seat opens a night card with the Wake header and +, gold reminder line with highlighted keywords, icon row, card row and Send; nothing sends until Send", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "clairvoyant");
+			await placeToken(page, 2, "devil");
+			await placeToken(page, 3, "toxin-mixer");
+			await placeToken(page, 4, "spook");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			const card = await openNightCard(page, 1);
+
+			await expect(card.getByTestId("night-card-title")).toHaveText("Wake");
+			const recipients = card.getByTestId("night-card-recipient");
+			await expect(recipients).toHaveCount(1);
+			await expect(recipients).toHaveAttribute("data-seat", "1");
+			await expect(recipients).toContainText("Ines");
+			const addRecipient = card.getByTestId("night-card-add-recipient");
+			await expect(addRecipient).toBeVisible();
+			await expect(addRecipient).toHaveText("+");
+
+			const reminder = card.getByTestId("night-reminder");
+			await expect(reminder).toBeVisible();
+			await expect(reminder).toContainText(
+				"Each night, choose 2 players: you learn if either is a Boss Monster.",
+			);
+			await expect(reminder).toContainText(
+				"There is a good player that registers as a Boss Monster to you.",
+			);
+			expect(await computedColor(reminder)).toContain("240, 180, 90");
+			const keywords = reminder.getByTestId("night-reminder-keyword");
+			expect(await keywords.count()).toBeGreaterThanOrEqual(2);
+			const keywordTexts = (await keywords.allInnerTexts()).map((text) =>
+				text.trim(),
+			);
+			expect(keywordTexts).toContain("Boss Monster");
+			const reminderColor = await computedColor(reminder);
+			for (const keyword of await keywords.all()) {
+				const style = await keyword.evaluate((element) => {
+					const computed = window.getComputedStyle(element);
+					return { weight: Number(computed.fontWeight), color: computed.color };
+				});
+				expect(
+					style.weight >= 600 || style.color !== reminderColor,
+					await keyword.innerText(),
+				).toBe(true);
+			}
+			await expect(card.getByTestId("night-card-warning")).toHaveCount(0);
+
+			const icons = card.getByTestId("night-icon");
+			await expect(icons).toHaveCount(16);
+			const iconList = await icons.evaluateAll((elements) =>
+				elements.map((element) => ({
+					icon: element.getAttribute("data-icon"),
+					label: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+				})),
+			);
+			expect(iconList).toEqual([
+				{ icon: "got-it", label: "Got it" },
+				{ icon: "yes", label: "Yes" },
+				{ icon: "no", label: "No" },
+				{ icon: "good", label: "Good" },
+				{ icon: "evil", label: "Evil" },
+				{ icon: "clockwise", label: "Clockwise" },
+				{ icon: "anticlockwise", label: "Anticlockwise" },
+				{ icon: "0", label: "0" },
+				{ icon: "1", label: "1" },
+				{ icon: "2", label: "2" },
+				{ icon: "3", label: "3" },
+				{ icon: "4", label: "4" },
+				{ icon: "5", label: "5" },
+				{ icon: "player", label: "Player" },
+				{ icon: "character", label: "Character" },
+				{ icon: "custom", label: "Custom" },
+			]);
+
+			const headings = card.getByTestId("night-card-heading");
+			await expect(headings).toHaveCount(8);
+			const headingList = await headings.evaluateAll((elements) =>
+				elements.map((element) => ({
+					heading: element.getAttribute("data-heading"),
+					label: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+				})),
+			);
+			expect(headingList).toEqual([
+				{ heading: "use-your-ability", label: "Use your ability?" },
+				{ heading: "make-a-choice", label: "Make a choice" },
+				{
+					heading: "these-characters-are-not-in-play",
+					label: "These characters are not in play",
+				},
+				{
+					heading: "this-is-the-boss-monster",
+					label: "This is the Boss Monster",
+				},
+				{
+					heading: "these-are-your-henchmen",
+					label: "These are your Henchmen",
+				},
+				{ heading: "you-are", label: "You are" },
+				{ heading: "this-player-is", label: "This player is" },
+				{
+					heading: "this-character-selected-you",
+					label: "This character selected you",
+				},
+			]);
+			const headingText = headingList.map((entry) => entry.label).join("\n");
+			expect(headingText).toContain("Henchmen");
+			expect(headingText).toContain("Boss Monster");
+
+			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
+			await expect(card.getByTestId("night-message-clear")).toBeVisible();
+			await expect(card.getByTestId("night-card-send")).toBeDisabled();
+			expect(ackedCommands(st.capture, "night-card.send")).toHaveLength(0);
+
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("night-card")).toHaveCount(0);
+			const reopened = await openNightCard(page, 1);
+			await reopened.getByTestId("night-card-close").click();
+			await expect(page.getByTestId("night-card")).toHaveCount(0);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("the new message row keeps chips in order with a trash button, headings pre-fill editable suggestions, and Send sends one card logged by player id", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "clairvoyant");
+			await placeToken(page, 2, "devil");
+			await placeToken(page, 3, "toxin-mixer");
+			await placeToken(page, 4, "spook");
+			await setShownToken(page, 3, "altruist");
+			await setBluffs(page, ["hero", "bookkeeper", "swordsman"]);
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 3);
+			const card = await openNightCard(page, 3);
+			await expect(card.getByTestId("night-card-recipient")).toContainText(
+				"Teo",
+			);
+
+			await iconButton(card, "yes").click();
+			await iconButton(card, "good").click();
+			expect(await messageChipLabels(card)).toEqual(["Yes", "Good"]);
+			await card.getByTestId("night-message-clear").click();
+			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
+
+			await headingButton(card, "these-are-your-henchmen").click();
+			let chip = card.getByTestId("night-message-chip").last();
+			await expect(chip).toHaveAttribute(
+				"data-chip-label",
+				"These are your Henchmen",
+			);
+			expect(await suggestionNames(chip)).toEqual(["Teo", "Bram"]);
+			await chip
+				.locator(
+					'[data-testid="night-card-suggestion"][data-name="Bram"]',
+				)
+				.getByTestId("night-card-suggestion-remove")
+				.click();
+			expect(await suggestionNames(chip)).toEqual(["Teo"]);
+
+			await headingButton(card, "this-is-the-boss-monster").click();
+			chip = card.getByTestId("night-message-chip").last();
+			await expect(chip).toHaveAttribute(
+				"data-chip-label",
+				"This is the Boss Monster",
+			);
+			expect(await suggestionNames(chip)).toEqual(["Juno"]);
+
+			await headingButton(
+				card,
+				"these-characters-are-not-in-play",
+			).click();
+			chip = card.getByTestId("night-message-chip").last();
+			await expect(chip).toHaveAttribute(
+				"data-chip-label",
+				"These characters are not in play",
+			);
+			expect(await suggestionNames(chip)).toEqual([
+				"Hero",
+				"Bookkeeper",
+				"Swordsman",
+			]);
+
+			await headingButton(card, "you-are").click();
+			chip = card.getByTestId("night-message-chip").last();
+			await expect(chip).toHaveAttribute("data-chip-label", "You are");
+			expect(await suggestionNames(chip)).toEqual(["Altruist"]);
+			expect(await suggestionNames(chip)).not.toContain("Toxin Mixer");
+
+			await headingButton(card, "use-your-ability").click();
+			chip = card.getByTestId("night-message-chip").last();
+			await expect(chip).toHaveAttribute(
+				"data-chip-label",
+				"Use your ability?",
+			);
+			expect(await suggestionNames(chip)).toEqual([]);
+
+			await iconButton(card, "good").click();
+			await iconButton(card, "3").click();
+			expect(await messageChipLabels(card)).toEqual([
+				"These are your Henchmen",
+				"This is the Boss Monster",
+				"These characters are not in play",
+				"You are",
+				"Use your ability?",
+				"Good",
+				"3",
+			]);
+
+			expect(ackedCommands(st.capture, "night-card.send")).toHaveLength(0);
+			await expect(page.locator('[data-testid="card-waiting"]')).toHaveCount(
+				0,
+			);
+			const send = card.getByTestId("night-card-send");
+			await expect(send).toBeEnabled();
+			await send.click();
+
+			const waiting = seatLocator(page, 3).getByTestId("card-waiting");
+			await expect(waiting).toBeVisible();
+			expect(await computedColors(waiting)).toContain("180, 140, 255");
+			for (const seatNumber of [1, 2, 4, 5]) {
+				await expect(
+					seatLocator(page, seatNumber).getByTestId("card-waiting"),
+				).toHaveCount(0);
+			}
+
+			await expect
+				.poll(() => ackedCommands(st.capture, "night-card.send").length)
+				.toBe(1);
+			const sends = ackedCommands(st.capture, "night-card.send");
+			const payload = sends[0]?.payload as {
+				recipientNames?: unknown;
+				message?: unknown;
+			};
+			expect(payload.recipientNames).toEqual(["Teo"]);
+			expect(JSON.stringify(payload)).not.toMatch(/seatNumber/);
+			expect(payload.message).toEqual([
+				{
+					kind: "card",
+					heading: "These are your Henchmen",
+					values: [{ kind: "player", name: "Teo" }],
+				},
+				{
+					kind: "card",
+					heading: "This is the Boss Monster",
+					values: [{ kind: "player", name: "Juno" }],
+				},
+				{
+					kind: "card",
+					heading: "These characters are not in play",
+					values: [
+						{ kind: "character", name: "Hero" },
+						{ kind: "character", name: "Bookkeeper" },
+						{ kind: "character", name: "Swordsman" },
+					],
+				},
+				{
+					kind: "card",
+					heading: "You are",
+					values: [{ kind: "character", name: "Altruist" }],
+				},
+				{
+					kind: "card",
+					heading: "Use your ability?",
+					values: [],
+				},
+				{ kind: "icon", icon: "good" },
+				{ kind: "icon", icon: "3" },
+			]);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("+ adds another seated recipient to the same card, one send reaches both recipients and co-storytellers share the sent card live", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let raeContext: BrowserContext | null = null;
+		let quinnContext: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+				["Teo", 3],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			raeContext = rae.context;
+			const quinn = await joinStorytellerPage(browser, host, {
+				name: "Quinn",
+			});
+			quinnContext = quinn.context;
+			await placeToken(rae.page, 1, "clairvoyant");
+			await placeToken(rae.page, 3, "toxin-mixer");
+			await rae.page.keyboard.press("n");
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(rae.page, 1);
+			await expect(
+				seatLocator(quinn.page, 1).getByTestId("awake-eye"),
+			).toBeVisible();
+			const card = await openNightCard(rae.page, 1);
+			await expect(card.getByTestId("night-card-recipient")).toContainText(
+				"Ines",
+			);
+
+			await card.getByTestId("night-card-add-recipient").click();
+			const picker = rae.page.getByTestId("night-card-recipient-picker");
+			await expect(picker).toBeVisible();
+			const options = picker.getByTestId("night-card-recipient-option");
+			const optionInfo = await options.evaluateAll((elements) =>
+				elements.map((element) => ({
+					seat: element.getAttribute("data-seat"),
+					name: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
+				})),
+			);
+			expect(optionInfo).toEqual([
+				{ seat: "2", name: "Juno" },
+				{ seat: "3", name: "Teo" },
+			]);
+			await options.filter({ hasText: "Teo" }).click();
+			await expect(picker).toHaveCount(0);
+			await expect(card.getByTestId("night-card-recipient")).toHaveCount(2);
+			const recipientTexts = await card
+				.getByTestId("night-card-recipient")
+				.allInnerTexts();
+			expect(recipientTexts.map((text) => text.trim())).toEqual([
+				"Ines",
+				"Teo",
+			]);
+
+			await iconButton(card, "yes").click();
+			await card.getByTestId("night-card-send").click();
+
+			for (const page of [rae.page, quinn.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("card-waiting"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 3).getByTestId("card-waiting"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 2).getByTestId("card-waiting"),
+				).toHaveCount(0);
+				await expect(
+					seatLocator(page, 4).getByTestId("card-waiting"),
+				).toHaveCount(0);
+			}
+
+			await expect
+				.poll(() => ackedCommands(rae.capture, "night-card.send").length)
+				.toBe(1);
+			const sends = ackedCommands(rae.capture, "night-card.send");
+			expect(sends).toHaveLength(1);
+			const payload = sends[0]?.payload as {
+				recipientNames?: unknown;
+				message?: unknown;
+			};
+			expect(payload.recipientNames).toEqual(["Ines", "Teo"]);
+			expect(payload.message).toEqual([{ kind: "icon", icon: "yes" }]);
+			expect(JSON.stringify(payload)).not.toMatch(/seatNumber/);
+			expect(ackedCommands(quinn.capture, "night-card.send")).toHaveLength(0);
+
+			const quinnCard = await openNightCard(quinn.page, 3);
+			const sent = quinnCard.getByTestId("night-card-sent-entry");
+			await expect(sent).toHaveCount(1);
+			await expect(sent).toContainText("Yes");
+			expect(rae.capture.errors).toEqual([]);
+			expect(quinn.capture.errors).toEqual([]);
+		} finally {
+			await raeContext?.close();
+			await quinnContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("the red drunk/poisoned warning appears automatically from a reminder on that seat and never blocks sending", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Teo", 3],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "clairvoyant");
+			await placeToken(page, 3, "toxin-mixer");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			await wakeSeat(page, 3);
+
+			let card = await openNightCard(page, 1);
+			await expect(card.getByTestId("night-card-warning")).toHaveCount(0);
+			await closeNightCardIfOpen(page);
+
+			let menu = await openSeatMenu(page, 1);
+			await menu.getByTestId("menu-add-reminder").click();
+			let picker = page.getByTestId("reminder-picker");
+			await expect(picker).toBeVisible();
+			await picker
+				.locator(
+					'[data-testid="reminder-option"][data-reminder-text="Poisoned"]',
+				)
+				.click();
+			await expect(page.getByTestId("reminder-picker")).toHaveCount(0);
+
+			menu = await openSeatMenu(page, 3);
+			await menu.getByTestId("menu-add-reminder").click();
+			picker = page.getByTestId("reminder-picker");
+			await expect(picker).toBeVisible();
+			await picker.getByTestId("custom-reminder-input").fill("Drunk");
+			await picker.getByTestId("add-custom-reminder").click();
+			await expect(page.getByTestId("reminder-picker")).toHaveCount(0);
+
+			card = await openNightCard(page, 1);
+			const poisonWarning = card.getByTestId("night-card-warning");
+			await expect(poisonWarning).toBeVisible();
+			await expect(poisonWarning).toContainText(/poison/i);
+			expect(await computedColor(poisonWarning)).toContain("255, 107, 122");
+			await expect(card.getByTestId("night-card-send")).toBeDisabled();
+			await iconButton(card, "got-it").click();
+			const send = card.getByTestId("night-card-send");
+			await expect(send).toBeEnabled();
+			await send.click();
+			await expect(
+				seatLocator(page, 1).getByTestId("card-waiting"),
+			).toBeVisible();
+			await expect
+				.poll(() => ackedCommands(st.capture, "night-card.send").length)
+				.toBe(1);
+			await closeNightCardIfOpen(page);
+
+			const drunkCard = await openNightCard(page, 3);
+			const drunkWarning = drunkCard.getByTestId("night-card-warning");
+			await expect(drunkWarning).toBeVisible();
+			await expect(drunkWarning).toContainText(/drunk/i);
+			expect(await computedColor(drunkWarning)).toContain("255, 107, 122");
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("leak check: non-recipient players, spectators, public state and non-grimoire sessions receive nothing of a sent night card", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let teoContext: BrowserContext | null = null;
+		let soraContext: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const teo = await joinPlayerPage(browser, host, "Teo", 3);
+			teoContext = teo.context;
+			const sora = await joinSpectatorPage(browser, host);
+			soraContext = sora.context;
+
+			await placeToken(st.page, 1, "clairvoyant");
+			await placeToken(st.page, 3, "toxin-mixer");
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(st.page, 1);
+			await st.page.waitForTimeout(100);
+
+			const stMark = st.capture.wsFrames.length;
+			const inesMark = ines.capture.wsFrames.length;
+			const teoMark = teo.capture.wsFrames.length;
+			const soraMark = sora.capture.wsFrames.length;
+
+			const card = await openNightCard(st.page, 1);
+			await iconButton(card, "yes").click();
+			await card.getByTestId("night-card-send").click();
+			await expect(
+				seatLocator(st.page, 1).getByTestId("card-waiting"),
+			).toBeVisible();
+			await expect
+				.poll(() => st.capture.wsFrames.length)
+				.toBeGreaterThan(stMark);
+			await expect
+				.poll(() => ines.capture.wsFrames.length)
+				.toBeGreaterThan(inesMark);
+			await expect
+				.poll(() => teo.capture.wsFrames.length)
+				.toBeGreaterThan(teoMark);
+			await expect
+				.poll(() => sora.capture.wsFrames.length)
+				.toBeGreaterThan(soraMark);
+
+			const stFrames = st.capture.wsFrames.slice(stMark).join("\n");
+			expect(stFrames).toContain('"nightCards"');
+			expect(stFrames).toContain('"cardWaiting":true');
+
+			const inesViews = viewFrames(ines.capture, inesMark);
+			expect(
+				inesViews.some(
+					(view) => Array.isArray(view.nightCards) && view.nightCards.length > 0,
+				),
+			).toBe(true);
+			for (const view of inesViews) {
+				for (const seat of view.seats ?? []) {
+					expect(Object.hasOwn(seat, "cardWaiting")).toBe(false);
+				}
+				expect(JSON.stringify(view)).not.toMatch(
+					/cardWaiting|"recipients"|"recipientPlayerIds"/,
+				);
+			}
+			const inesFrames = ines.capture.wsFrames.slice(inesMark).join("\n");
+			expect(inesFrames).toContain('"kind":"icon"');
+
+			for (const outsider of [teo, sora]) {
+				const frames = outsider.capture.wsFrames
+					.slice(outsider === teo ? teoMark : soraMark)
+					.join("\n");
+				expect(frames, outsider === teo ? "teo" : "sora").not.toMatch(
+					/nightCards|cardWaiting|"recipients"|"night-card"/,
+				);
+				expect(frames).not.toContain('"icon":"yes"');
+				await expect(
+					outsider.page.getByTestId("card-waiting"),
+				).toHaveCount(0);
+			}
+			await expect(ines.page.getByTestId("card-waiting")).toHaveCount(0);
+
+			for (const endpoint of [
+				`${host.url}/api/table`,
+				`${host.url}/api/tables/${host.tableId}`,
+			]) {
+				const body = await (await fetch(endpoint)).text();
+				expect(body).not.toMatch(/nightCards|cardWaiting/i);
+			}
+
+			const teoToken = await readStoredToken(teo.page);
+			const teoSession = await (
+				await fetch(`${host.url}/api/tables/${host.tableId}/session`, {
+					headers: { Authorization: `Bearer ${teoToken}` },
+				})
+			).text();
+			expect(teoSession).not.toMatch(/nightCards|cardWaiting|"recipients"/);
+			expect(teoSession).not.toContain('"icon":"yes"');
+
+			const soraToken = await readStoredToken(sora.page);
+			const soraSession = await (
+				await fetch(`${host.url}/api/tables/${host.tableId}/session`, {
+					headers: { Authorization: `Bearer ${soraToken}` },
+				})
+			).text();
+			expect(soraSession).not.toMatch(/nightCards|cardWaiting|"recipients"/);
+			expect(soraSession).not.toContain('"icon":"yes"');
+
+			const inesToken = await readStoredToken(ines.page);
+			const inesBody = (await (
+				await fetch(`${host.url}/api/tables/${host.tableId}/session`, {
+					headers: { Authorization: `Bearer ${inesToken}` },
+				})
+			).json()) as {
+				table?: {
+					nightCards?: Array<{ message?: unknown }>;
+				};
+			};
+			expect(inesBody.table?.nightCards).toHaveLength(1);
+			expect(inesBody.table?.nightCards?.[0]?.message).toEqual([
+				{ kind: "icon", icon: "yes" },
+			]);
+			expect(JSON.stringify(inesBody)).not.toMatch(
+				/cardWaiting|"recipients"|"recipientPlayerIds"/,
+			);
+
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+			expect(sora.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await teoContext?.close();
+			await soraContext?.close();
+			await host.stop();
+		}
+	});
+
+	const viewports = [
+		{ name: "desktop", width: 1440, height: 900 },
+		{ name: "phone", width: 390, height: 844 },
+	] as const;
+
+	for (const viewport of viewports) {
+		test(`storyteller night card at ${viewport.name} width has a visual baseline`, async ({
+			browser,
+		}) => {
+			const host = await startHost({ name: "Thornfield", seats: 5 });
+			let context: BrowserContext | null = null;
+			try {
+				for (const [name, seat] of [
+					["Ines", 1],
+					["Teo", 2],
+					["Juno", 3],
+					["Bram", 4],
+					["Odile", 5],
+				] as const) {
+					const token = await apiJoin(host, { name, role: "player" });
+					await apiClaim(host, token, seat);
+				}
+				const st = await joinStorytellerPage(browser, host, {
+					viewport: { width: viewport.width, height: viewport.height },
+				});
+				context = st.context;
+				const page = st.page;
+				await expect(page.getByTestId("seat")).toHaveCount(5);
+				await placeToken(page, 1, "clairvoyant");
+				await placeToken(page, 2, "toxin-mixer");
+				await placeToken(page, 3, "devil");
+				await placeToken(page, 4, "friar");
+				await placeToken(page, 5, "altruist");
+				await page.keyboard.press("n");
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
+				await wakeSeat(page, 1);
+				const card = await openNightCard(page, 1);
+				await iconButton(card, "yes").click();
+				await headingButton(card, "make-a-choice").click();
+				if (viewport.name === "phone") {
+					for (const target of [
+						card.getByTestId("night-card-add-recipient"),
+						card.getByTestId("night-card-close"),
+						card.getByTestId("night-card-send"),
+						card.getByTestId("night-message-clear"),
+						iconButton(card, "got-it"),
+						headingButton(card, "use-your-ability"),
+					]) {
+						const box = await target.boundingBox();
+						expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+						expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+					}
+				}
+				await page.mouse.move(1, 1);
+				await page.evaluate(() => document.fonts.ready);
+				await expect(page).toHaveScreenshot(
+					`night-card-${viewport.name}.png`,
+					{
+						animations: "disabled",
+						maxDiffPixelRatio: 0.06,
+					},
+				);
+				expect(st.capture.errors).toEqual([]);
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
+		});
+	}
+});
