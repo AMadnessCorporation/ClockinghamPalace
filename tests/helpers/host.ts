@@ -16,6 +16,7 @@ export type RunningHost = {
 export type StartHostOptions = {
 	name?: string;
 	seats?: number;
+	extraArgs?: string[];
 };
 
 export async function startHost(
@@ -24,6 +25,7 @@ export async function startHost(
 	const args = [hostCli, "--port", "0"];
 	if (options.name) args.push("--name", options.name);
 	if (options.seats !== undefined) args.push("--seats", String(options.seats));
+	if (options.extraArgs) args.push(...options.extraArgs);
 
 	const child: ChildProcess = spawn(process.execPath, args, {
 		cwd: root,
