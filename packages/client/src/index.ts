@@ -1,4 +1,9 @@
 import {
+	BOARD_THEME,
+	type BoardPhase,
+	boardPhaseForState,
+} from "./board-theme.js";
+import {
 	type CommsAudioFrame,
 	type CommsDiagnostics,
 	type CommsIceServer,
@@ -624,6 +629,8 @@ let typingFocusOverride: boolean | null = null;
 let lastTypingFocus = false;
 let victoryPanelOpen = false;
 let newGameDialogOpen = false;
+let renderedBoardPhase: BoardPhase | null = null;
+let boardFadeAllowed = false;
 
 function resetForNewGame(): void {
 	packCharacters = [];
@@ -1098,6 +1105,7 @@ function subscribe(tableId: string, token: string): void {
 				) {
 					reconnectAttempt = 0;
 					if (JSON.stringify(current.state) !== JSON.stringify(message.view)) {
+						boardFadeAllowed = message.type === "event";
 						current.state = message.view;
 						syncIncomingText(message.view.text);
 						renderJoinedView();
@@ -6515,8 +6523,44 @@ function renderJoinedViewInner(): void {
 		return;
 	}
 
+	const boardPhase = boardPhaseForState(state);
+	const previousBoardPhase = renderedBoardPhase;
+	const fadeBoard =
+		boardFadeAllowed &&
+		previousBoardPhase !== null &&
+		previousBoardPhase !== boardPhase &&
+		!(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+	boardFadeAllowed = false;
+	renderedBoardPhase = boardPhase;
 	const board = el("main", "board");
 	board.dataset.testid = "board";
+	board.dataset.phase = boardPhase;
+	const boardTheme = BOARD_THEME[boardPhase];
+	board.style.setProperty("--board-table-fill", boardTheme.table.fill);
+	board.style.setProperty("--board-table-outline", boardTheme.table.outline);
+	const dayOnBoard = BOARD_THEME.day.onBoard;
+	board.style.setProperty("--board-onboard-heading", dayOnBoard.heading);
+	board.style.setProperty("--board-onboard-subline", dayOnBoard.subline);
+	board.style.setProperty("--board-onboard-reminder", dayOnBoard.reminder);
+	board.style.setProperty("--board-onboard-clock-fill", dayOnBoard.clockFill);
+	board.style.setProperty("--board-onboard-clock-ring", dayOnBoard.clockRing);
+	for (const layerPhase of ["day", "night"] as const) {
+		const layer = el("div", "board-layer");
+		layer.dataset.testid = `board-layer-${layerPhase}`;
+		layer.style.background = BOARD_THEME[layerPhase].background;
+		const active = layerPhase === boardPhase;
+		layer.style.opacity = active ? "1" : "0";
+		board.append(layer);
+		if (fadeBoard) {
+			layer.animate(
+				[
+					{ opacity: active ? "0" : "1" },
+					{ opacity: active ? "1" : "0" },
+				],
+				{ duration: 1000, easing: "ease-in-out" },
+			);
+		}
+	}
 	if (me.role === "player" && playerGrimoireCopy !== null) board.hidden = true;
 	if (state.victory) board.append(renderVictoryBanner(state.victory, me.role));
 

@@ -538,6 +538,12 @@
 				min-height: 0;
 				min-width: 0;
 			}
+			.board-layer {
+				position: absolute;
+				inset: 0;
+				z-index: 0;
+				pointer-events: none;
+			}
 			.storyteller-row {
 				position: absolute;
 				top: 14px;
@@ -581,8 +587,8 @@
 			.ellipse {
 				position: absolute;
 				border-radius: 50%;
-				background: #181126;
-				border: 1px solid rgba(58, 44, 82, 0.5);
+				background: var(--board-table-fill);
+				border: 1px solid var(--board-table-outline);
 				transform: translate(-50%, -50%);
 				z-index: 0;
 				pointer-events: none;
@@ -608,6 +614,12 @@
 				font-size: 12.5px;
 				line-height: 1.5;
 				color: #cbbfe0;
+			}
+			.board[data-phase="day"] .center-prompt h2 {
+				color: var(--board-onboard-heading);
+			}
+			.board[data-phase="day"] .center-prompt p {
+				color: var(--board-onboard-subline);
 			}
 			.seat {
 				position: absolute;
@@ -1030,6 +1042,11 @@
 				border: 1px solid #3a2c52;
 				color: #efe8f7;
 			}
+			.board[data-phase="day"] .reminder-add {
+				background: transparent;
+				border-color: var(--board-onboard-reminder);
+				color: var(--board-onboard-reminder);
+			}
 			.reminder-count {
 				background: #f0b45a;
 				border: 1px solid #f0b45a;
@@ -1066,6 +1083,9 @@
 			.reminder-chip.custom {
 				border-style: dashed;
 				font-style: italic;
+			}
+			.board[data-phase="day"] .reminder-chip.custom {
+				border-color: var(--board-onboard-reminder);
 			}
 			@media (min-width: 769px) {
 				.seat:hover .reminder-stack .reminder-chip,
@@ -3407,6 +3427,10 @@
 				background: #120c1c;
 				border: 2px solid #f0b45a;
 			}
+			.board[data-phase="day"] .nomination-clock::before {
+				background: var(--board-onboard-clock-fill);
+				border-color: var(--board-onboard-clock-ring);
+			}
 			.clock-hand {
 				position: absolute;
 				left: 50%;
@@ -3746,6 +3770,9 @@
 				.vote-card-actions {
 					gap: 4px;
 				}
+				.vote-card-hands {
+					flex-wrap: nowrap;
+				}
 				.vote-card-label {
 					min-width: 66px;
 					font-size: 10.5px;
@@ -3813,6 +3840,12 @@
 				font-size: 11px;
 				line-height: 1.35;
 				color: #b4a7c7;
+			}
+			.board[data-phase="day"] .pointing-center {
+				color: var(--board-onboard-heading);
+			}
+			.board[data-phase="day"] .pointing-hint {
+				color: var(--board-onboard-subline);
 			}
 			.pointing-panel {
 				position: absolute;
