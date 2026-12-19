@@ -541,6 +541,7 @@ let toolbarMoreOpen = false;
 let referenceCharacters: ReferenceCharacter[] = [];
 let referenceLoaded = false;
 let referenceLoading = false;
+let playerNightGuesses: Record<string, Record<string, string[]>> = {};
 let latencyMs: number | null = null;
 let pingSentAt: number | null = null;
 let copyFeedback = false;
@@ -638,6 +639,7 @@ function resetForNewGame(): void {
 	referenceCharacters = [];
 	referenceLoaded = false;
 	referenceLoading = false;
+	playerNightGuesses = {};
 	setupStep = null;
 	editorState = null;
 	reminderPickerSeat = null;
@@ -755,9 +757,7 @@ function ensureReferenceLoaded(): void {
 				current &&
 				(nightCardDialog !== null ||
 					playerNightCharacterPickerOpen ||
-					rightPanelTab === "characters" ||
-					(rightPanelTab === "night-order" &&
-						current.role === "storyteller"))
+					(rightPanelTab === "characters" || rightPanelTab === "night-order"))
 			) {
 				renderJoinedView();
 			}
@@ -1232,6 +1232,7 @@ function startJoined(
 	referenceCharacters = [];
 	referenceLoaded = false;
 	referenceLoading = false;
+	playerNightGuesses = {};
 	latencyMs = null;
 	pingSentAt = null;
 	copyFeedback = false;
@@ -2316,16 +2317,8 @@ function renderNightOrder(
 	);
 	header.append(tabs);
 	reference.append(header);
-	if (me.role !== "storyteller") {
-		reference.append(
-			el(
-				"p",
-				"muted night-order-note",
-				"Night order is available to the storytellers.",
-			),
-		);
-		return reference;
-	}
+	const isPlayer = me.role !== "storyteller";
+	const guessKey = `${state.tableId}:${me.seatNumber ?? me.name}`;
 
 	const steps = el("div", "night-order-steps");
 	const fixedStep = (stepId: string, label: string) => {
@@ -2356,7 +2349,28 @@ function renderNightOrder(
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
-		{
+		if (isPlayer) {
+			const tableGuesses = (playerNightGuesses[guessKey] ??= {});
+			for (const guess of tableGuesses[character.id] ?? []) {
+				const item = el("span", "night-order-guess", guess);
+				item.dataset.testid = "night-order-guess";
+				step.append(item);
+			}
+			const input = el("input", "night-order-guess-input");
+			input.type = "text";
+			input.placeholder = "Guess a name";
+			input.setAttribute("aria-label", "Guess a name");
+			input.dataset.testid = "night-order-guess-input";
+			input.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter") return;
+				event.preventDefault();
+				const name = input.value.trim();
+				if (!name) return;
+				(tableGuesses[character.id] ??= []).push(name);
+				renderJoinedView();
+			});
+			step.append(input);
+		} else {
 			const holderSeats = (state.seats ?? []).filter(
 				(seat) => seat.character?.id === character.id,
 			);
@@ -6347,8 +6361,7 @@ function renderJoinedViewInner(): void {
 	if (
 		(nightCardDialog !== null && me.role === "storyteller") ||
 		(me.role === "player" && playerNightCharacterPickerOpen) ||
-		rightPanelTab === "characters" ||
-		(rightPanelTab === "night-order" && me.role === "storyteller")
+		(rightPanelTab === "characters" || rightPanelTab === "night-order")
 	) {
 		ensureReferenceLoaded();
 	}
