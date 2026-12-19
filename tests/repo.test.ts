@@ -75,6 +75,18 @@ describe("repo workspaces and build", () => {
 		expect(start).toMatch(/--tunnel/);
 	});
 
+	it("defines start with no TURN and start:turn with the tunnel and TURN", () => {
+		const scripts = readRootPackage().scripts ?? {};
+		expect(scripts.start).toBeTruthy();
+		expect(scripts.start).toMatch(/packages\/host\/dist\/cli\.js/);
+		expect(scripts.start).toMatch(/(^|\s)--tunnel(\s|$)/);
+		expect(scripts.start).not.toMatch(/(^|\s)--turn(\s|$)/);
+		expect(scripts["start:turn"]).toBeTruthy();
+		expect(scripts["start:turn"]).toMatch(/packages\/host\/dist\/cli\.js/);
+		expect(scripts["start:turn"]).toMatch(/(^|\s)--tunnel(\s|$)/);
+		expect(scripts["start:turn"]).toMatch(/(^|\s)--turn(\s|$)/);
+	});
+
 	it("host prints a clear message and exits on an older Node instead of crashing on node:sqlite", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 		const dir = mkdtempSync(join(tmpdir(), "old-node-"));
@@ -165,5 +177,18 @@ describe("README run instructions", () => {
 		expect(text).toContain("Join link");
 		expect(text).toContain("Host link");
 		expect(text).toMatch(/phone/i);
+	});
+
+	it("shows a sample .env with the TURN options, says it is never committed, and explains both start scripts", () => {
+		const text = readme();
+		expect(text).toMatch(/\.env/);
+		expect(text).toMatch(/never committed/i);
+		expect(text).toMatch(/TURN_KEY_ID/);
+		expect(text).toMatch(/TURN_KEY_API_TOKEN/);
+		expect(text).toMatch(/TURN_URLS/);
+		expect(text).toMatch(/TURN_USERNAME/);
+		expect(text).toMatch(/TURN_CREDENTIAL/);
+		expect(text).toMatch(/npm (run )?start/);
+		expect(text).toMatch(/npm run start:turn/);
 	});
 });
