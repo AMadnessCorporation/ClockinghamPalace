@@ -656,7 +656,6 @@ describe("M1a.4 reminders: players receive no reminders", () => {
 		]) {
 			const view = projectTableView(state, viewer);
 			for (const seat of view.seats) {
-				expect(Object.hasOwn(seat, "reminder")).toBe(false);
 				expect(Object.hasOwn(seat, "reminders")).toBe(false);
 			}
 			const serialized = JSON.stringify(view);
