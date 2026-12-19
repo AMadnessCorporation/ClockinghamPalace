@@ -167,6 +167,43 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 		expect(parsed.setup).toEqual(EXPECTED_SETUP);
 	});
 
+	it("keeps a seat's reminders when a scenario step changes that seat", () => {
+		const raw = readScenarioRaw();
+		const withStep = parseScenario({
+			...raw,
+			steps: [
+				{
+					label: "Change Gus",
+					seats: [{ seatNumber: 7, character: TOKENS.clairvoyant }],
+				},
+			],
+		}) as unknown as WalkthroughScenario;
+		const seeded = seedTableFromScenario(
+			withStep as unknown as ScenarioDefinition,
+			1,
+		);
+		try {
+			const storyteller = seeded.viewers.find(
+				(viewer) => viewer.role === "storyteller",
+			);
+			expect(storyteller).toBeDefined();
+			if (!storyteller) return;
+			const seat7 = seeded.table
+				.viewFor(storyteller.token)
+				?.seats.find((seat) => seat.seatNumber === 7);
+			expect(seat7?.character).toEqual(TOKENS.clairvoyant);
+			expect(seat7?.reminders).toMatchObject([
+				{
+					kind: "character",
+					text: "Red Herring",
+					sourceCharacterId: "clairvoyant",
+				},
+			]);
+		} finally {
+			seeded.table.close();
+		}
+	});
+
 	it("rejects malformed reminders and setup data in scenarios", () => {
 		const raw = readScenarioRaw();
 		const seats = raw.seats as Array<Record<string, unknown>>;
