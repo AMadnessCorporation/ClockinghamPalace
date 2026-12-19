@@ -155,11 +155,16 @@ test.describe("M1a.6 walkthrough setup", () => {
 			expect(meta.name).toBe("Thornfield");
 			expect(meta.scriptName).toBe("Issues Arising");
 			expect(meta.setup).toEqual(EXPECTED_SETUP);
-			expect(meta.viewers).toHaveLength(8);
+			expect(meta.viewers).toHaveLength(9);
 
-			const storyteller = meta.viewers.find(
+			const storytellers = meta.viewers.filter(
 				(viewer) => viewer.role === "storyteller",
 			);
+			expect(storytellers.map((viewer) => viewer.name)).toEqual([
+				"Rae",
+				"Quinn",
+			]);
+			const storyteller = storytellers.find((viewer) => viewer.name === "Rae");
 			expect(storyteller).toBeDefined();
 			if (!storyteller) return;
 			expect(storyteller.name).toBe("Rae");
