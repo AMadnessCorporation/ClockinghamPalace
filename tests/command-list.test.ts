@@ -62,6 +62,11 @@ const STORYTELLER_COMMANDS = [
 	"pointing.close",
 	"timer.start",
 	"timer.cancel",
+	"nomination.turn-hand",
+	"nomination.speed",
+	"nomination.pause",
+	"nomination.restart",
+	"nomination.mark",
 	"undo",
 ] as const;
 
@@ -111,6 +116,11 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"pointing.close": {},
 	"timer.start": { durationSeconds: 300 },
 	"timer.cancel": {},
+	"nomination.turn-hand": { raised: true },
+	"nomination.speed": { seconds: 0.5 },
+	"nomination.pause": { paused: true },
+	"nomination.restart": {},
+	"nomination.mark": {},
 	undo: { seq: 0 },
 };
 
