@@ -1,0 +1,114 @@
+{
+	"name": "Thornfield",
+	"scriptName": "Issues Arising",
+	"seed": "walkthrough-setup-v1",
+	"seatCount": 7,
+	"storyteller": { "name": "Rae" },
+	"seats": [
+		{
+			"seatNumber": 1,
+			"player": { "name": "Ana" },
+			"character": {
+				"id": "clairvoyant",
+				"name": "Clairvoyant",
+				"type": "innocent"
+			}
+		},
+		{
+			"seatNumber": 2,
+			"player": { "name": "Ben" },
+			"character": {
+				"id": "devil",
+				"name": "Devil",
+				"type": "boss-monster"
+			}
+		},
+		{
+			"seatNumber": 3,
+			"player": { "name": "Cara" },
+			"character": {
+				"id": "alcoholic",
+				"name": "Alcoholic",
+				"type": "stranger"
+			},
+			"shownCharacter": {
+				"id": "altruist",
+				"name": "Altruist",
+				"type": "innocent"
+			},
+			"reminders": [
+				{
+					"kind": "global",
+					"text": "Is The Alcoholic",
+					"sourceCharacterId": "alcoholic"
+				}
+			]
+		},
+		{
+			"seatNumber": 4,
+			"player": { "name": "Dev" },
+			"character": {
+				"id": "aristocrat",
+				"name": "Aristocrat",
+				"type": "henchman"
+			}
+		},
+		{
+			"seatNumber": 5,
+			"player": { "name": "Eli" },
+			"character": {
+				"id": "introvert",
+				"name": "Introvert",
+				"type": "stranger"
+			}
+		},
+		{
+			"seatNumber": 6,
+			"player": { "name": "Fay" },
+			"character": {
+				"id": "cook",
+				"name": "Cook",
+				"type": "innocent"
+			}
+		},
+		{
+			"seatNumber": 7,
+			"player": { "name": "Gus" },
+			"character": {
+				"id": "friar",
+				"name": "Friar",
+				"type": "innocent"
+			},
+			"reminders": [
+				{
+					"kind": "character",
+					"text": "Red Herring",
+					"sourceCharacterId": "clairvoyant"
+				}
+			]
+		}
+	],
+	"setup": {
+		"bag": [
+			{ "id": "clairvoyant", "name": "Clairvoyant", "type": "innocent" },
+			{ "id": "devil", "name": "Devil", "type": "boss-monster" },
+			{ "id": "altruist", "name": "Altruist", "type": "innocent" },
+			{ "id": "aristocrat", "name": "Aristocrat", "type": "henchman" },
+			{ "id": "introvert", "name": "Introvert", "type": "stranger" },
+			{ "id": "cook", "name": "Cook", "type": "innocent" },
+			{ "id": "friar", "name": "Friar", "type": "innocent" }
+		],
+		"bluffs": [
+			{ "id": "hero", "name": "Hero", "type": "innocent" },
+			{ "id": "bookkeeper", "name": "Bookkeeper", "type": "innocent" },
+			{ "id": "swordsman", "name": "Swordsman", "type": "innocent" }
+		],
+		"counts": {
+			"innocent": 3,
+			"stranger": 2,
+			"henchman": 1,
+			"boss-monster": 1
+		},
+		"distributed": true
+	}
+}

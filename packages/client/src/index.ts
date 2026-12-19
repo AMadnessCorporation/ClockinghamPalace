@@ -285,6 +285,11 @@ let selectedReminderId: string | null = null;
 let seatMenuSeat: number | null = null;
 let alignmentPickerSeat: number | null = null;
 let unseatConfirmSeat: number | null = null;
+let undoAction: {
+	seq: number;
+	actorName: string;
+	description: string;
+} | null = null;
 
 function isPhoneViewport(): boolean {
 	return window.innerWidth <= 768;
@@ -603,6 +608,7 @@ function startJoined(
 	seatMenuSeat = null;
 	alignmentPickerSeat = null;
 	unseatConfirmSeat = null;
+	undoAction = null;
 	sidebarHidden = false;
 	sheetOpen = false;
 	copyFeedback = false;
@@ -1393,6 +1399,103 @@ function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	return overlay;
 }
 
+async function requestUndo(): Promise<void> {
+	if (current?.role !== "storyteller") return;
+	const tableId = current.state.tableId;
+	const token = current.token;
+	try {
+		const res = await fetch(
+			`/api/tables/${encodeURIComponent(tableId)}/undo`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+		);
+		if (!current || current.state.tableId !== tableId) return;
+		if (!res.ok) {
+			showNotice("Could not check the last action.");
+			return;
+		}
+		const body = (await res.json()) as {
+			action?: {
+				seq: number;
+				actorName: string;
+				description: string;
+			} | null;
+		};
+		if (!body.action) {
+			showNotice("There is nothing to undo.");
+			return;
+		}
+		undoAction = body.action;
+		renderJoinedView();
+	} catch {
+		showNotice("Could not check the last action.");
+	}
+}
+
+function confirmUndo(): void {
+	if (!current || !undoAction) return;
+	const { seq } = undoAction;
+	const tableId = current.state.tableId;
+	const token = current.token;
+	undoAction = null;
+	renderJoinedView();
+	void (async () => {
+		try {
+			const res = await fetch(
+				`/api/tables/${encodeURIComponent(tableId)}/undo`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: `Bearer ${token}`,
+					},
+					body: JSON.stringify({ seq }),
+				},
+			);
+			if (!res.ok) return;
+			const body = (await res.json()) as { table?: PublicTableState };
+			if (body.table && current?.state.tableId === tableId) {
+				current.state = body.table;
+				renderJoinedView();
+			}
+		} catch {
+			// The next broadcast resyncs the table.
+		}
+	})();
+}
+
+function renderUndoConfirm(action: {
+	seq: number;
+	actorName: string;
+	description: string;
+}): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor undo-confirm");
+	dialog.dataset.testid = "undo-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Undo last action");
+	const header = el("div", "token-editor-header");
+	header.append(
+		el("h2", undefined, `Undo last action by ${action.actorName}?`),
+	);
+	dialog.append(header, el("p", "muted", action.description));
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-undo";
+	cancel.addEventListener("click", () => {
+		undoAction = null;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Undo");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-undo";
+	confirm.addEventListener("click", () => confirmUndo());
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
 const characterGroups: ReadonlyArray<[string, string]> = [
 	["innocent", "Innocents"],
 	["stranger", "Strangers"],
@@ -1869,6 +1972,11 @@ function renderJoinedView(): void {
 			});
 			right.append(dawn);
 		}
+		const undo = el("button", "topbar-button", "Undo last action");
+		undo.type = "button";
+		undo.dataset.testid = "undo-button";
+		undo.addEventListener("click", () => void requestUndo());
+		right.append(undo);
 		const remove = el("button", "topbar-button", "Remove seat");
 		remove.type = "button";
 		remove.dataset.action = "remove-seat";
@@ -2121,6 +2229,9 @@ function renderJoinedView(): void {
 	}
 	if (unseatConfirmSeat !== null && me.role === "storyteller") {
 		view.append(renderUnseatConfirm(unseatConfirmSeat));
+	}
+	if (undoAction !== null && me.role === "storyteller") {
+		view.append(renderUndoConfirm(undoAction));
 	}
 
 	const tabs = el("nav", "bottom-tabs");

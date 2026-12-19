@@ -393,6 +393,7 @@ function scenarioMeta() {
 			...(scenarioDefinition.steps ?? []).map((step) => step.label),
 		],
 		viewers: seededScenario.viewers,
+		...(scenarioDefinition.setup ? { setup: scenarioDefinition.setup } : {}),
 	};
 }
 
