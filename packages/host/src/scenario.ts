@@ -44,6 +44,7 @@ export type ScenarioDefinition = {
 	seed?: string | number;
 	seatCount: number;
 	storyteller: ScenarioPerson;
+	coStorytellers?: ScenarioPerson[];
 	seats: ScenarioSeat[];
 	spectators?: ScenarioPerson[];
 	steps?: ScenarioStep[];
@@ -334,6 +335,16 @@ export function parseScenario(raw: unknown): ScenarioDefinition {
 	const storyteller = parsePerson(raw.storyteller, "storyteller");
 	const seats = parseSeats(raw.seats, seatCount, "seats");
 
+	let coStorytellers: ScenarioPerson[] | undefined;
+	if (raw.coStorytellers !== undefined) {
+		if (!Array.isArray(raw.coStorytellers)) {
+			throw new Error("coStorytellers must be an array");
+		}
+		coStorytellers = raw.coStorytellers.map((entry, index) =>
+			parsePerson(entry, `coStorytellers[${index}]`),
+		);
+	}
+
 	let spectators: ScenarioPerson[] | undefined;
 	if (raw.spectators !== undefined) {
 		if (!Array.isArray(raw.spectators)) {
@@ -342,12 +353,15 @@ export function parseScenario(raw: unknown): ScenarioDefinition {
 		spectators = raw.spectators.map((entry, index) =>
 			parsePerson(entry, `spectators[${index}]`),
 		);
+	}
+
+	if (coStorytellers || spectators) {
 		const names = new Set(seats.filter((s) => s.player).map((s) => s.player?.name.toLowerCase()));
 		names.add(storyteller.name.toLowerCase());
-		for (const spectator of spectators) {
-			const key = spectator.name.toLowerCase();
+		for (const person of [...(coStorytellers ?? []), ...(spectators ?? [])]) {
+			const key = person.name.toLowerCase();
 			if (names.has(key)) {
-				throw new Error(`Duplicate participant name: ${spectator.name}`);
+				throw new Error(`Duplicate participant name: ${person.name}`);
 			}
 			names.add(key);
 		}
@@ -398,6 +412,7 @@ export function parseScenario(raw: unknown): ScenarioDefinition {
 		seatCount,
 		storyteller,
 		seats,
+		...(coStorytellers ? { coStorytellers } : {}),
 		...(spectators ? { spectators } : {}),
 		...(steps ? { steps } : {}),
 		...(setup ? { setup } : {}),
@@ -494,6 +509,22 @@ export function seedTableFromScenario(
 		name: storyteller.participant.name,
 		seatNumber: null,
 	});
+
+	for (const coStoryteller of definition.coStorytellers ?? []) {
+		const joined = table.join({
+			name: coStoryteller.name,
+			pronouns: coStoryteller.pronouns,
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!joined.ok) throw new Error(joined.message);
+		viewers.push({
+			token: joined.token,
+			role: "storyteller",
+			name: joined.participant.name,
+			seatNumber: null,
+		});
+	}
 
 	for (const seat of orderedSeats) {
 		if (!seat.player) continue;

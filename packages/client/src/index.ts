@@ -4203,6 +4203,12 @@ function nightChipLabel(chip: CardChip): string {
 	return chip.name;
 }
 
+function nightChipDisplay(chip: CardChip): string {
+	const label = nightChipLabel(chip);
+	if (chip.kind !== "card" || chip.values.length === 0) return label;
+	return [label, ...chip.values.map(nightChipLabel)].join(" ");
+}
+
 function nightHeadingValues(
 	slug: string,
 	state: PublicTableState,
@@ -4658,7 +4664,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.append(header);
 
 	const makeReceivedChip = (chip: CardChip, card: NightCardView): HTMLElement => {
-		const label = nightChipLabel(chip);
+		const label = nightChipDisplay(chip);
 		const isGrimoire = chip.kind === "grimoire";
 		const node = el(
 			isGrimoire ? "button" : "span",
@@ -5055,7 +5061,7 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 					el(
 						"span",
 						"night-card-entry-message",
-						sent.message.map(nightChipLabel).join(" "),
+						sent.message.map(nightChipDisplay).join(" "),
 					),
 				);
 				for (const answer of sent.answers ?? []) {
