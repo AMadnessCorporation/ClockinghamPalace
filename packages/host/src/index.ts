@@ -5,6 +5,15 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+import {
 	type Alignment,
 	type CharacterToken,
 	type CharacterType,
@@ -22,11 +31,66 @@ import {
 	type SeatNotice,
 	type SeatReminder,
 	type TimerState,
+	type VictoryView,
 	type VoteSeatState,
 } from "@clockingham/palace-engine";
 import { openEventStore, type StoredEvent } from "./event-store.js";
 
 export const packageName = "@clockingham/palace-host";
+
+const defaultPackDir = fileURLToPath(
+	new URL("../../../packs/issues-arising", import.meta.url),
+);
+
+function readPackInfo(packDir: string): {
+	packId: string;
+	manifestHash: string;
+	victory: { good: string; evil: string };
+} {
+	const hash = createHash("sha256");
+	const walk = (dir: string): string[] => {
+		const files: string[] = [];
+		const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+			a.name.localeCompare(b.name),
+		);
+		for (const entry of entries) {
+			const full = join(dir, entry.name);
+			if (entry.isDirectory()) files.push(...walk(full));
+			else if (entry.isFile()) files.push(full);
+		}
+		return files;
+	};
+	const files = walk(packDir).sort((a, b) =>
+		relative(packDir, a).localeCompare(relative(packDir, b)),
+	);
+	for (const file of files) {
+		hash.update(relative(packDir, file));
+		hash.update("\0");
+		hash.update(readFileSync(file));
+		hash.update("\0");
+	}
+	const raw = JSON.parse(
+		readFileSync(join(packDir, "pack.json"), "utf8"),
+	) as {
+		id?: unknown;
+		victory?: { good?: unknown; evil?: unknown };
+	};
+	const victory = raw.victory ?? {};
+	return {
+		packId: typeof raw.id === "string" ? raw.id : defaultPackDir,
+		manifestHash: hash.digest("hex"),
+		victory: {
+			good:
+				typeof victory.good === "string" && victory.good.trim()
+					? victory.good
+					: "Good Wins",
+			evil:
+				typeof victory.evil === "string" && victory.evil.trim()
+					? victory.evil
+					: "Evil Wins",
+		},
+	};
+}
 
 export type TokenRole = "storyteller" | "player" | "spectator";
 
@@ -206,6 +270,7 @@ export type TableOptions = {
 	seatCount?: number;
 	seed?: string | number;
 	dataDir?: string;
+	packDir?: string;
 };
 
 export const DEFAULT_SEAT_COUNT = 12;
@@ -242,7 +307,9 @@ type SeatError = {
 		| "VOTE_LOCKED"
 		| "VOTE_NOT_COMPLETE"
 		| "INVALID_VOTE"
-		| "INVALID_SPEED";
+		| "INVALID_SPEED"
+		| "INVALID_VICTORY"
+		| "UNKNOWN_PACK";
 	message: string;
 };
 
@@ -330,7 +397,10 @@ export type CommandType =
 	| "nomination.speed"
 	| "nomination.pause"
 	| "nomination.restart"
-	| "nomination.mark";
+	| "nomination.mark"
+	| "victory.show"
+	| "victory.hide"
+	| "game.new";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -387,6 +457,9 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "nomination.pause", role: "storyteller" },
 	{ type: "nomination.restart", role: "storyteller" },
 	{ type: "nomination.mark", role: "storyteller" },
+	{ type: "victory.show", role: "storyteller" },
+	{ type: "victory.hide", role: "storyteller" },
+	{ type: "game.new", role: "storyteller" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -440,7 +513,9 @@ export type CommandResult =
 				| "VOTE_LOCKED"
 				| "VOTE_NOT_COMPLETE"
 				| "INVALID_VOTE"
-				| "INVALID_SPEED";
+				| "INVALID_SPEED"
+				| "INVALID_VICTORY"
+				| "UNKNOWN_PACK";
 			message: string;
 	  };
 
@@ -450,6 +525,8 @@ export type Table = {
 	name: string;
 	scriptName: string;
 	hostToken: string;
+	packId: string;
+	manifestHash: string;
 	join: (options: JoinOptions) => JoinResult;
 	command: (token: string, request: CommandRequest) => CommandResult;
 	claimSeat: (token: string, seatNumber: number) => ClaimSeatResult;
@@ -488,6 +565,8 @@ type StoredTableRecord = {
 		pronouns?: string;
 		role: TokenRole;
 	}>;
+	baseSeatCount?: number;
+	baseParticipantSeats?: Record<string, number>;
 };
 
 const storytellerActionTypes = new Set([
@@ -738,7 +817,9 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 export function createTable(options: TableOptions = {}): Table {
-	const store = openEventStore(options.dataDir);
+	const dataDir = options.dataDir;
+	const packInfo = readPackInfo(options.packDir ?? defaultPackDir);
+	const store = openEventStore(dataDir);
 	const stored = store.loadRecord() as StoredTableRecord | null;
 	const seed = options.seed === undefined ? null : String(options.seed);
 	let seedCounter = 0;
@@ -757,6 +838,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let name: string;
 	let scriptName: string;
 	let initialSeatCount: number;
+	let baseSeatCount: number;
+	let baseParticipantSeats: Map<string, number> | null;
 	let participants: Participant[];
 	if (stored) {
 		tableId = stored.tableId;
@@ -766,6 +849,18 @@ export function createTable(options: TableOptions = {}): Table {
 		name = stored.name;
 		scriptName = stored.scriptName;
 		initialSeatCount = stored.initialSeatCount;
+		baseSeatCount =
+			typeof stored.baseSeatCount === "number"
+				? stored.baseSeatCount
+				: initialSeatCount;
+		baseParticipantSeats = stored.baseParticipantSeats
+			? new Map(
+					Object.entries(stored.baseParticipantSeats).map(([seatId, seatNumber]) => [
+						seatId,
+						Number(seatNumber),
+					]),
+				)
+			: null;
 		participants = stored.participants.map((p) => ({
 			seatId: p.seatId,
 			name: p.name,
@@ -790,6 +885,8 @@ export function createTable(options: TableOptions = {}): Table {
 				`seatCount must be an integer from ${MIN_SEATS} to ${MAX_SEATS}`,
 			);
 		}
+		baseSeatCount = initialSeatCount;
+		baseParticipantSeats = null;
 		participants = [];
 	}
 	let seatCount = initialSeatCount;
@@ -825,9 +922,10 @@ export function createTable(options: TableOptions = {}): Table {
 	let timer: TimerState | null = null;
 	let timerHeld = false;
 	let pointing: PointingState | null = null;
+	let victory: VictoryView | null = null;
 	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
-	const eventLog: StoredEvent[] = store.loadEvents(gameId);
+	let eventLog: StoredEvent[] = store.loadEvents(gameId);
 
 	const saveRecord = () => {
 		store.saveRecord({
@@ -836,6 +934,12 @@ export function createTable(options: TableOptions = {}): Table {
 			name,
 			scriptName,
 			initialSeatCount,
+			...(baseParticipantSeats !== null
+				? {
+						baseSeatCount,
+						baseParticipantSeats: Object.fromEntries(baseParticipantSeats),
+					}
+				: {}),
 			signingKey: signingKey.toString("base64url"),
 			hostToken,
 			participants: participants.map((p) => ({
@@ -859,7 +963,7 @@ export function createTable(options: TableOptions = {}): Table {
 	};
 
 	const rebuildFromLog = () => {
-		let nextSeatCount = initialSeatCount;
+		let nextSeatCount = baseSeatCount;
 		let nextSeatTokens = new Map<number, SeatAssignment>();
 		let nextSeatReminders = new Map<number, SeatReminder[]>();
 		let nextPhase: Phase = "day";
@@ -887,6 +991,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextTimer: TimerState | null = null;
 		let nextTimerHeld = false;
 		let nextPointing: PointingState | null = null;
+		let nextVictory: VictoryView | null = null;
 		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
@@ -1046,7 +1151,10 @@ export function createTable(options: TableOptions = {}): Table {
 				(seat) => destinationOf.get(seat) ?? seat,
 			);
 		};
-		for (const participant of participants) participant.seatNumber = null;
+		for (const participant of participants) {
+			participant.seatNumber =
+				baseParticipantSeats?.get(participant.seatId) ?? null;
+		}
 		const reverted = revertedSeqs();
 		let staleNomination = false;
 		for (const event of eventLog) {
@@ -1871,6 +1979,21 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			} else if (event.type === "pointing.close") {
 				nextPointing = null;
+			} else if (event.type === "victory.show") {
+				const winner = event.payload.winner;
+				const actorName =
+					typeof event.payload.actorName === "string"
+						? event.payload.actorName
+						: "";
+				if (winner === "good" || winner === "evil") {
+					nextVictory = {
+						winner,
+						title: packInfo.victory[winner],
+						announcedBy: actorName,
+					};
+				}
+			} else if (event.type === "victory.hide") {
+				nextVictory = null;
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -1928,6 +2051,7 @@ export function createTable(options: TableOptions = {}): Table {
 		timer = nextTimer;
 		timerHeld = nextTimerHeld;
 		pointing = nextPointing;
+		victory = nextVictory;
 		kickedUntil = nextKicked;
 		syncVoteTimer();
 	};
@@ -2378,6 +2502,21 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => CommandResult;
 		"nomination.mark": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"victory.show": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"victory.hide": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"game.new": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -4200,6 +4339,79 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"victory.show": (participant, payload, clientMessageId) => {
+			const winner = payload.winner;
+			if (winner !== "good" && winner !== "evil") {
+				return {
+					ok: false,
+					code: "INVALID_VICTORY",
+					message: "Choose good or evil.",
+				};
+			}
+			recordEvent(
+				"victory.show",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						winner,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"victory.hide": (participant, _payload, clientMessageId) => {
+			recordEvent(
+				"victory.hide",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"game.new": (_participant, payload, _clientMessageId) => {
+			if (
+				payload.packId !== undefined &&
+				payload.packId !== packInfo.packId
+			) {
+				return {
+					ok: false,
+					code: "UNKNOWN_PACK",
+					message: "That pack is not installed.",
+				};
+			}
+			const oldGameId = gameId;
+			if (dataDir !== undefined) {
+				const replayDir = join(dataDir, "replays");
+				mkdirSync(replayDir, { recursive: true });
+				writeFileSync(
+					join(replayDir, `${oldGameId}.json.gz`),
+					gzipSync(JSON.stringify({ gameId: oldGameId, events: eventLog })),
+				);
+			}
+			gameId = bytes(9).toString("base64url");
+			if (typeof payload.scriptName === "string") {
+				const trimmed = payload.scriptName.trim();
+				if (trimmed.length > 0) scriptName = trimmed;
+			}
+			eventLog = [];
+			baseSeatCount = seatCount;
+			baseParticipantSeats = new Map(
+				participants
+					.filter((item) => item.seatNumber !== null)
+					.map((item) => [item.seatId, item.seatNumber as number]),
+			);
+			rebuildFromLog();
+			saveRecord();
+			return { ok: true };
+		},
 		undo: (participant, payload, clientMessageId) => {
 			const expectedSeq = payload.seq as number;
 			const latest = findLatestAction();
@@ -4574,10 +4786,16 @@ export function createTable(options: TableOptions = {}): Table {
 
 	return {
 		tableId,
-		gameId,
+		get gameId() {
+			return gameId;
+		},
 		name,
-		scriptName,
+		get scriptName() {
+			return scriptName;
+		},
 		hostToken,
+		packId: packInfo.packId,
+		manifestHash: packInfo.manifestHash,
 		join(joinOptions) {
 			const trimmedName = joinOptions.name.trim();
 			if (!trimmedName) {
@@ -5002,6 +5220,27 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "victory.show":
+					result = commandHandlers["victory.show"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "victory.hide":
+					result = commandHandlers["victory.hide"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "game.new":
+					result = commandHandlers["game.new"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -5109,6 +5348,7 @@ export function createTable(options: TableOptions = {}): Table {
 				...(pointing
 					? { pointing: projectPointing(pointing, Date.now()) }
 					: {}),
+				...(victory ? { victory } : {}),
 			};
 			return projectTableView(state, {
 				role: session.role,
