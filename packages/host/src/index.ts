@@ -22,6 +22,7 @@ import {
 	type SeatNotice,
 	type SeatReminder,
 	type TimerState,
+	type VoteSeatState,
 } from "@clockingham/palace-engine";
 import { openEventStore, type StoredEvent } from "./event-store.js";
 
@@ -236,7 +237,12 @@ type SeatError = {
 		| "INVALID_TIMER"
 		| "POINTING_LOCKED"
 		| "NO_POINTING"
-		| "INVALID_POINTING";
+		| "INVALID_POINTING"
+		| "VOTE_NOT_STARTED"
+		| "VOTE_LOCKED"
+		| "VOTE_NOT_COMPLETE"
+		| "INVALID_VOTE"
+		| "INVALID_SPEED";
 	message: string;
 };
 
@@ -318,7 +324,13 @@ export type CommandType =
 	| "pointing.point"
 	| "pointing.withdraw"
 	| "pointing.countdown"
-	| "pointing.close";
+	| "pointing.close"
+	| "nomination.hand"
+	| "nomination.turn-hand"
+	| "nomination.speed"
+	| "nomination.pause"
+	| "nomination.restart"
+	| "nomination.mark";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -369,6 +381,12 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "pointing.close", role: "storyteller" },
 	{ type: "pointing.point", role: "player" },
 	{ type: "pointing.withdraw", role: "player" },
+	{ type: "nomination.hand", role: "player" },
+	{ type: "nomination.turn-hand", role: "storyteller" },
+	{ type: "nomination.speed", role: "storyteller" },
+	{ type: "nomination.pause", role: "storyteller" },
+	{ type: "nomination.restart", role: "storyteller" },
+	{ type: "nomination.mark", role: "storyteller" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -417,7 +435,12 @@ export type CommandResult =
 				| "INVALID_NOMINATION"
 				| "POINTING_LOCKED"
 				| "NO_POINTING"
-				| "INVALID_POINTING";
+				| "INVALID_POINTING"
+				| "VOTE_NOT_STARTED"
+				| "VOTE_LOCKED"
+				| "VOTE_NOT_COMPLETE"
+				| "INVALID_VOTE"
+				| "INVALID_SPEED";
 			message: string;
 	  };
 
@@ -447,6 +470,7 @@ export type Table = {
 	publicState: () => PublicTableState;
 	setTimerHold: (held: boolean) => void;
 	stopTimers: (cancelledBy?: string) => void;
+	setChangeListener: (listener: (() => void) | null) => void;
 	close: () => void;
 };
 
@@ -495,6 +519,11 @@ const storytellerActionTypes = new Set([
 	"nomination.majority",
 	"nomination.start",
 	"nomination.close",
+	"nomination.turn-hand",
+	"nomination.speed",
+	"nomination.pause",
+	"nomination.restart",
+	"nomination.mark",
 ]);
 
 function describeStorytellerAction(
@@ -592,6 +621,25 @@ function describeStorytellerAction(
 	}
 	if (type === "nomination.close") {
 		return `${actorName} closed the nomination`;
+	}
+	if (type === "nomination.turn-hand") {
+		return payload.raised === true
+			? `${actorName} raised the hand for the current seat`
+			: `${actorName} lowered the hand for the current seat`;
+	}
+	if (type === "nomination.speed") {
+		return `${actorName} set the voting speed to ${String(payload.seconds)} s`;
+	}
+	if (type === "nomination.pause") {
+		return payload.paused === true
+			? `${actorName} paused the vote`
+			: `${actorName} resumed the vote`;
+	}
+	if (type === "nomination.restart") {
+		return `${actorName} restarted the vote`;
+	}
+	if (type === "nomination.mark") {
+		return `${actorName} marked the nominee`;
 	}
 	return `${actorName} acted`;
 }
@@ -764,6 +812,11 @@ export function createTable(options: TableOptions = {}): Table {
 	let nightCards: NightCardState[] = [];
 	let nomination: NominationState | null = null;
 	let nominationRequests: NominationRequestState[] = [];
+	let votingSpeed = 1;
+	let voteInterval = 1;
+	let voteTimer: ReturnType<typeof setTimeout> | null = null;
+	let changeListener: (() => void) | null = null;
+	let syncVoteTimer = () => {};
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let timer: TimerState | null = null;
@@ -820,6 +873,10 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextNightNumber = 0;
 		let nextNomination: NominationState | null = null;
 		let nextNominationRequests: NominationRequestState[] = [];
+		let nextVotingSpeed = 1;
+		let nextVoteInterval = 1;
+		const nextClockwise = (seatNumber: number) =>
+			seatNumber >= nextSeatCount ? 1 : seatNumber + 1;
 		const nextNightCards: NightCardState[] = [];
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
@@ -868,15 +925,27 @@ export function createTable(options: TableOptions = {}): Table {
 		const remapNominationSeats = (mapSeat: (seat: number) => number) => {
 			const current = nextNomination as NominationState | null;
 			if (current) {
+				let votes: Record<number, VoteSeatState> | undefined;
+				if (current.votes) {
+					votes = {};
+					for (const [key, vote] of Object.entries(current.votes)) {
+						votes[mapSeat(Number(key))] = { ...vote };
+					}
+				}
 				nextNomination = {
+					...current,
 					nominatorSeat:
 						current.nominatorSeat === null
 							? null
 							: mapSeat(current.nominatorSeat),
 					nomineeSeat: mapSeat(current.nomineeSeat),
-					noNominator: current.noNominator,
-					majority: current.majority,
-					locked: current.locked,
+					...(typeof current.sweepSeat === "number"
+						? { sweepSeat: mapSeat(current.sweepSeat) }
+						: {}),
+					...(typeof current.turnSeat === "number"
+						? { turnSeat: mapSeat(current.turnSeat) }
+						: {}),
+					...(votes ? { votes } : {}),
 				};
 			}
 			nextNominationRequests = nextNominationRequests.map((request) => ({
@@ -1370,6 +1439,17 @@ export function createTable(options: TableOptions = {}): Table {
 					nextAcknowledgements.set(seatNumber, true);
 					nextNotices.delete(seatNumber);
 				}
+			} else if (event.type === "nomination.speed") {
+				const seconds = event.payload.seconds;
+				if (
+					typeof seconds === "number" &&
+					Number.isFinite(seconds) &&
+					seconds > 0 &&
+					seconds <= 60 &&
+					Math.abs(seconds * 4 - Math.round(seconds * 4)) <= 1e-9
+				) {
+					nextVotingSpeed = seconds;
+				}
 			} else if (event.type === "nomination.open") {
 				staleNomination = false;
 				const existing = nextNomination as NominationState | null;
@@ -1449,13 +1529,103 @@ export function createTable(options: TableOptions = {}): Table {
 			} else if (!staleNomination && event.type === "nomination.start") {
 				const current = nextNomination as NominationState | null;
 				if (current) {
+					const votes: Record<number, VoteSeatState> = {};
+					for (let seat = 1; seat <= nextSeatCount; seat += 1) {
+						votes[seat] = { raised: false, counted: false };
+					}
 					nextNomination = {
 						nominatorSeat: current.nominatorSeat,
 						nomineeSeat: current.nomineeSeat,
 						noNominator: current.noNominator,
 						majority: current.majority,
 						locked: true,
+						votes,
+						sweepSeat: current.nomineeSeat,
+						turnSeat: nextClockwise(current.nomineeSeat),
+						paused: false,
+						complete: false,
+						yesCount: 0,
 					};
+					nextVoteInterval = nextVotingSpeed;
+				}
+			} else if (
+				!staleNomination &&
+				(event.type === "nomination.hand" ||
+					event.type === "nomination.turn-hand")
+			) {
+				const current = nextNomination as NominationState | null;
+				if (current?.locked && current.votes) {
+					const seatNumber = Number(event.payload.seatNumber);
+					const vote = current.votes[seatNumber];
+					if (vote && !vote.counted) {
+						nextNomination = {
+							...current,
+							votes: {
+								...current.votes,
+								[seatNumber]: {
+									raised: event.payload.raised === true,
+									counted: false,
+								},
+							},
+						};
+					}
+				}
+			} else if (!staleNomination && event.type === "nomination.sweep") {
+				const current = nextNomination as NominationState | null;
+				if (current?.locked && current.votes) {
+					const seatNumber = Number(event.payload.seatNumber);
+					const vote = current.votes[seatNumber];
+					if (vote && !vote.counted) {
+						const yesCount =
+							(current.yesCount ?? 0) + (vote.raised ? 1 : 0);
+						const countedVote: VoteSeatState = vote.raised
+							? { raised: true, counted: true, count: yesCount }
+							: { raised: false, counted: true };
+						const complete = seatNumber === current.nomineeSeat;
+						nextNomination = {
+							...current,
+							votes: {
+								...current.votes,
+								[seatNumber]: countedVote,
+							},
+							yesCount,
+							sweepSeat: seatNumber,
+							turnSeat: complete ? null : nextClockwise(seatNumber),
+							complete,
+						};
+					}
+				}
+			} else if (!staleNomination && event.type === "nomination.pause") {
+				const current = nextNomination as NominationState | null;
+				if (current?.locked && current.votes) {
+					nextNomination = {
+						...current,
+						paused: event.payload.paused === true,
+					};
+				}
+			} else if (!staleNomination && event.type === "nomination.restart") {
+				const current = nextNomination as NominationState | null;
+				if (current?.locked && current.votes) {
+					const votes: Record<number, VoteSeatState> = {};
+					for (let seat = 1; seat <= nextSeatCount; seat += 1) {
+						votes[seat] = { raised: false, counted: false };
+					}
+					const rest = { ...current };
+					delete rest.marked;
+					nextNomination = {
+						...rest,
+						votes,
+						sweepSeat: current.nomineeSeat,
+						turnSeat: nextClockwise(current.nomineeSeat),
+						paused: false,
+						complete: false,
+						yesCount: 0,
+					};
+				}
+			} else if (!staleNomination && event.type === "nomination.mark") {
+				const current = nextNomination as NominationState | null;
+				if (current?.complete) {
+					nextNomination = { ...current, marked: true };
 				}
 			} else if (!staleNomination && event.type === "nomination.close") {
 				nextNomination = null;
@@ -1730,12 +1900,15 @@ export function createTable(options: TableOptions = {}): Table {
 		nightCards = nextNightCards;
 		nomination = nextNomination;
 		nominationRequests = nextNominationRequests;
+		votingSpeed = nextVotingSpeed;
+		voteInterval = nextVoteInterval;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		timer = nextTimer;
 		timerHeld = nextTimerHeld;
 		pointing = nextPointing;
 		kickedUntil = nextKicked;
+		syncVoteTimer();
 	};
 	rebuildFromLog();
 
@@ -1748,6 +1921,40 @@ export function createTable(options: TableOptions = {}): Table {
 		// shortcut: replaying the whole log per append is O(n^2); add 200-event snapshots per docs/architecture.md when logs grow.
 		rebuildFromLog();
 	};
+
+	const clearVoteTimer = () => {
+		if (voteTimer !== null) {
+			clearTimeout(voteTimer);
+			voteTimer = null;
+		}
+	};
+	syncVoteTimer = () => {
+		clearVoteTimer();
+		if (
+			nomination?.locked &&
+			nomination.votes &&
+			nomination.paused !== true &&
+			nomination.complete !== true &&
+			typeof nomination.turnSeat === "number"
+		) {
+			voteTimer = setTimeout(() => {
+				voteTimer = null;
+				if (
+					!nomination?.locked ||
+					!nomination.votes ||
+					nomination.paused === true ||
+					nomination.complete === true ||
+					typeof nomination.turnSeat !== "number"
+				) {
+					return;
+				}
+				const seatNumber = nomination.turnSeat;
+				recordEvent("nomination.sweep", { seatNumber }, ["all"]);
+				changeListener?.();
+			}, voteInterval * 1000);
+		}
+	};
+	syncVoteTimer();
 
 	const findLatestAction = (): PendingUndoAction | null => {
 		const reverted = revertedSeqs();
@@ -2087,6 +2294,36 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"nomination.hand": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.turn-hand": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.speed": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.pause": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.restart": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.mark": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
 		undo: (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -3673,6 +3910,238 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"nomination.hand": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			const seatNumber = participant.seatNumber;
+			if (seatNumber === null || !validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot do that.",
+				};
+			}
+			if (typeof payload.raised !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_VOTE",
+					message: "Choose whether your hand is raised.",
+				};
+			}
+			const vote = nomination.votes[seatNumber];
+			if (!vote) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			if (vote.counted) {
+				return {
+					ok: false,
+					code: "VOTE_LOCKED",
+					message: "Your hand is locked.",
+				};
+			}
+			recordEvent(
+				"nomination.hand",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						raised: payload.raised,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.turn-hand": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			if (typeof payload.raised !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_VOTE",
+					message: "Choose whether the hand is raised.",
+				};
+			}
+			if (nomination.complete || nomination.turnSeat === null || nomination.turnSeat === undefined) {
+				return {
+					ok: false,
+					code: "VOTE_LOCKED",
+					message: "The vote is over.",
+				};
+			}
+			recordEvent(
+				"nomination.turn-hand",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber: nomination.turnSeat,
+						raised: payload.raised,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.speed": (participant, payload, clientMessageId) => {
+			const seconds = payload.seconds;
+			if (
+				typeof seconds !== "number" ||
+				!Number.isFinite(seconds) ||
+				seconds <= 0 ||
+				seconds > 60 ||
+				Math.abs(seconds * 4 - Math.round(seconds * 4)) > 1e-9
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SPEED",
+					message: "Voting speed must be 0.25 s steps up to 60 s.",
+				};
+			}
+			recordEvent(
+				"nomination.speed",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seconds,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"nomination.pause": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			if (typeof payload.paused !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_VOTE",
+					message: "Choose whether to pause the vote.",
+				};
+			}
+			recordEvent(
+				"nomination.pause",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						paused: payload.paused,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.restart": (participant, _payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			recordEvent(
+				"nomination.restart",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.mark": (participant, _payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			if (!nomination.complete) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_COMPLETE",
+					message: "The sweep has not reached the nominee.",
+				};
+			}
+			recordEvent(
+				"nomination.mark",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
 		undo: (participant, payload, clientMessageId) => {
 			const expectedSeq = payload.seq as number;
 			const latest = findLatestAction();
@@ -4433,6 +4902,48 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "nomination.hand":
+					result = commandHandlers["nomination.hand"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.turn-hand":
+					result = commandHandlers["nomination.turn-hand"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.speed":
+					result = commandHandlers["nomination.speed"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.pause":
+					result = commandHandlers["nomination.pause"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.restart":
+					result = commandHandlers["nomination.restart"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.mark":
+					result = commandHandlers["nomination.mark"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -4533,6 +5044,7 @@ export function createTable(options: TableOptions = {}): Table {
 				lastWokenSeat,
 				nightNumber,
 				nightCards,
+				votingSpeed,
 				...(nomination ? { nomination } : {}),
 				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
 				...(timer ? { timer: projectTimer(timer, Date.now()) } : {}),
@@ -4576,7 +5088,12 @@ export function createTable(options: TableOptions = {}): Table {
 					})),
 			};
 		},
+		setChangeListener(listener) {
+			changeListener = listener;
+		},
 		close() {
+			clearVoteTimer();
+			changeListener = null;
 			store.close();
 		},
 	};

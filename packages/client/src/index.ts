@@ -10,6 +10,7 @@ import {
 } from "./comms/index.js";
 import {
 	bindingForEvent,
+	isTypingTarget,
 	KEY_BINDINGS,
 	type KeymapAction,
 } from "./keymap.js";
@@ -145,12 +146,25 @@ type TextView = {
 	messages: TextMessageView[];
 };
 
+type VoteSeatView = {
+	raised: boolean;
+	counted: boolean;
+	count?: number;
+};
+
 type NominationView = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
 	noNominator: boolean;
 	majority: number;
 	locked: boolean;
+	sweepSeat?: number;
+	turnSeat?: number | null;
+	paused?: boolean;
+	complete?: boolean;
+	marked?: boolean;
+	yesCount?: number;
+	votes?: Record<number, VoteSeatView>;
 };
 
 type NominationRequestView = {
@@ -211,6 +225,7 @@ type PublicTableState = {
 	nominationRequests?: NominationRequestView[];
 	timer?: TimerView;
 	pointing?: PointingView;
+	votingSpeed?: number;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -564,6 +579,9 @@ let timerDialog: {
 	pauseDuringNominations: boolean;
 } | null = null;
 let timerBeepedKey: string | null = null;
+let renderingJoinedView = false;
+let suppressWhisperRefocus = false;
+let typingFocusOverride: boolean | null = null;
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -2516,13 +2534,31 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			: 52;
 	const maxRx = Math.max(40, width / 2 - half - gapX);
 	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
+	let bottomReserve = 0;
+	if (phone) {
+		const boardRect = board.getBoundingClientRect();
+		for (const overlay of table.querySelectorAll<HTMLElement>(
+			'[data-testid="vote-card"], [data-testid="vote-hint"]',
+		)) {
+			const overlayRect = overlay.getBoundingClientRect();
+			if (boardRect.height > 0 && overlayRect.height > 0) {
+				bottomReserve = Math.max(
+					bottomReserve,
+					Math.min(height * 0.55, boardRect.bottom - overlayRect.top + 12),
+				);
+			}
+		}
+	}
 	const cx = width / 2;
-	const cy = height / 2;
+	const cy = bottomReserve > 0 ? (height - bottomReserve) / 2 : height / 2;
 	let rx: number;
 	let ry: number;
 	if (phone) {
 		rx = maxRx;
-		ry = maxRy;
+		ry =
+			bottomReserve > 0
+				? Math.max(40, cy - half - verticalMargin)
+				: maxRy;
 	} else {
 		rx = Math.min(maxRx, width * 0.36);
 		ry = Math.min(maxRy, height * 0.42);
@@ -5479,7 +5515,10 @@ function renderNominationClock(
 	if (!nomination.noNominator && nomination.nominatorSeat !== null) {
 		addHand("short", nomination.nominatorSeat);
 	}
-	addHand("long", nomination.nomineeSeat);
+	const longSeat = nomination.locked
+		? (nomination.sweepSeat ?? nomination.nomineeSeat)
+		: nomination.nomineeSeat;
+	addHand("long", longSeat);
 	return clock;
 }
 
@@ -5621,6 +5660,98 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 	return panel;
 }
 
+function renderVoteCard(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement {
+	const nomination = state.nomination;
+	const card = el("section", "vote-card");
+	card.dataset.testid = "vote-card";
+	card.setAttribute("aria-label", "Vote");
+	if (!nomination) return card;
+	card.dataset.marked = nomination.marked === true ? "true" : "false";
+	card.dataset.paused = nomination.paused === true ? "true" : "false";
+	const row = (label: string, testid: string, value: string) => {
+		const line = el("div", "vote-card-row");
+		line.append(
+			el("span", "vote-card-label", label),
+			el("span", "vote-card-value", value),
+		);
+		const valueNode = line.lastElementChild;
+		if (valueNode instanceof HTMLElement) valueNode.dataset.testid = testid;
+		return line;
+	};
+	card.append(
+		row(
+			"Nominator",
+			"vote-card-nominator",
+			seatPlayerName(state, nomination.nominatorSeat),
+		),
+		row(
+			"Nominee",
+			"vote-card-nominee",
+			seatPlayerName(state, nomination.nomineeSeat),
+		),
+		row("Votes needed", "vote-card-majority", String(nomination.majority)),
+	);
+	const voteButton = (
+		label: string,
+		testid: string,
+		onClick: () => void,
+	): HTMLButtonElement => {
+		const node = el("button", "nomination-button vote-card-button", label);
+		node.type = "button";
+		node.dataset.testid = testid;
+		node.addEventListener("click", onClick);
+		return node;
+	};
+	if (me.role === "storyteller") {
+		const actions = el("div", "vote-card-actions");
+		const pause = voteButton(
+			nomination.paused === true ? "Resume" : "Pause",
+			"vote-pause",
+			() => {
+				sendCommand("nomination.pause", {
+					paused: nomination.paused !== true,
+				});
+			},
+		);
+		const restart = voteButton("Restart", "vote-restart", () => {
+			sendCommand("nomination.restart", {});
+		});
+		const mark = voteButton("Mark", "vote-mark", () => {
+			sendCommand("nomination.mark", {});
+		});
+		mark.disabled = nomination.complete !== true;
+		const close = voteButton("Close", "vote-close", () => {
+			nominationPick = null;
+			majorityEditing = false;
+			sendCommand("nomination.close", {});
+			renderJoinedView();
+		});
+		actions.append(pause, restart, mark, close);
+		card.append(actions);
+	} else if (me.role === "player" && me.seatNumber !== null) {
+		const ownVote = nomination.votes?.[me.seatNumber];
+		const ownCounted =
+			ownVote === undefined ||
+			ownVote.counted ||
+			nomination.complete === true;
+		const actions = el("div", "vote-card-actions vote-card-hands");
+		const up = voteButton("Hand up", "vote-hand-up", () => {
+			sendCommand("nomination.hand", { raised: true });
+		});
+		const down = voteButton("Hand down", "vote-hand-down", () => {
+			sendCommand("nomination.hand", { raised: false });
+		});
+		up.disabled = ownCounted;
+		down.disabled = ownCounted;
+		actions.append(up, down);
+		card.append(actions);
+	}
+	return card;
+}
+
 function renderNominationRequest(
 	state: PublicTableState,
 	request: NominationRequestView,
@@ -5646,7 +5777,7 @@ function renderNominationRequest(
 	return box;
 }
 
-function renderJoinedView(): void {
+function renderJoinedViewInner(): void {
 	if (!current) return;
 	const state = current.state;
 	const pointing = state.pointing;
@@ -5712,6 +5843,10 @@ function renderJoinedView(): void {
 		return badge;
 	};
 	const focusSelector = focusSelectorFor(document.activeElement);
+	const typingBefore =
+		typingFocusOverride !== null
+			? typingFocusOverride
+			: isTypingTarget(document.activeElement);
 
 	clearTable();
 	const setupOpen = me.role === "storyteller" && setupStep !== null;
@@ -5907,23 +6042,27 @@ function renderJoinedView(): void {
 	const ellipse = el("div", "ellipse");
 	board.append(ellipse);
 
-	const prompt = el("div", "center-prompt");
-	if (me.role === "player" && me.seatNumber === null) {
-		prompt.append(el("h2", undefined, "Pick a seat"));
-		prompt.append(
-			el(
-				"p",
-				undefined,
-				"Click an empty seat to take it. You can move until the storyteller locks seating.",
-			),
-		);
-	} else if (me.role === "player" && me.seatNumber !== null) {
-		prompt.append(el("h2", undefined, `Seat ${me.seatNumber}`));
-	} else if (me.role === "spectator") {
-		prompt.append(el("h2", undefined, "Watching"));
+	if (!state.nomination?.locked && !pointing) {
+		const prompt = el("div", "center-prompt");
+		if (me.role === "player" && me.seatNumber === null) {
+			prompt.append(el("h2", undefined, "Pick a seat"));
+			prompt.append(
+				el(
+					"p",
+					undefined,
+					"Click an empty seat to take it. You can move until the storyteller locks seating.",
+				),
+			);
+		} else if (me.role === "player" && me.seatNumber !== null) {
+			prompt.append(el("h2", undefined, `Seat ${me.seatNumber}`));
+		} else if (me.role === "spectator") {
+			prompt.append(el("h2", undefined, "Watching"));
+		}
+		board.append(prompt);
 	}
-	if (!pointing) board.append(prompt);
-	if (pointing) board.append(renderPointingCenter(state, pointing));
+	if (pointing && !state.nomination?.locked) {
+		board.append(renderPointingCenter(state, pointing));
+	}
 	if (me.role === "player" && state.youAreAwake === true) {
 		const banner = el("div", "woke-banner", "You are a woke");
 		banner.dataset.testid = "woke-banner";
@@ -5936,16 +6075,20 @@ function renderJoinedView(): void {
 			(p) => p.role === "player" && p.seatNumber === seatNumber,
 		);
 		const seatData = state.seats?.find((s) => s.seatNumber === seatNumber);
+		const voteState = state.nomination?.votes?.[seatNumber];
 		const seat = el("div", "seat");
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
 		seat.dataset.occupied = occupant ? "true" : "false";
 		seat.setAttribute("role", "group");
+		const seatLabel = occupant
+			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}`
+			: `Seat ${seatNumber}: empty`;
 		seat.setAttribute(
 			"aria-label",
-			occupant
-				? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}`
-				: `Seat ${seatNumber}: empty`,
+			voteState && !voteState.counted && voteState.raised
+				? `${seatLabel}, hand raised`
+				: seatLabel,
 		);
 		if (state.seatCount >= 14) seat.classList.add("dense");
 
@@ -6006,6 +6149,19 @@ function renderJoinedView(): void {
 				});
 			} else if (me.role === "player" && occupant.name === me.name) {
 				tile.addEventListener("click", () => {
+					if (state.nomination?.locked) {
+						const ownVote = state.nomination.votes?.[seatNumber];
+						if (
+							ownVote &&
+							!ownVote.counted &&
+							state.nomination.complete !== true
+						) {
+							sendCommand("nomination.hand", {
+								raised: !ownVote.raised,
+							});
+						}
+						return;
+					}
 					playerNightPanelOpen = true;
 					renderJoinedView();
 				});
@@ -6252,6 +6408,23 @@ function renderJoinedView(): void {
 			shroud.setAttribute("aria-hidden", "true");
 			seat.append(shroud);
 		}
+		if (voteState && (voteState.counted || voteState.raised)) {
+			const badge = el("span", "seat-vote");
+			if (voteState.counted && voteState.raised) {
+				badge.classList.add("seat-vote-count");
+				badge.dataset.testid = "seat-vote-count";
+				badge.textContent = String(voteState.count ?? "");
+			} else if (voteState.counted) {
+				badge.classList.add("seat-vote-x");
+				badge.dataset.testid = "seat-vote-x";
+				badge.textContent = "X";
+			} else {
+				badge.classList.add("seat-vote-hand");
+				badge.dataset.testid = "seat-vote-hand";
+				badge.textContent = "✋";
+			}
+			seat.append(badge);
+		}
 		if (me.role === "storyteller" && seatData?.cardWaiting === true) {
 			const waiting = el("div", "card-waiting", "✉");
 			waiting.dataset.testid = "card-waiting";
@@ -6291,7 +6464,9 @@ function renderJoinedView(): void {
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
-	if (me.role === "storyteller" && state.nomination) {
+	if (state.nomination?.locked) {
+		view.append(renderVoteCard(state, me));
+	} else if (me.role === "storyteller" && state.nomination) {
 		board.append(renderNominationPanel(state));
 	}
 	if (me.role === "storyteller" && pointing) {
@@ -6395,6 +6570,34 @@ function renderJoinedView(): void {
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
 	if (usersOpen) view.append(renderUsersOverlay(state));
+	if (
+		me.role === "player" &&
+		state.nomination?.locked === true &&
+		me.seatNumber !== null &&
+		isPhoneViewport()
+	) {
+		const hint = el(
+			"div",
+			"vote-hint",
+			"Tap your token, or use Hand up and Hand down to raise or lower your hand. It locks when the clock hand reaches you.",
+		);
+		hint.dataset.testid = "vote-hint";
+		view.append(hint);
+	}
+	if (
+		me.role === "player" &&
+		state.nomination?.locked === true &&
+		typingBefore
+	) {
+		const warning = el(
+			"div",
+			"vote-typing-warning",
+			"Space is typing, not voting. Leave the text box to raise or lower your hand.",
+		);
+		warning.dataset.testid = "vote-typing-warning";
+		warning.setAttribute("role", "alert");
+		view.append(warning);
+	}
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
@@ -6506,12 +6709,22 @@ function renderJoinedView(): void {
 			next.focus({ preventScroll: true });
 		}
 	}
-	if (focusTextInput) {
+	if ((focusTextInput || typingBefore) && !suppressWhisperRefocus) {
 		const field = table.querySelector<HTMLInputElement>(
 			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
 		);
 		field?.focus();
 		focusTextInput = false;
+	}
+}
+
+function renderJoinedView(): void {
+	if (!current || renderingJoinedView) return;
+	renderingJoinedView = true;
+	try {
+		renderJoinedViewInner();
+	} finally {
+		renderingJoinedView = false;
 	}
 }
 
@@ -6719,6 +6932,40 @@ function handleKeymapAction(
 		return true;
 	};
 	switch (action) {
+		case "raise-hand": {
+			const nomination = current.state.nomination;
+			if (!nomination?.locked || !nomination.votes) return;
+			if (current.role === "player") {
+				const participant = current.state.participants.find(
+					(candidate) =>
+						candidate.name === current?.name &&
+						candidate.role === current?.role,
+				);
+				const seatNumber = participant?.seatNumber ?? null;
+				if (seatNumber === null) return;
+				const vote = nomination.votes[seatNumber];
+				if (!vote || vote.counted || nomination.complete === true) return;
+				event.preventDefault();
+				sendCommand("nomination.hand", { raised: !vote.raised });
+				return;
+			}
+			if (current.role === "storyteller") {
+				if (
+					nomination.complete === true ||
+					nomination.turnSeat === null ||
+					nomination.turnSeat === undefined
+				) {
+					return;
+				}
+				const vote = nomination.votes[nomination.turnSeat];
+				event.preventDefault();
+				sendCommand("nomination.turn-hand", {
+					raised: !(vote?.raised ?? false),
+				});
+				return;
+			}
+			return;
+		}
 		case "open-chat":
 			if (current.role === "spectator") return;
 			event.preventDefault();
@@ -6930,6 +7177,34 @@ async function boot(): Promise<void> {
 			pushToTalkTimer = null;
 			comms?.setMuted(true);
 		}, 250);
+	});
+	document.addEventListener("focusin", (event) => {
+		if (renderingJoinedView) return;
+		if (current?.role !== "player") return;
+		if (!current.state.nomination?.locked) return;
+		if (!isTypingTarget(event.target)) return;
+		typingFocusOverride = true;
+		try {
+			renderJoinedView();
+		} finally {
+			typingFocusOverride = null;
+		}
+	});
+	document.addEventListener("focusout", (event) => {
+		if (renderingJoinedView) return;
+		if (current?.role !== "player") return;
+		if (!current.state.nomination?.locked) return;
+		if (!isTypingTarget(event.target)) return;
+		typingFocusOverride = isTypingTarget(
+			(event as FocusEvent).relatedTarget,
+		);
+		suppressWhisperRefocus = true;
+		try {
+			renderJoinedView();
+		} finally {
+			suppressWhisperRefocus = false;
+			typingFocusOverride = null;
+		}
 	});
 
 	const pathMatch = window.location.pathname.match(/^\/t\/([^/]+)\/?$/);

@@ -86,12 +86,25 @@ export type ProjectedNightCard = {
 	recipients?: Array<{ name: string; seatNumber: number | null }>;
 };
 
+export type VoteSeatState = {
+	raised: boolean;
+	counted: boolean;
+	count?: number;
+};
+
 export type NominationState = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
 	noNominator: boolean;
 	majority: number;
 	locked: boolean;
+	sweepSeat?: number;
+	turnSeat?: number | null;
+	paused?: boolean;
+	complete?: boolean;
+	marked?: boolean;
+	yesCount?: number;
+	votes?: Record<number, VoteSeatState>;
 };
 
 export type NominationRequestState = {
@@ -247,6 +260,7 @@ export type FullTableState = {
 	nominationRequests?: NominationRequestState[];
 	timer?: ProjectedTimer;
 	pointing?: PointingView;
+	votingSpeed?: number;
 };
 
 export type ProjectedParticipant = {
@@ -296,6 +310,7 @@ export type ProjectedTableView = {
 	nominationRequests?: NominationRequestState[];
 	timer?: ProjectedTimer;
 	pointing?: PointingView;
+	votingSpeed?: number;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -462,7 +477,20 @@ export function projectTableView(
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;
 	}
-	if (state.nomination) view.nomination = { ...state.nomination };
+	if (state.nomination) {
+		const nomination: NominationState = { ...state.nomination };
+		if (state.nomination.votes) {
+			const votes: Record<number, VoteSeatState> = {};
+			for (const [key, vote] of Object.entries(state.nomination.votes)) {
+				votes[Number(key)] = { ...vote };
+			}
+			nomination.votes = votes;
+		}
+		view.nomination = nomination;
+	}
+	if (viewer.role === "storyteller" && typeof state.votingSpeed === "number") {
+		view.votingSpeed = state.votingSpeed;
+	}
 	if (
 		viewer.role === "storyteller" &&
 		state.nominationRequests &&

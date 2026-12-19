@@ -582,6 +582,11 @@ function broadcast(exclude?: SocketClient): void {
 	}
 }
 
+function wireTableChangeListener(target: Table): void {
+	target.setChangeListener(() => broadcast());
+}
+wireTableChangeListener(table);
+
 function removeRequestsWhere(
 	predicate: (request: ChatRequest) => boolean,
 ): void {
@@ -812,6 +817,7 @@ function applyScenarioStep(stepIndex: number): void {
 	const previous = table;
 	seededScenario = next;
 	table = next.table;
+	wireTableChangeListener(table);
 	previous.close();
 	broadcast();
 	broadcastScenarioEvent();
@@ -834,6 +840,7 @@ function reloadScenarioFile(): void {
 		scenarioDefinition = next;
 		seededScenario = nextSeeded;
 		table = nextSeeded.table;
+		wireTableChangeListener(table);
 		previous.close();
 		broadcast();
 		broadcastScenarioEvent();
