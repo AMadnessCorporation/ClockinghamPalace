@@ -26,6 +26,12 @@ const ALTRUIST: CharacterToken = {
 	type: "innocent",
 };
 
+const COOK_TOKEN: CharacterToken = {
+	id: "cook",
+	name: "Cook",
+	type: "innocent",
+};
+
 describe("M1a.3 per-seat views: engine projection", () => {
 	const baseState: FullTableState = {
 		tableId: "tbl-1",
@@ -129,6 +135,124 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			character: ALCOHOLIC,
 			shownCharacter: ALTRUIST,
 		});
+	});
+
+	it("after distribution sends each player only their own Shown token, acknowledgement, alignment and notice", () => {
+		const distributedState: FullTableState = {
+			...baseState,
+			distributed: true,
+			seatingLocked: true,
+			seatTokens: new Map([
+				[1, { officialToken: ALCOHOLIC, shownToken: ALTRUIST }],
+				[2, { officialToken: COOK_TOKEN }],
+			]),
+			seatAlignments: new Map([
+				[1, "evil"],
+				[2, "good"],
+			]),
+			seatAcknowledgements: new Map([[1, true]]),
+			seatNotices: new Map([
+				[1, { kind: "character" as const, character: ALTRUIST }],
+				[2, { kind: "alignment" as const, alignment: "good" as const }],
+			]),
+		};
+
+		const seat1View = projectTableView(distributedState, {
+			role: "player",
+			seatId: "p1-secret-id",
+			seatNumber: 1,
+		});
+		expect(seat1View.distributed).toBe(true);
+		expect(seat1View.seatingLocked).toBe(true);
+		expect(seat1View.notice).toEqual({
+			kind: "character",
+			character: ALTRUIST,
+		});
+		expect(seat1View.seats[0]).toEqual({
+			seatNumber: 1,
+			shownCharacter: ALTRUIST,
+			acknowledged: true,
+			alignment: "evil",
+		});
+		expect(seat1View.seats[1]).toEqual({ seatNumber: 2 });
+		const seat1Serialized = JSON.stringify(seat1View);
+		expect(seat1Serialized).not.toContain(ALCOHOLIC.id);
+		expect(seat1Serialized).not.toContain(ALCOHOLIC.name);
+		expect(seat1Serialized).not.toContain(COOK_TOKEN.id);
+		expect(seat1Serialized).not.toContain(COOK_TOKEN.name);
+		expect(seat1Serialized).not.toContain("good");
+		expect(Object.hasOwn(seat1View.seats[0], "character")).toBe(false);
+
+		const seat2View = projectTableView(distributedState, {
+			role: "player",
+			seatId: "p2-secret-id",
+			seatNumber: 2,
+		});
+		expect(seat2View.notice).toEqual({ kind: "alignment", alignment: "good" });
+		expect(seat2View.seats[0]).toEqual({ seatNumber: 1 });
+		expect(seat2View.seats[1]).toEqual({
+			seatNumber: 2,
+			shownCharacter: COOK_TOKEN,
+			alignment: "good",
+		});
+		const seat2Serialized = JSON.stringify(seat2View);
+		expect(seat2Serialized).not.toContain(ALTRUIST.id);
+		expect(seat2Serialized).not.toContain(ALTRUIST.name);
+		expect(seat2Serialized).not.toContain(ALCOHOLIC.id);
+		expect(seat2Serialized).not.toContain("evil");
+		expect(seat2Serialized).not.toContain("acknowledged");
+
+		for (const viewer of [
+			{ role: "spectator" as const, seatId: "sp-secret-id" },
+			{ role: "player" as const, seatId: "p6-secret-id", seatNumber: null },
+			{ role: "public" as const },
+		]) {
+			const view = projectTableView(distributedState, viewer);
+			expect(view.distributed).toBe(true);
+			expect(view.seatingLocked).toBe(true);
+			expect(view.notice).toBeUndefined();
+			for (const seat of view.seats) {
+				expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
+				expect(Object.hasOwn(seat, "character")).toBe(false);
+				expect(Object.hasOwn(seat, "alignment")).toBe(false);
+				expect(Object.hasOwn(seat, "acknowledged")).toBe(false);
+			}
+			const serialized = JSON.stringify(view);
+			for (const token of [ALCOHOLIC, ALTRUIST, COOK_TOKEN]) {
+				expect(serialized).not.toContain(token.id);
+				expect(serialized).not.toContain(token.name);
+			}
+		}
+
+		const storytellerView = projectTableView(distributedState, {
+			role: "storyteller",
+			seatId: "st-secret-id",
+		});
+		expect(storytellerView.seats[0]).toEqual({
+			seatNumber: 1,
+			character: ALCOHOLIC,
+			shownCharacter: ALTRUIST,
+			acknowledged: true,
+			alignment: "evil",
+		});
+		expect(storytellerView.seats[1]).toEqual({
+			seatNumber: 2,
+			character: COOK_TOKEN,
+			shownCharacter: COOK_TOKEN,
+			alignment: "good",
+		});
+		expect(storytellerView.notice).toBeUndefined();
+
+		const beforeDistribution = projectTableView(
+			{ ...distributedState, distributed: false, seatingLocked: false },
+			{ role: "player", seatId: "p1-secret-id", seatNumber: 1 },
+		);
+		expect(beforeDistribution.distributed).toBe(false);
+		expect(beforeDistribution.seatingLocked).toBe(false);
+		expect(beforeDistribution.seats[0]).toEqual({ seatNumber: 1 });
+		expect(beforeDistribution.notice).toBeUndefined();
+		expect(JSON.stringify(beforeDistribution)).not.toContain(ALTRUIST.name);
+		expect(JSON.stringify(beforeDistribution)).not.toContain(ALCOHOLIC.name);
 	});
 
 	it("sends spectators, unseated players, and public viewers zero character tokens", () => {
