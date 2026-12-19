@@ -60,6 +60,20 @@ export type SetupState = {
 	bluffs: Array<CharacterToken | null>;
 };
 
+export type NightCardState = {
+	id: string;
+	nightNumber: number;
+	recipientPlayerIds: string[];
+	message: unknown[];
+};
+
+export type ProjectedNightCard = {
+	id: string;
+	nightNumber: number;
+	message: unknown[];
+	recipients?: Array<{ name: string; seatNumber: number | null }>;
+};
+
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -83,6 +97,7 @@ export type FullTableState = {
 	awakeSeats?: Map<number, string>;
 	lastWokenSeat?: number | null;
 	nightNumber?: number;
+	nightCards?: NightCardState[];
 };
 
 export type ProjectedParticipant = {
@@ -102,6 +117,7 @@ export type ProjectedSeat = {
 	alignment?: Alignment;
 	awake?: true;
 	wokenBy?: string;
+	cardWaiting?: true;
 };
 
 export type ProjectedTableView = {
@@ -124,6 +140,7 @@ export type ProjectedTableView = {
 	nightType: "first" | "other";
 	youAreAwake?: true;
 	lastWokenSeat?: number;
+	nightCards?: ProjectedNightCard[];
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -155,6 +172,19 @@ export function projectTableView(
 	viewer: Viewer,
 ): ProjectedTableView {
 	const distributed = state.distributed === true;
+	const nightCards = state.nightCards ?? [];
+	const participantsById = new Map(
+		state.participants.map((participant) => [participant.seatId, participant]),
+	);
+	const waitingSeats = new Set<number>();
+	for (const card of nightCards) {
+		for (const seatId of card.recipientPlayerIds) {
+			const recipient = participantsById.get(seatId);
+			if (recipient && recipient.role === "player" && recipient.seatNumber !== null) {
+				waitingSeats.add(recipient.seatNumber);
+			}
+		}
+	}
 	const seats: ProjectedSeat[] = [];
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const assignment = state.seatTokens.get(seatNumber);
@@ -210,6 +240,7 @@ export function projectTableView(
 			seat.awake = true;
 			seat.wokenBy = waker;
 		}
+		if (waitingSeats.has(seatNumber)) seat.cardWaiting = true;
 		seats.push(seat);
 	}
 
@@ -266,6 +297,52 @@ export function projectTableView(
 				return token ? cloneToken(token) : null;
 			}),
 		};
+	}
+	if (viewer.role === "storyteller") {
+		if (nightCards.length > 0) {
+			view.nightCards = nightCards.map((card) => ({
+				id: card.id,
+				nightNumber: card.nightNumber,
+				message: card.message,
+				recipients: card.recipientPlayerIds
+					.map((seatId) => participantsById.get(seatId))
+					.filter(
+						(
+							participant,
+						): participant is TableParticipantState =>
+							participant !== undefined &&
+							participant.role === "player",
+					)
+					.map((participant) => ({
+						name: participant.name,
+						seatNumber: participant.seatNumber,
+					})),
+			}));
+		}
+	} else if (viewer.role === "player") {
+		const mine = nightCards.filter(
+			(card) =>
+				typeof viewer.seatId === "string" &&
+				card.recipientPlayerIds.includes(viewer.seatId),
+		);
+		if (mine.length > 0) {
+			view.nightCards = mine.map((card) => ({
+				id: card.id,
+				nightNumber: card.nightNumber,
+				message: card.message,
+			}));
+		}
+	} else if (
+		viewer.role === "spectator" &&
+		state.grimoireAccess === "yes"
+	) {
+		if (nightCards.length > 0) {
+			view.nightCards = nightCards.map((card) => ({
+				id: card.id,
+				nightNumber: card.nightNumber,
+				message: card.message,
+			}));
+		}
 	}
 	return view;
 }

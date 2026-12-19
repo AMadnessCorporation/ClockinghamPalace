@@ -72,6 +72,21 @@ type ProjectedSeat = {
 	alignment?: "good" | "evil";
 	awake?: true;
 	wokenBy?: string;
+	cardWaiting?: boolean;
+};
+
+type CardChip =
+	| { kind: "icon"; icon: string }
+	| { kind: "card"; heading: string; values: CardChip[] }
+	| { kind: "player"; name: string }
+	| { kind: "character"; name: string }
+	| { kind: "text"; text: string };
+
+type NightCardView = {
+	id: string;
+	nightNumber: number;
+	message: CardChip[];
+	recipients?: Array<{ name: string; seatNumber: number | null }>;
 };
 
 type ChatMemberView = {
@@ -111,6 +126,7 @@ type PublicTableState = {
 	nightType?: "first" | "other";
 	youAreAwake?: boolean;
 	lastWokenSeat?: number;
+	nightCards?: NightCardView[];
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -356,6 +372,13 @@ let undoAction: {
 	actorName: string;
 	description: string;
 } | null = null;
+let nightCardDialog: {
+	seatNumber: number;
+	recipients: Array<{ name: string; seatNumber: number }>;
+	message: CardChip[];
+	pickerOpen: boolean;
+} | null = null;
+let pendingNightCardSendId: string | null = null;
 let shortcutsOpen = false;
 let leaveConfirm = false;
 let pushToTalkTimer: number | null = null;
@@ -428,7 +451,8 @@ function ensureReferenceLoaded(): void {
 			referenceLoaded = true;
 			if (
 				current &&
-				(rightPanelTab === "characters" ||
+				(nightCardDialog !== null ||
+					rightPanelTab === "characters" ||
 					(rightPanelTab === "night-order" &&
 						current.role === "storyteller"))
 			) {
@@ -606,6 +630,7 @@ function subscribe(tableId: string, token: string): void {
 					message?: string;
 				};
 				if (message.type === "ack" || message.type === "reject") {
+					let nightCardAcked = false;
 					if (
 						typeof message.clientMessageId === "string" &&
 						message.clientMessageId === pendingCommandId
@@ -613,14 +638,24 @@ function subscribe(tableId: string, token: string): void {
 						pendingCommandId = null;
 						mutating = false;
 					}
+					if (
+						typeof message.clientMessageId === "string" &&
+						message.clientMessageId === pendingNightCardSendId
+					) {
+						pendingNightCardSendId = null;
+						if (message.type === "ack") {
+							nightCardDialog = null;
+							nightCardAcked = true;
+						}
+					}
 					if (message.type === "reject") {
 						showNotice(
 							typeof message.message === "string" && message.message
 								? message.message
 								: "That action could not be completed.",
 						);
-					} else if (notice) {
-						clearNotice();
+					} else if (notice || nightCardAcked) {
+						if (notice) clearNotice();
 						renderJoinedView();
 					}
 					return;
@@ -786,6 +821,8 @@ function startJoined(
 	alignmentPickerSeat = null;
 	unseatConfirmSeat = null;
 	undoAction = null;
+	nightCardDialog = null;
+	pendingNightCardSendId = null;
 	shortcutsOpen = false;
 	leaveConfirm = false;
 	chatIconsOpen = false;
@@ -1080,19 +1117,21 @@ function seatAction(
 function sendCommand(
 	command: string,
 	payload: Record<string, unknown>,
-): void {
-	if (!current) return;
+): string {
+	const clientMessageId = nextClientMessageId();
+	if (!current) return clientMessageId;
 	const frame = JSON.stringify({
 		type: "command",
 		command,
 		payload,
-		clientMessageId: nextClientMessageId(),
+		clientMessageId,
 	});
 	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
 		socket.send(frame);
 	} else {
 		commandQueue.push(frame);
 	}
+	return clientMessageId;
 }
 
 function assignTokenToSeat(
@@ -3358,6 +3397,364 @@ function renderReminderPicker(
 	return overlay;
 }
 
+const nightIcons: ReadonlyArray<{ id: string; label: string }> = [
+	{ id: "got-it", label: "Got it" },
+	{ id: "yes", label: "Yes" },
+	{ id: "no", label: "No" },
+	{ id: "good", label: "Good" },
+	{ id: "evil", label: "Evil" },
+	{ id: "clockwise", label: "Clockwise" },
+	{ id: "anticlockwise", label: "Anticlockwise" },
+	{ id: "0", label: "0" },
+	{ id: "1", label: "1" },
+	{ id: "2", label: "2" },
+	{ id: "3", label: "3" },
+	{ id: "4", label: "4" },
+	{ id: "5", label: "5" },
+	{ id: "player", label: "Player" },
+	{ id: "character", label: "Character" },
+	{ id: "custom", label: "Custom" },
+];
+
+const nightHeadings: ReadonlyArray<{ slug: string; label: string }> = [
+	{ slug: "use-your-ability", label: "Use your ability?" },
+	{ slug: "make-a-choice", label: "Make a choice" },
+	{
+		slug: "these-characters-are-not-in-play",
+		label: "These characters are not in play",
+	},
+	{ slug: "this-is-the-boss-monster", label: "This is the Boss Monster" },
+	{ slug: "these-are-your-henchmen", label: "These are your Henchmen" },
+	{ slug: "you-are", label: "You are" },
+	{ slug: "this-player-is", label: "This player is" },
+	{
+		slug: "this-character-selected-you",
+		label: "This character selected you",
+	},
+];
+
+function nightChipLabel(chip: CardChip): string {
+	if (chip.kind === "icon") {
+		return nightIcons.find((icon) => icon.id === chip.icon)?.label ?? chip.icon;
+	}
+	if (chip.kind === "card") return chip.heading;
+	if (chip.kind === "text") return chip.text;
+	return chip.name;
+}
+
+function nightHeadingValues(
+	slug: string,
+	state: PublicTableState,
+	seatNumber: number,
+): CardChip[] {
+	const seated = state.participants
+		.filter(
+			(participant): participant is PublicParticipant & { seatNumber: number } =>
+				participant.role === "player" && participant.seatNumber !== null,
+		)
+		.sort((a, b) => a.seatNumber - b.seatNumber);
+	const seatOf = (number: number) =>
+		state.seats?.find((seat) => seat.seatNumber === number);
+	if (slug === "these-are-your-henchmen") {
+		return seated
+			.filter(
+				(participant) =>
+					seatOf(participant.seatNumber)?.character?.type === "henchman",
+			)
+			.map((participant) => ({ kind: "player", name: participant.name }));
+	}
+	if (slug === "this-is-the-boss-monster") {
+		return seated
+			.filter(
+				(participant) =>
+					seatOf(participant.seatNumber)?.character?.type === "boss-monster",
+			)
+			.map((participant) => ({ kind: "player", name: participant.name }));
+	}
+	if (slug === "these-characters-are-not-in-play") {
+		return (state.setup?.bluffs ?? [])
+			.filter((token): token is CharacterToken => token !== null)
+			.map((token) => ({ kind: "character", name: token.name }));
+	}
+	if (slug === "you-are") {
+		const character =
+			seatOf(seatNumber)?.shownCharacter ?? seatOf(seatNumber)?.character;
+		return character ? [{ kind: "character", name: character.name }] : [];
+	}
+	return [];
+}
+
+function nightReminderWarning(reminders: Reminder[]): string | null {
+	for (const reminder of reminders) {
+		if (/drunk|poison/i.test(reminder.text)) return reminder.text;
+		const effects = JSON.stringify(reminder.effects ?? {});
+		if (/drunk|poison/i.test(effects)) {
+			return reminder.text || (/drunk/i.test(effects) ? "Drunk" : "Poisoned");
+		}
+	}
+	return null;
+}
+
+function appendNightReminderText(container: HTMLElement, text: string): void {
+	const keywordPattern =
+		/\b(Boss Monsters?|Henchmen|Henchman|Innocents?|Strangers?|Drifters?)\b/g;
+	let lastIndex = 0;
+	for (const match of text.matchAll(keywordPattern)) {
+		const index = match.index ?? 0;
+		if (index > lastIndex) {
+			container.append(document.createTextNode(text.slice(lastIndex, index)));
+		}
+		const keyword = el("span", "night-reminder-keyword", match[0]);
+		keyword.dataset.testid = "night-reminder-keyword";
+		container.append(keyword);
+		lastIndex = index + match[0].length;
+	}
+	if (lastIndex < text.length) {
+		container.append(document.createTextNode(text.slice(lastIndex)));
+	}
+}
+
+function renderNightCard(state: PublicTableState): HTMLElement {
+	const dialog = nightCardDialog;
+	const overlay = el("div", "night-card-overlay");
+	if (!dialog) return overlay;
+	const card = el("section", "night-card");
+	card.dataset.testid = "night-card";
+	card.setAttribute("role", "dialog");
+	card.setAttribute("aria-label", "Night card");
+
+	const header = el("div", "night-card-header");
+	const headingGroup = el("div", "night-card-heading-group");
+	const title = el("h2", "night-card-title", "Wake");
+	title.dataset.testid = "night-card-title";
+	headingGroup.append(title);
+	for (const recipient of dialog.recipients) {
+		const chip = el(
+			"span",
+			"night-card-recipient",
+			recipient.name,
+		);
+		chip.dataset.testid = "night-card-recipient";
+		chip.dataset.seat = String(recipient.seatNumber);
+		headingGroup.append(chip);
+	}
+	const addRecipient = el("button", "night-card-add-recipient", "+");
+	addRecipient.type = "button";
+	addRecipient.dataset.testid = "night-card-add-recipient";
+	addRecipient.setAttribute("aria-label", "Add recipient");
+	addRecipient.addEventListener("click", () => {
+		if (!nightCardDialog) return;
+		nightCardDialog.pickerOpen = !nightCardDialog.pickerOpen;
+		renderJoinedView();
+	});
+	headingGroup.append(addRecipient);
+	const close = el("button", "night-card-close", "×");
+	close.type = "button";
+	close.dataset.testid = "night-card-close";
+	close.setAttribute("aria-label", "Close night card");
+	close.addEventListener("click", () => {
+		nightCardDialog = null;
+		renderJoinedView();
+	});
+	header.append(headingGroup, close);
+	card.append(header);
+
+	if (dialog.pickerOpen) {
+		const picker = el("div", "night-card-recipient-picker");
+		picker.dataset.testid = "night-card-recipient-picker";
+		const recipients = dialog.recipients;
+		const candidates = state.participants
+			.filter(
+				(participant): participant is PublicParticipant & { seatNumber: number } =>
+					participant.role === "player" &&
+					participant.seatNumber !== null &&
+					!recipients.some(
+						(recipient) =>
+							recipient.seatNumber === participant.seatNumber ||
+							recipient.name === participant.name,
+					),
+			)
+			.sort((a, b) => a.seatNumber - b.seatNumber);
+		for (const candidate of candidates) {
+			const option = el(
+				"button",
+				"night-card-recipient-option",
+				candidate.name,
+			);
+			option.type = "button";
+			option.dataset.testid = "night-card-recipient-option";
+			option.dataset.seat = String(candidate.seatNumber);
+			option.addEventListener("click", () => {
+				if (!nightCardDialog) return;
+				nightCardDialog.recipients.push({
+					name: candidate.name,
+					seatNumber: candidate.seatNumber,
+				});
+				nightCardDialog.pickerOpen = false;
+				renderJoinedView();
+			});
+			picker.append(option);
+		}
+		card.append(picker);
+	}
+
+	const seatData = state.seats?.find(
+		(seat) => seat.seatNumber === dialog.seatNumber,
+	);
+	const official = seatData?.character;
+	const reference = official
+		? referenceCharacters.find((character) => character.id === official.id)
+		: undefined;
+	if (reference?.ability) {
+		const reminder = el("p", "night-reminder");
+		reminder.dataset.testid = "night-reminder";
+		appendNightReminderText(reminder, reference.ability);
+		card.append(reminder);
+	}
+	const warning = nightReminderWarning(seatData?.reminders ?? []);
+	if (warning !== null) {
+		const line = el("p", "night-card-warning", `Warning: ${warning}`);
+		line.dataset.testid = "night-card-warning";
+		card.append(line);
+	}
+
+	const occupant = state.participants.find(
+		(participant) =>
+			participant.role === "player" &&
+			participant.seatNumber === dialog.seatNumber,
+	);
+	const sentCards = (state.nightCards ?? []).filter((sent) =>
+		sent.recipients?.some(
+			(recipient) =>
+				recipient.name === occupant?.name ||
+				recipient.seatNumber === dialog.seatNumber,
+		),
+	);
+	for (const sent of sentCards) {
+		const entry = el(
+			"div",
+			"night-card-sent-entry",
+			sent.message.map(nightChipLabel).join(" "),
+		);
+		entry.dataset.testid = "night-card-sent-entry";
+		card.append(entry);
+	}
+
+	const messageRow = el("div", "night-message-row");
+	messageRow.append(el("span", "night-message-label", "New message"));
+	const chips = el("div", "night-message-chips");
+	for (const [chipIndex, messageChip] of dialog.message.entries()) {
+		const chip = el("span", "night-message-chip");
+		chip.dataset.testid = "night-message-chip";
+		const label = nightChipLabel(messageChip);
+		chip.dataset.chipLabel = label;
+		chip.append(el("span", "night-message-chip-label", label));
+		if (messageChip.kind === "card") {
+			for (const [valueIndex, value] of messageChip.values.entries()) {
+				if (value.kind !== "player" && value.kind !== "character") continue;
+				const suggestion = el("span", "night-card-suggestion");
+				suggestion.dataset.testid = "night-card-suggestion";
+				suggestion.dataset.name = value.name;
+				suggestion.append(
+					el("span", "night-card-suggestion-name", value.name),
+				);
+				const remove = el("button", "night-card-suggestion-remove", "×");
+				remove.type = "button";
+				remove.dataset.testid = "night-card-suggestion-remove";
+				remove.setAttribute("aria-label", `Remove ${value.name}`);
+				remove.addEventListener("click", () => {
+					if (!nightCardDialog) return;
+					const target = nightCardDialog.message[chipIndex];
+					if (target?.kind !== "card") return;
+					target.values.splice(valueIndex, 1);
+					renderJoinedView();
+				});
+				suggestion.append(remove);
+				chip.append(suggestion);
+			}
+		}
+		chips.append(chip);
+	}
+	const clear = el("button", "night-message-clear", "Clear");
+	clear.type = "button";
+	clear.dataset.testid = "night-message-clear";
+	clear.setAttribute("aria-label", "Clear message");
+	clear.addEventListener("click", () => {
+		if (!nightCardDialog) return;
+		nightCardDialog.message = [];
+		renderJoinedView();
+	});
+	messageRow.append(chips, clear);
+	card.append(messageRow);
+
+	const iconRow = el("div", "night-icon-row");
+	for (const icon of nightIcons) {
+		const button = el("button", "night-icon", icon.label);
+		button.type = "button";
+		button.dataset.testid = "night-icon";
+		button.dataset.icon = icon.id;
+		button.setAttribute("aria-label", icon.label);
+		button.addEventListener("click", () => {
+			if (!nightCardDialog) return;
+			nightCardDialog.message.push({ kind: "icon", icon: icon.id });
+			renderJoinedView();
+		});
+		iconRow.append(button);
+	}
+	card.append(iconRow);
+
+	const headingRow = el("div", "night-card-heading-row");
+	for (const heading of nightHeadings) {
+		const button = el("button", "night-card-heading", heading.label);
+		button.type = "button";
+		button.dataset.testid = "night-card-heading";
+		button.dataset.heading = heading.slug;
+		button.addEventListener("click", () => {
+			if (!nightCardDialog) return;
+			nightCardDialog.message.push({
+				kind: "card",
+				heading: heading.label,
+				values: nightHeadingValues(
+					heading.slug,
+					state,
+					dialog.seatNumber,
+				),
+			});
+			renderJoinedView();
+		});
+		headingRow.append(button);
+	}
+	card.append(headingRow);
+
+	const footer = el("div", "night-card-footer");
+	const send = el("button", "primary night-card-send", "Send");
+	send.type = "button";
+	send.dataset.testid = "night-card-send";
+	send.disabled =
+		dialog.message.length === 0 || pendingNightCardSendId !== null;
+	send.addEventListener("click", () => {
+		if (
+			!nightCardDialog ||
+			nightCardDialog.message.length === 0 ||
+			pendingNightCardSendId !== null
+		) {
+			return;
+		}
+		pendingNightCardSendId = sendCommand("night-card.send", {
+			recipientNames: nightCardDialog.recipients.map(
+				(recipient) => recipient.name,
+			),
+			message: nightCardDialog.message,
+		});
+		send.disabled = true;
+	});
+	footer.append(send);
+	card.append(footer);
+
+	overlay.append(card);
+	return overlay;
+}
+
 function focusSelectorFor(node: Element | null): string | null {
 	if (!(node instanceof HTMLElement) || !table.contains(node)) return null;
 	const action = node.dataset.action;
@@ -3415,6 +3812,7 @@ function renderJoinedView(): void {
 	if (setupOpen) view.classList.add("setup-view");
 	if (rightPanelOpen) view.classList.add("right-sheet-open");
 	if (
+		(nightCardDialog !== null && me.role === "storyteller") ||
 		rightPanelTab === "characters" ||
 		(rightPanelTab === "night-order" && me.role === "storyteller")
 	) {
@@ -3738,11 +4136,39 @@ function renderJoinedView(): void {
 					);
 				}
 			}
-			if (seatData?.awake === true) {
+			if (seatData?.awake === true || seatData?.cardWaiting === true) {
 				const eye = el("span", "awake-eye", "👁");
-				eye.dataset.testid = "awake-eye";
-				eye.setAttribute("aria-label", "Awake");
-				tile.append(eye);
+				if (me.role !== "storyteller") {
+					eye.dataset.testid = "awake-eye";
+					eye.setAttribute("aria-label", "Awake");
+					tile.append(eye);
+				} else {
+					const eyeButton = el("span", "awake-eye-hit");
+					eyeButton.dataset.testid = "awake-eye";
+					eyeButton.setAttribute("role", "button");
+					eyeButton.tabIndex = 0;
+					eyeButton.setAttribute("aria-label", "Open night card");
+					eyeButton.addEventListener("click", (event) => {
+						event.stopPropagation();
+						event.preventDefault();
+						seatMenuSeat = null;
+						nightCardDialog = {
+							seatNumber,
+							recipients: [{ name: occupant.name, seatNumber }],
+							message: [],
+							pickerOpen: false,
+						};
+						ensureReferenceLoaded();
+						renderJoinedView();
+					});
+					eyeButton.addEventListener("keydown", (event) => {
+						if (event.key !== "Enter" && event.key !== " ") return;
+						event.preventDefault();
+						event.stopPropagation();
+						eyeButton.click();
+					});
+					tile.append(eye, eyeButton);
+				}
 			}
 			seat.append(tile);
 		} else {
@@ -3791,6 +4217,12 @@ function renderJoinedView(): void {
 			shroud.dataset.testid = "shroud";
 			shroud.setAttribute("aria-hidden", "true");
 			seat.append(shroud);
+		}
+		if (me.role === "storyteller" && seatData?.cardWaiting === true) {
+			const waiting = el("div", "card-waiting", "✉");
+			waiting.dataset.testid = "card-waiting";
+			waiting.setAttribute("aria-label", "Night card waiting");
+			seat.append(waiting);
 		}
 		if (me.role === "storyteller") {
 			if (expandedReminderSeat === seatNumber) {
@@ -3875,6 +4307,9 @@ function renderJoinedView(): void {
 			view.append(renderCharacterReveal(ownSeat.shownCharacter));
 		}
 		if (state.notice) view.append(renderChangeNotice(state.notice));
+	}
+	if (nightCardDialog !== null && me.role === "storyteller") {
+		view.append(renderNightCard(state));
 	}
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
@@ -4112,6 +4547,10 @@ function closeOpenPopup(): boolean {
 	}
 	if (unseatConfirmSeat !== null) {
 		unseatConfirmSeat = null;
+		closed = true;
+	}
+	if (nightCardDialog !== null) {
+		nightCardDialog = null;
 		closed = true;
 	}
 	if (selectedReminderId !== null) {

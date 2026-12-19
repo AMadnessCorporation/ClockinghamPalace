@@ -1993,6 +1993,245 @@
 				line-height: 1;
 				pointer-events: none;
 			}
+			.awake-eye-hit {
+				position: absolute;
+				top: 50%;
+				left: 50%;
+				transform: translate(-50%, -50%);
+				z-index: 6;
+				width: 44px;
+				height: 44px;
+				cursor: pointer;
+			}
+			.card-waiting {
+				position: absolute;
+				left: -4px;
+				bottom: -4px;
+				z-index: 7;
+				display: grid;
+				place-items: center;
+				min-width: 18px;
+				min-height: 18px;
+				padding: 2px 4px;
+				border-radius: 999px;
+				background: #241a35;
+				border: 1.5px solid #b48cff;
+				color: #b48cff;
+				font-size: 11px;
+				font-weight: 700;
+				line-height: 1;
+				pointer-events: none;
+			}
+			.night-card-overlay {
+				position: fixed;
+				inset: 0;
+				z-index: 88;
+				display: grid;
+				place-items: center;
+				padding: 16px;
+				background: rgba(12, 8, 20, 0.72);
+			}
+			.night-card {
+				width: min(100%, 720px);
+				max-height: 90vh;
+				overflow-y: auto;
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				padding: 16px;
+				border-radius: 16px;
+				border: 1px solid #3a2c52;
+				background: #120c1c;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.night-card-header {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+			}
+			.night-card-heading-group {
+				display: flex;
+				align-items: center;
+				flex-wrap: wrap;
+				gap: 6px;
+				min-width: 0;
+			}
+			.night-card-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 20px;
+			}
+			.night-card-recipient {
+				display: inline-flex;
+				align-items: center;
+				padding: 4px 10px;
+				border-radius: 999px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				font-size: 12px;
+				color: #efe8f7;
+			}
+			.night-card-add-recipient,
+			.night-card-close,
+			.night-card-send,
+			.night-message-clear {
+				min-width: 44px;
+				min-height: 44px;
+			}
+			.night-card-add-recipient {
+				padding: 0;
+				border-radius: 50%;
+				background: #181124;
+				color: #efe8f7;
+				font-size: 18px;
+			}
+			.night-card-close {
+				background: #241a35;
+				color: #efe8f7;
+			}
+			.night-card-recipient-picker {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				padding: 8px;
+				border-radius: 10px;
+				background: #181124;
+				border: 1px solid #3a2c52;
+			}
+			.night-card-recipient-option {
+				min-height: 44px;
+				padding: 6px 12px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+			}
+			.night-reminder {
+				margin: 0;
+				color: #f0b45a;
+				font-size: 13px;
+				line-height: 1.4;
+			}
+			.night-reminder-keyword {
+				font-weight: 700;
+				color: #ffe0a3;
+			}
+			.night-card-warning {
+				margin: 0;
+				color: #ff6b7a;
+				font-size: 13px;
+				font-weight: 600;
+			}
+			.night-card-sent-entry {
+				padding: 6px 10px;
+				border-radius: 8px;
+				background: #181124;
+				border: 1px solid #241a35;
+				color: #cbbfe0;
+				font-size: 12px;
+			}
+			.night-message-row {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				flex-wrap: wrap;
+				padding: 8px;
+				border-radius: 10px;
+				background: #181124;
+				border: 1px solid #241a35;
+			}
+			.night-message-label {
+				font-size: 11.5px;
+				color: #b4a7c7;
+			}
+			.night-message-chips {
+				flex: 1 1 auto;
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				min-width: 0;
+			}
+			.night-message-chip {
+				display: inline-flex;
+				align-items: center;
+				flex-wrap: wrap;
+				gap: 4px;
+				padding: 4px 8px;
+				border-radius: 8px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 12px;
+			}
+			.night-card-suggestion {
+				display: inline-flex;
+				align-items: center;
+				gap: 2px;
+				padding: 2px 4px;
+				border-radius: 6px;
+				background: #181124;
+				border: 1px solid #3a2c52;
+			}
+			.night-card-suggestion-remove {
+				display: inline-grid;
+				place-items: center;
+				min-width: 44px;
+				min-height: 44px;
+				padding: 0;
+				border: 0;
+				background: transparent;
+				color: #cbbfe0;
+				font-size: 12px;
+				line-height: 1;
+			}
+			.night-message-clear {
+				padding: 0 8px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				color: #cbbfe0;
+				font-size: 11.5px;
+			}
+			.night-icon-row {
+				display: grid;
+				grid-template-columns: repeat(8, minmax(0, 1fr));
+				gap: 6px;
+			}
+			.night-icon {
+				min-width: 44px;
+				min-height: 44px;
+				padding: 4px 2px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 11px;
+				line-height: 1.15;
+				white-space: normal;
+				overflow-wrap: anywhere;
+			}
+			.night-card-heading-row {
+				display: grid;
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+				gap: 6px;
+			}
+			.night-card-heading {
+				min-width: 44px;
+				min-height: 44px;
+				padding: 6px 4px;
+				background: #181124;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 11px;
+				line-height: 1.2;
+				text-transform: uppercase;
+				letter-spacing: 0.04em;
+			}
+			.night-card-footer {
+				display: flex;
+				justify-content: flex-end;
+			}
+			.night-card-send {
+				padding: 0 18px;
+			}
 			.woke-banner {
 				position: absolute;
 				top: 12px;
@@ -2381,6 +2620,27 @@
 				}
 				.notice {
 					bottom: 72px;
+				}
+				.night-card-overlay {
+					padding: 0;
+					align-items: end;
+				}
+				.night-card {
+					width: 100%;
+					max-height: 88vh;
+					border-radius: 16px 16px 0 0;
+					padding: 12px 10px;
+				}
+				.night-icon-row {
+					grid-template-columns: repeat(4, minmax(0, 1fr));
+					gap: 4px;
+				}
+				.night-icon {
+					padding: 4px 2px;
+					font-size: 11px;
+				}
+				.night-card-heading-row {
+					gap: 4px;
 				}
 			}
 			.diagnostics {
