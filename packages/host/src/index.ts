@@ -15,9 +15,11 @@ import {
 	type Phase,
 	type ProjectedTableView,
 	projectTableView,
+	projectTimer,
 	type SeatAssignment,
 	type SeatNotice,
 	type SeatReminder,
+	type TimerState,
 } from "@clockingham/palace-engine";
 import { openEventStore, type StoredEvent } from "./event-store.js";
 
@@ -184,7 +186,8 @@ type SeatError = {
 		| "INVALID_MESSAGE"
 		| "NOMINATION_LOCKED"
 		| "NO_NOMINATION"
-		| "INVALID_NOMINATION";
+		| "INVALID_NOMINATION"
+		| "INVALID_TIMER";
 	message: string;
 };
 
@@ -248,6 +251,8 @@ export type CommandType =
 	| "seat.empty"
 	| "distribute"
 	| "seating.set"
+	| "timer.start"
+	| "timer.cancel"
 	| "undo"
 	| "seat.claim"
 	| "character.acknowledge"
@@ -290,6 +295,8 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.empty", role: "storyteller" },
 	{ type: "distribute", role: "storyteller" },
 	{ type: "seating.set", role: "storyteller" },
+	{ type: "timer.start", role: "storyteller" },
+	{ type: "timer.cancel", role: "storyteller" },
 	{ type: "undo", role: "storyteller" },
 	{ type: "seat.claim", role: "player" },
 	{ type: "character.acknowledge", role: "player" },
@@ -340,6 +347,7 @@ export type CommandResult =
 				| "SEATING_LOCKED"
 				| "INVALID_RECIPIENT"
 				| "INVALID_MESSAGE"
+				| "INVALID_TIMER"
 				| "INVALID_ANSWER"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT"
@@ -371,6 +379,8 @@ export type Table = {
 	verifySession: (token: string) => Session | null;
 	viewFor: (token: string) => ProjectedTableView | null;
 	publicState: () => PublicTableState;
+	setTimerHold: (held: boolean) => void;
+	stopTimers: (cancelledBy?: string) => void;
 	close: () => void;
 };
 
@@ -690,6 +700,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let nominationRequests: NominationRequestState[] = [];
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
+	let timer: TimerState | null = null;
+	let timerHeld = false;
 	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
 	const eventLog: StoredEvent[] = store.loadEvents(gameId);
@@ -744,6 +756,8 @@ export function createTable(options: TableOptions = {}): Table {
 		const nextNightCards: NightCardState[] = [];
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
+		let nextTimer: TimerState | null = null;
+		let nextTimerHeld = false;
 		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
@@ -1432,6 +1446,70 @@ export function createTable(options: TableOptions = {}): Table {
 				nextAwakeSeats.delete(seatNumber);
 				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
 				clearNominationAtSeat(seatNumber);
+			} else if (event.type === "timer.start") {
+				const durationMs =
+					typeof event.payload.durationMs === "number"
+						? event.payload.durationMs
+						: 0;
+				const startedAt =
+					typeof event.payload.startedAt === "number"
+						? event.payload.startedAt
+						: event.timestamp;
+				const sound = event.payload.sound !== false;
+				const pauseDuringNominations =
+					event.payload.pauseDuringNominations !== false;
+				const title =
+					typeof event.payload.title === "string" &&
+					event.payload.title !== ""
+						? event.payload.title
+						: undefined;
+				const endsAtRaw = event.payload.endsAt;
+				const plannedEnd =
+					typeof endsAtRaw === "number"
+						? endsAtRaw
+						: startedAt + durationMs;
+				const pausedNow = nextTimerHeld && pauseDuringNominations;
+				nextTimer = {
+					...(title ? { title } : {}),
+					durationMs,
+					startedAt,
+					endsAt: pausedNow ? null : plannedEnd,
+					remainingMs: pausedNow
+						? durationMs
+						: Math.max(0, plannedEnd - startedAt),
+					sound,
+					pauseDuringNominations,
+				};
+			} else if (event.type === "timer.cancel") {
+				nextTimer = null;
+			} else if (event.type === "timer.hold") {
+				nextTimerHeld = event.payload.held === true;
+				const activeTimer = nextTimer as TimerState | null;
+				if (
+					activeTimer &&
+					nextTimerHeld &&
+					activeTimer.endsAt !== null &&
+					activeTimer.pauseDuringNominations
+				) {
+					nextTimer = {
+						...activeTimer,
+						remainingMs: Math.max(
+							0,
+							activeTimer.endsAt - event.timestamp,
+						),
+						endsAt: null,
+					};
+				} else if (
+					activeTimer &&
+					!nextTimerHeld &&
+					activeTimer.endsAt === null
+				) {
+					nextTimer = {
+						...activeTimer,
+						endsAt:
+							event.timestamp + activeTimer.remainingMs,
+					};
+				}
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -1483,6 +1561,8 @@ export function createTable(options: TableOptions = {}): Table {
 		nominationRequests = nextNominationRequests;
 		bag = nextBag;
 		bluffs = nextBluffs;
+		timer = nextTimer;
+		timerHeld = nextTimerHeld;
 		kickedUntil = nextKicked;
 	};
 	rebuildFromLog();
@@ -1666,6 +1746,16 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => SeatActionResult;
 		"recall.gong": () => SeatActionResult;
+		"timer.start": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"timer.cancel": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		"night-card.send": (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -2323,6 +2413,87 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"recall.gong": () => ({ ok: true }),
+		"timer.start": (participant, payload, clientMessageId) => {
+			const durationSeconds = payload.durationSeconds;
+			if (
+				typeof durationSeconds !== "number" ||
+				!Number.isInteger(durationSeconds) ||
+				durationSeconds < 1 ||
+				durationSeconds > 3600
+			) {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "Enter a timer length from 1 second to 60 minutes.",
+				};
+			}
+			if (
+				payload.title !== undefined &&
+				typeof payload.title !== "string"
+			) {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "Enter a timer length from 1 second to 60 minutes.",
+				};
+			}
+			const sound = payload.sound === undefined ? true : payload.sound;
+			const pauseDuringNominations =
+				payload.pauseDuringNominations === undefined
+					? true
+					: payload.pauseDuringNominations;
+			if (
+				typeof sound !== "boolean" ||
+				typeof pauseDuringNominations !== "boolean"
+			) {
+				return {
+					ok: false,
+					code: "INVALID_TIMER",
+					message: "Enter a timer length from 1 second to 60 minutes.",
+				};
+			}
+			const title =
+				typeof payload.title === "string" ? payload.title.trim() : "";
+			const now = Date.now();
+			const durationMs = durationSeconds * 1000;
+			const startedAt = now;
+			const plannedEnd = now + durationMs;
+			const paused = timerHeld && pauseDuringNominations;
+			const endsAt = paused ? null : plannedEnd;
+			recordEvent(
+				"timer.start",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						...(title ? { title } : {}),
+						durationMs,
+						startedAt,
+						endsAt,
+						sound,
+						pauseDuringNominations,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"timer.cancel": (participant, _payload, clientMessageId) => {
+			recordEvent(
+				"timer.cancel",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						cancelledBy: "manual",
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
 		"night-card.send": (participant, payload, clientMessageId) => {
 			const rawNames = payload.recipientNames;
 			if (
@@ -3396,6 +3567,20 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "timer.start":
+					result = commandHandlers["timer.start"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "timer.cancel":
+					result = commandHandlers["timer.cancel"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "character.acknowledge":
 					result = commandHandlers["character.acknowledge"](
 						auth.participant,
@@ -3561,12 +3746,21 @@ export function createTable(options: TableOptions = {}): Table {
 				nightCards,
 				...(nomination ? { nomination } : {}),
 				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
+				...(timer ? { timer: projectTimer(timer, Date.now()) } : {}),
 			};
 			return projectTableView(state, {
 				role: session.role,
 				seatId: session.seatId,
 				seatNumber: session.seatNumber,
 			});
+		},
+		setTimerHold(held) {
+			if (held === timerHeld) return;
+			recordEvent("timer.hold", { held }, ["all"]);
+		},
+		stopTimers(cancelledBy = "grimoire-reveal") {
+			if (!timer) return;
+			recordEvent("timer.cancel", { cancelledBy }, ["all"]);
 		},
 		publicState() {
 			return {

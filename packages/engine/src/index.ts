@@ -100,6 +100,49 @@ export type NominationRequestState = {
 	nomineeSeat: number;
 };
 
+export type TimerState = {
+	title?: string;
+	durationMs: number;
+	startedAt: number;
+	endsAt: number | null;
+	remainingMs: number;
+	sound: boolean;
+	pauseDuringNominations: boolean;
+};
+
+export type ProjectedTimer = {
+	title?: string;
+	durationMs: number;
+	startedAt: number;
+	endsAt: number | null;
+	remainingMs: number;
+	status: "running" | "paused" | "finished";
+	sound: boolean;
+	pauseDuringNominations: boolean;
+};
+
+export function projectTimer(timer: TimerState, now: number): ProjectedTimer {
+	const remainingMs =
+		timer.endsAt === null
+			? Math.max(0, timer.remainingMs)
+			: Math.max(0, timer.endsAt - now);
+	const status =
+		remainingMs <= 0
+			? "finished"
+			: timer.endsAt === null
+				? "paused"
+				: "running";
+	return {
+		...(timer.title ? { title: timer.title } : {}),
+		durationMs: timer.durationMs,
+		startedAt: timer.startedAt,
+		endsAt: timer.endsAt,
+		remainingMs,
+		status,
+		sound: timer.sound,
+		pauseDuringNominations: timer.pauseDuringNominations,
+	};
+}
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -126,6 +169,7 @@ export type FullTableState = {
 	nightCards?: NightCardState[];
 	nomination?: NominationState;
 	nominationRequests?: NominationRequestState[];
+	timer?: ProjectedTimer;
 };
 
 export type ProjectedParticipant = {
@@ -173,6 +217,7 @@ export type ProjectedTableView = {
 	nightCards?: ProjectedNightCard[];
 	nomination?: NominationState;
 	nominationRequests?: NominationRequestState[];
+	timer?: ProjectedTimer;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -316,6 +361,7 @@ export function projectTableView(
 		...(viewer.role === "storyteller"
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
+		...(state.timer ? { timer: { ...state.timer } } : {}),
 	};
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;

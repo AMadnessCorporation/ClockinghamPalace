@@ -144,6 +144,17 @@ type NominationRequestView = {
 	nomineeSeat: number;
 };
 
+type TimerView = {
+	title?: string;
+	durationMs: number;
+	startedAt: number;
+	endsAt: number | null;
+	remainingMs: number;
+	status: "running" | "paused" | "finished";
+	sound: boolean;
+	pauseDuringNominations: boolean;
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -165,6 +176,7 @@ type PublicTableState = {
 	nightCards?: NightCardView[];
 	nomination?: NominationView;
 	nominationRequests?: NominationRequestView[];
+	timer?: TimerView;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -484,6 +496,13 @@ let whisperComposer: { name: string } | null = null;
 let conversationAddMenuOpen = false;
 let recallActive = false;
 let recallTimer: number | null = null;
+let timerDialog: {
+	minutes: string;
+	title: string;
+	sound: boolean;
+	pauseDuringNominations: boolean;
+} | null = null;
+let timerBeepedKey: string | null = null;
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -4662,6 +4681,180 @@ function focusSelectorFor(node: Element | null): string | null {
 	return null;
 }
 
+function formatTimerRemaining(ms: number): string {
+	const total = Math.ceil(Math.max(0, ms) / 1000);
+	const minutes = Math.floor(total / 60);
+	const seconds = total % 60;
+	return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function playTimerBeep(): void {
+	const beep = new Audio(
+		"data:audio/wav;base64,UklGRtQEAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YbAEAACAgIKDgX55d3l/h42NhntwbHB9jJeYjXpoYGZ5kKGjlHphVVx0k6qvnXxcSlFulbO6p39XQEVnlbvGsYRTNjlek8HSvYpRLC1UkcfdyZJRJCBKjMjj0JhVJR9FhsTj1J5bKB1AgL/i16RhKxw7ebrg2qpnLxw3c7Xf3LBtMhwybbDc37VzNxwvZ6ra4Lp5OxwrYaTX4r+AQB0oW57U48SGRR8lVZjQ48iMSiAjT5LN5M2STyMgSozI49CYVSUfRYbE49SeWygdQIC/4tekYSscO3m64NqqZy8cN3O139ywbTIcMm2w3N+1czccL2eq2uC6eTscK2Gk1+K/f0AdKFue1OPEhkUfJVWY0OPIjEogI0+SzeTNkk8jIEqMyOPQmFUlH0WGxOPUnlsoHUB/v+LXpGErHDt5uuDaqmcvHDdztd/csG0yHDJtsNzftXM3HC9nqtrgunk7HCthpNfiv4BAHShbntTjxIZFHyVVmNDjyIxKICNPks3kzZJPIyBKjMjj0JhVJR9FhsTj1J5bKB1AgL/i16RhKxw7ebrg2qpnLxw3c7Xf3LBtMhwybbDc37VzNxwvZ6ra4Lp5OxwrYaTX4r9/QB0oW57U48SGRR8lVZjQ48iMSiAjT5LN5M2STyMgSozI49CYVSUfRYbE49SeWygdQIC/4tekYSscO3m64NqqZy8cN3O139ywbTIcMm2w3N+1czccL2eq2uC6eTscK2Gk1+K/f0AdKFue1OPEhkUfJVWY0OPIjEogI0+SzeTNkk8jIEqMyOPQmFUlH0WGxOPUnlsoHUB/v+LXpGErHDt5uuDaqmcvHDdztd/csG0yHDJtsNzftXM3HC9nqtrgunk7HCthpNfiv39AHShbntTjxIZFHyVVmNDjyIxKICNPks3kzZJPIyBKjMjj0JhVJR9FhsTj1J5bKB1Af7/i16RhKxw7ebrg2qpnLxw3c7Xf3LBtMhwybbDc37VzNxwvZ6ra4Lp5OxwrYaTX4r9/QB0oW57U48SGRR8lVZjQ48iMSiAjT5LN5M2STyMgSozI49CYVSUfRYbE49SeWygdQIC/4tekYSscO3m64NqqZy8cN3O139ywbTIcMm2w3N+1czccL2eq2uC6eTscK2Gk1+K/f0AdKFue1OPEhkUfJVWY0OPIjEogI0+SzeTNkk8jIEqMyOPQmFUlH0WGxOPUnlsoHUCAv+LXpGErHDt5uuDaqmcvHDdztd/csG0yHDJtsNzftXM3HC9nqtrgunk7HCthpNfiv39AHShbntTjxIZFHyVVmNDjyIxKICNPks3kzZJPIyBKjMjj0JhVJR9FhsTj1J5bKB1AgL/i16RhKxw7ebrg2qpnLxw3c7Xf3LBtMhwybbDc37VzNxwvZ6ra4Lp5OxwrYaTX4r9/QB0oW57U48SGRR8lVZjQ48iMSiAjT5LN5M2STyMgSozI49CYVSUfRYbE49SeWygdQIC/4tekYSscO3m64NqqZy8cN3O139uubTYiOG6r0tOudUItPmyhxsmse045RGqYur+of1hFTGqRrrWjg2JQVWyLo6qehWtcXm+GmZ+XhXJnaHOCj5OPhHlycniAhoiGgX58fX8=",
+	);
+	void beep.play().catch(() => {
+		// Audio may be unavailable; the visual countdown still finishes.
+	});
+}
+
+function updateTimerDisplayElement(display: HTMLElement): void {
+	const previousStatus = display.dataset.status;
+	const endsRaw = display.dataset.endsAt;
+	const endsAt = endsRaw === undefined ? null : Number(endsRaw);
+	const hasEnds = endsAt !== null && Number.isFinite(endsAt);
+	const remainingMs = hasEnds
+		? Math.max(0, (endsAt as number) - Date.now())
+		: Math.max(0, Number(display.dataset.remainingMs) || 0);
+	const status =
+		remainingMs <= 0
+			? "finished"
+			: hasEnds
+				? "running"
+				: "paused";
+	display.dataset.status = status;
+	const time = display.querySelector<HTMLElement>(".timer-time");
+	if (time) time.textContent = formatTimerRemaining(remainingMs);
+	if (
+		previousStatus !== undefined &&
+		previousStatus !== "finished" &&
+		status === "finished" &&
+		display.dataset.sound === "true"
+	) {
+		const key = display.dataset.timerKey ?? "";
+		if (timerBeepedKey !== key) {
+			timerBeepedKey = key;
+			playTimerBeep();
+		}
+	}
+}
+
+function updateTimerDisplays(): void {
+	for (const display of document.querySelectorAll<HTMLElement>(
+		'[data-testid="timer-display"]',
+	)) {
+		updateTimerDisplayElement(display);
+	}
+}
+
+function renderTimerDisplay(timer: TimerView): HTMLElement {
+	const display = el("div", "timer-display");
+	display.dataset.testid = "timer-display";
+	if (timer.title) {
+		display.append(el("span", "timer-title", timer.title));
+	}
+	const time = el("span", "timer-time");
+	display.append(time);
+	display.dataset.remainingMs = String(timer.remainingMs);
+	display.dataset.sound = timer.sound ? "true" : "false";
+	display.dataset.timerKey = `${timer.startedAt}:${timer.durationMs}`;
+	if (timer.endsAt !== null) display.dataset.endsAt = String(timer.endsAt);
+	updateTimerDisplayElement(display);
+	return display;
+}
+
+function renderTimerDialog(state: PublicTableState): HTMLElement {
+	const dialogState = timerDialog;
+	const overlay = el("div", "token-editor-overlay");
+	if (!dialogState) return overlay;
+	const dialog = el("section", "token-editor timer-dialog");
+	dialog.dataset.testid = "timer-dialog";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Timer");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Timer"));
+	dialog.append(header);
+
+	const minutesLabel = el("label", "timer-field");
+	minutesLabel.append(el("span", undefined, "Minutes"));
+	const minutesInput = document.createElement("input");
+	minutesInput.type = "number";
+	minutesInput.min = "0";
+	minutesInput.max = "60";
+	minutesInput.step = "any";
+	minutesInput.dataset.testid = "timer-minutes";
+	minutesInput.value = dialogState.minutes;
+	minutesInput.addEventListener("input", () => {
+		if (timerDialog) timerDialog.minutes = minutesInput.value;
+	});
+	minutesLabel.append(minutesInput);
+	dialog.append(minutesLabel);
+
+	const titleLabel = el("label", "timer-field");
+	titleLabel.append(el("span", undefined, "Title"));
+	const titleInput = document.createElement("input");
+	titleInput.type = "text";
+	titleInput.dataset.testid = "timer-title";
+	titleInput.value = dialogState.title;
+	titleInput.addEventListener("input", () => {
+		if (timerDialog) timerDialog.title = titleInput.value;
+	});
+	titleLabel.append(titleInput);
+	dialog.append(titleLabel);
+
+	const soundLabel = el("label", "timer-check");
+	const soundInput = document.createElement("input");
+	soundInput.type = "checkbox";
+	soundInput.dataset.testid = "timer-sound";
+	soundInput.checked = dialogState.sound;
+	soundInput.addEventListener("change", () => {
+		if (timerDialog) timerDialog.sound = soundInput.checked;
+	});
+	soundLabel.append(soundInput, document.createTextNode(" Sound at zero"));
+	dialog.append(soundLabel);
+
+	const pauseLabel = el("label", "timer-check");
+	const pauseInput = document.createElement("input");
+	pauseInput.type = "checkbox";
+	pauseInput.dataset.testid = "timer-pause-during-nominations";
+	pauseInput.checked = dialogState.pauseDuringNominations;
+	pauseInput.addEventListener("change", () => {
+		if (timerDialog) {
+			timerDialog.pauseDuringNominations = pauseInput.checked;
+		}
+	});
+	pauseLabel.append(
+		pauseInput,
+		document.createTextNode(" Pause during nominations and votes"),
+	);
+	dialog.append(pauseLabel);
+
+	const actions = el("div", "timer-actions");
+	const start = el("button", "primary", "Start timer");
+	start.type = "button";
+	start.dataset.testid = "start-timer";
+	start.addEventListener("click", () => {
+		if (!timerDialog) return;
+		const minutes = Number(timerDialog.minutes);
+		if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 60) return;
+		const durationSeconds = Math.round(minutes * 60);
+		if (durationSeconds < 1) return;
+		const title = timerDialog.title.trim();
+		sendCommand("timer.start", {
+			durationSeconds,
+			...(title ? { title } : {}),
+			sound: timerDialog.sound,
+			pauseDuringNominations: timerDialog.pauseDuringNominations,
+		});
+		timerDialog = null;
+		renderJoinedView();
+	});
+	actions.append(start);
+	if (state.timer) {
+		const cancel = el("button", "secondary", "Cancel timer");
+		cancel.type = "button";
+		cancel.dataset.testid = "cancel-timer";
+		cancel.addEventListener("click", () => {
+			sendCommand("timer.cancel", {});
+			timerDialog = null;
+			renderJoinedView();
+		});
+		actions.append(cancel);
+	}
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
 function renderRecallIndicator(): HTMLElement {
 	const indicator = el(
 		"div",
@@ -5111,9 +5304,13 @@ function renderJoinedView(): void {
 	right.append(users);
 	topbar.append(right);
 	view.append(topbar);
+	if (state.timer) view.append(renderTimerDisplay(state.timer));
 
 	if (setupOpen) {
 		view.append(renderSetupScreen(state));
+		if (timerDialog !== null && me.role === "storyteller") {
+			view.append(renderTimerDialog(state));
+		}
 		if (recallActive) view.append(renderRecallIndicator());
 		table.append(view);
 		return;
@@ -5556,6 +5753,9 @@ function renderJoinedView(): void {
 	if (nightCardDialog !== null && me.role === "storyteller") {
 		view.append(renderNightCard(state));
 	}
+	if (timerDialog !== null && me.role === "storyteller") {
+		view.append(renderTimerDialog(state));
+	}
 	if (grimoireCopyEditor !== null && me.role === "storyteller") {
 		view.append(
 			renderGrimoireCopyOverlay(grimoireCopyEditor.snapshot, grimoireCopyEditor),
@@ -5813,6 +6013,10 @@ function closeOpenPopup(): boolean {
 		grimoireCopyEditor = null;
 		closed = true;
 	}
+	if (timerDialog !== null) {
+		timerDialog = null;
+		closed = true;
+	}
 	if (playerGrimoireCopy !== null) {
 		playerGrimoireCopy = null;
 		closed = true;
@@ -5961,6 +6165,20 @@ function handleKeymapAction(
 			renderJoinedView();
 			return;
 		}
+		case "timer":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			timerDialog =
+				timerDialog === null
+					? {
+							minutes: "5",
+							title: "",
+							sound: true,
+							pauseDuringNominations: true,
+						}
+					: null;
+			renderJoinedView();
+			return;
 		case "recall":
 			if (current.role !== "storyteller") return;
 			event.preventDefault();
@@ -6046,7 +6264,10 @@ function handleKeymapAction(
 async function boot(): Promise<void> {
 	document.getElementById("app")?.append(table);
 	startDiagnosticsView();
-	window.setInterval(updateRequestCountdowns, 250);
+	window.setInterval(() => {
+		updateRequestCountdowns();
+		updateTimerDisplays();
+	}, 250);
 	document.addEventListener("keydown", (event) => {
 		if (!current) return;
 		const binding = bindingForEvent(event, current.role);
