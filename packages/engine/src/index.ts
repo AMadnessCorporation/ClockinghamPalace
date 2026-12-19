@@ -60,17 +60,29 @@ export type SetupState = {
 	bluffs: Array<CharacterToken | null>;
 };
 
+export type NightCardAnswerState = {
+	id: string;
+	playerId: string;
+	message: unknown[];
+};
+
 export type NightCardState = {
 	id: string;
 	nightNumber: number;
 	recipientPlayerIds: string[];
 	message: unknown[];
+	answerShape?: { pickCount?: number; notYourself?: boolean };
+	openedBy?: string[];
+	answers?: NightCardAnswerState[];
 };
 
 export type ProjectedNightCard = {
 	id: string;
 	nightNumber: number;
 	message: unknown[];
+	status?: "sent" | "opened" | "answered";
+	answerShape?: { pickCount?: number; notYourself?: boolean };
+	answers?: Array<{ id: string; name: string; message: unknown[] }>;
 	recipients?: Array<{ name: string; seatNumber: number | null }>;
 };
 
@@ -118,6 +130,7 @@ export type ProjectedSeat = {
 	awake?: true;
 	wokenBy?: string;
 	cardWaiting?: true;
+	cardReplied?: true;
 };
 
 export type ProjectedTableView = {
@@ -140,6 +153,7 @@ export type ProjectedTableView = {
 	nightType: "first" | "other";
 	youAreAwake?: true;
 	lastWokenSeat?: number;
+	nightNumber: number;
 	nightCards?: ProjectedNightCard[];
 };
 
@@ -177,12 +191,24 @@ export function projectTableView(
 		state.participants.map((participant) => [participant.seatId, participant]),
 	);
 	const waitingSeats = new Set<number>();
+	const repliedSeats = new Set<number>();
+	const latestCardBySeat = new Map<
+		number,
+		{ card: NightCardState; seatId: string }
+	>();
 	for (const card of nightCards) {
 		for (const seatId of card.recipientPlayerIds) {
 			const recipient = participantsById.get(seatId);
 			if (recipient && recipient.role === "player" && recipient.seatNumber !== null) {
-				waitingSeats.add(recipient.seatNumber);
+				latestCardBySeat.set(recipient.seatNumber, { card, seatId });
 			}
+		}
+	}
+	for (const [seatNumber, { card, seatId }] of latestCardBySeat) {
+		if ((card.answers ?? []).some((answer) => answer.playerId === seatId)) {
+			repliedSeats.add(seatNumber);
+		} else {
+			waitingSeats.add(seatNumber);
 		}
 	}
 	const seats: ProjectedSeat[] = [];
@@ -240,7 +266,8 @@ export function projectTableView(
 			seat.awake = true;
 			seat.wokenBy = waker;
 		}
-		if (waitingSeats.has(seatNumber)) seat.cardWaiting = true;
+		if (repliedSeats.has(seatNumber)) seat.cardReplied = true;
+		else if (waitingSeats.has(seatNumber)) seat.cardWaiting = true;
 		seats.push(seat);
 	}
 
@@ -266,6 +293,7 @@ export function projectTableView(
 				seatNumber: p.seatNumber,
 			})),
 		seats,
+		nightNumber: state.nightNumber ?? 0,
 		nightType: (state.nightNumber ?? 0) >= 2 ? "other" : "first",
 		...(viewer.role === "storyteller"
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
@@ -298,12 +326,29 @@ export function projectTableView(
 			}),
 		};
 	}
+	const projectAnswer = (answer: NightCardAnswerState) => ({
+		id: answer.id,
+		name: participantsById.get(answer.playerId)?.name ?? "",
+		message: answer.message,
+	});
+	const aggregateStatus = (
+		card: NightCardState,
+	): "sent" | "opened" | "answered" => {
+		if ((card.answers ?? []).length > 0) return "answered";
+		if ((card.openedBy ?? []).length > 0) return "opened";
+		return "sent";
+	};
 	if (viewer.role === "storyteller") {
 		if (nightCards.length > 0) {
 			view.nightCards = nightCards.map((card) => ({
 				id: card.id,
 				nightNumber: card.nightNumber,
 				message: card.message,
+				status: aggregateStatus(card),
+				...(card.answerShape ? { answerShape: { ...card.answerShape } } : {}),
+				...(card.answers && card.answers.length > 0
+					? { answers: card.answers.map(projectAnswer) }
+					: {}),
 				recipients: card.recipientPlayerIds
 					.map((seatId) => participantsById.get(seatId))
 					.filter(
@@ -326,11 +371,30 @@ export function projectTableView(
 				card.recipientPlayerIds.includes(viewer.seatId),
 		);
 		if (mine.length > 0) {
-			view.nightCards = mine.map((card) => ({
-				id: card.id,
-				nightNumber: card.nightNumber,
-				message: card.message,
-			}));
+			const playerId = viewer.seatId;
+			view.nightCards = mine.map((card) => {
+				const ownAnswers = (card.answers ?? []).filter(
+					(answer) => answer.playerId === playerId,
+				);
+				const status =
+					ownAnswers.length > 0
+						? "answered"
+						: (card.openedBy ?? []).some((id) => id === playerId)
+							? "opened"
+							: "sent";
+				return {
+					id: card.id,
+					nightNumber: card.nightNumber,
+					message: card.message,
+					status,
+					...(card.answerShape
+						? { answerShape: { ...card.answerShape } }
+						: {}),
+					...(ownAnswers.length > 0
+						? { answers: ownAnswers.map(projectAnswer) }
+						: {}),
+				};
+			});
 		}
 	} else if (
 		viewer.role === "spectator" &&
@@ -341,6 +405,11 @@ export function projectTableView(
 				id: card.id,
 				nightNumber: card.nightNumber,
 				message: card.message,
+				status: aggregateStatus(card),
+				...(card.answerShape ? { answerShape: { ...card.answerShape } } : {}),
+				...(card.answers && card.answers.length > 0
+					? { answers: card.answers.map(projectAnswer) }
+					: {}),
 			}));
 		}
 	}
