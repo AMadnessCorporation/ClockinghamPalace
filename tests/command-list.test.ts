@@ -1,0 +1,435 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	createTable,
+	listCommands,
+	type Table,
+} from "../packages/host/src/index.js";
+
+const TOKEN_A = {
+	id: "clairvoyant",
+	name: "Clairvoyant",
+	type: "innocent",
+} as const;
+const TOKEN_B = {
+	id: "altruist",
+	name: "Altruist",
+	type: "innocent",
+} as const;
+type StoredEvent = {
+	gameId: string;
+	seq: number;
+	type: string;
+	payload: Record<string, unknown>;
+};
+
+const STORYTELLER_COMMANDS = [
+	"seat.add",
+	"seat.remove",
+	"character.assign",
+	"undo",
+] as const;
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+	for (const dir of tempDirs.splice(0)) {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+function tempDataDir(): string {
+	const dir = mkdtempSync(join(tmpdir(), "clockingham-commands-"));
+	tempDirs.push(dir);
+	return dir;
+}
+
+function storedEvents(dataDir: string): StoredEvent[] {
+	const files = readdirSync(dataDir).filter((name) =>
+		/\.(sqlite|db)$/i.test(name),
+	);
+	expect(files).toHaveLength(1);
+	const db = new DatabaseSync(join(dataDir, files[0] ?? ""));
+	try {
+		const rows = db
+			.prepare(
+				"SELECT game_id, seq, type, payload_json FROM events ORDER BY seq",
+			)
+			.all() as unknown as Array<Record<string, unknown>>;
+		return rows.map((row) => ({
+			gameId: String(row.game_id),
+			seq: Number(row.seq),
+			type: String(row.type),
+			payload: JSON.parse(String(row.payload_json)) as Record<
+				string,
+				unknown
+			>,
+		}));
+	} finally {
+		db.close();
+	}
+}
+
+function setup(options: { dataDir: string; seatCount?: number }) {
+	const table = createTable({
+		name: "Thornfield",
+		seatCount: options.seatCount ?? 6,
+		dataDir: options.dataDir,
+	});
+	const storyteller = table.join({
+		name: "Rae",
+		role: "storyteller",
+		hostToken: table.hostToken,
+	});
+	const player = table.join({ name: "Ines", role: "player" });
+	const spectator = table.join({ name: "Sora", role: "spectator" });
+	if (!storyteller.ok || !player.ok || !spectator.ok) {
+		throw new Error("join failed");
+	}
+	return {
+		table,
+		stToken: storyteller.token,
+		stSeatId: storyteller.participant.seatId,
+		playerToken: player.token,
+		spectatorToken: spectator.token,
+	};
+}
+
+function joinSecondStoryteller(table: Table, name = "Wren") {
+	const joined = table.join({
+		name,
+		role: "storyteller",
+		hostToken: table.hostToken,
+	});
+	if (!joined.ok) throw new Error("second storyteller join failed");
+	return joined;
+}
+
+describe("M1a.2 command list", () => {
+	it("lists every command with the role it requires", () => {
+		const commands = listCommands();
+		expect(Array.isArray(commands)).toBe(true);
+
+		const types = commands.map((command) => command.type);
+		expect(new Set(types).size).toBe(types.length);
+		for (const type of STORYTELLER_COMMANDS) {
+			expect(commands).toContainEqual(
+				expect.objectContaining({ type, role: "storyteller" }),
+			);
+		}
+		expect(commands).toContainEqual(
+			expect.objectContaining({ type: "seat.claim", role: "player" }),
+		);
+		for (const command of commands) {
+			expect(["storyteller", "player", "spectator"]).toContain(
+				command.role,
+			);
+		}
+	});
+
+	it("runs every storyteller command through the single entry point and logs its event", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+
+		const add = table.command(stToken, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "cmd-add-1",
+		});
+		expect(add.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(7);
+
+		const assign = table.command(stToken, {
+			type: "character.assign",
+			payload: {
+				seatNumber: 7,
+				character: TOKEN_A,
+				shownCharacter: TOKEN_B,
+			},
+			clientMessageId: "cmd-assign-1",
+		});
+		expect(assign.ok).toBe(true);
+		expect(
+			table
+				.viewFor(stToken)
+				?.seats.find((seat) => seat.seatNumber === 7),
+		).toMatchObject({
+			character: { id: "clairvoyant" },
+			shownCharacter: { id: "altruist" },
+		});
+
+		const remove = table.command(stToken, {
+			type: "seat.remove",
+			payload: { seatNumber: 7 },
+			clientMessageId: "cmd-remove-1",
+		});
+		expect(remove.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(6);
+
+		const pending = table.pendingUndo(stToken);
+		expect(pending.ok).toBe(true);
+		if (!pending.ok || !pending.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pending.action.type).toBe("seat.remove");
+		const undo = table.command(stToken, {
+			type: "undo",
+			payload: { seq: pending.action.seq },
+			clientMessageId: "cmd-undo-1",
+		});
+		expect(undo.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(7);
+		expect(
+			table
+				.viewFor(stToken)
+				?.seats.find((seat) => seat.seatNumber === 7),
+		).toMatchObject({ character: { id: "clairvoyant" } });
+		const gameId = table.gameId;
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.map((event) => event.type)).toEqual([
+			"seat.add",
+			"character.assign",
+			"seat.remove",
+			"undo",
+		]);
+		expect(events.every((event) => event.gameId === gameId)).toBe(true);
+		expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 3]);
+		for (const event of events) {
+			expect(event.payload).toMatchObject({
+				actorName: "Rae",
+				actorSeatId: stSeatId,
+			});
+		}
+		expect(events[1].payload).toMatchObject({
+			seatNumber: 7,
+			officialToken: { id: "clairvoyant" },
+			shownToken: { id: "altruist" },
+		});
+		expect(events[3].payload).toMatchObject({ revertsSeq: 2 });
+	});
+
+	it("lets a player claim a seat through the command list but not run any storyteller command", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, playerToken, spectatorToken } = setup({
+			dataDir,
+		});
+
+		for (const role of ["player", "spectator"] as const) {
+			for (const type of STORYTELLER_COMMANDS) {
+				const token =
+					role === "player" ? playerToken : spectatorToken;
+				const beforePublic = table.publicState();
+				const beforeSt = table.viewFor(stToken);
+				const beforeEvents = storedEvents(dataDir);
+				const result = table.command(token, {
+					type,
+					payload: {
+						seatNumber: 1,
+						character: TOKEN_A,
+						shownCharacter: TOKEN_B,
+						seq: 0,
+					},
+					clientMessageId: `${role}-${type}`,
+				});
+				expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
+				expect(table.publicState()).toEqual(beforePublic);
+				expect(table.viewFor(stToken)).toEqual(beforeSt);
+				expect(storedEvents(dataDir)).toEqual(beforeEvents);
+			}
+		}
+
+		expect(
+			table.command("not-a-real-token", {
+				type: "seat.add",
+				payload: {},
+				clientMessageId: "bad-token",
+			}),
+		).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
+		expect(
+			table.command(playerToken, {
+				type: "not.a.command",
+				payload: {},
+				clientMessageId: "unknown",
+			}),
+		).toMatchObject({ ok: false, code: "UNKNOWN_COMMAND" });
+		expect(
+			table.command(stToken, {
+				type: "seat.claim",
+				payload: { seatNumber: 1 },
+				clientMessageId: "st-claim",
+			}),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(
+			table.command(spectatorToken, {
+				type: "seat.claim",
+				payload: { seatNumber: 1 },
+				clientMessageId: "spec-claim",
+			}),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+
+		const claim = table.command(playerToken, {
+			type: "seat.claim",
+			payload: { seatNumber: 2 },
+			clientMessageId: "claim-1",
+		});
+		expect(claim.ok).toBe(true);
+		expect(table.verifySession(playerToken)?.seatNumber).toBe(2);
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.map((event) => event.type)).toEqual(["seat.claim"]);
+		expect(events[0].payload).toMatchObject({ seatNumber: 2 });
+	});
+
+	it("gives co-storytellers equal permissions and applies commands in host receipt order", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken } = setup({ dataDir });
+		const wren = joinSecondStoryteller(table);
+
+		const add = table.command(wren.token, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "w-add",
+		});
+		const assign = table.command(stToken, {
+			type: "character.assign",
+			payload: { seatNumber: 7, character: TOKEN_A },
+			clientMessageId: "r-assign",
+		});
+		const remove = table.command(wren.token, {
+			type: "seat.remove",
+			payload: { seatNumber: 7 },
+			clientMessageId: "w-remove",
+		});
+		const pendingRemove = table.pendingUndo(stToken);
+		if (
+			!pendingRemove.ok ||
+			!pendingRemove.action ||
+			pendingRemove.action.type !== "seat.remove"
+		) {
+			throw new Error("expected the remove to be the latest action");
+		}
+		const undoRemove = table.command(stToken, {
+			type: "undo",
+			payload: { seq: pendingRemove.action.seq },
+			clientMessageId: "r-undo-remove",
+		});
+		const pendingAssign = table.pendingUndo(wren.token);
+		if (
+			!pendingAssign.ok ||
+			!pendingAssign.action ||
+			pendingAssign.action.type !== "character.assign"
+		) {
+			throw new Error("expected the assign to be the latest action");
+		}
+		const undoAssign = table.command(wren.token, {
+			type: "undo",
+			payload: { seq: pendingAssign.action.seq },
+			clientMessageId: "w-undo-assign",
+		});
+		const pendingAdd = table.pendingUndo(stToken);
+		if (
+			!pendingAdd.ok ||
+			!pendingAdd.action ||
+			pendingAdd.action.type !== "seat.add"
+		) {
+			throw new Error("expected the add to be the latest action");
+		}
+		const undoAdd = table.command(wren.token, {
+			type: "undo",
+			payload: { seq: pendingAdd.action.seq },
+			clientMessageId: "w-undo-add",
+		});
+
+		for (const result of [
+			add,
+			assign,
+			remove,
+			undoRemove,
+			undoAssign,
+			undoAdd,
+		]) {
+			expect(result.ok).toBe(true);
+		}
+		expect(table.publicState().seatCount).toBe(6);
+		expect(table.viewFor(stToken)).toEqual(table.viewFor(wren.token));
+		expect(
+			table
+				.viewFor(stToken)
+				?.seats.find((seat) => seat.seatNumber === 7),
+		).toBeUndefined();
+		const gameId = table.gameId;
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.map((event) => event.type)).toEqual([
+			"seat.add",
+			"character.assign",
+			"seat.remove",
+			"undo",
+			"undo",
+			"undo",
+		]);
+		expect(events.map((event) => event.payload.actorName)).toEqual([
+			"Wren",
+			"Rae",
+			"Wren",
+			"Rae",
+			"Wren",
+			"Wren",
+		]);
+		expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(events.every((event) => event.gameId === gameId)).toBe(true);
+		expect(events[3].payload).toMatchObject({ revertsSeq: 2 });
+		expect(events[4].payload).toMatchObject({ revertsSeq: 1 });
+		expect(events[5].payload).toMatchObject({ revertsSeq: 0 });
+	});
+
+	it("applies a repeated clientMessageId once", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken } = setup({ dataDir });
+		const wren = joinSecondStoryteller(table);
+
+		const first = table.command(stToken, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "retry-1",
+		});
+		const duplicate = table.command(stToken, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "retry-1",
+		});
+		expect(first.ok).toBe(true);
+		expect(duplicate).toMatchObject({ ok: true });
+		expect(table.publicState().seatCount).toBe(7);
+
+		// The same id from another storyteller is a different client message.
+		const otherStoryteller = table.command(wren.token, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "retry-1",
+		});
+		expect(otherStoryteller.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(8);
+
+		const next = table.command(stToken, {
+			type: "seat.add",
+			payload: {},
+			clientMessageId: "retry-2",
+		});
+		expect(next.ok).toBe(true);
+		expect(table.publicState().seatCount).toBe(9);
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.filter((event) => event.type === "seat.add")).toHaveLength(
+			3,
+		);
+	});
+});
