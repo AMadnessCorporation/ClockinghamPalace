@@ -44,6 +44,8 @@ const STORYTELLER_COMMANDS = [
 	"seat.unseat",
 	"seat.kick",
 	"seat.empty",
+	"distribute",
+	"seating.set",
 	"undo",
 ] as const;
 
@@ -72,6 +74,8 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"seat.unseat": { seatNumber: 1 },
 	"seat.kick": { seatNumber: 1 },
 	"seat.empty": { seatNumber: 1 },
+	distribute: {},
+	"seating.set": { locked: false },
 	undo: { seq: 0 },
 };
 
