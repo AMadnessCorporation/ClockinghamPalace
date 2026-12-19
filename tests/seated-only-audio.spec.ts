@@ -414,7 +414,7 @@ test.describe("seated-only audio", () => {
 				}
 			});
 
-			test("a player's tone is heard after taking a seat and stops after leaving it again", async ({
+			test("a player's tone is heard after taking a seat, stops after leaving it, and returns after taking another seat", async ({
 				browser,
 			}) => {
 				test.setTimeout(45_000);
@@ -437,6 +437,12 @@ test.describe("seated-only audio", () => {
 					await pair.pageInes.waitForTimeout(1_000);
 					await resetHeard(pair.pageTeo);
 					await expectNeverHeard(pair.pageTeo, 1_500);
+
+					// Taking another seat makes her audible again.
+					await claimSeat(pair.pageInes, 2);
+					await resetHeard(pair.pageTeo);
+					await waitUntilHeard(pair.pageTeo);
+					await setFakeMicTone(pair.pageInes, false);
 
 					expect(pair.errors).toEqual([]);
 				} finally {
