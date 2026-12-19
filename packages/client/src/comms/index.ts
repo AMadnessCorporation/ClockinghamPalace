@@ -7,11 +7,19 @@ export type CommsIceServer = {
 export type CommsSignal =
 	| { kind: "offer"; sdp: string }
 	| { kind: "answer"; sdp: string }
-	| { kind: "candidate"; candidate: RTCIceCandidateInit };
+	| { kind: "candidate"; candidate: RTCIceCandidateInit }
+	| { kind: "relay"; opus: boolean };
+
+export type CommsAudioFrame = {
+	codec: "opus" | "pcm16";
+	sampleRate: number;
+	data: string;
+};
 
 export type CommsPeerDiagnostics = {
 	peerId: string;
 	connectionState: string;
+	relayed: boolean;
 	bytesSent: number;
 	bytesReceived: number;
 	packetsSent: number;
@@ -35,6 +43,7 @@ export type CommsSnapshot = {
 	hasMic: boolean;
 	muted: boolean;
 	connectedPeers: number;
+	relayedPeers: number;
 };
 
 export type CommsTransport = {
@@ -46,6 +55,7 @@ export type CommsTransport = {
 	}) => void;
 	handlePeers: (peers: string[]) => void;
 	handleSignal: (from: string, signal: unknown) => void;
+	handleAudio: (from: string, frame: unknown) => void;
 	setMuted: (muted: boolean) => void;
 	getSnapshot: () => CommsSnapshot;
 	getDiagnostics: () => Promise<CommsDiagnostics>;
@@ -55,6 +65,7 @@ export type CommsTransport = {
 type CommsOptions = {
 	mic: boolean;
 	sendSignal: (to: string, signal: CommsSignal) => void;
+	sendAudio?: (to: string, frame: CommsAudioFrame) => void;
 	onUpdate?: () => void;
 };
 
@@ -63,6 +74,17 @@ type Peer = {
 	pc: RTCPeerConnection;
 	pendingCandidates: RTCIceCandidateInit[];
 	audioElement: HTMLAudioElement | null;
+	relayed: boolean;
+	relayTimer: number | null;
+	forcePcm16: boolean;
+	relayPcm16SignalSent: boolean;
+	relayBytesSent: number;
+	relayBytesReceived: number;
+	relayPacketsSent: number;
+	relayPacketsReceived: number;
+	relayCodecs: Set<string>;
+	decoder: AudioDecoder | null;
+	decodeTimestamp: number;
 };
 
 function numberValue(value: unknown): number {
@@ -94,6 +116,10 @@ function parseSignal(signal: unknown): CommsSignal | null {
 		}
 		return { kind: record.kind, sdp: record.sdp };
 	}
+	if (record.kind === "relay") {
+		if (typeof record.opus !== "boolean") return null;
+		return { kind: "relay", opus: record.opus };
+	}
 	if (record.kind === "candidate") {
 		const candidate = record.candidate;
 		if (
@@ -123,6 +149,89 @@ function parseSignal(signal: unknown): CommsSignal | null {
 	return null;
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+	let binary = "";
+	const step = 0x8000;
+	for (let i = 0; i < bytes.length; i += step) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + step));
+	}
+	return btoa(binary);
+}
+
+function base64ToBytes(data: string): Uint8Array | null {
+	try {
+		const binary = atob(data);
+		const bytes = new Uint8Array(binary.length);
+		for (let i = 0; i < binary.length; i += 1) {
+			bytes[i] = binary.charCodeAt(i);
+		}
+		return bytes;
+	} catch {
+		return null;
+	}
+}
+
+function resample(
+	input: Float32Array,
+	fromRate: number,
+	toRate: number,
+): Float32Array {
+	if (fromRate === toRate) return input;
+	const length = Math.max(1, Math.floor((input.length * toRate) / fromRate));
+	const output = new Float32Array(length);
+	const ratio = fromRate / toRate;
+	for (let i = 0; i < length; i += 1) {
+		const position = i * ratio;
+		const index = Math.floor(position);
+		const frac = position - index;
+		const a = input[Math.min(index, input.length - 1)] ?? 0;
+		const b = input[Math.min(index + 1, input.length - 1)] ?? a;
+		output[i] = a + (b - a) * frac;
+	}
+	return output;
+}
+
+function encodePcm16(samples: Float32Array): Uint8Array {
+	const bytes = new Uint8Array(samples.length * 2);
+	const view = new DataView(bytes.buffer);
+	for (let i = 0; i < samples.length; i += 1) {
+		const sample = Math.max(-1, Math.min(1, samples[i] ?? 0));
+		view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+	}
+	return bytes;
+}
+
+function decodePcm16(bytes: Uint8Array): Float32Array {
+	const count = Math.floor(bytes.byteLength / 2);
+	const samples = new Float32Array(count);
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	for (let i = 0; i < count; i += 1) {
+		samples[i] = view.getInt16(i * 2, true) / 0x8000;
+	}
+	return samples;
+}
+
+function parseAudioFrame(frame: unknown): CommsAudioFrame | null {
+	if (typeof frame !== "object" || frame === null || Array.isArray(frame)) {
+		return null;
+	}
+	const record = frame as Record<string, unknown>;
+	if (record.codec !== "opus" && record.codec !== "pcm16") return null;
+	if (
+		typeof record.sampleRate !== "number" ||
+		!Number.isFinite(record.sampleRate) ||
+		record.sampleRate <= 0
+	) {
+		return null;
+	}
+	if (typeof record.data !== "string" || record.data.length === 0) return null;
+	return {
+		codec: record.codec,
+		sampleRate: record.sampleRate,
+		data: record.data,
+	};
+}
+
 export function createComms(options: CommsOptions): CommsTransport {
 	let selfPeerId: string | null = null;
 	let iceServers: CommsIceServer[] = [];
@@ -133,17 +242,30 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let ready = false;
 	let stopped = false;
 	let audioContainer: HTMLDivElement | null = null;
+	let audioContext: AudioContext | null = null;
+	let opusDecoderSupport: Promise<boolean> | null = null;
+	let opusDecoderAvailable: boolean | null = null;
+	let encoder: AudioEncoder | null = null;
+	let captureGeneration = 0;
+	let captureActive = false;
+	let captureStarting = false;
+	let captureSource: MediaStreamAudioSourceNode | null = null;
+	let captureProcessor: ScriptProcessorNode | null = null;
+	let captureSink: GainNode | null = null;
+	const peerPlayheads = new Map<string, number>();
 	const peers = new Map<string, Peer>();
 	const queuedSignals: Array<{ from: string; signal: unknown }> = [];
 
+	const relayedCount = (): number =>
+		[...peers.values()].filter((peer) => peer.relayed).length;
 	const connectedCount = (): number =>
 		[...peers.values()].filter(
-			(peer) => peer.pc.connectionState === "connected",
+			(peer) => peer.pc.connectionState === "connected" || peer.relayed,
 		).length;
-	let lastNotifyKey = "0:0:0";
+	let lastNotifyKey = "0:0:0:0";
 	const notify = () => {
 		if (stopped) return;
-		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${connectedCount()}`;
+		const key = `${hasMic ? 1 : 0}:${muted ? 1 : 0}:${connectedCount()}:${relayedCount()}`;
 		if (key === lastNotifyKey) return;
 		lastNotifyKey = key;
 		options.onUpdate?.();
@@ -184,11 +306,388 @@ export function createComms(options: CommsOptions): CommsTransport {
 	const isAlive = (peer: Peer): boolean =>
 		!stopped && peers.get(peer.peerId) === peer;
 
+	const audioContextCtor = (): typeof AudioContext | undefined =>
+		window.AudioContext ??
+		(window as unknown as { webkitAudioContext?: typeof AudioContext })
+			.webkitAudioContext;
+
+	const ensureAudioContext = (): AudioContext | null => {
+		if (stopped) return null;
+		if (audioContext) return audioContext;
+		const Ctor = audioContextCtor();
+		if (!Ctor) return null;
+		audioContext = new Ctor();
+		return audioContext;
+	};
+
+	const playSamples = (
+		peerId: string,
+		samples: Float32Array,
+		sampleRate: number,
+	): void => {
+		if (samples.length === 0) return;
+		const ctx = ensureAudioContext();
+		if (!ctx) return;
+		if (ctx.state !== "running") {
+			peerPlayheads.set(peerId, 0);
+			if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+			return;
+		}
+		try {
+			const buffer = ctx.createBuffer(1, samples.length, sampleRate);
+			buffer.getChannelData(0).set(samples);
+			const source = ctx.createBufferSource();
+			source.buffer = buffer;
+			source.connect(ctx.destination);
+			const now = ctx.currentTime;
+			const scheduled = peerPlayheads.get(peerId) ?? 0;
+			const start =
+				scheduled > now + 0.35 ? now + 0.05 : Math.max(now + 0.05, scheduled);
+			source.start(start);
+			peerPlayheads.set(peerId, start + buffer.duration);
+		} catch {
+			// Drop a frame the browser could not schedule.
+		}
+	};
+
+	const unlockAudio = (): void => {
+		if (audioContext?.state === "suspended") {
+			void audioContext.resume().catch(() => {});
+		}
+		for (const audio of document.querySelectorAll<HTMLAudioElement>(
+			'audio[data-testid="remote-audio"]',
+		)) {
+			if (audio.paused) void audio.play().catch(() => {});
+		}
+	};
+
+	const sendRelayedFrame = (
+		codec: "opus" | "pcm16",
+		sampleRate: number,
+		bytes: Uint8Array,
+		target: "all" | "opus" | "pcm16" = "all",
+	): void => {
+		if (
+			stopped ||
+			muted ||
+			!hasMic ||
+			!options.sendAudio ||
+			bytes.length === 0
+		) {
+			return;
+		}
+		const data = bytesToBase64(bytes);
+		for (const peer of peers.values()) {
+			if (!peer.relayed) continue;
+			if (target === "opus" && peer.forcePcm16) continue;
+			if (target === "pcm16" && !peer.forcePcm16) continue;
+			options.sendAudio(peer.peerId, { codec, sampleRate, data });
+			peer.relayBytesSent += bytes.length;
+			peer.relayPacketsSent += 1;
+			peer.relayCodecs.add(`audio/${codec}`);
+		}
+	};
+
+	const resolveEncoderMode = async (): Promise<{
+		codec: "opus" | "pcm16";
+		sampleRate: number;
+	}> => {
+		if (
+			typeof AudioEncoder !== "undefined" &&
+			typeof AudioData !== "undefined" &&
+			typeof AudioEncoder.isConfigSupported === "function"
+		) {
+			try {
+				const support = await AudioEncoder.isConfigSupported({
+					codec: "opus",
+					sampleRate: 48000,
+					numberOfChannels: 1,
+					bitrate: 32000,
+				});
+				if (support.supported) return { codec: "opus", sampleRate: 48000 };
+			} catch {
+				// Fall through to PCM16.
+			}
+		}
+		return { codec: "pcm16", sampleRate: 16000 };
+	};
+
+	const wantsCapture = (): boolean =>
+		!stopped &&
+		hasMic &&
+		!muted &&
+		Boolean(localTrack) &&
+		relayedCount() > 0;
+
+	const closeEncoder = (): void => {
+		if (!encoder) return;
+		try {
+			if (encoder.state !== "closed") encoder.close();
+		} catch {
+			// Already closed.
+		}
+		encoder = null;
+	};
+
+	const stopCapture = (): void => {
+		captureGeneration += 1;
+		if (captureProcessor) {
+			captureProcessor.onaudioprocess = null;
+			captureProcessor.disconnect();
+			captureProcessor = null;
+		}
+		captureSource?.disconnect();
+		captureSource = null;
+		captureSink?.disconnect();
+		captureSink = null;
+		closeEncoder();
+		captureActive = false;
+	};
+
+	const startCapture = async (): Promise<void> => {
+		if (captureActive || captureStarting) return;
+		captureStarting = true;
+		const generation = ++captureGeneration;
+		let failed = false;
+		try {
+			const mode = await resolveEncoderMode();
+			if (stopped || generation !== captureGeneration || !wantsCapture()) {
+				return;
+			}
+			const ctx = ensureAudioContext();
+			if (!ctx || !localTrack) return;
+			if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+			let codec = mode.codec;
+			let sampleRate = mode.sampleRate;
+			let timestamp = 0;
+			let encoderRef: AudioEncoder | null = null;
+			const fallbackToPcm16 = (): void => {
+				if (encoderRef) {
+					try {
+						if (encoderRef.state !== "closed") encoderRef.close();
+					} catch {
+						// Already closed.
+					}
+				}
+				if (encoder === encoderRef) encoder = null;
+				encoderRef = null;
+				codec = "pcm16";
+				sampleRate = 16000;
+			};
+			if (codec === "opus" && typeof AudioEncoder !== "undefined") {
+				let nextEncoder: AudioEncoder | null = null;
+				nextEncoder = new AudioEncoder({
+					output: (chunk) => {
+						if (codec !== "opus") return;
+						const bytes = new Uint8Array(chunk.byteLength);
+						chunk.copyTo(bytes);
+						sendRelayedFrame("opus", sampleRate, bytes, "opus");
+					},
+					error: () => {
+						if (encoderRef === nextEncoder) fallbackToPcm16();
+					},
+				});
+				nextEncoder.configure({
+					codec: "opus",
+					sampleRate,
+					numberOfChannels: 1,
+					bitrate: 32000,
+				});
+				encoderRef = nextEncoder;
+				encoder = nextEncoder;
+			}
+			const source = ctx.createMediaStreamSource(
+				new MediaStream([localTrack]),
+			);
+			const processor = ctx.createScriptProcessor(4096, 1, 1);
+			const sink = ctx.createGain();
+			sink.gain.value = 0;
+			processor.onaudioprocess = (event) => {
+				if (stopped || muted || !wantsCapture()) return;
+				const input = event.inputBuffer.getChannelData(0);
+				if (codec === "opus") {
+					if (encoderRef?.state === "configured") {
+						const samples = resample(input, ctx.sampleRate, sampleRate);
+						const audioData = new AudioData({
+							format: "f32-planar",
+							sampleRate,
+							numberOfFrames: samples.length,
+							numberOfChannels: 1,
+							timestamp,
+							data: new Float32Array(samples),
+						});
+						timestamp += Math.round((samples.length / sampleRate) * 1e6);
+						let encoded = false;
+						try {
+							encoderRef.encode(audioData);
+							encoded = true;
+						} catch {
+							fallbackToPcm16();
+						} finally {
+							audioData.close();
+						}
+						if (encoded) {
+							const needsPcm16 = [...peers.values()].some(
+								(peer) => peer.relayed && peer.forcePcm16,
+							);
+							if (needsPcm16) {
+								sendRelayedFrame(
+									"pcm16",
+									16000,
+									encodePcm16(resample(input, ctx.sampleRate, 16000)),
+									"pcm16",
+								);
+							}
+							return;
+						}
+					} else {
+						fallbackToPcm16();
+					}
+				}
+				sendRelayedFrame(
+					"pcm16",
+					16000,
+					encodePcm16(resample(input, ctx.sampleRate, 16000)),
+					"all",
+				);
+			};
+			try {
+				source.connect(processor);
+				processor.connect(sink);
+				sink.connect(ctx.destination);
+			} catch {
+				processor.onaudioprocess = null;
+				try {
+					source.disconnect();
+					processor.disconnect();
+					sink.disconnect();
+				} catch {
+					// Ignore partial disconnects.
+				}
+				fallbackToPcm16();
+				throw new Error("Could not start capture");
+			}
+			captureSource = source;
+			captureProcessor = processor;
+			captureSink = sink;
+			captureActive = true;
+		} catch {
+			closeEncoder();
+			failed = true;
+		} finally {
+			captureStarting = false;
+			if (
+				!failed &&
+				!captureActive &&
+				generation === captureGeneration &&
+				wantsCapture()
+			) {
+				updateCapture();
+			}
+		}
+	};
+
+	const updateCapture = (): void => {
+		if (wantsCapture()) {
+			if (!captureActive && !captureStarting) void startCapture();
+		} else if (captureActive || captureStarting) {
+			stopCapture();
+		}
+	};
+
+	const resetPeerDecoder = (peer: Peer): void => {
+		const decoder = peer.decoder;
+		peer.decoder = null;
+		peer.decodeTimestamp = 0;
+		if (!decoder) return;
+		try {
+			if (decoder.state !== "closed") decoder.close();
+		} catch {
+			// Already closed.
+		}
+	};
+
+	const stopPeerDecoder = (peer: Peer): void => {
+		peerPlayheads.delete(peer.peerId);
+		resetPeerDecoder(peer);
+	};
+
+	const supportsOpusDecoder = (): Promise<boolean> => {
+		if (opusDecoderSupport) return opusDecoderSupport;
+		if (
+			typeof AudioDecoder === "undefined" ||
+			typeof EncodedAudioChunk === "undefined" ||
+			typeof AudioDecoder.isConfigSupported !== "function"
+		) {
+			opusDecoderAvailable = false;
+			opusDecoderSupport = Promise.resolve(false);
+			return opusDecoderSupport;
+		}
+		opusDecoderSupport = AudioDecoder.isConfigSupported({
+			codec: "opus",
+			sampleRate: 48000,
+			numberOfChannels: 1,
+		})
+			.then((result) => {
+				opusDecoderAvailable = Boolean(result.supported);
+				return opusDecoderAvailable;
+			})
+			.catch(() => {
+				opusDecoderAvailable = false;
+				return false;
+			});
+		return opusDecoderSupport;
+	};
+
+	const tellPeerNeedPcm16 = (peer: Peer): void => {
+		if (!isAlive(peer) || peer.relayPcm16SignalSent) return;
+		void supportsOpusDecoder().then((ok) => {
+			if (ok || !isAlive(peer) || peer.relayPcm16SignalSent) return;
+			peer.relayPcm16SignalSent = true;
+			options.sendSignal(peer.peerId, { kind: "relay", opus: false });
+		});
+	};
+
+	const markRelayed = (peer: Peer): void => {
+		if (!isAlive(peer) || peer.relayed) return;
+		peer.relayed = true;
+		if (peer.relayTimer !== null) {
+			window.clearTimeout(peer.relayTimer);
+			peer.relayTimer = null;
+		}
+		tellPeerNeedPcm16(peer);
+		notify();
+		updateCapture();
+	};
+
+	const clearRelayed = (peer: Peer): void => {
+		if (!peer.relayed) return;
+		peer.relayed = false;
+		stopPeerDecoder(peer);
+		notify();
+		updateCapture();
+	};
+
+	const scheduleRelayFallback = (peer: Peer): void => {
+		if (peer.relayTimer !== null || peer.relayed) return;
+		peer.relayTimer = window.setTimeout(() => {
+			peer.relayTimer = null;
+			if (!isAlive(peer)) return;
+			if (peer.pc.connectionState !== "connected") markRelayed(peer);
+		}, 5000);
+	};
+
 	const cleanupPeer = (peer: Peer): void => {
+		if (peer.relayTimer !== null) {
+			window.clearTimeout(peer.relayTimer);
+			peer.relayTimer = null;
+		}
+		stopPeerDecoder(peer);
 		try {
 			peer.pc.onicecandidate = null;
 			peer.pc.ontrack = null;
 			peer.pc.onconnectionstatechange = null;
+			peer.pc.oniceconnectionstatechange = null;
 			peer.pc.close();
 		} catch {
 			// Already closed.
@@ -210,6 +709,17 @@ export function createComms(options: CommsOptions): CommsTransport {
 			pc,
 			pendingCandidates: [],
 			audioElement: null,
+			relayed: false,
+			relayTimer: null,
+			forcePcm16: false,
+			relayPcm16SignalSent: false,
+			relayBytesSent: 0,
+			relayBytesReceived: 0,
+			relayPacketsSent: 0,
+			relayPacketsReceived: 0,
+			relayCodecs: new Set<string>(),
+			decoder: null,
+			decodeTimestamp: 0,
 		};
 		pc.onicecandidate = (event) => {
 			if (event.candidate) {
@@ -220,7 +730,20 @@ export function createComms(options: CommsOptions): CommsTransport {
 			}
 		};
 		pc.ontrack = (event) => attachRemoteTrack(peer, event);
-		pc.onconnectionstatechange = () => notify();
+		const handleStateChange = () => {
+			if (!isAlive(peer)) return;
+			if (
+				peer.pc.connectionState === "failed" ||
+				peer.pc.iceConnectionState === "failed"
+			) {
+				markRelayed(peer);
+			} else if (peer.pc.connectionState === "connected" && peer.relayed) {
+				clearRelayed(peer);
+			}
+			notify();
+		};
+		pc.onconnectionstatechange = handleStateChange;
+		pc.oniceconnectionstatechange = handleStateChange;
 		peers.set(peerId, peer);
 		return peer;
 	};
@@ -238,6 +761,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	};
 
 	const initiate = async (peer: Peer): Promise<void> => {
+		scheduleRelayFallback(peer);
 		try {
 			if (!isAlive(peer)) return;
 			const transceiver = peer.pc.addTransceiver("audio", {
@@ -257,6 +781,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	};
 
 	const handleOffer = async (peer: Peer, sdp: string): Promise<void> => {
+		scheduleRelayFallback(peer);
 		try {
 			if (!isAlive(peer)) return;
 			await peer.pc.setRemoteDescription({ type: "offer", sdp });
@@ -297,6 +822,92 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}
 	};
 
+	const handleAudioNow = (from: string, frame: unknown): void => {
+		const peer = peers.get(from);
+		if (!peer) return;
+		if (peer.pc.connectionState === "connected") {
+			if (peer.relayed) clearRelayed(peer);
+			return;
+		}
+		const parsed = parseAudioFrame(frame);
+		if (!parsed) return;
+		const bytes = base64ToBytes(parsed.data);
+		if (!bytes || bytes.length === 0) return;
+		if (!peer.relayed) markRelayed(peer);
+		if (parsed.codec === "pcm16") peer.forcePcm16 = true;
+		peer.relayBytesReceived += bytes.length;
+		peer.relayPacketsReceived += 1;
+		peer.relayCodecs.add(`audio/${parsed.codec}`);
+		if (parsed.codec === "pcm16") {
+			playSamples(peer.peerId, decodePcm16(bytes), parsed.sampleRate);
+			return;
+		}
+		if (opusDecoderAvailable !== true) {
+			tellPeerNeedPcm16(peer);
+			void supportsOpusDecoder();
+			return;
+		}
+		if (
+			typeof AudioDecoder === "undefined" ||
+			typeof EncodedAudioChunk === "undefined"
+		) {
+			return;
+		}
+		if (!peer.decoder) {
+			let decoder: AudioDecoder | null = null;
+			try {
+				decoder = new AudioDecoder({
+					output: (audioData) => {
+						try {
+							if (!isAlive(peer)) return;
+							if (audioData.numberOfChannels > 0) {
+								const samples = new Float32Array(audioData.numberOfFrames);
+								audioData.copyTo(samples, {
+									planeIndex: 0,
+									format: "f32-planar",
+								});
+								playSamples(peer.peerId, samples, audioData.sampleRate);
+							}
+						} catch {
+							// Ignore a frame the decoder could not expose.
+						} finally {
+							audioData.close();
+						}
+					},
+					error: () => {
+						if (peer.decoder === decoder) resetPeerDecoder(peer);
+					},
+				});
+				decoder.configure({
+					codec: "opus",
+					sampleRate: parsed.sampleRate,
+					numberOfChannels: 1,
+				});
+				peer.decoder = decoder;
+			} catch {
+				try {
+					if (decoder && decoder.state !== "closed") decoder.close();
+				} catch {
+					// Already closed.
+				}
+				return;
+			}
+		}
+		const activeDecoder = peer.decoder;
+		if (!activeDecoder) return;
+		try {
+			const chunk = new EncodedAudioChunk({
+				type: "key",
+				timestamp: peer.decodeTimestamp,
+				data: bytes,
+			});
+			peer.decodeTimestamp += 20000;
+			activeDecoder.decode(chunk);
+		} catch {
+			resetPeerDecoder(peer);
+		}
+	};
+
 	const handleSignalNow = (from: string, signal: unknown): void => {
 		const parsed = parseSignal(signal);
 		if (!parsed) return;
@@ -308,6 +919,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}
 		if (parsed.kind === "answer") {
 			void handleAnswer(peer, parsed.sdp);
+			return;
+		}
+		if (parsed.kind === "relay") {
+			if (!parsed.opus) peer.forcePcm16 = true;
 			return;
 		}
 		const candidate = parsed.candidate;
@@ -336,6 +951,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 				void initiate(peer);
 			}
 		}
+		updateCapture();
 		notify();
 	};
 
@@ -363,6 +979,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			hasMic = false;
 		}
 		if (stopped) return;
+		updateCapture();
 		notify();
 	};
 
@@ -407,9 +1024,14 @@ export function createComms(options: CommsOptions): CommsTransport {
 			}
 			handleSignalNow(from, signal);
 		},
+		handleAudio(from, frame) {
+			if (stopped || !ready) return;
+			handleAudioNow(from, frame);
+		},
 		setMuted(nextMuted) {
 			muted = nextMuted;
 			if (localTrack) localTrack.enabled = !muted;
+			updateCapture();
 			notify();
 		},
 		getSnapshot() {
@@ -417,6 +1039,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 				hasMic,
 				muted,
 				connectedPeers: connectedCount(),
+				relayedPeers: relayedCount(),
 			};
 		},
 		async getDiagnostics() {
@@ -451,6 +1074,11 @@ export function createComms(options: CommsOptions): CommsTransport {
 						codecs.add(stat.mimeType);
 					}
 				});
+				bytesSent += peer.relayBytesSent;
+				bytesReceived += peer.relayBytesReceived;
+				packetsSent += peer.relayPacketsSent;
+				packetsReceived += peer.relayPacketsReceived;
+				for (const codec of peer.relayCodecs) codecs.add(codec);
 				const stream = peer.audioElement?.srcObject as MediaStream | null;
 				const remoteAudioTracks = stream
 					? stream
@@ -467,6 +1095,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 				peerStats.push({
 					peerId: peer.peerId,
 					connectionState: peer.pc.connectionState,
+					relayed: peer.relayed,
 					bytesSent,
 					bytesReceived,
 					packetsSent,
@@ -489,15 +1118,25 @@ export function createComms(options: CommsOptions): CommsTransport {
 		stop() {
 			if (stopped) return;
 			stopped = true;
+			stopCapture();
+			window.removeEventListener("pointerdown", unlockAudio);
+			window.removeEventListener("keydown", unlockAudio);
 			queuedSignals.length = 0;
 			for (const peer of peers.values()) cleanupPeer(peer);
 			peers.clear();
+			peerPlayheads.clear();
 			localTrack?.stop();
 			localTrack = null;
 			hasMic = false;
+			if (audioContext) {
+				void audioContext.close().catch(() => {});
+				audioContext = null;
+			}
 			audioContainer?.remove();
 			audioContainer = null;
 		},
 	};
+	window.addEventListener("pointerdown", unlockAudio);
+	window.addEventListener("keydown", unlockAudio);
 	return transport;
 }

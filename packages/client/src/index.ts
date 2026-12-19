@@ -1,4 +1,5 @@
 import {
+	type CommsAudioFrame,
 	type CommsDiagnostics,
 	type CommsIceServer,
 	type CommsSignal,
@@ -207,6 +208,9 @@ function subscribe(tableId: string, token: string): void {
 					peers?: string[];
 					from?: string;
 					signal?: unknown;
+					codec?: unknown;
+					sampleRate?: unknown;
+					data?: unknown;
 				};
 				if (
 					message.type === "comms_welcome" &&
@@ -230,6 +234,18 @@ function subscribe(tableId: string, token: string): void {
 					typeof message.from === "string"
 				) {
 					comms.handleSignal(message.from, message.signal);
+					return;
+				}
+				if (
+					message.type === "comms_audio" &&
+					comms &&
+					typeof message.from === "string"
+				) {
+					comms.handleAudio(message.from, {
+						codec: message.codec,
+						sampleRate: message.sampleRate,
+						data: message.data,
+					});
 					return;
 				}
 				if (
@@ -286,6 +302,11 @@ function startJoined(
 			sendSignal: (to: string, signal: CommsSignal) => {
 				if (socket?.readyState === WebSocket.OPEN) {
 					socket.send(JSON.stringify({ type: "comms_signal", to, signal }));
+				}
+			},
+			sendAudio: (to: string, frame: CommsAudioFrame) => {
+				if (socket?.readyState === WebSocket.OPEN) {
+					socket.send(JSON.stringify({ type: "comms_audio", to, ...frame }));
 				}
 			},
 			onUpdate: () => {
@@ -565,8 +586,10 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		hasMic: false,
 		muted: false,
 		connectedPeers: 0,
+		relayedPeers: 0,
 	};
 	panel.dataset.audioPeers = String(audioSnapshot.connectedPeers);
+	panel.dataset.relayedPeers = String(audioSnapshot.relayedPeers);
 
 	const header = el("div", "voice-header");
 	header.append(el("h2", undefined, "Voice"));
@@ -581,6 +604,12 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	});
 	header.append(hide);
 	panel.append(header);
+
+	if (audioSnapshot.relayedPeers > 0) {
+		const indicator = el("p", "relayed-indicator", "Relayed audio");
+		indicator.dataset.testid = "relayed-indicator";
+		panel.append(indicator);
+	}
 
 	const square = el("div", "square-card");
 	square.append(

@@ -442,4 +442,68 @@ test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
 			await host.stop();
 		}
 	});
+
+	test("mixed browser relay negotiates PCM16 when WebCodecs speaker relays to a listen-only peer without WebCodecs", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Mixed Browser Hall", seats: 6 });
+		const speakerContext = await browser.newContext({
+			viewport: { width: 1280, height: 800 },
+			permissions: ["microphone"],
+		});
+		const listenerContext = await browser.newContext({
+			viewport: { width: 1280, height: 800 },
+		});
+
+		try {
+			await speakerContext.addInitScript(forceIceFailureScript);
+			await listenerContext.addInitScript(forceIceFailureScript);
+			await listenerContext.addInitScript(disableWebCodecsScript);
+
+			const speaker = await speakerContext.newPage();
+			const listener = await listenerContext.newPage();
+			const errors: string[] = [];
+			for (const p of [speaker, listener]) {
+				p.on("pageerror", (err) => errors.push(err.message));
+				p.on("console", (msg) => {
+					if (msg.type() === "error") errors.push(msg.text());
+				});
+			}
+
+			await speaker.goto(host.joinUrl);
+			await speaker.getByLabel(/display name/i).fill("Ines");
+			await speaker.getByRole("button", { name: /^join$/i }).click();
+			await expect(speaker.getByTestId("join-screen")).toBeHidden();
+
+			await listener.goto(host.joinUrl);
+			await listener.getByLabel(/display name/i).fill("Teo");
+			await listener
+				.getByRole("button", { name: /join without microphone/i })
+				.click();
+			await expect(listener.getByTestId("join-screen")).toBeHidden();
+
+			await expect
+				.poll(
+					async () => {
+						const diag = await readCommsDiagnostics(listener);
+						const peer = diag.peers[0];
+						return (
+							!diag.hasMic &&
+							Boolean(peer) &&
+							peer.relayed === true &&
+							peer.bytesReceived > 0 &&
+							peer.codecs.some((c) => c.toLowerCase().includes("pcm16"))
+						);
+					},
+					{ timeout: 20_000 },
+				)
+				.toBe(true);
+
+			expect(errors).toEqual([]);
+		} finally {
+			await speakerContext.close();
+			await listenerContext.close();
+			await host.stop();
+		}
+	});
 });
