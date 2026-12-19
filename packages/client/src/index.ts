@@ -26,12 +26,23 @@ type CharacterToken = {
 	id: string;
 	name: string;
 	type: string;
+	reminders?: string[];
+	globalReminders?: string[];
+};
+
+type Reminder = {
+	id: string;
+	kind: "character" | "global" | "custom";
+	text: string;
+	sourceCharacterId?: string;
+	effects?: Record<string, unknown>;
 };
 
 type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	reminders?: Reminder[];
 };
 
 type PublicTableState = {
@@ -259,6 +270,14 @@ let commandQueue: string[] = [];
 let commandCounter = 0;
 let packCharacters: CharacterToken[] = [];
 let editorState: { seat: number; slot: "official" | "shown" } | null = null;
+let reminderPickerSeat: number | null = null;
+let expandedReminderSeat: number | null = null;
+let reminderPopupSeat: number | null = null;
+let selectedReminderId: string | null = null;
+
+function isPhoneViewport(): boolean {
+	return window.innerWidth <= 768;
+}
 
 async function loadPack(tableId: string, token: string): Promise<void> {
 	try {
@@ -559,6 +578,10 @@ function startJoined(
 	current = { state, token, name, role };
 	packCharacters = [];
 	editorState = null;
+	reminderPickerSeat = null;
+	expandedReminderSeat = null;
+	reminderPopupSeat = null;
+	selectedReminderId = null;
 	sidebarHidden = false;
 	sheetOpen = false;
 	copyFeedback = false;
@@ -1140,6 +1163,27 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
+		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
+		if (remindersBox) {
+			const ux = dx / dist;
+			const uy = dy / dist;
+			const stackOffset = tile * (phone ? 1.22 : 1.05);
+			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
+			const chips = seat.querySelectorAll<HTMLElement>(
+				".reminder-stack .reminder-chip",
+			);
+			const perpX = -uy;
+			const perpY = ux;
+			chips.forEach((chip, index) => {
+				const extra =
+					(phone ? 26 : 16) + index * (phone ? 16 : 27);
+				const spread =
+					(index - (chips.length - 1) / 2) * (phone ? 16 : 27);
+				const tx = ux * extra + perpX * spread;
+				const ty = uy * extra + perpY * spread;
+				chip.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+			});
+		}
 	});
 }
 
@@ -1293,6 +1337,247 @@ function renderTokenEditor(
 	editor.append(offPack);
 
 	overlay.append(editor);
+	return overlay;
+}
+
+function reminderChipElement(
+	reminder: Reminder,
+	seatNumber: number,
+): HTMLButtonElement {
+	const chip = el(
+		"button",
+		`reminder-chip${reminder.kind === "custom" ? " custom" : ""}`,
+		reminder.text,
+	);
+	chip.type = "button";
+	chip.dataset.testid = "reminder-chip";
+	chip.dataset.reminderId = reminder.id;
+	chip.dataset.reminderKind = reminder.kind;
+	chip.dataset.reminderText = reminder.text;
+	chip.addEventListener("click", (event) => {
+		event.stopPropagation();
+		selectedReminderId = reminder.id;
+		if (!isPhoneViewport()) expandedReminderSeat = seatNumber;
+		renderJoinedView();
+	});
+	return chip;
+}
+
+function seatRemindersElement(
+	seatNumber: number,
+	reminders: Reminder[],
+): HTMLElement {
+	const box = el("div", "seat-reminders");
+	box.dataset.testid = "seat-reminders";
+	box.dataset.seat = String(seatNumber);
+	const stack = el("div", "reminder-stack");
+	for (const reminder of reminders) {
+		stack.append(reminderChipElement(reminder, seatNumber));
+	}
+	box.append(stack);
+	const controls = el("div", "reminder-controls");
+	const add = el("button", "reminder-add", "+");
+	add.type = "button";
+	add.dataset.testid = "add-reminder";
+	add.setAttribute("aria-label", `Add reminder to seat ${seatNumber}`);
+	add.addEventListener("click", (event) => {
+		event.stopPropagation();
+		reminderPickerSeat = seatNumber;
+		selectedReminderId = null;
+		renderJoinedView();
+	});
+	controls.append(add);
+	if (reminders.length > 0) {
+		const badge = el(
+			"button",
+			"reminder-count",
+			String(reminders.length),
+		);
+		badge.type = "button";
+		badge.dataset.testid = "reminder-count-badge";
+		badge.setAttribute(
+			"aria-label",
+			`${reminders.length} reminders on seat ${seatNumber}`,
+		);
+		badge.addEventListener("click", (event) => {
+			event.stopPropagation();
+			selectedReminderId = null;
+			if (isPhoneViewport()) {
+				reminderPopupSeat =
+					reminderPopupSeat === seatNumber ? null : seatNumber;
+			} else {
+				expandedReminderSeat =
+					expandedReminderSeat === seatNumber ? null : seatNumber;
+			}
+			renderJoinedView();
+		});
+		controls.append(badge);
+	}
+	box.append(controls);
+	return box;
+}
+
+function renderReminderPopup(
+	state: PublicTableState,
+	seatNumber: number,
+	reminders: Reminder[],
+): HTMLElement {
+	const popup = el("div", "reminder-popup");
+	popup.dataset.testid = "reminder-popup";
+	popup.dataset.seat = String(seatNumber);
+	const occupant = state.participants.find(
+		(participant) =>
+			participant.role === "player" &&
+			participant.seatNumber === seatNumber,
+	);
+	const label = occupant ? occupant.name : `Seat ${seatNumber}`;
+	popup.append(
+		el(
+			"div",
+			"reminder-popup-title",
+			`${label} · ${reminders.length} ${reminders.length === 1 ? "reminder" : "reminders"}`,
+		),
+	);
+	for (const reminder of reminders) {
+		popup.append(reminderChipElement(reminder, seatNumber));
+	}
+	return popup;
+}
+
+function renderReminderActions(
+	state: PublicTableState,
+	reminder: Reminder,
+	reminderSeat: number,
+): HTMLElement {
+	const panel = el("div", "reminder-actions");
+	panel.dataset.testid = "reminder-actions";
+	panel.dataset.reminderId = reminder.id;
+	const select = document.createElement("select");
+	select.dataset.testid = "reminder-move-seat";
+	select.setAttribute("aria-label", "Move reminder to seat");
+	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+		const option = document.createElement("option");
+		option.value = String(seatNumber);
+		option.textContent = `Seat ${seatNumber}`;
+		select.append(option);
+	}
+	select.value = String(reminderSeat);
+	const move = el("button", "primary", "Move");
+	move.type = "button";
+	move.dataset.testid = "reminder-move";
+	move.addEventListener("click", () => {
+		sendCommand("reminder.move", {
+			reminderId: reminder.id,
+			seatNumber: Number(select.value),
+		});
+		selectedReminderId = null;
+		renderJoinedView();
+	});
+	const remove = el("button", "secondary", "Remove");
+	remove.type = "button";
+	remove.dataset.testid = "reminder-remove";
+	remove.addEventListener("click", () => {
+		sendCommand("reminder.remove", { reminderId: reminder.id });
+		selectedReminderId = null;
+		renderJoinedView();
+	});
+	panel.append(select, move, remove);
+	return panel;
+}
+
+function renderReminderPicker(
+	state: PublicTableState,
+	seatNumber: number,
+): HTMLElement {
+	const overlay = el("div", "reminder-picker-overlay");
+	const picker = el("section", "reminder-picker");
+	picker.dataset.testid = "reminder-picker";
+	picker.dataset.seat = String(seatNumber);
+	picker.setAttribute("role", "dialog");
+	picker.setAttribute("aria-label", `Reminders for seat ${seatNumber}`);
+
+	const header = el("div", "reminder-picker-header");
+	header.append(el("h2", undefined, `Seat ${seatNumber} reminders`));
+	const close = el("button", "token-editor-close", "Close");
+	close.type = "button";
+	close.dataset.testid = "close-reminder-picker";
+	close.setAttribute("aria-label", "Close reminder picker");
+	close.addEventListener("click", () => {
+		reminderPickerSeat = null;
+		renderJoinedView();
+	});
+	header.append(close);
+	picker.append(header);
+
+	const inPlay = new Set<string>();
+	for (const seat of state.seats ?? []) {
+		if (seat.character) inPlay.add(seat.character.id);
+	}
+	const seen = new Set<string>();
+	const options = el("div", "reminder-options");
+	const addOption = (
+		kind: "character" | "global",
+		text: string,
+		sourceCharacterId: string,
+	) => {
+		const key = `${kind}:${text}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		const option = el("button", "reminder-option", text);
+		option.type = "button";
+		option.dataset.testid = "reminder-option";
+		option.dataset.reminderKind = kind;
+		option.dataset.reminderText = text;
+		option.addEventListener("click", () => {
+			sendCommand("reminder.add", {
+				seatNumber,
+				reminder: { kind, text, sourceCharacterId },
+			});
+			reminderPickerSeat = null;
+			renderJoinedView();
+		});
+		options.append(option);
+	};
+	for (const character of packCharacters) {
+		if (!inPlay.has(character.id)) continue;
+		for (const reminder of character.reminders ?? []) {
+			addOption("character", reminder, character.id);
+		}
+	}
+	for (const character of packCharacters) {
+		for (const reminder of character.globalReminders ?? []) {
+			addOption("global", reminder, character.id);
+		}
+	}
+	picker.append(options);
+
+	const custom = el("div", "reminder-custom");
+	const input = document.createElement("input");
+	input.dataset.testid = "custom-reminder-input";
+	input.maxLength = 16;
+	input.placeholder = "Custom note";
+	input.setAttribute("aria-label", "Custom reminder");
+	const addCustom = el("button", "primary", "Add note");
+	addCustom.type = "button";
+	addCustom.dataset.testid = "add-custom-reminder";
+	addCustom.disabled = true;
+	input.addEventListener("input", () => {
+		addCustom.disabled = input.value.trim().length === 0;
+	});
+	addCustom.addEventListener("click", () => {
+		const text = input.value.trim();
+		if (!text) return;
+		sendCommand("reminder.add", {
+			seatNumber,
+			reminder: { kind: "custom", text },
+		});
+		reminderPickerSeat = null;
+		renderJoinedView();
+	});
+	custom.append(input, addCustom);
+	picker.append(custom);
+
+	overlay.append(picker);
 	return overlay;
 }
 
@@ -1582,15 +1867,58 @@ function renderJoinedView(): void {
 				seat.append(tile);
 			}
 		}
+		if (me.role === "storyteller") {
+			if (expandedReminderSeat === seatNumber) {
+				seat.classList.add("reminder-open");
+			}
+			seat.append(
+				seatRemindersElement(seatNumber, seatData?.reminders ?? []),
+			);
+		}
 		board.append(seat);
 		seatElements.push(seat);
 	}
 	view.append(board);
 
+	if (me.role === "storyteller") {
+		if (reminderPopupSeat !== null) {
+			const popupSeat = state.seats?.find(
+				(seat) => seat.seatNumber === reminderPopupSeat,
+			);
+			const popupReminders = popupSeat?.reminders ?? [];
+			if (popupReminders.length > 0) {
+				board.append(
+					renderReminderPopup(
+						state,
+						reminderPopupSeat,
+						popupReminders,
+					),
+				);
+			}
+		}
+		if (selectedReminderId) {
+			for (const seat of state.seats ?? []) {
+				const reminder = seat.reminders?.find(
+					(candidate) => candidate.id === selectedReminderId,
+				);
+				if (reminder) {
+					view.append(
+						renderReminderActions(state, reminder, seat.seatNumber),
+					);
+					break;
+				}
+			}
+		}
+	}
+
 	if (editorState && me.role === "storyteller") {
 		view.append(
 			renderTokenEditor(editorState.seat, editorState.slot),
 		);
+	}
+
+	if (reminderPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderReminderPicker(state, reminderPickerSeat));
 	}
 
 	const tabs = el("nav", "bottom-tabs");
