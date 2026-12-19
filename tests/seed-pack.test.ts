@@ -288,6 +288,19 @@ type PackCharacter = {
 	officialIdHash: string;
 };
 
+type PackRooms = {
+	rooms: string[];
+};
+
+const EXPECTED_ROOMS = ["Tavern", "Orchard", "Mill", "Chapel"] as const;
+
+function readPackRoomsAt(dir: string): string[] {
+	const parsed = JSON.parse(
+		readFileSync(join(dir, "theme", "rooms.json"), "utf8"),
+	) as PackRooms;
+	return parsed.rooms;
+}
+
 type SwapEntry = { from: string; to: string };
 
 function officialRolesUrl(): string {
@@ -567,6 +580,7 @@ describe("M1a.0 seed pack: generator script", () => {
 			generatedFiles.every(
 				(file) =>
 					file === "pack.json" ||
+					file === "theme/rooms.json" ||
 					/^characters\/[a-z0-9-]+\.json$/.test(file),
 			),
 		).toBe(true);
@@ -649,6 +663,7 @@ describe("M1a.0 seed pack: generator script", () => {
 			expect(res.status).toBe(0);
 		});
 
+		expect(readPackRoomsAt(outDir)).toEqual([...EXPECTED_ROOMS]);
 		const { characters } = readPackAt(outDir);
 		expect(characters).toHaveLength(ROSTER.length);
 		for (const [index, entry] of ROSTER.entries()) {
@@ -885,6 +900,53 @@ describe("M1a.0 seed pack: pack content", () => {
 		for (const character of characters) {
 			expect(roleHashes.get(character.officialIdHash)).toBeDefined();
 		}
+	});
+});
+
+describe("M1f.2 seed pack: rooms", () => {
+	it("ships the Issues Arising rooms in theme/rooms.json", () => {
+		expect(readPackRoomsAt(packDir)).toEqual([...EXPECTED_ROOMS]);
+		const raw = readFileSync(
+			join(packDir, "theme", "rooms.json"),
+			"utf8",
+		);
+		expect(raw).not.toContain("http");
+		for (const room of EXPECTED_ROOMS) {
+			expect(hasWordSequence(raw, room)).toBe(true);
+		}
+	});
+
+	it("generates the rooms as our own pack data, not from downloaded roles", async () => {
+		const roles = await officialRoles();
+		const raw = readFileSync(
+			join(packDir, "theme", "rooms.json"),
+			"utf8",
+		);
+		for (const role of roles) {
+			expect(hasWordSequence(raw, role.name), role.name).toBe(false);
+			expect(raw.includes(role.id), role.id).toBe(false);
+		}
+
+		const outDir = makeTempDir("seed-pack-generated-rooms-");
+		const res = await runScript({
+			...process.env,
+			OFFICIAL_ROLES_URL: officialRolesUrl(),
+			OUTPUT_DIR: outDir,
+		});
+		expect(res.stderr).toBe("");
+		expect(res.status).toBe(0);
+		expect(readPackRoomsAt(outDir)).toEqual([...EXPECTED_ROOMS]);
+		expect(readFileSync(join(outDir, "theme", "rooms.json"), "utf8")).toBe(
+			raw,
+		);
+	});
+
+	it("keeps the pack at 22 characters and 5 Drifters with the rooms alongside them", () => {
+		const { characters } = readPackAt(packDir);
+		expect(characters).toHaveLength(27);
+		expect(characters.filter((c) => c.team !== "drifter")).toHaveLength(22);
+		expect(characters.filter((c) => c.team === "drifter")).toHaveLength(5);
+		expect(readPackRoomsAt(packDir)).toEqual([...EXPECTED_ROOMS]);
 	});
 });
 
