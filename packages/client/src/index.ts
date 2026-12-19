@@ -5181,6 +5181,7 @@ function renderTimerDisplay(timer: TimerView): HTMLElement {
 	display.dataset.remainingMs = String(timer.remainingMs);
 	display.dataset.sound = timer.sound ? "true" : "false";
 	display.dataset.timerKey = `${timer.startedAt}:${timer.durationMs}`;
+	display.dataset.status = timer.status;
 	if (timer.endsAt !== null) display.dataset.endsAt = String(timer.endsAt);
 	updateTimerDisplayElement(display);
 	return display;
