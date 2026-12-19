@@ -374,12 +374,13 @@ test.describe("M1c.1 night order and waking", () => {
 			expect(firstStepIds).toContain("henchman-info");
 			expect(firstStepIds).toContain("boss-monster-info");
 
-			let roleSteps = await roleStepsOf().evaluateAll((elements) =>
-				elements.map((element) => ({
-					id: element.getAttribute("data-character-id"),
-					inPlay: element.getAttribute("data-in-play"),
-				})),
-			);
+			let roleSteps: Array<{ id: string | null; inPlay?: string | null }> =
+				await roleStepsOf().evaluateAll((elements) =>
+					elements.map((element) => ({
+						id: element.getAttribute("data-character-id"),
+						inPlay: element.getAttribute("data-in-play"),
+					})),
+				);
 			expect(roleSteps.map((step) => step.id)).toEqual(
 				first.map((character) => character.id),
 			);
