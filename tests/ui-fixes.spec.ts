@@ -785,4 +785,75 @@ test.describe("M1i.1 UI fixes", () => {
 			await host.stop();
 		}
 	});
+
+	test("night seat menu has Wake, Change character, Change alignment, Follow player and Empty seat, and hides Nominate until day", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const page = st.page;
+
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(page, 1);
+			let menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			for (const id of [
+				"menu-wake",
+				"menu-change-character",
+				"menu-change-alignment",
+				"menu-follow-player",
+				"menu-empty-seat",
+			]) {
+				await expect(menu.getByTestId(id), id).toBeVisible();
+			}
+			await expect(menu.getByTestId("menu-follow-player")).toHaveText(
+				/follow player/i,
+			);
+			await expect(menu.getByTestId("menu-nominate")).toBeHidden();
+			const items = await menu
+				.locator(".seat-menu-item:visible")
+				.allTextContents();
+			const order = items.map((text) => text.trim());
+			const wake = order.indexOf("Wake");
+			const changeCharacter = order.indexOf("Change character");
+			const changeAlignment = order.indexOf("Change alignment");
+			const followPlayer = order.indexOf("Follow player");
+			const emptySeat = order.indexOf("Empty seat");
+			expect(wake, JSON.stringify(order)).toBeGreaterThanOrEqual(0);
+			expect(changeCharacter, JSON.stringify(order)).toBeGreaterThan(wake);
+			expect(changeAlignment, JSON.stringify(order)).toBeGreaterThan(
+				changeCharacter,
+			);
+			expect(followPlayer, JSON.stringify(order)).toBeGreaterThan(
+				changeAlignment,
+			);
+			expect(emptySeat, JSON.stringify(order)).toBeGreaterThan(followPlayer);
+
+			await page.keyboard.press("Escape");
+			await expect(menu).toHaveCount(0);
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+			await clickSeatTile(page, 1);
+			menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			await expect(menu.getByTestId("menu-nominate")).toBeVisible();
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 });
