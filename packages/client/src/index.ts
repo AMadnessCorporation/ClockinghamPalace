@@ -71,6 +71,26 @@ type ProjectedSeat = {
 	alignment?: "good" | "evil";
 };
 
+type ChatMemberView = {
+	name: string;
+	role: TokenRole;
+	seatNumber: number | null;
+};
+
+type ChatConversationView = {
+	id: string;
+	members: ChatMemberView[];
+	current?: boolean;
+	listening?: boolean;
+};
+
+type ChatRequestView = {
+	id: string;
+	direction: "incoming" | "outgoing";
+	name: string;
+	expiresAt: number;
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -89,6 +109,8 @@ type PublicTableState = {
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
 	joinUrl?: string;
+	conversations?: ChatConversationView[];
+	requests?: ChatRequestView[];
 };
 
 type Session = PublicParticipant & { tableId: string; seatId: string };
@@ -330,6 +352,9 @@ let shortcutsOpen = false;
 let leaveConfirm = false;
 let pushToTalkTimer: number | null = null;
 let pushToTalkHeld = false;
+let chatIconsOpen = false;
+let whisperComposer: { name: string } | null = null;
+let conversationAddMenuOpen = false;
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -716,6 +741,9 @@ function startJoined(
 	undoAction = null;
 	shortcutsOpen = false;
 	leaveConfirm = false;
+	chatIconsOpen = false;
+	whisperComposer = null;
+	conversationAddMenuOpen = false;
 	sidebarHidden = false;
 	sheetOpen = false;
 	voiceTab = "voice";
@@ -1094,6 +1122,136 @@ function sendRoom(room: string): void {
 	}
 }
 
+function sendChat(action: string, payload: Record<string, unknown> = {}): void {
+	if (!current) return;
+	const frame = JSON.stringify({ type: "chat", action, ...payload });
+	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
+		socket.send(frame);
+	} else {
+		commandQueue.push(frame);
+	}
+}
+
+function requestCountdownSeconds(expiresAt: number): number {
+	return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+}
+
+function updateRequestCountdowns(): void {
+	for (const countdown of document.querySelectorAll<HTMLElement>(
+		'[data-testid="request-countdown"]',
+	)) {
+		const expiresAt = Number(countdown.dataset.expiresAt);
+		if (!Number.isFinite(expiresAt)) continue;
+		const remainingMs = Math.max(0, expiresAt - Date.now());
+		countdown.textContent = `${Math.ceil(remainingMs / 1000)}s`;
+		const card = countdown.closest<HTMLElement>('[data-testid="request-card"]');
+		const progress = card?.querySelector<HTMLElement>(
+			'[data-testid="request-progress"]',
+		);
+		if (progress) {
+			progress.style.width = `${Math.max(0, Math.min(100, (remainingMs / 10_000) * 100))}%`;
+		}
+	}
+}
+
+function renderRequestNodes(state: PublicTableState): HTMLElement[] {
+	const nodes: HTMLElement[] = [];
+	for (const request of state.requests ?? []) {
+		const card = el("div", "request-card");
+		card.dataset.testid = "request-card";
+		card.dataset.direction = request.direction;
+		card.dataset.name = request.name;
+		card.append(
+			el(
+				"strong",
+				undefined,
+				request.direction === "incoming"
+					? `${request.name} wants to talk`
+					: `Asked ${request.name}`,
+			),
+		);
+		const meta = el("div", "request-meta");
+		const countdown = el(
+			"span",
+			"request-countdown",
+			`${requestCountdownSeconds(request.expiresAt)}s`,
+		);
+		countdown.dataset.testid = "request-countdown";
+		countdown.dataset.expiresAt = String(request.expiresAt);
+		meta.append(countdown);
+		card.append(meta);
+		const progress = el("div", "request-progress");
+		progress.dataset.testid = "request-progress";
+		progress.style.width = `${Math.max(
+			0,
+			Math.min(
+				100,
+				((request.expiresAt - Date.now()) / 10_000) * 100,
+			),
+		)}%`;
+		card.append(progress);
+		const actions = el("div", "request-actions");
+		if (request.direction === "incoming") {
+			const accept = el("button", "primary", "Accept");
+			accept.type = "button";
+			accept.dataset.testid = "request-accept";
+			accept.addEventListener("click", () => {
+				sendChat("accept", { requestId: request.id });
+			});
+			const decline = el("button", "secondary", "Decline");
+			decline.type = "button";
+			decline.dataset.testid = "request-decline";
+			decline.addEventListener("click", () => {
+				sendChat("decline", { requestId: request.id });
+			});
+			actions.append(accept, decline);
+		} else {
+			const cancel = el("button", "secondary", "Cancel");
+			cancel.type = "button";
+			cancel.dataset.testid = "request-cancel";
+			cancel.addEventListener("click", () => {
+				sendChat("cancel", { requestId: request.id });
+			});
+			actions.append(cancel);
+		}
+		card.append(actions);
+		nodes.push(card);
+	}
+	return nodes;
+}
+
+function renderConversationNodes(state: PublicTableState): HTMLElement[] {
+	const nodes: HTMLElement[] = [];
+	for (const conversation of state.conversations ?? []) {
+		const row = el("button", "conversation-row");
+		row.type = "button";
+		row.dataset.testid = "conversation-row";
+		if (conversation.current === true) row.dataset.current = "true";
+		if (conversation.listening === true) row.dataset.listening = "true";
+		row.append(
+			el(
+				"span",
+				"conversation-names",
+				conversation.members.map((member) => member.name).join(", "),
+			),
+		);
+		if (conversation.current === true) {
+			row.append(
+				el("span", "conversation-current-label", "you are here"),
+			);
+		}
+		row.addEventListener("click", () => {
+			if (current?.role === "storyteller") {
+				sendChat("join", { conversationId: conversation.id });
+			} else if (current?.role === "spectator") {
+				sendChat("listen", { conversationId: conversation.id });
+			}
+		});
+		nodes.push(row);
+	}
+	return nodes;
+}
+
 function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
 	const panel = el("aside", "voice-panel");
 	panel.dataset.testid = "voice-panel";
@@ -1130,12 +1288,19 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		panel.append(indicator);
 	}
 
-	const square = el("div", "square-card");
-	square.append(
-		el("strong", undefined, "You're in the town square"),
-		el("span", undefined, "Everyone in the square hears you"),
-	);
-	panel.append(square);
+	const inConversation =
+		state.conversations?.some(
+			(conversation) => conversation.current === true,
+		) ?? false;
+	if (!inConversation) {
+		const square = el("div", "square-card");
+		square.dataset.testid = "square-card";
+		square.append(
+			el("strong", undefined, "You're in the town square"),
+			el("span", undefined, "Everyone in the square hears you"),
+		);
+		panel.append(square);
+	}
 
 	if (audioSnapshot.hasMic) {
 		const mute = el(
@@ -1153,8 +1318,18 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		panel.append(mute);
 	}
 
+	const requestNodes = renderRequestNodes(state);
+	if (requestNodes.length > 0) {
+		panel.append(el("h3", "section-title", "Requests"));
+		panel.append(...requestNodes);
+	}
 	panel.append(el("h3", "section-title", "Private Conversations"));
-	panel.append(el("p", "muted", "None yet"));
+	const conversationNodes = renderConversationNodes(state);
+	if (conversationNodes.length === 0) {
+		panel.append(el("p", "muted", "None yet"));
+	} else {
+		panel.append(...conversationNodes);
+	}
 
 	panel.append(el("h3", "section-title", "Rooms"));
 	const rooms = el("div", "rooms");
@@ -1192,6 +1367,114 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	panel.append(text);
 
 	return panel;
+}
+
+function renderWhisperComposer(name: string): HTMLElement {
+	const composer = el("div", "whisper-composer");
+	composer.dataset.testid = "whisper-composer";
+	composer.dataset.recipient = name;
+	const label = el("label", undefined, `Whisper to ${name}`);
+	const input = el("input", "whisper-input");
+	input.type = "text";
+	input.placeholder = `Message ${name}`;
+	input.setAttribute("aria-label", `Whisper to ${name}`);
+	composer.append(label, input);
+	return composer;
+}
+
+function renderConversationOverlay(
+	conversation: ChatConversationView,
+	state: PublicTableState,
+	me: PublicParticipant,
+	selfSpeaking: boolean,
+	speakingPeerIds: string[],
+): HTMLElement {
+	const overlay = el("div", "conversation-overlay");
+	overlay.dataset.testid = "conversation-overlay";
+	const memberCount = conversation.members.filter(
+		(member) => member.role !== "spectator",
+	).length;
+	const members = el(
+		"div",
+		`conversation-members layout-${Math.min(memberCount, 4)}`,
+	);
+	for (const member of conversation.members) {
+		if (member.role === "spectator") continue;
+		const square = el("div", "conversation-member");
+		square.dataset.testid = "conversation-member";
+		square.dataset.name = member.name;
+		const isMe = member.name === me.name && member.role === me.role;
+		let speaking = false;
+		if (isMe) {
+			speaking = selfSpeaking;
+		} else {
+			const participant = state.participants.find(
+				(candidate) =>
+					candidate.name === member.name && candidate.role === member.role,
+			);
+			speaking = Boolean(
+				participant?.peerId &&
+					speakingPeerIds.includes(participant.peerId),
+			);
+		}
+		if (speaking) square.classList.add("speaking");
+		square.append(
+			el("span", "conversation-member-initials", initials(member.name)),
+			el("span", "conversation-member-name", member.name),
+		);
+		members.append(square);
+	}
+	overlay.append(members);
+	const actions = el("div", "conversation-actions");
+	const add = el("button", "primary conversation-add-player", "Add player");
+	add.type = "button";
+	add.dataset.testid = "conversation-add-player";
+	add.addEventListener("click", () => {
+		conversationAddMenuOpen = !conversationAddMenuOpen;
+		renderJoinedView();
+	});
+	const leave = el(
+		"button",
+		"secondary conversation-leave",
+		"Leave (Backspace)",
+	);
+	leave.type = "button";
+	leave.dataset.testid = "conversation-leave";
+	leave.addEventListener("click", () => {
+		conversationAddMenuOpen = false;
+		sendChat("leave", {});
+	});
+	actions.append(add, leave);
+	overlay.append(actions);
+	if (conversationAddMenuOpen) {
+		const menu = el("div", "conversation-add-menu");
+		menu.dataset.testid = "conversation-add-menu";
+		const memberNames = new Set(
+			conversation.members.map((member) => member.name.toLowerCase()),
+		);
+		for (const option of state.participants.filter(
+			(participant) =>
+				participant.role === "player" &&
+				!memberNames.has(participant.name.toLowerCase()),
+		)) {
+			const button = el(
+				"button",
+				"conversation-add-option",
+				option.name,
+			);
+			button.type = "button";
+			button.dataset.testid = "conversation-add-option";
+			button.dataset.name = option.name;
+			button.addEventListener("click", () => {
+				conversationAddMenuOpen = false;
+				sendChat("request", { toName: option.name });
+				renderJoinedView();
+			});
+			menu.append(button);
+		}
+		overlay.append(menu);
+	}
+	return overlay;
 }
 
 function renderCharacterReference(state: PublicTableState): HTMLElement {
@@ -1637,6 +1920,23 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		close();
 		renderJoinedView();
 	};
+	if (current?.role === "player") {
+		const target = current.state.participants.find(
+			(participant) =>
+				participant.role === "player" &&
+				participant.seatNumber === seatNumber,
+		);
+		if (target) {
+			menu.append(
+				item("Request private chat", "menu-request-chat", false, () => {
+					sendChat("request", { toName: target.name });
+					close();
+					renderJoinedView();
+				}),
+			);
+		}
+		return menu;
+	}
 	menu.append(
 		item("Wake", "menu-wake", true, () => {}),
 		item("Change character", "menu-change-character", false, () => {
@@ -2899,6 +3199,9 @@ function renderJoinedView(): void {
 	const relayedPeerIds = audioSnapshot?.relayedPeerIds ?? [];
 	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
 	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
+	const currentConversation =
+		state.conversations?.find((conversation) => conversation.current) ?? null;
+	if (!currentConversation) conversationAddMenuOpen = false;
 	const relayedBadge = (): HTMLElement => {
 		const badge = el("span", "relayed-badge", "Relayed");
 		badge.dataset.testid = "relayed-badge";
@@ -3111,6 +3414,12 @@ function renderJoinedView(): void {
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
+			} else if (me.role === "player" && occupant.name !== me.name) {
+				tile.addEventListener("click", () => {
+					seatMenuSeat =
+						seatMenuSeat === seatNumber ? null : seatNumber;
+					renderJoinedView();
+				});
 			}
 			const isMine = occupant.name === me.name && me.role === "player";
 			if (isMine) {
@@ -3150,6 +3459,71 @@ function renderJoinedView(): void {
 				(isMine && relayedPeerIds.length > 0)
 			) {
 				tile.append(relayedBadge());
+			}
+			if (chatIconsOpen && me.role !== "spectator") {
+				const showBubble = me.role === "storyteller" ? true : !isMine;
+				let adjacent = false;
+				if (
+					me.role === "player" &&
+					me.seatNumber !== null &&
+					occupant.seatNumber !== null
+				) {
+					const diff = Math.abs(me.seatNumber - occupant.seatNumber);
+					adjacent = diff === 1 || diff === state.seatCount - 1;
+				}
+				const showEnvelope =
+					me.role === "storyteller" ? true : adjacent;
+				const addIcon = (
+					testid: string,
+					label: string,
+					className: string,
+					onClick: () => void,
+				) => {
+					const tag = tile instanceof HTMLButtonElement ? "span" : "button";
+					const icon = el(tag, `seat-chat-icon ${className}`, label);
+					if (icon instanceof HTMLButtonElement) {
+						icon.type = "button";
+					} else {
+						icon.setAttribute("role", "button");
+						icon.tabIndex = 0;
+					}
+					icon.dataset.testid = testid;
+					icon.setAttribute("aria-label", label);
+					icon.addEventListener("click", (event) => {
+						event.stopPropagation();
+						event.preventDefault();
+						onClick();
+					});
+					tile.append(icon);
+				};
+				if (showBubble) {
+					addIcon(
+						"chat-bubble",
+						"Chat",
+						"chat-bubble",
+						() => {
+							sendChat("request", { toName: occupant.name });
+							chatIconsOpen = false;
+							renderJoinedView();
+						},
+					);
+				}
+				if (showEnvelope) {
+					addIcon(
+						"whisper-envelope",
+						"Whisper",
+						"whisper-envelope",
+						() => {
+							chatIconsOpen = false;
+							whisperComposer = { name: occupant.name };
+							if (isPhoneViewport()) {
+								sheetOpen = true;
+								voiceTab = "text";
+							}
+							renderJoinedView();
+						},
+					);
+				}
 			}
 			seat.append(tile);
 		} else {
@@ -3209,6 +3583,17 @@ function renderJoinedView(): void {
 		}
 		board.append(seat);
 		seatElements.push(seat);
+	}
+	if (currentConversation) {
+		board.append(
+			renderConversationOverlay(
+				currentConversation,
+				state,
+				me,
+				selfSpeaking,
+				speakingPeerIds,
+			),
+		);
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
@@ -3275,6 +3660,9 @@ function renderJoinedView(): void {
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
 	if (usersOpen) view.append(renderUsersOverlay(state));
+	if (whisperComposer) {
+		view.append(renderWhisperComposer(whisperComposer.name));
+	}
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
@@ -3334,7 +3722,7 @@ function renderJoinedView(): void {
 	table.append(view);
 	layoutSeats(board, seatElements);
 	if (
-		me.role === "storyteller" &&
+		(me.role === "storyteller" || me.role === "player") &&
 		seatMenuSeat !== null &&
 		seatElements[seatMenuSeat - 1]
 	) {
@@ -3369,6 +3757,12 @@ function renderJoinedView(): void {
 		if (next && !(next instanceof HTMLButtonElement && next.disabled)) {
 			next.focus({ preventScroll: true });
 		}
+	}
+	if (whisperComposer) {
+		const field = table.querySelector<HTMLInputElement>(
+			'[data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
+		);
+		field?.focus();
 	}
 }
 
@@ -3516,6 +3910,18 @@ function closeOpenPopup(): boolean {
 		reminderPickerSeat = null;
 		closed = true;
 	}
+	if (whisperComposer) {
+		whisperComposer = null;
+		closed = true;
+	}
+	if (conversationAddMenuOpen) {
+		conversationAddMenuOpen = false;
+		closed = true;
+	}
+	if (chatIconsOpen) {
+		chatIconsOpen = false;
+		closed = true;
+	}
 	return closed;
 }
 
@@ -3524,10 +3930,62 @@ function handleKeymapAction(
 	event: KeyboardEvent,
 ): void {
 	if (!current) return;
+	const acceptWaitingRequest = (index: number): boolean => {
+		const incoming = (current?.state.requests ?? []).filter(
+			(request) => request.direction === "incoming",
+		);
+		const request = incoming[index];
+		if (!request) return false;
+		sendChat("accept", { requestId: request.id });
+		return true;
+	};
 	switch (action) {
+		case "open-chat":
+			if (current.role === "spectator") return;
+			event.preventDefault();
+			chatIconsOpen = !chatIconsOpen;
+			if (chatIconsOpen) whisperComposer = null;
+			renderJoinedView();
+			return;
+		case "accept-request-1":
+			event.preventDefault();
+			acceptWaitingRequest(0);
+			return;
+		case "accept-request-2":
+			event.preventDefault();
+			acceptWaitingRequest(1);
+			return;
+		case "accept-request-3":
+			event.preventDefault();
+			acceptWaitingRequest(2);
+			return;
+		case "leave-chat": {
+			event.preventDefault();
+			if (
+				current.state.conversations?.some(
+					(conversation) => conversation.current === true,
+				)
+			) {
+				sendChat("leave", {});
+			}
+			return;
+		}
+		case "show-square": {
+			const inConversation =
+				current.state.conversations?.some(
+					(conversation) => conversation.current === true,
+				) ?? false;
+			if (inConversation) {
+				sendChat("leave", {});
+			} else {
+				sendRoom("square");
+			}
+			return;
+		}
 		case "gather-players":
 			if (current.role !== "storyteller") return;
 			event.preventDefault();
+			if (acceptWaitingRequest(0)) return;
 			setupStep = "seats";
 			renderJoinedView();
 			return;
@@ -3539,12 +3997,20 @@ function handleKeymapAction(
 			return;
 		case "select-edition":
 			if (current.role !== "storyteller") return;
+			if (acceptWaitingRequest(1)) {
+				event.preventDefault();
+				return;
+			}
 			event.preventDefault();
 			setupStep = "edition";
 			renderJoinedView();
 			return;
 		case "read-rules":
 			if (current.role !== "storyteller") return;
+			if (acceptWaitingRequest(2)) {
+				event.preventDefault();
+				return;
+			}
 			event.preventDefault();
 			setupStep = "rules";
 			renderJoinedView();
@@ -3635,6 +4101,7 @@ function handleKeymapAction(
 async function boot(): Promise<void> {
 	document.getElementById("app")?.append(table);
 	startDiagnosticsView();
+	window.setInterval(updateRequestCountdowns, 250);
 	document.addEventListener("keydown", (event) => {
 		if (!current) return;
 		const binding = bindingForEvent(event, current.role);

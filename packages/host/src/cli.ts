@@ -274,8 +274,85 @@ type ConnectedPeerInfo = {
 	token: string;
 };
 const peerInfo = new Map<string, ConnectedPeerInfo>();
+
+type ChatParticipant = {
+	seatId: string;
+	name: string;
+	role: TokenRole;
+	seatNumber: number | null;
+};
+type ChatConversation = {
+	id: string;
+	members: string[];
+	listeners: Set<string>;
+};
+type ChatRequest = {
+	id: string;
+	from: string;
+	to: string;
+	fromName: string;
+	toName: string;
+	expiresAt: number;
+	timer: NodeJS.Timeout;
+};
+type ChatMemberView = { name: string; role: TokenRole; seatNumber: number | null };
+type ChatConversationView = {
+	id: string;
+	members: ChatMemberView[];
+	current: boolean;
+	listening?: boolean;
+};
+type ChatRequestView = {
+	id: string;
+	direction: "incoming" | "outgoing";
+	name: string;
+	expiresAt: number;
+};
+type EnrichedTableView = ProjectedTableView & {
+	conversations: ChatConversationView[];
+	requests: ChatRequestView[];
+};
+
+const knownParticipants = new Map<string, ChatParticipant>();
+const conversations = new Map<string, ChatConversation>();
+let chatRequests: ChatRequest[] = [];
+let chatSeq = 0;
+const nextChatId = (prefix: string): string => {
+	chatSeq += 1;
+	return `${prefix}-${chatSeq}`;
+};
+const rememberParticipant = (participant: {
+	seatId: string;
+	name: string;
+	role: TokenRole;
+	seatNumber: number | null;
+}): void => {
+	knownParticipants.set(participant.seatId, {
+		seatId: participant.seatId,
+		name: participant.name,
+		role: participant.role,
+		seatNumber: participant.seatNumber,
+	});
+};
 const roomOf = (peerId: string): string =>
 	peerInfo.get(peerId)?.room ?? "square";
+const sessionOfPeer = (peerId: string) => {
+	const info = peerInfo.get(peerId);
+	if (!info) return null;
+	return table.verifySession(info.token);
+};
+const conversationOfSeat = (seatId: string): ChatConversation | null => {
+	for (const conversation of conversations.values()) {
+		if (conversation.members.includes(seatId)) return conversation;
+	}
+	return null;
+};
+const listeningConversationOf = (seatId: string): ChatConversation | null => {
+	for (const conversation of conversations.values()) {
+		if (conversation.listeners.has(seatId)) return conversation;
+	}
+	return null;
+};
 const audibleOf = (peerId: string): boolean => {
 	const info = peerInfo.get(peerId);
 	if (!info) return false;
@@ -286,10 +363,25 @@ const audibleOf = (peerId: string): boolean => {
 	);
 };
 const applyCommsPolicy = (): void => {
-	signalingHub.setPolicy(
-		(listener, speaker) =>
-			roomOf(listener) === roomOf(speaker) && audibleOf(speaker),
-	);
+	signalingHub.setPolicy((listener, speaker) => {
+		if (!audibleOf(speaker)) return false;
+		const listenerSession = sessionOfPeer(listener);
+		const speakerSession = sessionOfPeer(speaker);
+		if (!listenerSession || !speakerSession) return false;
+		const speakerConversation = conversationOfSeat(speakerSession.seatId);
+		if (listenerSession.role === "spectator") {
+			const listening = listeningConversationOf(listenerSession.seatId);
+			if (listening) return speakerConversation?.id === listening.id;
+			if (speakerConversation) return false;
+			return roomOf(listener) === roomOf(speaker);
+		}
+		const listenerConversation = conversationOfSeat(listenerSession.seatId);
+		if (listenerConversation) {
+			return speakerConversation?.id === listenerConversation.id;
+		}
+		if (speakerConversation) return false;
+		return roomOf(listener) === roomOf(speaker);
+	});
 };
 const registerBlockedPairs = (peerId: string, name: string): void => {
 	for (const [a, b] of testFailPairs) {
@@ -343,7 +435,9 @@ function publicTableState() {
 function tableViewFor(token: string) {
 	const view = table.viewFor(token);
 	if (!view) return null;
-	const enriched: ProjectedTableView = {
+	const session = table.verifySession(token);
+	if (session) rememberParticipant(session);
+	const enriched: EnrichedTableView = {
 		...view,
 		participants: view.participants.map((participant) => {
 			const connected = [...peerInfo.values()].reverse().find(
@@ -354,11 +448,93 @@ function tableViewFor(token: string) {
 				? { ...participant, peerId: connected.peerId, room: connected.room }
 				: participant;
 		}),
+		conversations: [...conversations.values()].map((conversation) => ({
+			id: conversation.id,
+			members: conversation.members
+				.map((seatId) => knownParticipants.get(seatId))
+				.filter(
+					(member): member is ChatParticipant =>
+						Boolean(member) && member?.role !== "spectator",
+				)
+				.map((member) => ({
+					name: member.name,
+					role: member.role,
+					seatNumber: member.seatNumber,
+				})),
+			current: session ? conversation.members.includes(session.seatId) : false,
+			...(session &&
+			session.role === "spectator" &&
+			conversation.listeners.has(session.seatId)
+				? { listening: true }
+				: {}),
+		})),
+		requests: session
+			? chatRequests
+					.filter(
+						(request) =>
+							request.from === session.seatId ||
+							request.to === session.seatId,
+					)
+					.map((request) => ({
+						id: request.id,
+						direction:
+							request.from === session.seatId
+								? ("outgoing" as const)
+								: ("incoming" as const),
+						name:
+							request.from === session.seatId
+								? request.toName
+								: request.fromName,
+						expiresAt: request.expiresAt,
+					}))
+			: [],
 	};
 	return withJoinUrl(enriched);
 }
 
+function cleanupChatForSeat(seatId: string): void {
+	removeRequestsWhere(
+		(request) => request.from === seatId || request.to === seatId,
+	);
+	for (const conversation of [...conversations.values()]) {
+		conversation.listeners.delete(seatId);
+		if (!conversation.members.includes(seatId)) continue;
+		conversation.members = conversation.members.filter(
+			(member) => member !== seatId,
+		);
+		if (conversation.members.length <= 1) {
+			deleteConversation(conversation.id);
+		}
+	}
+}
+
+function pruneMissingParticipants(): boolean {
+	const present = new Set(
+		table
+			.publicState()
+			.participants.map(
+				(participant) => `${participant.role}:${participant.name.toLowerCase()}`,
+			),
+	);
+	let changed = false;
+	for (const participant of [...knownParticipants.values()]) {
+		if (participant.role === "spectator") continue;
+		if (
+			present.has(
+				`${participant.role}:${participant.name.toLowerCase()}`,
+			)
+		) {
+			continue;
+		}
+		knownParticipants.delete(participant.seatId);
+		cleanupChatForSeat(participant.seatId);
+		changed = true;
+	}
+	return changed;
+}
+
 function broadcast(exclude?: SocketClient): void {
+	if (pruneMissingParticipants()) applyCommsPolicy();
 	seq += 1;
 	for (const client of [...clients]) {
 		if (client === exclude) continue;
@@ -370,6 +546,177 @@ function broadcast(exclude?: SocketClient): void {
 		}
 		client.ws.send(JSON.stringify({ type: "event", seq, view }));
 	}
+}
+
+function removeRequestsWhere(
+	predicate: (request: ChatRequest) => boolean,
+): void {
+	const removed = chatRequests.filter(predicate);
+	if (removed.length === 0) return;
+	for (const request of removed) clearTimeout(request.timer);
+	chatRequests = chatRequests.filter((request) => !removed.includes(request));
+}
+
+function deleteConversation(conversationId: string): void {
+	conversations.delete(conversationId);
+}
+
+function moveMemberToConversation(
+	conversation: ChatConversation,
+	seatId: string,
+): void {
+	for (const other of [...conversations.values()]) {
+		if (other.id === conversation.id) continue;
+		if (!other.members.includes(seatId)) continue;
+		other.members = other.members.filter((member) => member !== seatId);
+		if (other.members.length <= 1) deleteConversation(other.id);
+	}
+	if (!conversation.members.includes(seatId)) {
+		conversation.members.push(seatId);
+	}
+}
+
+function findChatParticipant(name: string): ChatParticipant | null {
+	const lowered = name.toLowerCase();
+	for (const participant of knownParticipants.values()) {
+		if (
+			participant.role !== "spectator" &&
+			participant.name.toLowerCase() === lowered
+		) {
+			return participant;
+		}
+	}
+	return null;
+}
+
+function createChatRequest(fromSeatId: string, toSeatId: string): void {
+	const from = knownParticipants.get(fromSeatId);
+	const to = knownParticipants.get(toSeatId);
+	if (!from || !to || fromSeatId === toSeatId) return;
+	if (from.role === "spectator" || to.role === "spectator") return;
+	const id = nextChatId("req");
+	const expiresAt = Date.now() + 10_000;
+	const timer = setTimeout(() => {
+		removeRequestsWhere((request) => request.id === id);
+		broadcast();
+	}, 10_000);
+	timer.unref?.();
+	chatRequests.push({
+		id,
+		from: fromSeatId,
+		to: toSeatId,
+		fromName: from.name,
+		toName: to.name,
+		expiresAt,
+		timer,
+	});
+}
+
+function acceptChatRequest(request: ChatRequest): void {
+	const requesterConversation = conversationOfSeat(request.from);
+	const targetConversation = conversationOfSeat(request.to);
+	const conversation =
+		requesterConversation ??
+		targetConversation ?? {
+			id: nextChatId("conv"),
+			members: [],
+			listeners: new Set<string>(),
+		};
+	if (!conversations.has(conversation.id)) {
+		conversations.set(conversation.id, conversation);
+	}
+	removeRequestsWhere(
+		(candidate) =>
+			candidate.id === request.id ||
+			candidate.to === request.to ||
+			candidate.from === request.to ||
+			candidate.from === request.from,
+	);
+	moveMemberToConversation(conversation, request.from);
+	moveMemberToConversation(conversation, request.to);
+}
+
+function leaveCurrentConversation(seatId: string): boolean {
+	const conversation = conversationOfSeat(seatId);
+	if (!conversation) return false;
+	conversation.members = conversation.members.filter(
+		(member) => member !== seatId,
+	);
+	removeRequestsWhere((request) => request.from === seatId);
+	if (conversation.members.length <= 1) {
+		deleteConversation(conversation.id);
+	}
+	return true;
+}
+
+function listenToConversation(seatId: string, conversationId: string): boolean {
+	const conversation = conversations.get(conversationId);
+	if (!conversation) return false;
+	for (const other of conversations.values()) other.listeners.delete(seatId);
+	conversation.listeners.add(seatId);
+	return true;
+}
+
+function joinConversation(seatId: string, conversationId: string): boolean {
+	const conversation = conversations.get(conversationId);
+	if (!conversation) return false;
+	moveMemberToConversation(conversation, seatId);
+	return true;
+}
+
+function clearChatState(): void {
+	for (const request of chatRequests) clearTimeout(request.timer);
+	chatRequests = [];
+	conversations.clear();
+}
+
+function handleChatMessage(
+	seatId: string,
+	record: Record<string, unknown>,
+): boolean {
+	const participant = knownParticipants.get(seatId);
+	if (!participant) return false;
+	const action = typeof record.action === "string" ? record.action : "";
+	if (participant.role === "spectator") {
+		if (action === "listen" && typeof record.conversationId === "string") {
+			return listenToConversation(seatId, record.conversationId);
+		}
+		return false;
+	}
+	if (action === "request") {
+		const toName = typeof record.toName === "string" ? record.toName : "";
+		const target = findChatParticipant(toName);
+		if (!target) return false;
+		createChatRequest(seatId, target.seatId);
+		return true;
+	}
+	if (action === "cancel" || action === "decline" || action === "accept") {
+		const requestId =
+			typeof record.requestId === "string" ? record.requestId : "";
+		const request = chatRequests.find((candidate) => candidate.id === requestId);
+		if (!request) return false;
+		if (action === "cancel") {
+			if (request.from !== seatId) return false;
+			removeRequestsWhere((candidate) => candidate.id === request.id);
+			return true;
+		}
+		if (request.to !== seatId) return false;
+		if (action === "decline") {
+			removeRequestsWhere((candidate) => candidate.id === request.id);
+			return true;
+		}
+		acceptChatRequest(request);
+		return true;
+	}
+	if (action === "leave") return leaveCurrentConversation(seatId);
+	if (
+		action === "join" &&
+		participant.role === "storyteller" &&
+		typeof record.conversationId === "string"
+	) {
+		return joinConversation(seatId, record.conversationId);
+	}
+	return false;
 }
 
 function notifyTunnelUpdate(tunnels: TunnelAddresses): void {
@@ -1053,6 +1400,7 @@ async function handler(
 					sendJson(res, status, { error: result.code, message: result.message });
 					return;
 				}
+				rememberParticipant(result.participant);
 				broadcast();
 				sendJson(res, 200, {
 					token: result.token,
@@ -1173,6 +1521,7 @@ async function handler(
 					return;
 				}
 				const p = result.participant;
+				if (p) rememberParticipant(p);
 				applyCommsPolicy();
 				broadcast();
 				sendJson(res, 200, {
@@ -1390,8 +1739,18 @@ server.on("upgrade", (req, socket, head) => {
 			const stalePeerId = peerId;
 			peerId = null;
 			const removePeer = () => {
+				const staleInfo = peerInfo.get(stalePeerId);
 				peerInfo.delete(stalePeerId);
 				signalingHub.removePeer(stalePeerId);
+				if (
+					staleInfo &&
+					![...peerInfo.values()].some(
+						(peer) => peer.token === staleInfo.token,
+					)
+				) {
+					const session = table.verifySession(staleInfo.token);
+					if (session) cleanupChatForSeat(session.seatId);
+				}
 				applyCommsPolicy();
 				broadcast();
 			};
@@ -1428,6 +1787,7 @@ server.on("upgrade", (req, socket, head) => {
 				ws.close(4401);
 				return;
 			}
+			rememberParticipant(session);
 			if (ws.isClosed()) return;
 			clearTimeout(authTimer);
 			authed = true;
@@ -1512,9 +1872,27 @@ server.on("upgrade", (req, socket, head) => {
 				};
 			}
 			ws.send(JSON.stringify(ack));
+			if (result.participant) rememberParticipant(result.participant);
+			if (
+				record.command === "phase.set" &&
+				payload.phase === "night"
+			) {
+				clearChatState();
+			}
 			if (!result.replayed) {
 				applyCommsPolicy();
 				broadcast();
+			}
+			return;
+		}
+		if (record.type === "chat" && peerId && client) {
+			const session = table.verifySession(client.token);
+			if (session) {
+				rememberParticipant(session);
+				if (handleChatMessage(session.seatId, record)) {
+					applyCommsPolicy();
+					broadcast();
+				}
 			}
 			return;
 		}

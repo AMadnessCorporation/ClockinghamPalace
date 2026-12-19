@@ -578,6 +578,196 @@
 				background: rgba(6, 4, 12, 0.72);
 				pointer-events: none;
 			}
+			.request-card {
+				display: flex;
+				flex-direction: column;
+				gap: 5px;
+				padding: 8px 10px;
+				border-radius: 8px;
+				background: #172033;
+				border: 1px solid #2f3f60;
+			}
+			.request-card strong {
+				font-size: 12.5px;
+				color: #efe8f7;
+			}
+			.request-meta {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				font-size: 11.5px;
+				color: #cbbfe0;
+			}
+			.request-progress {
+				height: 3px;
+				border-radius: 999px;
+				background: #f0b45a;
+			}
+			.request-actions {
+				display: flex;
+				gap: 8px;
+			}
+			.request-actions button {
+				flex: 1 1 0;
+				min-height: 44px;
+				padding: 0.35rem 0.75rem;
+				font-size: 12.5px;
+			}
+			.conversation-row {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				min-height: 44px;
+				padding: 6px 10px;
+				background: transparent;
+				border: 1px solid #241a35;
+				border-radius: 8px;
+				color: #efe8f7;
+				font-size: 13px;
+				font-weight: 500;
+				text-align: left;
+			}
+			.conversation-row[data-current="true"] {
+				border-color: #6ea8ff;
+				background: rgba(110, 168, 255, 0.12);
+			}
+			.conversation-row[data-listening="true"] {
+				border-color: #f0b45a;
+			}
+			.conversation-current-label {
+				margin-left: auto;
+				font-size: 10px;
+				font-weight: 600;
+				color: #6ea8ff;
+				white-space: nowrap;
+			}
+			.conversation-overlay {
+				position: absolute;
+				inset: 0;
+				z-index: 10;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 16px;
+				padding: 16px;
+				background: rgba(12, 8, 20, 0.78);
+				overflow: auto;
+			}
+			.conversation-members {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: center;
+				gap: clamp(14px, 2vw, 24px);
+				max-width: 100%;
+			}
+			.conversation-members.layout-3,
+			.conversation-members.layout-4 {
+				display: grid;
+				grid-template-columns: repeat(2, auto);
+				justify-items: center;
+				align-items: center;
+			}
+			.conversation-members.layout-3 > :first-child {
+				grid-column: 1 / -1;
+			}
+			.conversation-member {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 4px;
+				width: clamp(96px, 20vw, 160px);
+				height: clamp(96px, 20vw, 160px);
+				min-width: 44px;
+				min-height: 44px;
+				padding: 8px;
+				overflow: hidden;
+				border-radius: 16px;
+				border: 2px solid #3a2c52;
+				background: #1b1330;
+				color: #efe8f7;
+			}
+			.conversation-member.speaking {
+				border-color: #f0b45a;
+			}
+			.conversation-member-initials {
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-weight: 700;
+				font-size: 32px;
+			}
+			.conversation-member-name {
+				font-size: 13px;
+				text-align: center;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				max-width: 100%;
+			}
+			.conversation-actions {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: center;
+				gap: 10px;
+			}
+			.conversation-add-menu {
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				padding: 6px;
+				border-radius: 10px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+			}
+			.conversation-add-option {
+				min-height: 36px;
+				padding: 4px 10px;
+				background: transparent;
+				border: 1px solid transparent;
+				color: #efe8f7;
+				text-align: left;
+			}
+			.seat-chat-icon {
+				position: absolute;
+				right: 2px;
+				z-index: 8;
+				min-width: 22px;
+				min-height: 22px;
+				padding: 1px 4px;
+				border-radius: 6px;
+				border: 1px solid #3a2c52;
+				background: #241a35;
+				color: #efe8f7;
+				font-size: 8.5px;
+				line-height: 1.1;
+				cursor: pointer;
+			}
+			.seat-chat-icon.chat-bubble {
+				top: 2px;
+			}
+			.seat-chat-icon.whisper-envelope {
+				bottom: 2px;
+			}
+			.whisper-composer {
+				position: fixed;
+				right: 16px;
+				bottom: 16px;
+				z-index: 80;
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+				padding: 10px;
+				border-radius: 10px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+			}
+			.whisper-composer label {
+				font-size: 12px;
+				color: #cbbfe0;
+			}
 			.seat-menu {
 				position: fixed;
 				z-index: 70;
@@ -1853,6 +2043,16 @@
 				}
 				.table-view.sheet-open .voice-panel {
 					display: flex;
+				}
+				.conversation-member {
+					width: clamp(88px, 26vw, 120px);
+					height: clamp(88px, 26vw, 120px);
+				}
+				.conversation-member-initials {
+					font-size: 26px;
+				}
+				.conversation-member-name {
+					font-size: 12px;
 				}
 				.right-panel {
 					position: fixed;
