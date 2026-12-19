@@ -856,4 +856,118 @@ test.describe("M1i.1 UI fixes", () => {
 			await host.stop();
 		}
 	});
+
+	test("night card buttons never break a word, widening the grid or shrinking the label instead, at desktop and phone widths", async ({
+		browser,
+	}) => {
+		for (const viewport of [DESKTOP, PHONE]) {
+			const host = await startHost({ name: "Thornfield", seats: 5 });
+			let context: BrowserContext | null = null;
+			try {
+				for (const [name, seatNumber] of [
+					["Ines", 1],
+					["Teo", 2],
+					["Juno", 3],
+					["Bram", 4],
+					["Odile", 5],
+				] as const) {
+					const token = await apiJoin(host, { name, role: "player" });
+					await apiClaim(host, token, seatNumber);
+				}
+				const st = await joinStoryteller(browser, host, "Rae", viewport);
+				context = st.context;
+				const page = st.page;
+				await page.keyboard.press("n");
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
+				await clickSeatTile(page, 1);
+				const seatMenu = page.getByTestId("seat-menu");
+				await expect(seatMenu).toBeVisible();
+				await seatMenu.getByTestId("menu-wake").click();
+				await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+				await seatLocator(page, 1).getByTestId("awake-eye").click();
+				const card = page.getByTestId("night-card");
+				await expect(card).toBeVisible();
+
+				const results = await card.evaluate((element) => {
+					const buttons = Array.from(
+						element.querySelectorAll<HTMLElement>(
+							'[data-testid="night-icon"], [data-testid="night-card-heading"]',
+						),
+					);
+					return buttons.map((button) => {
+						const style = window.getComputedStyle(button);
+						const words: Array<{
+							word: string;
+							rects: Array<{ top: number; left: number }>;
+						}> = [];
+						for (const node of Array.from(button.childNodes)) {
+							if (node.nodeType !== Node.TEXT_NODE) continue;
+							const text = node.textContent ?? "";
+							for (const match of text.matchAll(/\S+/g)) {
+								const range = document.createRange();
+								range.setStart(node, match.index ?? 0);
+								range.setEnd(node, (match.index ?? 0) + match[0].length);
+								words.push({
+									word: match[0],
+									rects: Array.from(range.getClientRects()).map((rect) => ({
+										top: rect.top,
+										left: rect.left,
+									})),
+								});
+							}
+						}
+						return {
+							testid: button.dataset.testid,
+							icon: button.dataset.icon ?? button.dataset.heading ?? "",
+							text: (button.textContent ?? "").trim(),
+							wordBreak: style.wordBreak,
+							overflowWrap: style.overflowWrap,
+							clientWidth: button.clientWidth,
+							clientHeight: button.clientHeight,
+							scrollWidth: button.scrollWidth,
+							scrollHeight: button.scrollHeight,
+							words,
+						};
+					});
+				});
+				expect(results.length).toBeGreaterThan(15);
+				for (const result of results) {
+					expect(
+						["break-all", "break-word"],
+						`${result.icon} word-break ${result.wordBreak}`,
+					).not.toContain(result.wordBreak);
+					expect(
+						["anywhere", "break-word"],
+						`${result.icon} overflow-wrap ${result.overflowWrap}`,
+					).not.toContain(result.overflowWrap);
+					expect(
+						result.scrollWidth,
+						`${result.icon} horizontal fit`,
+					).toBeLessThanOrEqual(result.clientWidth + 1);
+					expect(
+						result.scrollHeight,
+						`${result.icon} vertical fit`,
+					).toBeLessThanOrEqual(result.clientHeight + 1);
+					for (const word of result.words) {
+						expect(word.rects.length, `${result.icon} "${word.word}" rects`)
+							.toBeGreaterThan(0);
+						const top = word.rects[0]?.top ?? 0;
+						for (const rect of word.rects) {
+							expect(
+								Math.abs(rect.top - top),
+								`${result.icon} breaks word "${word.word}" across lines`,
+							).toBeLessThanOrEqual(1);
+						}
+					}
+				}
+				expect(st.capture.errors).toEqual([]);
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
+		}
+	});
 });
