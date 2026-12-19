@@ -377,9 +377,6 @@ test.describe("M1e.1 pointing countdown", () => {
 				);
 			}
 
-			// Choices are locked while the countdown runs.
-			await clickSeatTile(ines.page, 5);
-			await clickSeatTile(priya.page, 4);
 			await expect(display).toHaveText("2", { timeout: 2000 });
 			await expect(display).toHaveText("1", { timeout: 2000 });
 			await expect(display).toHaveText("FREEZE", { timeout: 2000 });
@@ -426,8 +423,23 @@ test.describe("M1e.1 pointing countdown", () => {
 			);
 			await pointingPanel(st.page).getByTestId("pointing-countdown").click();
 			await expect(countdownDisplay(st.page)).toBeVisible();
+			const cancelEndsAt = Number(
+				await countdownDisplay(st.page).getAttribute("data-ends-at"),
+			);
+			// Choices can still change during 3, 2, 1, until FREEZE.
+			await clickSeatTile(ines.page, 5);
+			await expect(handAt(st.page, 1)).toHaveAttribute(
+				"data-target-seat",
+				"5",
+			);
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Juno",
+			);
 			await pointingPanel(st.page).getByTestId("pointing-close").click();
 			await expectPointingGone([st.page, ines.page, priya.page]);
+			expect(await st.page.evaluate(() => Date.now())).toBeLessThan(
+				cancelEndsAt,
+			);
 			await st.page.waitForTimeout(400);
 			await expect(st.page.getByTestId("pointing-chosen")).toHaveCount(0);
 			await expect(ines.page.getByTestId("pointing-chosen")).toHaveCount(0);
