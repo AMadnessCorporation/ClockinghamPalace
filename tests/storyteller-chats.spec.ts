@@ -522,7 +522,7 @@ test.describe("M1f.3 storyteller chats", () => {
 		try {
 			const ines = await joinPlayer(browser, host, "Ines", 1);
 			contexts.push(ines.context);
-			const teo = await joinPlayer(browser, host, "Teo", 3);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
 			contexts.push(teo.context);
 			const rae = await joinStoryteller(browser, host);
 			contexts.push(rae.context);
@@ -530,7 +530,7 @@ test.describe("M1f.3 storyteller chats", () => {
 			await ines.page.keyboard.press("Enter");
 			await expect(ines.page.getByTestId("chat-bubble")).toHaveCount(1);
 			await expect(ines.page.getByTestId("whisper-envelope")).toHaveCount(1);
-			const teoFromInes = seatLocator(ines.page, 3).getByTestId("seat-tile");
+			const teoFromInes = seatLocator(ines.page, 2).getByTestId("seat-tile");
 			await expect(teoFromInes.getByTestId("chat-bubble")).toBeVisible();
 			await expect(teoFromInes.getByTestId("whisper-envelope")).toBeVisible();
 			const inesFromInes = seatLocator(ines.page, 1).getByTestId("seat-tile");
@@ -549,14 +549,14 @@ test.describe("M1f.3 storyteller chats", () => {
 			const inesFromTeo = seatLocator(teo.page, 1).getByTestId("seat-tile");
 			await expect(inesFromTeo.getByTestId("chat-bubble")).toBeVisible();
 			await expect(inesFromTeo.getByTestId("whisper-envelope")).toBeVisible();
-			const teoFromTeo = seatLocator(teo.page, 3).getByTestId("seat-tile");
+			const teoFromTeo = seatLocator(teo.page, 2).getByTestId("seat-tile");
 			await expect(teoFromTeo.getByTestId("chat-bubble")).toHaveCount(0);
 			await expect(teoFromTeo.getByTestId("whisper-envelope")).toHaveCount(0);
 
 			await rae.page.keyboard.press("Enter");
 			await expect(rae.page.getByTestId("chat-bubble")).toHaveCount(2);
 			await expect(rae.page.getByTestId("whisper-envelope")).toHaveCount(2);
-			for (const seatNumber of [1, 3]) {
+			for (const seatNumber of [1, 2]) {
 				const tile = seatLocator(rae.page, seatNumber).getByTestId("seat-tile");
 				await expect(
 					tile.getByTestId("chat-bubble"),

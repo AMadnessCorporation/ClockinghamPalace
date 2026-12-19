@@ -130,6 +130,21 @@ type ChatRequestView = {
 	expiresAt: number;
 };
 
+type TextMessageView = {
+	id: string;
+	tab: string;
+	kind: string;
+	from: string;
+	to?: string;
+	text: string;
+	timestamp: number;
+};
+
+type TextView = {
+	tabs: string[];
+	messages: TextMessageView[];
+};
+
 type NominationView = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
@@ -184,6 +199,7 @@ type PublicTableState = {
 	conversations?: ChatConversationView[];
 	requests?: ChatRequestView[];
 	rooms?: string[];
+	text?: TextView;
 };
 
 type Session = PublicParticipant & { tableId: string; seatId: string };
@@ -492,7 +508,12 @@ let leaveConfirm = false;
 let pushToTalkTimer: number | null = null;
 let pushToTalkHeld = false;
 let chatIconsOpen = false;
-let whisperComposer: { name: string } | null = null;
+let activeTextTab: string | null = null;
+let textTabChosen = false;
+let textDraft = "";
+let focusTextInput = false;
+let textUnread: Record<string, number> = {};
+let seenTextMessageIds = new Set<string>();
 let conversationAddMenuOpen = false;
 let recallActive = false;
 let recallTimer: number | null = null;
@@ -739,6 +760,8 @@ function subscribe(tableId: string, token: string): void {
 					iceServers?: CommsIceServer[];
 					peers?: string[];
 					from?: string;
+					to?: string;
+					size?: unknown;
 					signal?: unknown;
 					allowedPeers?: string[];
 					sendPeers?: string[];
@@ -852,6 +875,15 @@ function subscribe(tableId: string, token: string): void {
 					}
 					return;
 				}
+				if (
+					message.type === "envelope" &&
+					typeof message.from === "string" &&
+					typeof message.to === "string" &&
+					typeof message.size === "number"
+				) {
+					spawnEnvelopeAnimation(message.from, message.to, message.size);
+					return;
+				}
 				if (message.type === "tunnel_update") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
 					if (tunnels) handleSocketTunnelUpdate(tunnels);
@@ -908,6 +940,7 @@ function subscribe(tableId: string, token: string): void {
 					reconnectAttempt = 0;
 					if (JSON.stringify(current.state) !== JSON.stringify(message.view)) {
 						current.state = message.view;
+						syncIncomingText(message.view.text);
 						renderJoinedView();
 					}
 				}
@@ -1001,7 +1034,14 @@ function startJoined(
 	shortcutsOpen = false;
 	leaveConfirm = false;
 	chatIconsOpen = false;
-	whisperComposer = null;
+	activeTextTab = null;
+	textTabChosen = false;
+	textDraft = "";
+	focusTextInput = false;
+	textUnread = {};
+	seenTextMessageIds = new Set(
+		(state.text?.messages ?? []).map((message) => message.id),
+	);
 	conversationAddMenuOpen = false;
 	recallActive = false;
 	if (recallTimer !== null) {
@@ -1399,6 +1439,136 @@ function sendChat(action: string, payload: Record<string, unknown> = {}): void {
 	}
 }
 
+function sendTextFrame(payload: Record<string, unknown>): void {
+	if (!current) return;
+	const frame = JSON.stringify({ type: "text", action: "send", ...payload });
+	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
+		socket.send(frame);
+	} else {
+		commandQueue.push(frame);
+	}
+}
+
+function syncIncomingText(nextText: TextView | undefined): void {
+	if (!current || !nextText) return;
+	for (const message of nextText.messages) {
+		if (seenTextMessageIds.has(message.id)) continue;
+		seenTextMessageIds.add(message.id);
+		if (message.from === current.name) continue;
+		if (message.tab !== activeTextTab) {
+			textUnread[message.tab] = (textUnread[message.tab] ?? 0) + 1;
+		}
+	}
+}
+
+function lastReceivedWhisperTab(
+	state: PublicTableState,
+	meName: string,
+): string | null {
+	const tabs = new Set(state.text?.tabs ?? []);
+	const messages = state.text?.messages ?? [];
+	for (let index = messages.length - 1; index >= 0; index -= 1) {
+		const message = messages[index];
+		if (
+			message.kind === "whisper" &&
+			message.from !== meName &&
+			tabs.has(message.tab)
+		) {
+			return message.tab;
+		}
+	}
+	return null;
+}
+
+function updateTextFades(): void {
+	const now = Date.now();
+	for (const row of document.querySelectorAll<HTMLElement>(
+		'[data-testid="text-message"][data-fade-timestamp]',
+	)) {
+		const timestamp = Number(row.dataset.fadeTimestamp);
+		if (!Number.isFinite(timestamp)) continue;
+		const age = now - timestamp;
+		if (age >= 120_000) {
+			row.remove();
+			continue;
+		}
+		row.dataset.faded = age >= 60_000 ? "true" : "false";
+	}
+}
+
+function spawnEnvelopeAnimation(
+	from: string,
+	to: string,
+	size: number,
+): void {
+	if (!current) return;
+	const seatOf = (name: string): number | null =>
+		current?.state.participants.find(
+			(participant) =>
+				participant.role === "player" &&
+				participant.name === name &&
+				participant.seatNumber !== null,
+		)?.seatNumber ?? null;
+	const fromSeat = seatOf(from);
+	const toSeat = seatOf(to);
+	if (fromSeat === null || toSeat === null) return;
+	const fromTile = document.querySelector<HTMLElement>(
+		`[data-testid="seat"][data-seat="${fromSeat}"] [data-testid="seat-tile"]`,
+	);
+	const toTile = document.querySelector<HTMLElement>(
+		`[data-testid="seat"][data-seat="${toSeat}"] [data-testid="seat-tile"]`,
+	);
+	if (!fromTile || !toTile) return;
+	const start = fromTile.getBoundingClientRect();
+	const end = toTile.getBoundingClientRect();
+	const startX = start.left + start.width / 2;
+	const startY = start.top + start.height / 2;
+	const dx = end.left + end.width / 2 - startX;
+	const dy = end.top + end.height / 2 - startY;
+	const reduced =
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+	const clamped = Math.max(0, Math.min(size, 180));
+	const count = reduced
+		? 1
+		: Math.max(1, Math.min(6, 1 + Math.floor(clamped / 30)));
+	const fontSize = reduced
+		? 10
+		: Math.max(12, Math.min(34, 12 + clamped * 0.12));
+	const duration = reduced
+		? 250
+		: Math.max(700, Math.min(1600, 700 + clamped * 6));
+	for (let index = 0; index < count; index += 1) {
+		const node = el("span", "flying-envelope", "✉");
+		node.dataset.testid = "flying-envelope";
+		node.setAttribute("aria-hidden", "true");
+		node.style.left = `${startX}px`;
+		node.style.top = `${startY}px`;
+		node.style.fontSize = `${Math.max(8, fontSize - (index % 2) * 2)}px`;
+		document.body.append(node);
+		const delay = reduced ? 0 : index * 70;
+		const offset = (index - (count - 1) / 2) * 8;
+		if (typeof node.animate === "function") {
+			const animation = node.animate(
+				[
+					{
+						transform:
+							"translate(-50%, -50%) translate(0, 0) scale(0.75)",
+						opacity: 0.9,
+					},
+					{
+						transform: `translate(-50%, -50%) translate(${dx}px, ${dy + offset}px) scale(1)`,
+						opacity: 0,
+					},
+				],
+				{ duration, delay, easing: "ease-in-out", fill: "both" },
+			);
+			animation.onfinish = () => node.remove();
+			animation.oncancel = () => node.remove();
+		}
+		window.setTimeout(() => node.remove(), duration + delay + 80);
+	}
+}
+
 function requestCountdownSeconds(expiresAt: number): number {
 	return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
 }
@@ -1520,7 +1690,8 @@ function renderConversationNodes(state: PublicTableState): HTMLElement[] {
 }
 
 function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
-	const panel = el("aside", "voice-panel");
+	const shell = el("aside", "voice-panel");
+	const panel = el("div", "voice-content");
 	panel.dataset.testid = "voice-panel";
 	const audioSnapshot = comms?.getSnapshot() ?? {
 		hasMic: false,
@@ -1639,35 +1810,161 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		rooms.append(roomRow(room, room));
 	}
 	panel.append(rooms);
+	panel.append(el("h3", "text-title", "Text"));
 
-	const text = el("div", "text-section");
-	text.append(el("h3", "text-title", "Text"));
-	text.append(
-		el(
-			"p",
-			"muted",
-			"Whispers go to a neighbour; everyone sees the envelope.",
-		),
-	);
-	const chips = el("div", "chips");
-	chips.append(el("span", "chip", "Public"));
-	text.append(chips);
-	panel.append(text);
+	shell.append(panel, renderTextPanel(state, me));
 
-	return panel;
+	return shell;
 }
 
-function renderWhisperComposer(name: string): HTMLElement {
-	const composer = el("div", "whisper-composer");
-	composer.dataset.testid = "whisper-composer";
-	composer.dataset.recipient = name;
-	const label = el("label", undefined, `Whisper to ${name}`);
-	const input = el("input", "whisper-input");
-	input.type = "text";
-	input.placeholder = `Message ${name}`;
-	input.setAttribute("aria-label", `Whisper to ${name}`);
-	composer.append(label, input);
-	return composer;
+function renderTextPanel(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement {
+	const panel = el("section", "text-section text-panel");
+	panel.dataset.testid = "text-panel";
+	const panelTitle = el("h3", "text-title text-panel-title", "Text");
+	panel.append(panelTitle);
+	const textState = state.text;
+	const tabs = textState?.tabs ?? [];
+	if (activeTextTab === null) {
+		const preferred =
+			me.role === "player"
+				? lastReceivedWhisperTab(state, me.name)
+				: null;
+		activeTextTab =
+			preferred ??
+			(tabs.includes("Public") ? "Public" : (tabs[0] ?? null));
+	}
+	const active = activeTextTab;
+	const tabRow = el("div", "text-tabs");
+	for (const name of tabs) {
+		const tab = el("button", "text-tab", name);
+		tab.type = "button";
+		tab.dataset.testid = "text-tab";
+		tab.dataset.tab = name;
+		if (name === active) tab.dataset.current = "true";
+		const unread = textUnread[name] ?? 0;
+		if (unread > 0) {
+			tab.dataset.unread = String(unread);
+			tab.append(el("span", "text-tab-unread", String(unread)));
+		}
+		tab.addEventListener("click", () => {
+			activeTextTab = name;
+			textTabChosen = true;
+			textDraft = "";
+			delete textUnread[name];
+			focusTextInput = true;
+			renderJoinedView();
+		});
+		tabRow.append(tab);
+	}
+	panel.append(tabRow);
+
+	const list = el("div", "text-messages");
+	const now = Date.now();
+	for (const message of textState?.messages ?? []) {
+		if (message.tab !== active) continue;
+		const playerFades =
+			me.role === "player" &&
+			(message.kind === "whisper" || message.kind === "thread");
+		let faded = false;
+		if (playerFades) {
+			const age = now - message.timestamp;
+			if (age >= 120_000) continue;
+			faded = age >= 60_000;
+		}
+		const row = el("div", "text-message");
+		row.dataset.testid = "text-message";
+		if (message.from === me.name) row.classList.add("own");
+		if (playerFades) {
+			row.dataset.faded = faded ? "true" : "false";
+			row.dataset.fadeTimestamp = String(message.timestamp);
+		}
+		if (active === "Whispers" && message.kind === "whisper") {
+			const from = el("span", "text-message-from");
+			from.append(
+				el("strong", undefined, message.from),
+				document.createTextNode(" → "),
+				el("strong", undefined, message.to ?? ""),
+			);
+			row.append(from);
+		} else if (message.kind === "thread" || message.kind === "whisper") {
+			const from = el("span", "text-message-from");
+			from.append(
+				el("strong", undefined, message.from),
+				document.createTextNode(": "),
+			);
+			row.append(from);
+		}
+		row.append(el("span", "text-message-text", message.text));
+		const time = el(
+			"span",
+			"text-message-time",
+			new Date(message.timestamp).toLocaleTimeString([], {
+				hour: "2-digit",
+				minute: "2-digit",
+			}),
+		);
+		time.dataset.testid = "text-message-time";
+		row.append(time);
+		list.append(row);
+	}
+	panel.append(list);
+
+	const standardTab =
+		active === null ||
+		active === "Table" ||
+		active === "Whispers" ||
+		(me.role === "spectator" && active === "Public");
+	if (!standardTab && active !== null) {
+		const recipient =
+			active === "Public" || active === "Spectators" ? null : active;
+		const composer = el("div", "whisper-composer");
+		composer.dataset.testid = "whisper-composer";
+		if (recipient !== null) composer.dataset.recipient = recipient;
+		const labelText =
+			recipient === null
+				? `Message ${active}`
+				: me.role === "storyteller"
+					? `Message ${recipient}`
+					: `Whisper to ${recipient}`;
+		const label = el("label", undefined, labelText);
+		const input = el("input", "whisper-input");
+		input.type = "text";
+		input.dataset.testid = "text-input";
+		input.placeholder = recipient ? `Message ${recipient}` : `Message ${active}`;
+		input.setAttribute("aria-label", labelText);
+		input.value = textDraft;
+		input.addEventListener("input", () => {
+			textDraft = input.value;
+		});
+		const send = el("button", "primary text-send", "Send");
+		send.type = "button";
+		send.dataset.testid = "text-send";
+		const submit = () => {
+			const value = input.value;
+			if (!value.trim() || activeTextTab === null) return;
+			if (activeTextTab === "Public") {
+				sendTextFrame({ channel: "public", text: value });
+			} else if (activeTextTab === "Spectators") {
+				sendTextFrame({ channel: "spectators", text: value });
+			} else {
+				sendTextFrame({ to: activeTextTab, text: value });
+			}
+			textDraft = "";
+			input.value = "";
+		};
+		send.addEventListener("click", submit);
+		input.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") return;
+			event.preventDefault();
+			submit();
+		});
+		composer.append(label, input, send);
+		panel.append(composer);
+	}
+	return panel;
 }
 
 function renderConversationOverlay(
@@ -2379,7 +2676,25 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			selectedReminderId = null;
 			renderJoinedView();
 		}),
-		item("Message", "menu-message", true, () => {}),
+		item("Message", "menu-message", false, () => {
+			const target = current?.state.participants.find(
+				(participant) =>
+					participant.role === "player" &&
+					participant.seatNumber === seatNumber,
+			);
+			if (!target) return;
+			close();
+			activeTextTab = target.name;
+			textTabChosen = true;
+			textDraft = "";
+			focusTextInput = true;
+			if (isPhoneViewport()) {
+				sheetOpen = true;
+				voiceTab = "text";
+				sidebarHidden = false;
+			}
+			renderJoinedView();
+		}),
 		item("Kill", "menu-kill", false, () => {
 			act("shroud.set", { seatNumber, shrouded: true, publish: true });
 		}),
@@ -5181,6 +5496,7 @@ function renderJoinedView(): void {
 	const view = el("div", "table-view");
 	if (sidebarHidden) view.classList.add("sidebar-hidden");
 	if (sheetOpen) view.classList.add("sheet-open");
+	if (sheetOpen && voiceTab === "text") view.classList.add("sheet-text");
 	if (setupOpen) view.classList.add("setup-view");
 	if (rightPanelOpen) view.classList.add("right-sheet-open");
 	if (
@@ -5527,20 +5843,32 @@ function renderJoinedView(): void {
 						renderJoinedView();
 					},
 				);
-				addIcon(
-					"whisper-envelope",
-					"Whisper",
-					"whisper-envelope",
-					() => {
-						chatIconsOpen = false;
-						whisperComposer = { name: occupant.name };
-						if (isPhoneViewport()) {
-							sheetOpen = true;
-							voiceTab = "text";
-						}
-						renderJoinedView();
-					},
-				);
+				const neighbour =
+					me.role === "storyteller" ||
+					(me.seatNumber !== null &&
+						(Math.abs(me.seatNumber - seatNumber) === 1 ||
+							(me.seatNumber === 1 && seatNumber === state.seatCount) ||
+							(me.seatNumber === state.seatCount && seatNumber === 1)));
+				if (neighbour) {
+					addIcon(
+						"whisper-envelope",
+						"Whisper",
+						"whisper-envelope",
+						() => {
+							chatIconsOpen = false;
+							activeTextTab = occupant.name;
+							textTabChosen = true;
+							textDraft = "";
+							focusTextInput = true;
+							if (isPhoneViewport()) {
+								sheetOpen = true;
+								voiceTab = "text";
+								sidebarHidden = false;
+							}
+							renderJoinedView();
+						},
+					);
+				}
 			}
 			if (seatData?.awake === true || seatData?.cardWaiting === true) {
 				const eye = el("span", "awake-eye", "👁");
@@ -5771,9 +6099,6 @@ function renderJoinedView(): void {
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
 	if (usersOpen) view.append(renderUsersOverlay(state));
-	if (whisperComposer) {
-		view.append(renderWhisperComposer(whisperComposer.name));
-	}
 
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
@@ -5808,6 +6133,13 @@ function renderJoinedView(): void {
 				voiceTab = "text";
 				rightPanelOpen = false;
 				sidebarHidden = false;
+				if (me.role === "player" && !textTabChosen) {
+					const preferred = lastReceivedWhisperTab(state, me.name);
+					if (preferred) {
+						activeTextTab = preferred;
+						delete textUnread[preferred];
+					}
+				}
 			} else if (label === "Characters") {
 				sheetOpen = false;
 				rightPanelOpen = true;
@@ -5832,6 +6164,21 @@ function renderJoinedView(): void {
 	if (recallActive) view.append(renderRecallIndicator());
 
 	table.append(view);
+	const currentTextTab = table.querySelector<HTMLElement>(
+		'[data-testid="text-panel"] [data-testid="text-tab"][data-current="true"]',
+	);
+	const tabStrip = currentTextTab?.parentElement;
+	if (currentTextTab && tabStrip) {
+		const stripRect = tabStrip.getBoundingClientRect();
+		const tabRect = currentTextTab.getBoundingClientRect();
+		tabStrip.scrollLeft = Math.max(
+			0,
+			tabStrip.scrollLeft +
+				tabRect.left -
+				stripRect.left -
+				(stripRect.width - tabRect.width) / 2,
+		);
+	}
 	layoutSeats(board, seatElements);
 	if (
 		(me.role === "storyteller" || me.role === "player") &&
@@ -5863,11 +6210,12 @@ function renderJoinedView(): void {
 			next.focus({ preventScroll: true });
 		}
 	}
-	if (whisperComposer) {
+	if (focusTextInput) {
 		const field = table.querySelector<HTMLInputElement>(
-			'[data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
+			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
 		);
 		field?.focus();
+		focusTextInput = false;
 	}
 }
 
@@ -5948,21 +6296,24 @@ function leaveSession(): void {
 }
 
 function firstVisibleTextField(): HTMLElement | null {
-	const fields = document.querySelectorAll<HTMLElement>(
+	const fields = [...document.querySelectorAll<HTMLElement>(
 		'input, textarea, [contenteditable]:not([contenteditable="false"])',
+	)].filter(
+		(field) =>
+			!(
+				(field instanceof HTMLInputElement && field.disabled) ||
+				(field instanceof HTMLTextAreaElement && field.disabled) ||
+				(field instanceof HTMLInputElement && field.type === "hidden") ||
+				field.getClientRects().length === 0
+			),
 	);
-	for (const field of fields) {
-		if (
-			(field instanceof HTMLInputElement && field.disabled) ||
-			(field instanceof HTMLTextAreaElement && field.disabled) ||
-			(field instanceof HTMLInputElement && field.type === "hidden") ||
-			field.getClientRects().length === 0
-		) {
-			continue;
-		}
-		return field;
-	}
-	return null;
+	return (
+		fields.find(
+			(field) => field.closest('[data-testid="text-panel"]') === null,
+		) ??
+		fields[0] ??
+		null
+	);
 }
 
 function closeOpenPopup(): boolean {
@@ -6037,8 +6388,8 @@ function closeOpenPopup(): boolean {
 		reminderPickerSeat = null;
 		closed = true;
 	}
-	if (whisperComposer) {
-		whisperComposer = null;
+	if (focusTextInput) {
+		focusTextInput = false;
 		closed = true;
 	}
 	if (conversationAddMenuOpen) {
@@ -6076,7 +6427,6 @@ function handleKeymapAction(
 			if (current.role === "spectator") return;
 			event.preventDefault();
 			chatIconsOpen = !chatIconsOpen;
-			if (chatIconsOpen) whisperComposer = null;
 			renderJoinedView();
 			return;
 		case "accept-request-1":
@@ -6268,6 +6618,7 @@ async function boot(): Promise<void> {
 		updateRequestCountdowns();
 		updateTimerDisplays();
 	}, 250);
+	window.setInterval(updateTextFades, 1000);
 	document.addEventListener("keydown", (event) => {
 		if (!current) return;
 		const binding = bindingForEvent(event, current.role);
