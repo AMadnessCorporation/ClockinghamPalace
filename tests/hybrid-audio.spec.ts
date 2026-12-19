@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { expectAudioRouteChips } from "./helpers/audio-route.js";
 import { root, startHost } from "./helpers/host.js";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
@@ -139,7 +140,7 @@ test.describe("M0.8a hybrid audio", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
-	test("two Chromium contexts with fake mics hear each other directly using free public STUN and show no relayed badge", async ({
+	test("two Chromium contexts with fake mics hear each other directly using free public STUN and show solid route chips", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Direct Bell", seats: 6 });
@@ -203,10 +204,11 @@ test.describe("M0.8a hybrid audio", () => {
 					urls.some((u) => /^stuns?:stun\.l\.google\.com/i.test(u)),
 				).toBe(true);
 				expect(urls.some((u) => /^turns?:/i.test(u))).toBe(false);
-
-				// Neither tile shows a relayed badge when direct
-				await expect(page.getByTestId("relayed-badge")).toHaveCount(0);
 			}
+
+			// Direct pairs show solid Users overlay chips; own chips have no marker.
+			await expectAudioRouteChips(pageA, { Ines: "own", Teo: "direct" });
+			await expectAudioRouteChips(pageB, { Teo: "own", Ines: "direct" });
 
 			expect(errors).toEqual([]);
 		} finally {
@@ -216,7 +218,7 @@ test.describe("M0.8a hybrid audio", () => {
 		}
 	});
 
-	test("test-only switch forces a chosen pair to relay with WebCodecs Opus DTX while other pairs stay direct and badges show on the right tiles", async ({
+	test("test-only switch forces a chosen pair to relay with WebCodecs Opus DTX while other pairs stay direct and host-route chips show for the right people", async ({
 		browser,
 	}) => {
 		test.setTimeout(45_000);
@@ -357,27 +359,23 @@ test.describe("M0.8a hybrid audio", () => {
 				).toBe(true);
 			}
 
-			// "Relayed" badge appears on BOTH tiles of the relayed pair (Seats 1 & 2) on Ines and Teo,
-			// NOT on Nora's tile (Seat 3), and NOT on any tile on Nora's screen
-			for (const page of [pageInes, pageTeo]) {
-				const seat1Badge = page
-					.locator('[data-testid="seat"][data-seat="1"]')
-					.getByTestId("relayed-badge");
-				const seat2Badge = page
-					.locator('[data-testid="seat"][data-seat="2"]')
-					.getByTestId("relayed-badge");
-				const seat3Badge = page
-					.locator('[data-testid="seat"][data-seat="3"]')
-					.getByTestId("relayed-badge");
-
-				await expect(seat1Badge).toBeVisible();
-				await expect(seat1Badge).toContainText(/relayed/i);
-				await expect(seat2Badge).toBeVisible();
-				await expect(seat2Badge).toContainText(/relayed/i);
-				await expect(seat3Badge).toHaveCount(0);
-			}
-
-			await expect(pageNora.getByTestId("relayed-badge")).toHaveCount(0);
+			// The relayed pair sees each other's Users overlay chip dashed with "Through the host";
+			// direct peers and every own chip stay solid and unmarked.
+			await expectAudioRouteChips(pageInes, {
+				Ines: "own",
+				Teo: "host",
+				Nora: "direct",
+			});
+			await expectAudioRouteChips(pageTeo, {
+				Teo: "own",
+				Ines: "host",
+				Nora: "direct",
+			});
+			await expectAudioRouteChips(pageNora, {
+				Nora: "own",
+				Ines: "direct",
+				Teo: "direct",
+			});
 
 			// Nora still has direct connections to both Ines and Teo
 			const finalNora = await readCommsDiagnostics(pageNora);
@@ -538,25 +536,23 @@ test.describe("M0.8a hybrid audio", () => {
 			expect(diagBram.peers.every((p) => p.packetsReceived === 0)).toBe(true);
 			expect(diagBram.peers.every((p) => p.bytesReceived === 0)).toBe(true);
 
-			// Bram is outside the room so Bram sees no relayed badge; Ines & Teo see badges only on Seats 1 & 2
-			await expect(pageBram.getByTestId("relayed-badge")).toHaveCount(0);
-			for (const page of [pageInes, pageTeo]) {
-				await expect(
-					page
-						.locator('[data-testid="seat"][data-seat="1"]')
-						.getByTestId("relayed-badge"),
-				).toBeVisible();
-				await expect(
-					page
-						.locator('[data-testid="seat"][data-seat="2"]')
-						.getByTestId("relayed-badge"),
-				).toBeVisible();
-				await expect(
-					page
-						.locator('[data-testid="seat"][data-seat="3"]')
-						.getByTestId("relayed-badge"),
-				).toHaveCount(0);
-			}
+			// Bram is outside the room: Bram sees solid chips, and Ines/Teo see the host route
+			// only between each other (never a dashed chip for Bram).
+			await expectAudioRouteChips(pageBram, {
+				Bram: "own",
+				Ines: "direct",
+				Teo: "direct",
+			});
+			await expectAudioRouteChips(pageInes, {
+				Ines: "own",
+				Teo: "host",
+				Bram: "direct",
+			});
+			await expectAudioRouteChips(pageTeo, {
+				Teo: "own",
+				Ines: "host",
+				Bram: "direct",
+			});
 
 			expect(errors).toEqual([]);
 		} finally {
