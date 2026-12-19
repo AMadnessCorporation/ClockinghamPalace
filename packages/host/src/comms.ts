@@ -80,18 +80,14 @@ export function buildIceServers(options: IceOptions = {}): IceServerConfig[] {
 			: DEFAULT_STUN_URLS;
 	for (const url of stunUrls) {
 		if (!STUN_URL.test(url)) {
-			throw new Error(
-				`Invalid STUN URL: ${url} (expected a stun: or stuns: address)`,
-			);
+			throw new Error("Invalid STUN URL (expected a stun: or stuns: address)");
 		}
 	}
 	const servers: IceServerConfig[] = [{ urls: [...stunUrls] }];
 	const turnUrl = options.turnUrl?.trim();
 	if (turnUrl) {
 		if (!TURN_URL.test(turnUrl)) {
-			throw new Error(
-				`Invalid TURN URL: ${turnUrl} (expected a turn: or turns: address)`,
-			);
+			throw new Error("Invalid TURN URL (expected a turn: or turns: address)");
 		}
 		servers.push(addTurnCredentials({ urls: turnUrl }, options));
 	}
@@ -99,9 +95,7 @@ export function buildIceServers(options: IceOptions = {}): IceServerConfig[] {
 		for (const rawUrl of options.turnUrls) {
 			const url = rawUrl.trim();
 			if (!TURN_URL.test(url)) {
-				throw new Error(
-					`Invalid TURN URL: ${rawUrl} (expected a turn: or turns: address)`,
-				);
+				throw new Error("Invalid TURN URL (expected a turn: or turns: address)");
 			}
 		}
 		servers.push(

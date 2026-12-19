@@ -12,6 +12,7 @@
 	],
 	"scripts": {
 		"start": "node packages/host/dist/cli.js --tunnel",
+		"start:turn": "node packages/host/dist/cli.js --tunnel --turn",
 		"build": "npm run build --workspaces",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",

@@ -1,4 +1,11 @@
-import { type FSWatcher, readdirSync, readFileSync, watch } from "node:fs";
+import {
+	existsSync,
+	type FSWatcher,
+	readdirSync,
+	readFileSync,
+	statSync,
+	watch,
+} from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -123,6 +130,27 @@ function argValue(flag: string): string | undefined {
 	return process.argv[index + 1];
 }
 
+function loadSettingsFile(): void {
+	const index = process.argv.indexOf("--env-file");
+	let file: string;
+	if (index >= 0) {
+		const value = process.argv[index + 1];
+		if (!value || value.startsWith("--")) {
+			throw new Error("Missing path after --env-file");
+		}
+		file =
+			existsSync(value) && statSync(value).isDirectory()
+				? join(value, ".env")
+				: value;
+	} else {
+		file = resolve(process.cwd(), ".env");
+	}
+	if (existsSync(file)) {
+		process.loadEnvFile(file);
+		process.stdout.write(`Settings file: ${file}\n`);
+	}
+}
+
 function dataDirFromArgs(): string | undefined {
 	const raw = argValue("--data-dir");
 	if (raw !== undefined) {
@@ -169,16 +197,18 @@ function failPairsFromArgs(): FailPair[] {
 	return pairs;
 }
 
-function iceOptionsFromArgs(): IceOptions {
+function iceOptionsFromArgs(turnEnabled: boolean): IceOptions {
 	const fromEnv = iceOptionsFromEnv(process.env);
 	const stunRaw = argValue("--stun");
 	const stunUrls = stunRaw
 		?.split(",")
 		.map((url) => url.trim())
 		.filter(Boolean);
+	const stun = stunUrls && stunUrls.length > 0 ? stunUrls : fromEnv.stunUrls;
+	if (!turnEnabled) return { stunUrls: stun };
 	return {
 		...fromEnv,
-		stunUrls: stunUrls && stunUrls.length > 0 ? stunUrls : fromEnv.stunUrls,
+		stunUrls: stun,
 		turnUrl: argValue("--turn-url") ?? process.env.TURN_URL,
 		turnUsername: argValue("--turn-user") ?? fromEnv.turnUsername,
 		turnCredential: argValue("--turn-pass") ?? fromEnv.turnCredential,
@@ -201,6 +231,17 @@ function resolveScenarioFile(arg: string): string {
 		}
 	}
 	return direct;
+}
+
+try {
+	loadSettingsFile();
+} catch (error) {
+	process.stderr.write(
+		error instanceof Error && error.message.startsWith("Missing path")
+			? `${error.message}\n`
+			: "Could not load settings file\n",
+	);
+	process.exit(1);
 }
 
 const scenarioArg = scenarioFromArgs();
@@ -259,11 +300,34 @@ if (scenarioArg !== undefined) {
 	});
 }
 
+const turnEnabled = ["--turn", "--turn-url", "--turn-user", "--turn-pass"].some(
+	(flag) => process.argv.includes(flag),
+);
 let iceServerSource: ReturnType<typeof createIceServerSource>;
 try {
-	const iceOptions = iceOptionsFromArgs();
+	const iceOptions = iceOptionsFromArgs(turnEnabled);
 	buildIceServers(iceOptions);
-	iceServerSource = createIceServerSource(iceOptions);
+	if (turnEnabled) {
+		const hasCloudflare = Boolean(
+			iceOptions.turnKeyId?.trim() && iceOptions.turnKeyApiToken?.trim(),
+		);
+		const hasStatic = Boolean(
+			iceOptions.turnUrl?.trim() ||
+				(iceOptions.turnUrls && iceOptions.turnUrls.length > 0),
+		);
+		if (!hasCloudflare && !hasStatic) {
+			throw new Error(
+				"TURN is on but no TURN settings are set. Add TURN_KEY_ID and TURN_KEY_API_TOKEN, or TURN_URLS with TURN_USERNAME and TURN_CREDENTIAL, to .env or pass --turn-url, --turn-user and --turn-pass.",
+			);
+		}
+		iceServerSource = createIceServerSource(iceOptions);
+		process.stdout.write(
+			`TURN: ${hasCloudflare ? "Cloudflare key" : "own server"}\n`,
+		);
+	} else {
+		iceServerSource = createIceServerSource(iceOptions);
+		process.stdout.write("TURN: off\n");
+	}
 } catch (error) {
 	process.stderr.write(
 		`${error instanceof Error ? error.message : String(error)}\n`,
