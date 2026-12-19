@@ -253,6 +253,10 @@ let copyTimer: number | null = null;
 let notice: string | null = null;
 let noticeTimer: number | null = null;
 let mutating = false;
+let socketReady = false;
+let pendingCommandId: string | null = null;
+let commandQueue: string[] = [];
+let commandCounter = 0;
 
 function clearTable(): void {
 	boardObserver?.disconnect();
@@ -276,6 +280,7 @@ function closeSocket(): void {
 		window.clearTimeout(reconnectTimer);
 		reconnectTimer = null;
 	}
+	socketReady = false;
 	const previous = socket;
 	socket = null;
 	if (previous) {
@@ -405,10 +410,35 @@ function subscribe(tableId: string, token: string): void {
 					codec?: unknown;
 					sampleRate?: unknown;
 					data?: unknown;
+					clientMessageId?: string;
+					code?: string;
+					message?: string;
 				};
+				if (message.type === "ack" || message.type === "reject") {
+					if (
+						typeof message.clientMessageId === "string" &&
+						message.clientMessageId === pendingCommandId
+					) {
+						pendingCommandId = null;
+						mutating = false;
+					}
+					if (message.type === "reject") {
+						showNotice(
+							typeof message.message === "string" && message.message
+								? message.message
+								: "That action could not be completed.",
+						);
+					} else if (notice) {
+						clearNotice();
+						renderJoinedView();
+					}
+					return;
+				}
 				if (message.type === "welcome") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
 					if (tunnels) updateTunnelCandidates(tunnels);
+					socketReady = true;
+					for (const frame of commandQueue.splice(0)) ws.send(frame);
 				}
 				if (message.type === "tunnel_update") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
@@ -475,6 +505,11 @@ function subscribe(tableId: string, token: string): void {
 		ws.onclose = (event) => {
 			if (socket !== ws) return;
 			socket = null;
+			socketReady = false;
+			if (pendingCommandId !== null) {
+				pendingCommandId = null;
+				mutating = false;
+			}
 			if (!current || current.state.tableId !== tableId) return;
 			if (event.code === 4401) return;
 			const delay =
@@ -513,6 +548,9 @@ function startJoined(
 	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
 	noticeTimer = null;
 	mutating = false;
+	socketReady = false;
+	pendingCommandId = null;
+	commandQueue = [];
 	if (!scenarioMode) {
 		const transport = createComms({
 			mic,
@@ -742,50 +780,31 @@ function clearNotice(): void {
 	noticeTimer = null;
 }
 
-async function seatAction(
-	path: "claim" | "add" | "remove",
-	body?: Record<string, unknown>,
-): Promise<{ participant?: PublicParticipant; table?: PublicTableState } | null> {
-	if (!current || mutating) return null;
+function nextClientMessageId(): string {
+	commandCounter += 1;
+	return `${Date.now().toString(36)}-${commandCounter}-${Math.random()
+		.toString(36)
+		.slice(2, 8)}`;
+}
+
+function seatAction(
+	command: "seat.add" | "seat.remove" | "seat.claim",
+	payload: Record<string, unknown> = {},
+): void {
+	if (!current || mutating) return;
+	const clientMessageId = nextClientMessageId();
+	const frame = JSON.stringify({
+		type: "command",
+		command,
+		payload,
+		clientMessageId,
+	});
 	mutating = true;
-	try {
-		const res = await fetch(
-			`/api/tables/${encodeURIComponent(current.state.tableId)}/seats/${path}`,
-			{
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					Authorization: `Bearer ${current.token}`,
-				},
-				body: JSON.stringify(body ?? {}),
-			},
-		);
-		if (!res.ok) {
-			let message = "That action could not be completed.";
-			try {
-				const errorBody = (await res.json()) as { message?: string };
-				if (errorBody.message) message = errorBody.message;
-			} catch {
-				// Use the fallback message.
-			}
-			showNotice(message);
-			return null;
-		}
-		const data = (await res.json()) as {
-			participant?: PublicParticipant;
-			table?: PublicTableState;
-		};
-		if (data.table) {
-			clearNotice();
-			current.state = data.table;
-			renderJoinedView();
-		}
-		return data;
-	} catch {
-		showNotice("Could not reach the host. Try again.");
-		return null;
-	} finally {
-		mutating = false;
+	pendingCommandId = clientMessageId;
+	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
+		socket.send(frame);
+	} else {
+		commandQueue.push(frame);
 	}
 }
 
@@ -1108,12 +1127,12 @@ function renderJoinedView(): void {
 		remove.type = "button";
 		remove.dataset.action = "remove-seat";
 		remove.disabled = state.seatCount <= 5;
-		remove.addEventListener("click", () => void seatAction("remove"));
+		remove.addEventListener("click", () => void seatAction("seat.remove"));
 		const add = el("button", "topbar-button", "Add seat");
 		add.type = "button";
 		add.dataset.action = "add-seat";
 		add.disabled = state.seatCount >= 20;
-		add.addEventListener("click", () => void seatAction("add"));
+		add.addEventListener("click", () => void seatAction("seat.add"));
 		right.append(remove, add);
 	}
 	if (me.role === "storyteller" || state.joinUrl) {
@@ -1249,7 +1268,16 @@ function renderJoinedView(): void {
 			}
 			seat.append(tile);
 		} else {
-			const content = [el("span", "seat-label", `Seat ${seatNumber}`), el("span", "seat-claim", "click to claim")];
+			const content = [
+				el("span", "seat-label", `Seat ${seatNumber}`),
+				el("span", "seat-claim", "click to claim"),
+			];
+			let token: HTMLElement | null = null;
+			if (seatData?.character) {
+				const character = seatData.character;
+				token = el("div", "seat-token has-character");
+				token.append(el("span", "seat-character", character.name));
+			}
 			if (me.role === "player") {
 				const tile = el("button", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
@@ -1257,12 +1285,16 @@ function renderJoinedView(): void {
 				tile.dataset.seat = String(seatNumber);
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
+				if (token) tile.append(token);
 				for (const node of content) tile.append(node);
-				tile.addEventListener("click", () => void seatAction("claim", { seatNumber }));
+				tile.addEventListener("click", () =>
+					void seatAction("seat.claim", { seatNumber }),
+				);
 				seat.append(tile);
 			} else {
 				const tile = el("div", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
+				if (token) tile.append(token);
 				for (const node of content) tile.append(node);
 				seat.append(tile);
 			}

@@ -3,10 +3,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import type {
-	CharacterToken,
-	ProjectedTableView,
-} from "@clockingham/palace-engine";
+import type { ProjectedTableView } from "@clockingham/palace-engine";
 import {
 	buildIceServers,
 	createIceServerSource,
@@ -1044,7 +1041,10 @@ async function handler(
 				const body = await readJsonObject(req, res, false);
 				if (body === undefined) return;
 				const token = bearerToken(req);
-				const result = table.undo(token, body.seq as number);
+				const result = table.command(token, {
+					type: "undo",
+					payload: { seq: body.seq },
+				});
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -1067,7 +1067,10 @@ async function handler(
 				const body = await readJsonObject(req, res, false);
 				if (body === undefined) return;
 				const token = bearerToken(req);
-				const result = table.claimSeat(token, body.seatNumber as number);
+				const result = table.command(token, {
+					type: "seat.claim",
+					payload: { seatNumber: body.seatNumber },
+				});
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -1098,7 +1101,10 @@ async function handler(
 				const body = await readJsonObject(req, res, true);
 				if (body === undefined) return;
 				const token = bearerToken(req);
-				const result = table.addSeat(token);
+				const result = table.command(token, {
+					type: "seat.add",
+					payload: {},
+				});
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -1121,10 +1127,10 @@ async function handler(
 				const body = await readJsonObject(req, res, true);
 				if (body === undefined) return;
 				const token = bearerToken(req);
-				const result = table.removeSeat(
-					token,
-					body.seatNumber as number | undefined,
-				);
+				const result = table.command(token, {
+					type: "seat.remove",
+					payload: { seatNumber: body.seatNumber },
+				});
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -1148,12 +1154,14 @@ async function handler(
 				const body = await readJsonObject(req, res, false);
 				if (body === undefined) return;
 				const token = bearerToken(req);
-				const result = table.assignCharacter(
-					token,
-					body.seatNumber as number,
-					body.character as CharacterToken | null,
-					body.shownCharacter as CharacterToken | null | undefined,
-				);
+				const result = table.command(token, {
+					type: "character.assign",
+					payload: {
+						seatNumber: body.seatNumber,
+						character: body.character,
+						shownCharacter: body.shownCharacter,
+					},
+				});
 				if (!result.ok) {
 					sendJson(res, seatErrorStatus(result.code), {
 						error: result.code,
@@ -1365,6 +1373,55 @@ server.on("upgrade", (req, socket, head) => {
 		}
 		if (record.type === "ping") {
 			ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+			return;
+		}
+		if (record.type === "command") {
+			const clientMessageId =
+				typeof record.clientMessageId === "string"
+					? record.clientMessageId
+					: undefined;
+			const payload =
+				typeof record.payload === "object" &&
+				record.payload !== null &&
+				!Array.isArray(record.payload)
+					? (record.payload as Record<string, unknown>)
+					: {};
+			const result = table.command(client?.token ?? "", {
+				type: typeof record.command === "string" ? record.command : "",
+				payload,
+				clientMessageId,
+			});
+			if (!result.ok) {
+				ws.send(
+					JSON.stringify({
+						type: "reject",
+						clientMessageId,
+						code: result.code,
+						message: result.message,
+					}),
+				);
+				return;
+			}
+			const ack: Record<string, unknown> = {
+				type: "ack",
+				clientMessageId,
+				ok: true,
+			};
+			if (result.seatCount !== undefined) ack.seatCount = result.seatCount;
+			if (result.participant) {
+				const participant = result.participant;
+				ack.participant = {
+					name: participant.name,
+					...(participant.pronouns ? { pronouns: participant.pronouns } : {}),
+					role: participant.role,
+					seatNumber: participant.seatNumber,
+				};
+			}
+			ws.send(JSON.stringify(ack));
+			if (!result.replayed) {
+				applyCommsPolicy();
+				broadcast();
+			}
 			return;
 		}
 		if (record.type === "set_room" && peerId) {
