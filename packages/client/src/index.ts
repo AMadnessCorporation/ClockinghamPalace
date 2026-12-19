@@ -2699,7 +2699,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 							: 0.9
 					: 0.8;
 		const tokenOffset =
-			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.4 : 0.46;
+			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.7 : 0.6;
 		const baseFont = phone ? (n <= 5 ? 9 : 8) : n <= 5 ? 10 : n <= 12 ? 9 : 8;
 		tokens.forEach((token, tokenIndex) => {
 			const tokenPixels = tile * tokenSize;
@@ -2732,20 +2732,18 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
-		if (tokens.length > 0) {
-			const initialsEl =
-				seat.querySelector<HTMLElement>(".seat-initials");
-			if (initialsEl) {
-				const initialsShift = tile * (phone ? 0.28 : 0.2);
-				initialsEl.style.transform = `translate(${(-dx / dist) * initialsShift}px, ${(-dy / dist) * initialsShift}px)`;
-			}
-		}
 		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
 		if (remindersBox) {
 			const ux = dx / dist;
 			const uy = dy / dist;
-			const stackOffset = tile * (phone ? 1.55 : 2);
+			const stackOffset = tile * (phone ? 1.55 : 1.4);
 			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
+			const controls =
+				remindersBox.querySelector<HTMLElement>(".reminder-controls");
+			if (controls) {
+				const controlOffset = tile * 0.3;
+				controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
+			}
 			const chips = seat.querySelectorAll<HTMLElement>(
 				".reminder-stack .reminder-chip",
 			);
@@ -2753,7 +2751,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			const perpY = ux;
 			chips.forEach((chip, index) => {
 				const extra =
-					(phone ? 26 : 16) + index * (phone ? 16 : 27);
+					(phone ? 26 : 32) + index * (phone ? 16 : 27);
 				const spread =
 					(index - (chips.length - 1) / 2) * (phone ? 16 : 27);
 				const tx = ux * extra + perpX * spread;
