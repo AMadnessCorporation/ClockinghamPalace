@@ -141,6 +141,34 @@ async function openThreadFromSeatMenu(
 	await sendText(page, text);
 }
 
+function deliveredTextTabs(capture: CapturedTraffic): string[][] {
+	const found: string[][] = [];
+	const visit = (value: unknown): void => {
+		if (Array.isArray(value)) {
+			for (const item of value) visit(item);
+			return;
+		}
+		if (!value || typeof value !== "object") return;
+		const record = value as Record<string, unknown>;
+		const text = record.text;
+		if (text && typeof text === "object") {
+			const tabs = (text as Record<string, unknown>).tabs;
+			if (Array.isArray(tabs)) {
+				found.push(tabs.map((tab) => String(tab)));
+			}
+		}
+		for (const item of Object.values(record)) visit(item);
+	};
+	for (const raw of [...capture.apiBodies, ...capture.wsFrames]) {
+		try {
+			visit(JSON.parse(raw));
+		} catch {
+			// Non-JSON frames are not protocol messages.
+		}
+	}
+	return found;
+}
+
 function parseFrames(capture: CapturedTraffic): Array<Record<string, unknown>> {
 	const frames: Array<Record<string, unknown>> = [];
 	for (const raw of capture.wsFrames) {
@@ -251,6 +279,71 @@ test.describe("M1f.4 text", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
+	test("no role is delivered or shown a Table tab and Public is the default", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+
+			const roles = [
+				{ role: "player", participant: ines, tabs: ["Public"] },
+				{
+					role: "storyteller",
+					participant: rae,
+					tabs: ["Public", "Whispers", "Spectators"],
+				},
+				{
+					role: "spectator",
+					participant: sora,
+					tabs: ["Public", "Spectators"],
+				},
+			] as const;
+
+			for (const { role, participant, tabs } of roles) {
+				await expect
+					.poll(
+						() => deliveredTextTabs(participant.capture).length,
+						`${role} receives its text view`,
+					)
+					.toBeGreaterThan(0);
+				for (const deliveredTabs of deliveredTextTabs(participant.capture)) {
+					expect(deliveredTabs, `${role} delivered tabs`).toEqual([...tabs]);
+					expect(deliveredTabs, `${role} delivered no Table tab`).not.toContain(
+						"Table",
+					);
+				}
+				expect(await tabNames(participant.page), `${role} tabs`).toEqual([
+					...tabs,
+				]);
+				await expect(
+					textTab(participant.page, "Table"),
+					`${role} shows no Table tab`,
+				).toHaveCount(0);
+				await expect(
+					textPanel(participant.page).locator(
+						'[data-testid="text-tab"][data-current="true"]',
+					),
+					`${role} defaults to Public`,
+				).toHaveAttribute("data-tab", "Public");
+			}
+
+			for (const participant of [ines, sora, rae]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("Enter shows the whisper envelope only on adjacent seats' tiles", async ({
 		browser,
 	}) => {
@@ -266,7 +359,6 @@ test.describe("M1f.4 text", () => {
 			contexts.push(ines.context);
 			await expect(textPanel(ines.page)).toHaveCount(1);
 			expect(await tabNames(ines.page)).toEqual([
-				"Table",
 				"Public",
 				"Teo",
 				"Odile",
@@ -316,15 +408,13 @@ test.describe("M1f.4 text", () => {
 			const rae = await joinStoryteller(browser, host, "Rae");
 			contexts.push(rae.context);
 
-			expect(await tabNames(ines.page)).toEqual(["Table", "Public", "Teo"]);
+			expect(await tabNames(ines.page)).toEqual(["Public", "Teo"]);
 			expect(await tabNames(rae.page)).toEqual([
-				"Table",
 				"Public",
 				"Whispers",
 				"Spectators",
 			]);
 			expect(await tabNames(sora.page)).toEqual([
-				"Table",
 				"Public",
 				"Spectators",
 			]);
@@ -551,16 +641,14 @@ test.describe("M1f.4 text", () => {
 			const rae = await joinStoryteller(browser, host, "Rae");
 			contexts.push(rae.context);
 
-			expect(await tabNames(ines.page)).toEqual(["Table", "Public", "Teo"]);
-			expect(await tabNames(teo.page)).toEqual(["Table", "Public", "Ines"]);
+			expect(await tabNames(ines.page)).toEqual(["Public", "Teo"]);
+			expect(await tabNames(teo.page)).toEqual(["Public", "Ines"]);
 			expect(await tabNames(rae.page)).toEqual([
-				"Table",
 				"Public",
 				"Whispers",
 				"Spectators",
 			]);
 			expect(await tabNames(sora.page)).toEqual([
-				"Table",
 				"Public",
 				"Spectators",
 			]);
