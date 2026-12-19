@@ -2344,6 +2344,7 @@ function renderNightOrder(
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
 		if (isPlayer) {
+			// shortcut: guesses live in client memory keyed by table and seat; move to saved personal-board storage later.
 			let tableGuesses = playerNightGuesses[guessKey];
 			if (!tableGuesses) {
 				tableGuesses = {};
@@ -2647,11 +2648,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				? 56
 				: n <= 12
 					? 52
-					: n <= 16
-						? 45
-						: n <= 18
-							? 42
-							: 36
+					: 45
 		: n <= 5
 			? 84
 			: n <= 7
@@ -2662,7 +2659,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 						? 58
 						: 54;
 	const half = tile / 2;
-	const gapX = 12;
+	const gapX = phone ? 0.5 : 12;
 	const verticalMargin = dense ? 38 : 52;
 	const maxRx = Math.max(40, width / 2 - half - gapX);
 	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
@@ -2673,6 +2670,37 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 	if (phone) {
 		rx = maxRx;
 		ry = rx;
+		const seatBoxesOverlap = (candidateRy: number) => {
+			const centers = seats.map((_, index) => {
+				const angle = (index / n) * Math.PI * 2;
+				return {
+					x: rx * Math.sin(angle),
+					y: -candidateRy * Math.cos(angle),
+				};
+			});
+			for (let i = 0; i < centers.length; i += 1) {
+				for (let j = i + 1; j < centers.length; j += 1) {
+					const overlapX =
+						tile - Math.abs(centers[i].x - centers[j].x);
+					const overlapY =
+						tile - Math.abs(centers[i].y - centers[j].y);
+					if (overlapX > 0.4 && overlapY > 0.4) return true;
+				}
+			}
+			return false;
+		};
+		if (seatBoxesOverlap(ry)) {
+			let lo = rx;
+			let hi = rx * 1.25;
+			if (!seatBoxesOverlap(hi)) {
+				for (let step = 0; step < 16; step += 1) {
+					const mid = (lo + hi) / 2;
+					if (seatBoxesOverlap(mid)) lo = mid;
+					else hi = mid;
+				}
+			}
+			ry = hi;
+		}
 	} else {
 		rx = Math.min(maxRx, width * 0.36);
 		ry = Math.min(maxRy, height * 0.42);
@@ -2709,7 +2737,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 							: 0.9
 					: 0.8;
 		const tokenOffset =
-			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.7 : 0.6;
+			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.9 : 0.6;
 		const baseFont = phone ? (n <= 5 ? 9 : 8) : n <= 5 ? 10 : n <= 12 ? 9 : 8;
 		tokens.forEach((token, tokenIndex) => {
 			const tokenPixels = tile * tokenSize;
@@ -2747,18 +2775,20 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			const ux = dx / dist;
 			const uy = dy / dist;
 			const hasToken = tokens.length > 0;
-			const stackOffset = hasToken
-				? tile * (phone ? 1.55 : 1.4)
-				: tile * (phone ? 1.22 : 1.05);
+			const stackOffset = phone
+				? tile * (hasToken ? 1.55 : 1.22)
+				: tile * (hasToken ? 1.4 : 1.05);
 			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
 			const controls =
 				remindersBox.querySelector<HTMLElement>(".reminder-controls");
 			if (controls) {
 				if (hasToken) {
-					const controlOffset = tile * (phone ? 0.35 : 0.3);
+					const controlOffset = phone
+						? -(stackOffset + tile * 0.3)
+						: tile * 0.3;
 					if (phone) {
 						controls.style.flexDirection =
-							Math.abs(dx) > Math.abs(dy) * 0.6 ? "row" : "column";
+							Math.abs(dx) > Math.abs(dy) ? "column" : "row";
 					}
 					controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
 				} else {
