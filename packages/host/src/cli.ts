@@ -728,6 +728,8 @@ type PackCharacter = {
 	type: string;
 	reminders: string[];
 	globalReminders: string[];
+	setupModifier?: boolean;
+	bagDisabled?: boolean;
 };
 let cachedPackCharacters: PackCharacter[] | null = null;
 
@@ -746,6 +748,8 @@ function packCharacters(): PackCharacter[] {
 				team: string;
 				reminders?: unknown;
 				globalReminders?: unknown;
+				setupModifier?: unknown;
+				bagDisabled?: unknown;
 			};
 			return {
 				id: raw.id,
@@ -761,6 +765,8 @@ function packCharacters(): PackCharacter[] {
 							(item): item is string => typeof item === "string",
 						)
 					: [],
+				...(raw.setupModifier === true ? { setupModifier: true } : {}),
+				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
 			};
 		});
 	return cachedPackCharacters;

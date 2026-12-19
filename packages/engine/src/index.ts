@@ -51,6 +51,11 @@ export type TableParticipantState = {
 	seatNumber: number | null;
 };
 
+export type SetupState = {
+	bag: CharacterToken[];
+	bluffs: Array<CharacterToken | null>;
+};
+
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -64,6 +69,7 @@ export type FullTableState = {
 	gameStarted?: boolean;
 	seatShrouds?: Map<number, SeatShroudState>;
 	seatAlignments?: Map<number, Alignment>;
+	setup?: SetupState;
 };
 
 export type ProjectedParticipant = {
@@ -93,6 +99,7 @@ export type ProjectedTableView = {
 	gameStarted: boolean;
 	participants: ProjectedParticipant[];
 	seats: ProjectedSeat[];
+	setup?: SetupState;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -144,7 +151,7 @@ export function projectTableView(
 		seats.push(seat);
 	}
 
-	return {
+	const view: ProjectedTableView = {
 		tableId: state.tableId,
 		gameId: state.gameId,
 		name: state.name,
@@ -162,4 +169,14 @@ export function projectTableView(
 		})),
 		seats,
 	};
+	if (viewer.role === "storyteller" && state.setup) {
+		view.setup = {
+			bag: state.setup.bag.map(cloneToken),
+			bluffs: [0, 1, 2].map((index) => {
+				const token = state.setup?.bluffs[index];
+				return token ? cloneToken(token) : null;
+			}),
+		};
+	}
+	return view;
 }

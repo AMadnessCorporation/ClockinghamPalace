@@ -7,5 +7,7 @@
 	"globalReminders": [
 		"Is The Alcoholic"
 	],
+	"setupModifier": true,
+	"bagDisabled": true,
 	"officialIdHash": "05b8b79eea5088487f0312ab244e3f542eb61d9545791b1a9992975767d6d227"
 }
