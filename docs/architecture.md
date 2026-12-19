@@ -2,7 +2,7 @@
 
 One host process runs each table and its games, holding full state and event logs. Clients are thin and identical whether the host is a desktop app (V1) or a server (V2). Only the host executes rules and pack hooks so clients never diverge.
 
-In audio-only mode (V1), audio travels peer-to-peer over a mesh. In video mode (V2), a central media server carries both audio and video. Desktop and server modes differ only in packaging and how players reach the host (tunnel vs domain with HTTPS).
+In audio-only mode (V1), audio uses per-pair hybrid audio: a direct WebRTC mesh where possible, with a per-pair WebSocket relay fallback (and optional TURN tried first when configured). In video mode (V2), a central media server carries both audio and video. Desktop and server modes differ only in packaging and how players reach the host (tunnel vs domain with HTTPS).
 
 ## Rules engine
 
@@ -76,22 +76,23 @@ Most characters are data-only. To run all standard playstyles without special ca
 | Aspect | Desktop host (V1) | Server host (V2) |
 | --- | --- | --- |
 | Package | Tauri app with compiled TypeScript host sidecar | Docker image of the same host |
-| Reachability | Built-in HTTPS tunnel (Cloudflare quick tunnel or Tailscale Funnel) | Domain with HTTPS via Caddy |
+| Reachability | Dual built-in HTTPS tunnels: Cloudflare quick tunnel plus a `localhost.run` backup, with client failover (or Tailscale Funnel) | Domain with HTTPS via Caddy |
 | Storage | Local SQLite file + folders | Postgres container + volume/S3 |
-| Media | Peer-to-peer audio mesh | Audio mesh or LiveKit video |
+| Media | Per-pair hybrid audio (direct WebRTC, WebSocket relay fallback, optional TURN first) | Same hybrid audio, or LiveKit video |
 
 - **Desktop builds:** GitHub Actions builds universal macOS `.dmg` and Windows x64 `.msi`/`.exe` (Linux best-effort). The host compiles to a standalone binary sidecar (no Node install needed) using built-in SQLite and bundled `cloudflared`. Windows builds use WebView2 and free SignPath Foundation signing; macOS builds are unsigned (approved once via System Settings).
-- **Configuration:** `DOMAIN` (server), `ADMIN_PASSWORD` (optional), `VIDEO` (`none` or `livekit`), `MEDIA_PROFILE`, `TURN_URLS` (unset by default; uses free STUN), `LIVEKIT_URL`/`KEY`/`SECRET`, `DATA_DIR` (`./data`), `PACKS_DIR` (`./packs`, hot-reloaded).
+- **Configuration:** `DOMAIN` (server), `ADMIN_PASSWORD` (optional), `VIDEO` (`none` or `livekit`), `MEDIA_PROFILE`, `TURN_URLS` (optional; static credentials for a host's TURN server) or a Cloudflare Realtime TURN key (host mints short-lived credentials per player; keys stay on the host, never sent to clients or committed to the repo; free public STUN is the default), `LIVEKIT_URL`/`KEY`/`SECRET`, `DATA_DIR` (`./data`), `PACKS_DIR` (`./packs`, hot-reloaded).
 - **Diagnostics and upgrades:** `/diagnostics` checks host reachability, peer connections, TURN, LiveKit and clock skew in plain language. Desktop apps auto-update; servers upgrade with `docker compose pull && docker compose up -d`.
 
 ## Host transfer
 
-Any participant with the desktop app can take over hosting with one button, invisibly to players (1–3 s "Handing off host..." banner, uninterrupted mesh voice).
+Any participant with the desktop app can take over hosting with one button, invisibly to players (1–3 s "Handing off host..." banner, uninterrupted direct mesh voice).
 
 1. **Phase 1 (prepare and verify):** old host sends the table record, latest snapshot, trailing events and token signing key. New host replays state, opens its tunnel and passes a `/health` check over its public URL. Any failure aborts cleanly with zero player impact.
 2. **Phase 2 (commit and switch):** old host pauses commands, flushes final events and broadcasts `host_handoff` (new URL, game id, last seq). Clients open a second WebSocket to the new host using existing tokens, catch up, and close the old socket. Timers resume from server timestamps.
 3. **Refresh after transfer:** assets load from the current host, a service worker caches the app and remembers the new host, and the old host redirects while still open. If unavailable, the current invite link is always visible in the client.
-4. **Host restart:** crashing/reopening resumes from SQLite; clients reconnect automatically (Tailscale keeps the URL; quick tunnel issues a new link).
+4. **Tunnel failover:** the host opens a `localhost.run` tunnel beside the Cloudflare quick tunnel and gives clients both addresses; clients fail over between them. When the host opens a replacement tunnel, it sends the new address over the WebRTC data channels. Seat tokens in browser storage are keyed by table ID rather than host address, so switching tunnels or refreshing at a new address keeps the seat.
+5. **Host restart:** crashing/reopening resumes from SQLite; clients reconnect automatically when the host opens a replacement tunnel and sends the new address over the WebRTC data channels (Tailscale keeps the URL), and seat tokens keyed by table ID survive the address change.
 
 Transfers work across desktop and server hosts. The new host accepts WebSocket origins listed in the table record, and CSP allows `wss:` connections to other hosts.
 

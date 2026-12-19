@@ -2,14 +2,14 @@
 
 A table runs in one of two media modes:
 
-- **Audio-only mode (V1, and V2 tables without a video server):** Opus mono voice over a peer-to-peer WebRTC mesh (~32 kbps per active speaker).
+- **Audio-only mode (V1, and V2 tables without a video server):** Opus mono voice over per-pair hybrid audio: direct WebRTC where possible, with a host WebSocket relay as fallback (~32 kbps per active speaker).
 - **Video mode (V2):** audio and 240p video carried through a central media server (LiveKit first), with no mesh connections.
 
 ## Comms layer
 
-All media, signaling, device management and transport code lives inside one self-contained comms module behind a single transport interface.
+All comms code — WebRTC, signaling, ICE/STUN/TURN, the hybrid WebSocket relay, data-channel tunnel updates and media devices — lives inside one self-contained comms module behind a single interface.
 
-- **Contained:** peer connections, relays, device APIs and media-server SDKs are used only inside the comms module. Builds fail if other packages import them directly.
+- **Contained:** peer connections, WebRTC signaling, ICE/STUN/TURN, the WebSocket relay, data-channel tunnel updates, media devices and media-server SDKs are used only inside the comms module. Builds fail if other packages import them directly.
 - **Mode-agnostic interface:** the rest of the app joins/leaves, toggles mic and camera, passes who-hears-whom rules, and reads connected/speaking/muted/camera states without knowing whether the mesh or a media server is active.
 - **No mode branching:** the comms module reports whether video is available so the UI shows or hides camera controls; no game or UI code branches on transport mode.
 - **No game knowledge:** the comms module knows nothing about phases, rooms or characters. The host computes the communication policy and hands the module peer/channel permissions.
@@ -22,9 +22,10 @@ All media, signaling, device management and transport code lives inside one self
 - Each peer sends one audio track and never negotiates video.
 - Switching between the town square, rooms and private conversations toggles outgoing tracks (`replaceTrack`) and adjusts per-peer playback volume. Switches complete in tens of milliseconds with no SDP renegotiation.
 - **Sender-enforced policy:** clients only transmit audio to peers allowed by the host's communication policy, so unauthorized listeners cannot receive streams from honest peers.
-- **Host independence:** normal mesh audio does not traverse the host, so a planned host transfer or host restart does not interrupt voice.
-- **Zero-config WebSocket relay fallback:** when a direct peer connection fails on strict networks (mobile carriers, office/school NATs), the client encodes Opus packets via browser WebCodecs and sends them over the existing game WebSocket through the host's tunnel. The host forwards packets only to policy-allowed listeners (~32 kbps per listener). Relayed players show a small "relayed" badge on their own tile (and on storytellers' screens). M2 verifies WebCodecs Opus support on iPhone Safari and Android Chrome before relying on this path.
-- **Optional TURN:** groups wanting lower latency for strict-NAT players can enter a TURN server in Settings (e.g., a free Cloudflare Realtime TURN account or self-hosted coturn). Off by default; the project runs no relay.
+- **Host independence:** direct peer audio does not traverse the host, so a planned host transfer or host restart does not interrupt direct pairs.
+- **Zero-config default:** free public STUN (`stun.cloudflare.com` and Google's) works with no account, key or money, so every player can always join.
+- **Per-pair hybrid audio:** each pair tries a direct WebRTC connection first. A pair that fails, or is not connected within 10 seconds, switches to a host WebSocket relay: the client encodes Opus via browser WebCodecs with DTX on and sends packets over the existing game WebSocket, and the host forwards them only to policy-allowed listeners (~32 kbps per listener). Other pairs stay direct. Relayed pairs show a "relayed" badge on both tiles. M2 verifies WebCodecs Opus support on iPhone Safari and Android Chrome before relying on the relay path.
+- **Optional TURN:** a host can configure its own TURN server (`TURN_URLS` with static credentials) or a Cloudflare Realtime TURN key, from which the host mints short-lived credentials for each player. Keys stay on the host: never sent to clients, never written into the repo. Off by default; the project runs no relay. With TURN set, failed pairs use TURN first and the WebSocket relay only if TURN also fails.
 
 ### Mesh upload estimates (while speaking)
 
