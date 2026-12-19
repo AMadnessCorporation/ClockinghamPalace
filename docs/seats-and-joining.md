@@ -22,7 +22,7 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
   - Amber border = currently talking (used for nothing else on tiles).
   - White outline = hover/selectable target; thicker white outline + check mark = selected.
   - Raised hand = gold hand icon over tile (hand symbol can switch to rock, paper, scissors, thumbs up or thumbs down).
-  - Dead = dark shroud over token and desaturated tile; unused ghost vote shows a white vote token on the shroud.
+  - Dead = dark shroud over token and desaturated tile; a dead player starts with no token and can vote once, and a white vote token appears on the shroud once that vote has been counted.
   - Dimmed tile = player is in a private conversation, room or storyteller visit (not the town square).
   - Offline = marked on tile; cleared only when the storyteller presses "Clear empty seats" (after 5 minutes offline), never automatically.
 - **Hover actions:** hovering another player's token reveals icons to request a private chat or send a whisper.
