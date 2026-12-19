@@ -219,8 +219,10 @@ test.describe("M0.3 tables and tokens", () => {
 				.getByRole("button", { name: /join without microphone/i })
 				.click();
 			await expect(joinScreenB).toBeHidden();
-			await expect(pageB.getByTestId("table")).toContainText("Bram");
-			await expect(pageB.getByTestId("table")).toContainText("Kit");
+			await expect(pageB.getByTestId("seat")).toHaveCount(12);
+			await expect(pageB.getByTestId("table")).toContainText(/pick a seat/i);
+			await expect(pageB.getByTestId("voice-panel")).not.toContainText("Bram");
+			await expect(pageB.getByTestId("voice-panel")).not.toContainText("Kit");
 
 			// Public table state must never expose tokens, seatIds, or hostToken
 			const res = await fetch(`${host.url}/api/tables/${host.tableId}`);
@@ -237,10 +239,11 @@ test.describe("M0.3 tables and tokens", () => {
 				expect("token" in participant).toBe(false);
 			}
 
-			// Refresh keeps Bram seated
+			// Refresh keeps Bram joined, still unseated, and the left panel lists nobody
 			await pageB.reload();
 			await expect(pageB.getByTestId("join-screen")).toBeHidden();
-			await expect(pageB.getByTestId("table")).toContainText("Bram");
+			await expect(pageB.getByTestId("table")).toContainText(/pick a seat/i);
+			await expect(pageB.getByTestId("voice-panel")).not.toContainText("Bram");
 		} finally {
 			await contextA.close();
 			await contextB.close();
