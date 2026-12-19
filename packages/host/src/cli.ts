@@ -125,6 +125,18 @@ function argValue(flag: string): string | undefined {
 	return process.argv[index + 1];
 }
 
+function dataDirFromArgs(): string | undefined {
+	const raw = argValue("--data-dir");
+	if (raw !== undefined) {
+		if (!raw || raw.startsWith("--")) {
+			throw new Error("Missing path after --data-dir");
+		}
+		return raw;
+	}
+	const fromEnv = process.env.DATA_DIR?.trim();
+	return fromEnv ? fromEnv : undefined;
+}
+
 const ALLOWED_ROOMS = new Set([
 	"square",
 	"Tavern",
@@ -236,9 +248,11 @@ if (scenarioArg !== undefined) {
 		process.exit(1);
 	}
 } else {
+	const dataDir = dataDirFromArgs();
 	table = createTable({
 		name: nameFromArgs(),
 		seatCount: seatsFromArgs(),
+		...(dataDir ? { dataDir } : {}),
 	});
 }
 
@@ -401,8 +415,10 @@ function broadcastScenarioEvent(): void {
 function applyScenarioStep(stepIndex: number): void {
 	if (!scenarioDefinition) return;
 	const next = seedTableFromScenario(scenarioDefinition, stepIndex);
+	const previous = table;
 	seededScenario = next;
 	table = next.table;
+	previous.close();
 	broadcast();
 	broadcastScenarioEvent();
 }
@@ -420,9 +436,11 @@ function reloadScenarioFile(): void {
 			next.steps?.length ?? 0,
 		);
 		const nextSeeded = seedTableFromScenario(next, nextStep);
+		const previous = table;
 		scenarioDefinition = next;
 		seededScenario = nextSeeded;
 		table = nextSeeded.table;
+		previous.close();
 		broadcast();
 		broadcastScenarioEvent();
 	} catch {
@@ -708,7 +726,7 @@ function bearerToken(req: IncomingMessage): string {
 function seatErrorStatus(code: string): number {
 	if (code === "UNAUTHORIZED") return 401;
 	if (code === "FORBIDDEN") return 403;
-	if (code === "SEAT_TAKEN") return 409;
+	if (code === "SEAT_TAKEN" || code === "UNDO_CONFLICT") return 409;
 	return 400;
 }
 
@@ -1002,6 +1020,41 @@ async function handler(
 				sendJson(res, 200, {
 					session,
 					table: view ?? publicTableState(),
+				});
+				return;
+			}
+			if (method === "GET" && segments.length === 4 && segments[3] === "undo") {
+				const token = bearerToken(req);
+				const result = table.pendingUndo(token);
+				if (!result.ok) {
+					sendJson(res, seatErrorStatus(result.code), {
+						error: result.code,
+						message: result.message,
+					});
+					return;
+				}
+				sendJson(res, 200, { action: result.action });
+				return;
+			}
+			if (
+				method === "POST" &&
+				segments.length === 4 &&
+				segments[3] === "undo"
+			) {
+				const body = await readJsonObject(req, res, false);
+				if (body === undefined) return;
+				const token = bearerToken(req);
+				const result = table.undo(token, body.seq as number);
+				if (!result.ok) {
+					sendJson(res, seatErrorStatus(result.code), {
+						error: result.code,
+						message: result.message,
+					});
+					return;
+				}
+				broadcast();
+				sendJson(res, 200, {
+					table: tableViewFor(token) ?? publicTableState(),
 				});
 				return;
 			}
@@ -1583,7 +1636,10 @@ async function shutdown() {
 	activeTunnel = null;
 	backupTunnel = null;
 	await Promise.allSettled([...tunnels].map((tunnel) => tunnel.stop()));
-	server.close(() => process.exit(0));
+	server.close(() => {
+		table.close();
+		process.exit(0);
+	});
 	server.closeAllConnections();
 }
 process.on("SIGTERM", () => void shutdown());

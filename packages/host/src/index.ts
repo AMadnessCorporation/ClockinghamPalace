@@ -12,6 +12,7 @@ import {
 	projectTableView,
 	type SeatAssignment,
 } from "@clockingham/palace-engine";
+import { openEventStore, type StoredEvent } from "./event-store.js";
 
 export const packageName = "@clockingham/palace-host";
 
@@ -141,6 +142,7 @@ export type TableOptions = {
 	scriptName?: string;
 	seatCount?: number;
 	seed?: string | number;
+	dataDir?: string;
 };
 
 export const DEFAULT_SEAT_COUNT = 12;
@@ -170,6 +172,30 @@ export type SeatActionResult =
 
 export type AssignCharacterResult = { ok: true } | SeatError;
 
+export type PendingUndoAction = {
+	seq: number;
+	type: string;
+	actorName: string;
+	actorSeatId: string;
+	description: string;
+};
+
+export type PendingUndoResult =
+	| { ok: true; action: PendingUndoAction | null }
+	| { ok: false; code: "UNAUTHORIZED" | "FORBIDDEN"; message: string };
+
+export type UndoResult =
+	| { ok: true }
+	| {
+			ok: false;
+			code:
+				| "UNAUTHORIZED"
+				| "FORBIDDEN"
+				| "NOTHING_TO_UNDO"
+				| "UNDO_CONFLICT";
+			message: string;
+	  };
+
 export type Table = {
 	tableId: string;
 	gameId: string;
@@ -186,10 +212,52 @@ export type Table = {
 		officialToken: CharacterToken | null,
 		shownToken?: CharacterToken | null,
 	) => AssignCharacterResult;
+	pendingUndo: (token: string) => PendingUndoResult;
+	undo: (token: string, expectedSeq: number) => UndoResult;
 	verifySession: (token: string) => Session | null;
 	viewFor: (token: string) => ProjectedTableView | null;
 	publicState: () => PublicTableState;
+	close: () => void;
 };
+
+type StoredTableRecord = {
+	tableId: string;
+	gameId: string;
+	name: string;
+	scriptName: string;
+	initialSeatCount: number;
+	signingKey: string;
+	hostToken: string;
+	participants: Array<{
+		seatId: string;
+		name: string;
+		pronouns?: string;
+		role: TokenRole;
+	}>;
+};
+
+const storytellerActionTypes = new Set([
+	"seat.add",
+	"seat.remove",
+	"character.assign",
+]);
+
+function describeStorytellerAction(
+	type: string,
+	payload: Record<string, unknown>,
+	actorName: string,
+): string {
+	if (type === "seat.add") return `${actorName} added a seat`;
+	if (type === "seat.remove") {
+		return `${actorName} removed seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "character.assign") {
+		return payload.officialToken
+			? `${actorName} assigned a character to seat ${String(payload.seatNumber)}`
+			: `${actorName} cleared seat ${String(payload.seatNumber)}`;
+	}
+	return `${actorName} acted`;
+}
 
 const characterTypes: readonly CharacterType[] = [
 	"innocent",
@@ -218,6 +286,8 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 export function createTable(options: TableOptions = {}): Table {
+	const store = openEventStore(options.dataDir);
+	const stored = store.loadRecord() as StoredTableRecord | null;
 	const seed = options.seed === undefined ? null : String(options.seed);
 	let seedCounter = 0;
 	const bytes = (size: number): Buffer => {
@@ -228,24 +298,190 @@ export function createTable(options: TableOptions = {}): Table {
 		seedCounter += 1;
 		return digest.subarray(0, size);
 	};
-	const tableId = bytes(9).toString("base64url");
-	const gameId = bytes(9).toString("base64url");
-	const signingKey = bytes(32);
-	const hostToken = bytes(24).toString("base64url");
-	const name = options.name ?? "Clockingham Palace";
-	const scriptName = options.scriptName ?? "Issues Arising";
-	let seatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
-	if (
-		!Number.isInteger(seatCount) ||
-		seatCount < MIN_SEATS ||
-		seatCount > MAX_SEATS
-	) {
-		throw new RangeError(
-			`seatCount must be an integer from ${MIN_SEATS} to ${MAX_SEATS}`,
-		);
+	let tableId: string;
+	let gameId: string;
+	let signingKey: Buffer;
+	let hostToken: string;
+	let name: string;
+	let scriptName: string;
+	let initialSeatCount: number;
+	let participants: Participant[];
+	if (stored) {
+		tableId = stored.tableId;
+		gameId = stored.gameId;
+		signingKey = Buffer.from(stored.signingKey, "base64url");
+		hostToken = stored.hostToken;
+		name = stored.name;
+		scriptName = stored.scriptName;
+		initialSeatCount = stored.initialSeatCount;
+		participants = stored.participants.map((p) => ({
+			seatId: p.seatId,
+			name: p.name,
+			...(p.pronouns ? { pronouns: p.pronouns } : {}),
+			role: p.role,
+			seatNumber: null,
+		}));
+	} else {
+		tableId = bytes(9).toString("base64url");
+		gameId = bytes(9).toString("base64url");
+		signingKey = bytes(32);
+		hostToken = bytes(24).toString("base64url");
+		name = options.name ?? "Clockingham Palace";
+		scriptName = options.scriptName ?? "Issues Arising";
+		initialSeatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
+		if (
+			!Number.isInteger(initialSeatCount) ||
+			initialSeatCount < MIN_SEATS ||
+			initialSeatCount > MAX_SEATS
+		) {
+			throw new RangeError(
+				`seatCount must be an integer from ${MIN_SEATS} to ${MAX_SEATS}`,
+			);
+		}
+		participants = [];
 	}
-	const participants: Participant[] = [];
+	let seatCount = initialSeatCount;
 	let seatTokens = new Map<number, SeatAssignment>();
+	const eventLog: StoredEvent[] = store.loadEvents(gameId);
+
+	const saveRecord = () => {
+		store.saveRecord({
+			tableId,
+			gameId,
+			name,
+			scriptName,
+			initialSeatCount,
+			signingKey: signingKey.toString("base64url"),
+			hostToken,
+			participants: participants.map((p) => ({
+				seatId: p.seatId,
+				name: p.name,
+				...(p.pronouns ? { pronouns: p.pronouns } : {}),
+				role: p.role,
+			})),
+		});
+	};
+	if (!stored) saveRecord();
+
+	const revertedSeqs = (): Set<number> => {
+		const reverted = new Set<number>();
+		for (const event of eventLog) {
+			if (event.type !== "undo") continue;
+			const seq = event.payload.revertsSeq;
+			if (typeof seq === "number") reverted.add(seq);
+		}
+		return reverted;
+	};
+
+	const rebuildFromLog = () => {
+		let nextSeatCount = initialSeatCount;
+		let nextSeatTokens = new Map<number, SeatAssignment>();
+		for (const participant of participants) participant.seatNumber = null;
+		const reverted = revertedSeqs();
+		for (const event of eventLog) {
+			if (reverted.has(event.seq) || event.type === "undo") continue;
+			if (event.type === "seat.add") {
+				nextSeatCount += 1;
+			} else if (event.type === "seat.remove") {
+				const target = Number(event.payload.seatNumber);
+				for (const participant of participants) {
+					if (participant.seatNumber === target) {
+						participant.seatNumber = null;
+					} else if (
+						participant.seatNumber !== null &&
+						participant.seatNumber > target
+					) {
+						participant.seatNumber -= 1;
+					}
+				}
+				const shifted = new Map<number, SeatAssignment>();
+				for (const [number, assignment] of nextSeatTokens) {
+					if (number === target) continue;
+					shifted.set(number > target ? number - 1 : number, assignment);
+				}
+				nextSeatTokens = shifted;
+				nextSeatCount -= 1;
+			} else if (event.type === "seat.claim") {
+				const participant = participants.find(
+					(p) => p.seatId === event.payload.actorSeatId,
+				);
+				if (
+					participant &&
+					typeof event.payload.seatNumber === "number"
+				) {
+					participant.seatNumber = event.payload.seatNumber;
+				}
+			} else if (event.type === "character.assign") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const official = event.payload.officialToken as CharacterToken | null;
+				const shown = event.payload.shownToken as CharacterToken | null;
+				if (!official) {
+					nextSeatTokens.delete(seatNumber);
+				} else {
+					const officialToken: CharacterToken = {
+						id: official.id,
+						name: official.name,
+						type: official.type,
+					};
+					const shownToken: CharacterToken | undefined = shown
+						? { id: shown.id, name: shown.name, type: shown.type }
+						: undefined;
+					nextSeatTokens.set(
+						seatNumber,
+						shownToken
+							? { officialToken, shownToken }
+							: { officialToken },
+					);
+				}
+			}
+		}
+		seatCount = nextSeatCount;
+		seatTokens = nextSeatTokens;
+	};
+	rebuildFromLog();
+
+	const recordEvent = (
+		type: string,
+		payload: Record<string, unknown>,
+		audience: unknown,
+	) => {
+		eventLog.push(store.appendEvent(gameId, type, payload, audience));
+		// shortcut: replaying the whole log per append is O(n^2); add 200-event snapshots per docs/architecture.md when logs grow.
+		rebuildFromLog();
+	};
+
+	const findLatestAction = (): PendingUndoAction | null => {
+		const reverted = revertedSeqs();
+		for (let index = eventLog.length - 1; index >= 0; index -= 1) {
+			const event = eventLog[index];
+			if (
+				!storytellerActionTypes.has(event.type) ||
+				reverted.has(event.seq)
+			) {
+				continue;
+			}
+			const actorName =
+				typeof event.payload.actorName === "string"
+					? event.payload.actorName
+					: "";
+			const actorSeatId =
+				typeof event.payload.actorSeatId === "string"
+					? event.payload.actorSeatId
+					: "";
+			return {
+				seq: event.seq,
+				type: event.type,
+				actorName,
+				actorSeatId,
+				description: describeStorytellerAction(
+					event.type,
+					event.payload,
+					actorName,
+				),
+			};
+		}
+		return null;
+	};
 
 	const findParticipant = (seatId: string, role: TokenRole) =>
 		participants.find((p) => p.seatId === seatId && p.role === role);
@@ -339,6 +575,7 @@ export function createTable(options: TableOptions = {}): Table {
 				seatNumber: null,
 			};
 			participants.push(participant);
+			saveRecord();
 			const token = issueToken(
 				{ tableId, seatId: participant.seatId, role: participant.role },
 				signingKey,
@@ -372,7 +609,15 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Someone already took that seat.",
 				};
 			}
-			auth.participant.seatNumber = seatNumber;
+			recordEvent(
+				"seat.claim",
+				{
+					actorSeatId: auth.participant.seatId,
+					actorName: auth.participant.name,
+					seatNumber,
+				},
+				["all"],
+			);
 			return { ok: true, participant: auth.participant };
 		},
 		addSeat(token) {
@@ -385,7 +630,14 @@ export function createTable(options: TableOptions = {}): Table {
 					message: `A table can have at most ${MAX_SEATS} seats.`,
 				};
 			}
-			seatCount += 1;
+			recordEvent(
+				"seat.add",
+				{
+					actorSeatId: auth.participant.seatId,
+					actorName: auth.participant.name,
+				},
+				["storyteller"],
+			);
 			return { ok: true, seatCount };
 		},
 		removeSeat(token, seatNumber) {
@@ -410,23 +662,15 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That seat does not exist.",
 				};
 			}
-			for (const participant of participants) {
-				if (participant.seatNumber === target) {
-					participant.seatNumber = null;
-				} else if (
-					participant.seatNumber !== null &&
-					participant.seatNumber > target
-				) {
-					participant.seatNumber -= 1;
-				}
-			}
-			seatCount -= 1;
-			const nextTokens = new Map<number, SeatAssignment>();
-			for (const [number, assignment] of seatTokens) {
-				if (number === target) continue;
-				nextTokens.set(number > target ? number - 1 : number, assignment);
-			}
-			seatTokens = nextTokens;
+			recordEvent(
+				"seat.remove",
+				{
+					actorSeatId: auth.participant.seatId,
+					actorName: auth.participant.name,
+					seatNumber: target,
+				},
+				["storyteller"],
+			);
 			return { ok: true, seatCount };
 		},
 		assignCharacter(token, seatNumber, officialToken, shownToken) {
@@ -444,7 +688,17 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 			}
 			if (officialToken === null) {
-				seatTokens.delete(seatNumber);
+				recordEvent(
+					"character.assign",
+					{
+						actorSeatId: auth.participant.seatId,
+						actorName: auth.participant.name,
+						seatNumber,
+						officialToken: null,
+						shownToken: null,
+					},
+					["storyteller"],
+				);
 				return { ok: true };
 			}
 			if (!isCharacterToken(officialToken)) {
@@ -473,11 +727,50 @@ export function createTable(options: TableOptions = {}): Table {
 			const shown: CharacterToken | undefined = shownToken
 				? { id: shownToken.id, name: shownToken.name, type: shownToken.type }
 				: undefined;
-			seatTokens.set(
-				seatNumber,
-				shown
-					? { officialToken: official, shownToken: shown }
-					: { officialToken: official },
+			recordEvent(
+				"character.assign",
+				{
+					actorSeatId: auth.participant.seatId,
+					actorName: auth.participant.name,
+					seatNumber,
+					officialToken: official,
+					shownToken: shown ?? null,
+				},
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		pendingUndo(token) {
+			const auth = authorize(token, "storyteller");
+			if (!auth.ok) return auth;
+			return { ok: true, action: findLatestAction() };
+		},
+		undo(token, expectedSeq) {
+			const auth = authorize(token, "storyteller");
+			if (!auth.ok) return auth;
+			const latest = findLatestAction();
+			if (!latest) {
+				return {
+					ok: false,
+					code: "NOTHING_TO_UNDO",
+					message: "There is nothing to undo.",
+				};
+			}
+			if (latest.seq !== expectedSeq) {
+				return {
+					ok: false,
+					code: "UNDO_CONFLICT",
+					message: "That action is no longer the latest.",
+				};
+			}
+			recordEvent(
+				"undo",
+				{
+					actorSeatId: auth.participant.seatId,
+					actorName: auth.participant.name,
+					revertsSeq: expectedSeq,
+				},
+				["storyteller"],
 			);
 			return { ok: true };
 		},
@@ -515,6 +808,9 @@ export function createTable(options: TableOptions = {}): Table {
 					seatNumber: p.seatNumber,
 				})),
 			};
+		},
+		close() {
+			store.close();
 		},
 	};
 }
