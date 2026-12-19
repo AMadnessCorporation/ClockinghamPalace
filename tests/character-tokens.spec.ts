@@ -611,8 +611,9 @@ test.describe("M1a.3 character tokens", () => {
 			context = st.context;
 			const page = st.page;
 
-			// Seat 1 starts with Official and Shown matching.
+			// Seat 1 starts empty: Shown cannot be set before an Official token exists.
 			let editor = await openEditor(page, 1);
+			await expect(editor.getByTestId("slot-shown")).toBeDisabled();
 			await chooseSlot(editor, "official");
 			await pickCharacter(editor, "alcoholic");
 			await expect(editor.getByTestId("slot-official")).toContainText(
@@ -621,6 +622,7 @@ test.describe("M1a.3 character tokens", () => {
 			await expect(editor.getByTestId("slot-shown")).toContainText(
 				/alcoholic/i,
 			);
+			await expect(editor.getByTestId("slot-shown")).toBeEnabled();
 
 			// Set Shown to player apart on the same seat.
 			await chooseSlot(editor, "shown");
