@@ -58,9 +58,40 @@ type StoredSession = {
 
 const scenarioMode =
 	new URLSearchParams(window.location.search).get("scenario") === "1";
+const debugMode = new URLSearchParams(window.location.search).has("debug");
 
 if (scenarioMode) {
 	document.documentElement.classList.add("scenario-mode");
+}
+
+function startDiagnosticsView(): void {
+	if (!debugMode) return;
+	const container = document.createElement("aside");
+	container.dataset.testid = "diagnostics";
+	container.className = "diagnostics";
+	document.body.append(container);
+	const refresh = async () => {
+		const diagnostics = comms ? await comms.getDiagnostics() : null;
+		const state = document.createElement("div");
+		state.dataset.testid = "diagnostics-audio-context";
+		state.dataset.state = diagnostics?.audioContextState ?? "none";
+		state.textContent = `Audio context: ${state.dataset.state}`;
+		const rows = (diagnostics?.peers ?? []).map((peer) => {
+			const mode = peer.relayed ? "relayed" : "direct";
+			const row = document.createElement("div");
+			row.dataset.testid = "diagnostics-peer";
+			row.dataset.peerId = peer.peerId;
+			row.dataset.mode = mode;
+			row.dataset.codec = peer.codec;
+			row.dataset.bytesSent = String(peer.bytesSentLast5s);
+			row.dataset.bytesReceived = String(peer.bytesReceivedLast5s);
+			row.textContent = `${peer.peerId} ${mode} ${peer.codec} sent ${peer.bytesSentLast5s} received ${peer.bytesReceivedLast5s}`;
+			return row;
+		});
+		container.replaceChildren(state, ...rows);
+	};
+	void refresh();
+	window.setInterval(() => void refresh(), 500);
 }
 
 function readHashToken(): string | null {
@@ -1223,6 +1254,7 @@ function renderJoinedView(): void {
 
 async function boot(): Promise<void> {
 	document.getElementById("app")?.append(table);
+	startDiagnosticsView();
 
 	const pathMatch = window.location.pathname.match(/^\/t\/([^/]+)\/?$/);
 	const routeTableId = pathMatch

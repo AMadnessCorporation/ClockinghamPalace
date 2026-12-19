@@ -19,7 +19,7 @@ CI is kept to two workflow files:
 
 | Job | Runs on | Trigger | Steps | Required to merge |
 | --- | --- | --- | --- | --- |
-| `test` | `ubuntu-latest` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `test` | `ubuntu-latest` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
 | `smoke` | `macos-latest`, `windows-latest` | push to `main` | checkout, Node 22, `npm ci`, `npm run build` (later chunks expand this to start the host binary, join via Playwright, claim a seat, restart and verify SQLite recovery) | no (failures become the next chunk) |
 
 ### `.github/workflows/release.yml` (added in M3)
@@ -36,7 +36,7 @@ Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/
 
 - **Visual baselines:** compared only on Linux inside the same Playwright Docker image CI uses so font rendering matches. A `CODEOWNERS` entry requires Ethan's review on the baseline folder so no baseline merges unapproved.
 - **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
-- **Intentionally left out of CI for now:** WebKit (iPhone Safari) joins before M4; the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
+- **Intentionally left out of CI for now:** the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
 
 ## Known CI gotchas already fixed in the repo
 
