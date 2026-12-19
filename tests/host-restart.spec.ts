@@ -309,4 +309,130 @@ test.describe("M1a.1 event log survives host restart", () => {
 			rmSync(dataDir, { recursive: true, force: true });
 		}
 	});
+
+	test("undo over HTTP confirms who acted and appends a revert", async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), "clockingham-undo-http-"));
+		const host = await startHost(dataDir);
+		try {
+			const rae = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/join`,
+				{
+					body: {
+						name: "Rae",
+						role: "storyteller",
+						hostToken: host.hostToken,
+					},
+				},
+			);
+			expect(rae.status).toBe(200);
+			const stToken = rae.body.token as string;
+			const ines = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/join`,
+				{ body: { name: "Ines", role: "player" } },
+			);
+			expect(ines.status).toBe(200);
+			const playerToken = ines.body.token as string;
+
+			const forbidden = await request(
+				host.baseUrl,
+				"GET",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: playerToken },
+			);
+			expect(forbidden.status).toBe(403);
+
+			const empty = await request(
+				host.baseUrl,
+				"GET",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken },
+			);
+			expect(empty.status).toBe(200);
+			expect(empty.body).toEqual({ action: null });
+
+			const assign = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/seats/character`,
+				{
+					token: stToken,
+					body: {
+						seatNumber: 1,
+						character: {
+							id: "clairvoyant",
+							name: "Clairvoyant",
+							type: "innocent",
+						},
+					},
+				},
+			);
+			expect(assign.status).toBe(200);
+
+			const pending = await request(
+				host.baseUrl,
+				"GET",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken },
+			);
+			expect(pending.status).toBe(200);
+			const action = pending.body.action as {
+				seq: number;
+				type: string;
+				actorName: string;
+				actorSeatId: string;
+				description: string;
+			};
+			expect(action).toMatchObject({
+				type: "character.assign",
+				actorName: "Rae",
+			});
+			expect(action.description).toContain("Rae");
+
+			const conflict = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken, body: { seq: action.seq + 1 } },
+			);
+			expect(conflict.status).toBe(409);
+			expect(conflict.body.error).toBe("UNDO_CONFLICT");
+
+			const undone = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken, body: { seq: action.seq } },
+			);
+			expect(undone.status).toBe(200);
+			const board = undone.body.table as SessionView;
+			expect(
+				board.seats.find((seat) => seat.seatNumber === 1)?.character,
+			).toBeUndefined();
+
+			const afterUndo = await request(
+				host.baseUrl,
+				"GET",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken },
+			);
+			expect(afterUndo.status).toBe(200);
+			expect(afterUndo.body).toEqual({ action: null });
+
+			const nothing = await request(
+				host.baseUrl,
+				"POST",
+				`/api/tables/${host.tableId}/undo`,
+				{ token: stToken, body: { seq: action.seq } },
+			);
+			expect(nothing.status).toBe(400);
+			expect(nothing.body.error).toBe("NOTHING_TO_UNDO");
+		} finally {
+			await host.stop();
+			rmSync(dataDir, { recursive: true, force: true });
+		}
+	});
 });
