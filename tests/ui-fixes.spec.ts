@@ -9,10 +9,10 @@ import {
 } from "@playwright/test";
 import {
 	DESKTOP,
-	PHONE,
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
+	PHONE,
 } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
@@ -401,7 +401,6 @@ test.describe("M1i.1 UI fixes", () => {
 			contexts.push(kit.context);
 
 			const inesCentre = ines.page.locator(".center-prompt");
-			const soraCentre = sora.page.locator(".center-prompt");
 			const kitCentre = kit.page.locator(".center-prompt");
 
 			// Setup: an unseated player still sees Pick a seat, and no centre shows Seat N.
@@ -1336,7 +1335,7 @@ test.describe("M1i.1 UI fixes", () => {
 			for (const guessed of ["Odile", "Juno", "Bram"]) {
 				expect(stText).not.toContain(guessed);
 			}
-			expect(stOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			await expect(stOrder.getByTestId("night-order-guess")).toHaveCount(0);
 			const sentAfterMark = ines.capture.wsSent.slice(wsSentMark).join("\n");
 			for (const guessed of ["Odile", "Juno", "Bram"]) {
 				expect(sentAfterMark).not.toContain(guessed);
