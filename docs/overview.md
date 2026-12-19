@@ -7,7 +7,7 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 - Any group can start a host with one command and load its own content packs.
 - The hook API expresses every reference behavior — including procedure changes, eyes-open observers, rewritten nominations and hidden votes — with no special cases in the core engine.
 - The storyteller is the engine of the game: they decide every piece of information, every effect and every death. The software never adjudicates rules.
-- Table layout and interactions follow the official app so experienced players feel at home, while the visual identity is our own.
+- Table layout and interactions follow the docs so experienced players feel at home, while the visual identity is our own.
 - V1 targets desktop hosts. V2 runs the same host code on servers, and games behave identically on both.
 
 ## Non-goals for V1
@@ -22,7 +22,7 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 ## IP posture
 
 - The repository and default packs contain no official game names, edition names, character names or art. The seed pack keeps familiar ability mechanics under original names and our own visual identity.
-- Layout and interaction conventions follow the official app; themes ship with content packs.
+- Layout and interaction conventions follow the docs; themes ship with content packs.
 - The conformance suite describes reference behaviors by descriptive ids. The seed pack maps to imported official scripts only via one-way SHA-256 hashes of character and type ids. Because hashes of public words are easy to reverse, this keeps official names out of the repo rather than acting as legal protection by itself; get a legal review before a public launch.
 
 ## Principles
@@ -32,8 +32,8 @@ Every design decision follows these six rules.
 1. **Open and run.** Hosting a desktop table costs nothing and needs no API key, account or sign-up. Install the app, start a table and share the link; players only need a browser. Optional features that require money, keys or accounts (TURN relays, Tailscale Funnel, server hosting) are off by default and never prompted during setup. CI's smoke test enforces this on a fresh install.
 2. **The project costs nothing to run.** CI uses GitHub's free runners on a public repository, the project runs no relay or server infrastructure, and installers are signed only through free open-source programs.
 3. **The storyteller is the engine.** The software is a shared table that records table actions and never adjudicates rules, deaths, effects or wins.
-4. **Familiar to players of the official app.** Layout and interactions mirror the official app; the look is original.
-5. **No official names anywhere in the repo, and no AI-generated art.** Official game names, abbreviations, official app names, edition names, character names and official type names never appear in code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names or commit messages. Use our words: Innocent, Stranger, Henchman, Boss Monster, the Issues Arising character names, and "the official app" or "official scripts". Compatibility uses SHA-256 hashes, test fixtures with official data are downloaded at test time from `OFFICIAL_ROLES_URL` (never committed), and CI enforces this with `scripts/name-scan.mjs`.
+4. **Familiar to players.** Layout and interactions follow the docs; the look is original.
+5. **No official names anywhere in the repo, and no AI-generated art.** Official game names, abbreviations, the name of any existing app for it, edition names, character names and official type names never appear in code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names or commit messages. Use our words: Innocent, Stranger, Henchman, Boss Monster, the Issues Arising character names, and "official scripts". Compatibility uses SHA-256 hashes, test fixtures with official data are downloaded at test time from `OFFICIAL_ROLES_URL` (never committed), and CI enforces this with `scripts/name-scan.mjs`.
 6. **Test-driven, in small chunks.** Write tests first, see them fail, commit them, write the least code to pass, and merge only through green CI.
 
 ## Requirements
