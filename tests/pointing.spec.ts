@@ -243,6 +243,12 @@ test.describe("M1e.1 pointing countdown", () => {
 			);
 			await expect(panel.getByTestId("pointing-close")).toHaveText("Close");
 
+			// The seat-menu item is not offered again while pointing is open.
+			const reopenedMenu = await openSeatMenu(st.page, 1);
+			await expect(reopenedMenu.getByTestId("menu-pointing")).toHaveCount(0);
+			await clickSeatTile(st.page, 1);
+			await expect(st.page.getByTestId("seat-menu")).toHaveCount(0);
+
 			for (const page of [st.page, ines.page, priya.page]) {
 				await expect(currentSelection(page)).toHaveText(
 					"Current selection: —",
@@ -578,6 +584,10 @@ test.describe("M1e.1 pointing countdown", () => {
 				await expect(st.page.getByTestId("setup-screen")).toHaveCount(0);
 
 				await st.page.keyboard.press("n");
+				await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
 				await st.page.keyboard.press("n");
 				await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
 					"data-phase",

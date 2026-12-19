@@ -883,7 +883,7 @@ describe("M1e.1 pointing countdown", () => {
 		const reopened = createTable({ dataDir });
 		try {
 			const reopenedStoryteller = reopened.join({
-				name: "Rae",
+				name: "Wren",
 				role: "storyteller",
 				hostToken: reopened.hostToken,
 			});
