@@ -854,21 +854,23 @@ test.describe("seated-only audio", () => {
 				}
 			});
 
-			test("a spectator listening to a conversation hears its members, is never heard, and is not listed", async ({
+			test("a spectator listening to a conversation hears its members, is never heard, is not listed, and stops listening when a storyteller joins", async ({
 				browser,
 			}) => {
-				test.setTimeout(75_000);
+				test.setTimeout(90_000);
 				const table = await openConversationAudioTable(
 					browser,
 					mode,
 					`Spectator Conversation ${mode}`,
 					["Ines", "Teo"],
 					"Sora",
+					"Rae",
 				);
 				try {
 					const [pageInes, pageTeo] = table.seatedPages;
 					const pageSora = table.spectatorPage;
-					if (!pageInes || !pageTeo || !pageSora) {
+					const pageRae = table.storytellerPage;
+					if (!pageInes || !pageTeo || !pageSora || !pageRae) {
 						throw new Error("pages missing");
 					}
 					await requestChatWithEnter(pageInes, 2);
@@ -891,6 +893,19 @@ test.describe("seated-only audio", () => {
 							"Sora",
 						);
 					}
+					const [diagInesStart, diagTeoStart, diagRaeStart] = await Promise.all(
+						[
+							readCommsDiagnostics(pageInes),
+							readCommsDiagnostics(pageTeo),
+							readCommsDiagnostics(pageRae),
+						],
+					);
+					const inesId = diagInesStart.peerId;
+					const teoId = diagTeoStart.peerId;
+					const raeId = diagRaeStart.peerId;
+					if (!inesId || !teoId || !raeId) {
+						throw new Error("peer ids missing");
+					}
 					const row = conversationRow(pageSora, ["Ines", "Teo"]);
 					await row.click();
 					await expect(row).toHaveAttribute("data-listening", "true");
@@ -901,9 +916,16 @@ test.describe("seated-only audio", () => {
 						.poll(
 							async () => {
 								const diag = await readCommsDiagnostics(pageSora);
+								const allowed = diag.peers
+									.filter((peer) => peer.allowed === true)
+									.map((peer) => peer.peerId)
+									.sort();
 								return (
-									diag.peers.length === 2 &&
-									diag.peers.every((peer) => peer.allowed === true)
+									diag.peers.length === 3 &&
+									allowed.length === 2 &&
+									allowed.includes(inesId) &&
+									allowed.includes(teoId) &&
+									!allowed.includes(raeId)
 								);
 							},
 							{ timeout: 15_000 },
@@ -945,6 +967,37 @@ test.describe("seated-only audio", () => {
 						);
 						expect(fromSora).toEqual([]);
 					}
+
+					// A storyteller joining turns it into a storyteller chat: the
+					// spectator sees no row and stops hearing its members.
+					const storytellerRow = conversationRow(pageRae, ["Ines", "Teo"]);
+					await expect(storytellerRow).toBeVisible();
+					await storytellerRow.click();
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toContainText("Rae");
+					await expect(
+						conversationRow(pageSora, ["Ines", "Teo"]),
+					).toHaveCount(0);
+					await expect
+						.poll(
+							async () => {
+								const diag = await readCommsDiagnostics(pageSora);
+								return (
+									diag.peers.length === 3 &&
+									diag.peers.every((peer) => peer.allowed !== true)
+								);
+							},
+							{ timeout: 15_000 },
+						)
+						.toBe(true);
+					await pageInes.waitForTimeout(300);
+					(table.frames.get(pageSora) ?? []).length = 0;
+					await resetHeard(pageSora);
+					await setFakeMicTone(pageInes, true);
+					await expectNeverHeard(pageSora, 1_200);
+					await setFakeMicTone(pageInes, false);
+					expect(table.frames.get(pageSora)).toEqual([]);
 					expect(table.errors).toEqual([]);
 				} finally {
 					await table.close();
