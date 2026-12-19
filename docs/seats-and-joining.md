@@ -1,6 +1,6 @@
 # Seats, Joining and Client UI
 
-The client is a React + TypeScript app built with Vite and Zustand. It mirrors the layout and interaction conventions of the official app with an original visual theme supplied by the content pack.
+The client is a React + TypeScript app built with Vite and Zustand. It follows the layout and interaction conventions in the docs with an original visual theme supplied by the content pack.
 
 ## Joining a table (desktop hosting)
 

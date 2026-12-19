@@ -21,7 +21,7 @@ Storytellers run the game through manual table operations. The software never ad
 ## Storyteller view, seat menu and timer
 
 - **Grimoire toggle:** shows true tokens, shown tokens, statuses and reminders.
-- **Seat menu (clicking a seat):** follows the official app: **Wake** (opens the player's night card), **Change character**, **Change alignment**, **Follow player** (V1.1), plus **Add reminder**, **Message**, **Kill**, **Execute**, **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. Characters with special flags (e.g., pointing) add their action at the top.
+- **Seat menu (clicking a seat):** **Wake** (opens the player's night card), **Change character**, **Change alignment**, **Follow player** (V1.1), plus **Add reminder**, **Message**, **Kill**, **Execute**, **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. Characters with special flags (e.g., pointing) add their action at the top.
 - **Shrouds:** hovering a token previews a faint shroud (storyteller-only). Clicking toggles the shroud (alive/dead). Shroud changes made at night appear immediately for storytellers and publish to everyone at dawn (or earlier via the seat menu).
 - **Night order tab:** lists First night and Other nights wakes with true holders beside each role, greyed-out not-in-play roles, completion markers, and current-step highlight. Clicking a seat in the night order wakes that player.
 - **Timer (`Z`):** host-run countdown (up to 60 minutes, optional title, sound at zero, pauses during nominations/votes by default). Survives reloads and host transfers; cancelled by grimoire reveal.
@@ -51,7 +51,7 @@ Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to
 
 ## Grimoire reveal
 
-Unlike the official app's instant reveal, pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable):
+Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable):
 
 - Pressing `G` again or `Esc` during the countdown cancels it and exposes nothing.
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
