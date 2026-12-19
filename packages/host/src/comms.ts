@@ -14,14 +14,66 @@ export type IceServerConfig = {
 export type IceOptions = {
 	stunUrls?: string[];
 	turnUrl?: string;
+	turnUrls?: string[];
 	turnUsername?: string;
 	turnCredential?: string;
+	turnKeyId?: string;
+	turnKeyApiToken?: string;
 };
 
 const STUN_URL = /^stuns?:\S+$/i;
 const TURN_URL = /^turns?:\S+$/i;
 
+function commaList(value: string | undefined): string[] | undefined {
+	const items = value
+		?.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean);
+	return items && items.length > 0 ? items : undefined;
+}
+
+export function iceOptionsFromEnv(
+	env: Record<string, string | undefined>,
+): IceOptions {
+	return {
+		stunUrls: commaList(env.STUN_URLS),
+		turnUrls: commaList(env.TURN_URLS),
+		turnUsername: env.TURN_USERNAME,
+		turnCredential: env.TURN_CREDENTIAL,
+		turnKeyId: env.TURN_KEY_ID,
+		turnKeyApiToken: env.TURN_KEY_API_TOKEN,
+	};
+}
+
+function addTurnCredentials(
+	server: IceServerConfig,
+	options: IceOptions,
+): IceServerConfig {
+	if (options.turnUsername?.trim()) server.username = options.turnUsername;
+	if (options.turnCredential) server.credential = options.turnCredential;
+	return server;
+}
+
+function validateIceOptions(options: IceOptions): void {
+	const keyId = options.turnKeyId?.trim();
+	const apiToken = options.turnKeyApiToken?.trim();
+	if (Boolean(keyId) !== Boolean(apiToken)) {
+		throw new Error(
+			"TURN_KEY_ID and TURN_KEY_API_TOKEN must both be set together.",
+		);
+	}
+	const hasStaticTurn =
+		Boolean(options.turnUrl?.trim()) ||
+		Boolean(options.turnUrls && options.turnUrls.length > 0);
+	if (keyId && hasStaticTurn) {
+		throw new Error(
+			"Set either static TURN_URLS or Cloudflare TURN key credentials, not both.",
+		);
+	}
+}
+
 export function buildIceServers(options: IceOptions = {}): IceServerConfig[] {
+	validateIceOptions(options);
 	const stunUrls =
 		options.stunUrls && options.stunUrls.length > 0
 			? options.stunUrls
@@ -41,12 +93,97 @@ export function buildIceServers(options: IceOptions = {}): IceServerConfig[] {
 				`Invalid TURN URL: ${turnUrl} (expected a turn: or turns: address)`,
 			);
 		}
-		const turn: IceServerConfig = { urls: turnUrl };
-		if (options.turnUsername?.trim()) turn.username = options.turnUsername;
-		if (options.turnCredential) turn.credential = options.turnCredential;
+		servers.push(addTurnCredentials({ urls: turnUrl }, options));
+	}
+	if (options.turnUrls && options.turnUrls.length > 0) {
+		for (const rawUrl of options.turnUrls) {
+			const url = rawUrl.trim();
+			if (!TURN_URL.test(url)) {
+				throw new Error(
+					`Invalid TURN URL: ${rawUrl} (expected a turn: or turns: address)`,
+				);
+			}
+		}
+		servers.push(
+			addTurnCredentials({ urls: options.turnUrls.map((url) => url.trim()) }, options),
+		);
+	}
+	return servers;
+}
+
+function mintedIceServers(payload: unknown): IceServerConfig[] | null {
+	if (typeof payload !== "object" || payload === null) return null;
+	const container = (payload as Record<string, unknown>).iceServers;
+	if (
+		typeof container !== "object" ||
+		container === null ||
+		Array.isArray(container)
+	) {
+		return null;
+	}
+	const record = container as Record<string, unknown>;
+	const rawUrls = Array.isArray(record.urls)
+		? record.urls
+		: typeof record.urls === "string"
+			? [record.urls]
+			: [];
+	const urls = rawUrls.filter(
+		(url): url is string => typeof url === "string" && url.trim().length > 0,
+	);
+	if (urls.length === 0) return null;
+	const stunUrls = urls.filter((url) => STUN_URL.test(url));
+	const turnUrls = urls.filter((url) => TURN_URL.test(url));
+	const servers: IceServerConfig[] = [
+		{ urls: stunUrls.length > 0 ? stunUrls : [...DEFAULT_STUN_URLS] },
+	];
+	if (turnUrls.length > 0) {
+		const turn: IceServerConfig = { urls: turnUrls };
+		if (typeof record.username === "string" && record.username) {
+			turn.username = record.username;
+		}
+		if (typeof record.credential === "string" && record.credential) {
+			turn.credential = record.credential;
+		}
 		servers.push(turn);
 	}
 	return servers;
+}
+
+export type IceServerSource = (peerId: string) => Promise<IceServerConfig[]>;
+
+export function createIceServerSource(
+	options: IceOptions,
+	deps: { fetch?: typeof fetch } = {},
+): IceServerSource {
+	validateIceOptions(options);
+	const keyId = options.turnKeyId?.trim();
+	const apiToken = options.turnKeyApiToken?.trim();
+	if (!keyId || !apiToken) {
+		const servers = buildIceServers(options);
+		return async () => servers;
+	}
+	const fetchImpl = deps.fetch ?? fetch;
+	return async () => {
+		try {
+			const response = await fetchImpl(
+				`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate`,
+				{
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${apiToken}`,
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify({ ttl: 3_600 }),
+				},
+			);
+			if (!response.ok) throw new Error("TURN credential mint failed");
+			const servers = mintedIceServers(await response.json());
+			if (!servers) throw new Error("Invalid TURN credential response");
+			return servers;
+		} catch {
+			return buildIceServers(options);
+		}
+	};
 }
 
 export type SignalPayload = {
@@ -168,9 +305,10 @@ export type SignalingHub = {
 export function createSignalingHub({
 	iceServers,
 }: {
-	iceServers: IceServerConfig[];
+	iceServers: IceServerConfig[] | IceServerSource;
 }): SignalingHub {
 	const peers = new Map<string, (message: CommsMessage) => void>();
+	const pendingPeers = new Map<string, (message: CommsMessage) => void>();
 	const blockedPairs = new Set<string>();
 	const lastPolicy = new Map<string, string>();
 	let policy: ((fromPeerId: string, toPeerId: string) => boolean) | null = null;
@@ -197,22 +335,46 @@ export function createSignalingHub({
 	return {
 		addPeer(send) {
 			const peerId = randomUUID();
-			const existing = [...peers.keys()];
-			peers.set(peerId, send);
-			send({
-				type: "comms_welcome",
-				peerId,
-				iceServers,
-				peers: existing,
-			});
-			for (const [otherId, otherSend] of peers) {
-				if (otherId === peerId) continue;
-				otherSend({ type: "comms_peers", peers: peerListFor(otherId) });
+			if (typeof iceServers !== "function") {
+				const existing = [...peers.keys()];
+				peers.set(peerId, send);
+				send({
+					type: "comms_welcome",
+					peerId,
+					iceServers,
+					peers: existing,
+				});
+				for (const [otherId, otherSend] of peers) {
+					if (otherId === peerId) continue;
+					otherSend({ type: "comms_peers", peers: peerListFor(otherId) });
+				}
+				pushPolicy();
+				return peerId;
 			}
-			pushPolicy();
+			pendingPeers.set(peerId, send);
+			void iceServers(peerId)
+				.catch(() => buildIceServers())
+				.then((resolved) => {
+					if (pendingPeers.get(peerId) !== send) return;
+					pendingPeers.delete(peerId);
+					const existing = [...peers.keys()];
+					peers.set(peerId, send);
+					send({
+						type: "comms_welcome",
+						peerId,
+						iceServers: resolved,
+						peers: existing,
+					});
+					for (const [otherId, otherSend] of peers) {
+						if (otherId === peerId) continue;
+						otherSend({ type: "comms_peers", peers: peerListFor(otherId) });
+					}
+					pushPolicy();
+				});
 			return peerId;
 		},
 		removePeer(peerId) {
+			if (pendingPeers.delete(peerId)) return;
 			if (!peers.delete(peerId)) return;
 			lastPolicy.delete(peerId);
 			for (const key of [...blockedPairs]) {
