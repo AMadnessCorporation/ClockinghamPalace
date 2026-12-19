@@ -261,25 +261,34 @@ async function claimSeat(page: Page, seatNumber: number): Promise<void> {
 	await expect(seat).toHaveAttribute("data-occupied", "true");
 }
 
+async function waitForPeers(
+	page: Page,
+	count: number,
+	mode: Mode,
+): Promise<void> {
+	await expect
+		.poll(
+			async () => {
+				const diag = await readCommsDiagnostics(page);
+				if (!diag.hasMic || diag.peers.length !== count) return false;
+				return diag.peers.every((peer) =>
+					mode === "direct"
+						? peer.connectionState === "connected" && !peer.relayed
+						: peer.relayed,
+				);
+			},
+			{ timeout: 25_000 },
+		)
+		.toBe(true);
+}
+
 async function waitForPair(
 	pageA: Page,
 	pageB: Page,
 	mode: Mode,
 ): Promise<void> {
 	for (const page of [pageA, pageB]) {
-		await expect
-			.poll(
-				async () => {
-					const diag = await readCommsDiagnostics(page);
-					const peer = diag.peers[0];
-					if (!diag.hasMic || diag.peers.length !== 1 || !peer) return false;
-					return mode === "direct"
-						? peer.connectionState === "connected" && !peer.relayed
-						: peer.relayed;
-				},
-				{ timeout: 25_000 },
-			)
-			.toBe(true);
+		await waitForPeers(page, 1, mode);
 	}
 }
 
@@ -382,6 +391,120 @@ async function openPair(
 	}
 }
 
+async function joinSpectatorWithMic(
+	page: Page,
+	host: RunningHost,
+	name: string,
+): Promise<void> {
+	const res = await fetch(
+		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ name, role: "spectator" }),
+		},
+	);
+	expect(res.ok).toBe(true);
+	const body = (await res.json()) as { token: string };
+	await page.addInitScript(
+		({ tableId, token, displayName }) => {
+			window.localStorage.setItem(
+				`clockingham:${tableId}`,
+				JSON.stringify({
+					tableId,
+					token,
+					name: displayName,
+					pronouns: "",
+					mic: true,
+				}),
+			);
+		},
+		{ tableId: host.tableId, token: body.token, displayName: name },
+	);
+	await page.goto(host.joinUrl);
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+}
+
+type StorytellerTable = {
+	host: RunningHost;
+	pageStoryteller: Page;
+	pagePlayer: Page;
+	pageSpectator: Page;
+	errors: string[];
+	close: () => Promise<void>;
+};
+
+async function openStorytellerTable(
+	browser: Browser,
+	mode: Mode,
+	tableName: string,
+): Promise<StorytellerTable> {
+	const host = await startHost({ name: tableName, seats: 6 });
+	const contexts: BrowserContext[] = [];
+	try {
+		for (let index = 0; index < 3; index += 1) {
+			const context = await browser.newContext({
+				viewport: { width: 1280, height: 800 },
+				permissions: ["microphone"],
+			});
+			await context.addInitScript(installAudioOutputProbe);
+			await context.addInitScript(installFakeMicTone);
+			if (mode === "relayed") {
+				await context.addInitScript(forceIceFailureScript);
+			}
+			contexts.push(context);
+		}
+		const [contextStoryteller, contextPlayer, contextSpectator] = contexts;
+		if (!contextStoryteller || !contextPlayer || !contextSpectator) {
+			throw new Error("contexts missing");
+		}
+		const pageStoryteller = await contextStoryteller.newPage();
+		const pagePlayer = await contextPlayer.newPage();
+		const pageSpectator = await contextSpectator.newPage();
+		const errors: string[] = [];
+		for (const page of [pageStoryteller, pagePlayer, pageSpectator]) {
+			page.on("pageerror", (error) => errors.push(error.message));
+			page.on("console", (message) => {
+				if (message.type() === "error") errors.push(message.text());
+			});
+		}
+
+		await pageStoryteller.goto(host.hostUrl);
+		await pageStoryteller.getByLabel(/display name/i).fill("Rae");
+		await pageStoryteller
+			.getByRole("button", { name: /join as storyteller/i })
+			.click();
+		await expect(pageStoryteller.getByTestId("join-screen")).toBeHidden();
+
+		await joinWithMic(pagePlayer, host.joinUrl, "Ines");
+		await claimSeat(pagePlayer, 1);
+
+		await joinSpectatorWithMic(pageSpectator, host, "Teo");
+
+		await Promise.all([
+			waitForPeers(pageStoryteller, 2, mode),
+			waitForPeers(pagePlayer, 2, mode),
+			waitForPeers(pageSpectator, 2, mode),
+		]);
+
+		return {
+			host,
+			pageStoryteller,
+			pagePlayer,
+			pageSpectator,
+			errors,
+			close: async () => {
+				for (const context of contexts) await context.close();
+				await host.stop();
+			},
+		};
+	} catch (error) {
+		for (const context of contexts) await context.close();
+		await host.stop();
+		throw error;
+	}
+}
+
 test.describe("seated-only audio", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -447,6 +570,48 @@ test.describe("seated-only audio", () => {
 					expect(pair.errors).toEqual([]);
 				} finally {
 					await pair.close();
+				}
+			});
+
+			test("a storyteller's tone is heard by a seated player and a spectator, seated players are heard by the storyteller, and a spectator's tone is heard by nobody", async ({
+				browser,
+			}) => {
+				test.setTimeout(60_000);
+				const table = await openStorytellerTable(
+					browser,
+					mode,
+					`Storyteller ${mode}`,
+				);
+				try {
+					// The storyteller's tone reaches the seated player and the spectator.
+					await setFakeMicTone(table.pageStoryteller, true);
+					await resetHeard(table.pagePlayer);
+					await resetHeard(table.pageSpectator);
+					await waitUntilHeard(table.pagePlayer);
+					await waitUntilHeard(table.pageSpectator);
+					await setFakeMicTone(table.pageStoryteller, false);
+					await table.pageStoryteller.waitForTimeout(300);
+
+					// The seated player's tone reaches the storyteller.
+					await setFakeMicTone(table.pagePlayer, true);
+					await resetHeard(table.pageStoryteller);
+					await waitUntilHeard(table.pageStoryteller);
+					await setFakeMicTone(table.pagePlayer, false);
+					await table.pagePlayer.waitForTimeout(500);
+
+					// The spectator's tone reaches nobody.
+					await resetHeard(table.pagePlayer);
+					await resetHeard(table.pageStoryteller);
+					await setFakeMicTone(table.pageSpectator, true);
+					await Promise.all([
+						expectNeverHeard(table.pagePlayer, 1_500),
+						expectNeverHeard(table.pageStoryteller, 1_500),
+					]);
+					await setFakeMicTone(table.pageSpectator, false);
+
+					expect(table.errors).toEqual([]);
+				} finally {
+					await table.close();
 				}
 			});
 		});
