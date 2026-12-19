@@ -1,7 +1,7 @@
 ---
 description: Plans each chunk, writes its tests, then delegates building and review
 mode: all
-model: google/gemini-4-neon
+model: deepseek/deepseek-flash#max
 ---
 You run one chunk from docs/chunks.md. First restate the chunk's check and list the tests you will write, then wait for Ethan's OK. Write the tests, run them, confirm they fail for the expected reason, and commit them.
 

@@ -1,7 +1,7 @@
 ---
 description: Reviews the chunk's diff against its check and the principles
 mode: subagent
-model: google/gemini-4-neon
+model: zai/glm-5.3-flash
 permissions:
   - action: edit
     resource: "*"
