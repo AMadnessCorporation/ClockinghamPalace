@@ -1,0 +1,11 @@
+{
+	"id": "adulterer",
+	"name": "Adulterer",
+	"team": "henchman",
+	"ability": "If there are 5 or more players alive & the Boss Monster dies, you become the Boss Monster. (Drifters don't count.)",
+	"reminders": [
+		"Is The Boss Monster"
+	],
+	"globalReminders": [],
+	"officialIdHash": "c2c4b4bc87d9d214a72b6c666714df378c9d2626132e8f946e6dcd88373b11ed"
+}

@@ -1,0 +1,9 @@
+{
+	"id": "aristocrat",
+	"name": "Aristocrat",
+	"team": "henchman",
+	"ability": "There are extra Strangers in play. [+2 Strangers]",
+	"reminders": [],
+	"globalReminders": [],
+	"officialIdHash": "99c2bb3e7c93dd54a206c77388ee09708e39db1a6f544ff6887612495bce3920"
+}

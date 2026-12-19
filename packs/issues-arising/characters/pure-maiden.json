@@ -1,0 +1,11 @@
+{
+	"id": "pure-maiden",
+	"name": "Pure Maiden",
+	"team": "innocent",
+	"ability": "The 1st time you are nominated, if the nominator is a Innocent, they are executed immediately.",
+	"reminders": [
+		"No Ability"
+	],
+	"globalReminders": [],
+	"officialIdHash": "4098e1a88ff7d1811c0b9043066c8a5df457cfac8b810cbf1d7c5105d9ed0a0b"
+}
