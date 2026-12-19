@@ -695,6 +695,49 @@
 				background: rgba(6, 4, 12, 0.72);
 				pointer-events: none;
 			}
+			.ghost-vote-token {
+				position: absolute;
+				top: 50%;
+				left: 50%;
+				transform: translate(-50%, -50%);
+				z-index: 5;
+				width: 16px;
+				height: 16px;
+				border-radius: 50%;
+				background: #f7f4ff;
+				border: 2px solid #b48cff;
+				box-shadow: 0 0 8px rgba(180, 140, 255, 0.8);
+				pointer-events: none;
+			}
+			.nominations-list {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.nominations-entry {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 10px;
+				font-size: 13px;
+			}
+			.nominations-marked {
+				color: #ff8a3d;
+				font-weight: 600;
+			}
+			.nominations-highest {
+				font-size: 14px;
+				font-weight: 600;
+			}
+			.nominations-empty {
+				color: #b4a7c7;
+				font-size: 13px;
+			}
+			.ghost-votes-move {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
 			.request-card {
 				display: flex;
 				flex-direction: column;

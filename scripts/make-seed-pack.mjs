@@ -227,6 +227,10 @@ const NIGHT_ORDER = {
 // Our own pack data; never taken from the downloaded official payload.
 const ROOMS = ["Tavern", "Orchard", "Mill", "Chapel"];
 const FLAGS = { spook: ["grimoire"], hero: ["pointing"] };
+const REMINDER_EFFECTS = {
+	poboy: { "3 Votes": { voteMultiplier: 3 } },
+	bandit: { "Negative Vote": { voteMultiplier: -1 } },
+};
 
 const TYPES_BY_HASH = {
 	"9b206f30a66610e7a20afe9459743d2947f9c15772ace1dd7ac836af76fca086": {
@@ -352,6 +356,9 @@ for (const { entry, role } of mapped) {
 		ability: swap(role.ability),
 		reminders: (role.reminders ?? []).map(swap),
 		globalReminders: (role.remindersGlobal ?? []).map(swap),
+		...(REMINDER_EFFECTS[entry.id]
+			? { reminderEffects: REMINDER_EFFECTS[entry.id] }
+			: {}),
 		...(FLAGS[entry.id] ? { flags: FLAGS[entry.id] } : {}),
 		...(role.setup === true ? { setupModifier: true } : {}),
 		...(bagDisabled ? { bagDisabled: true } : {}),

@@ -34,6 +34,7 @@ type CharacterToken = {
 	type: string;
 	reminders?: string[];
 	globalReminders?: string[];
+	reminderEffects?: Record<string, Record<string, unknown>>;
 	flags?: string[];
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
@@ -71,6 +72,7 @@ type ProjectedSeat = {
 	acknowledged?: boolean;
 	reminders?: Reminder[];
 	shrouded?: boolean;
+	ghostVoteUsed?: boolean;
 	alignment?: "good" | "evil";
 	awake?: true;
 	wokenBy?: string;
@@ -164,7 +166,20 @@ type NominationView = {
 	complete?: boolean;
 	marked?: boolean;
 	yesCount?: number;
+	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatView>;
+};
+
+type DayNominationView = {
+	nominatorSeat: number | null;
+	nomineeSeat: number;
+	votes: number;
+	marked: boolean;
+};
+
+type DayHighestView = {
+	count: number;
+	nomineeSeat: number | null;
 };
 
 type NominationRequestView = {
@@ -233,6 +248,8 @@ type PublicTableState = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	dayNominations?: DayNominationView[];
+	dayHighest?: DayHighestView;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -524,6 +541,8 @@ let expandedReminderSeat: number | null = null;
 let reminderPopupSeat: number | null = null;
 let selectedReminderId: string | null = null;
 let seatMenuSeat: number | null = null;
+let ghostVotesSeat: number | null = null;
+let nominationsOpen = false;
 let storytellerMenuName: string | null = null;
 let nominationPick:
 	| { kind: "nominate"; nominatorSeat: number }
@@ -1132,6 +1151,8 @@ function startJoined(
 	reminderPopupSeat = null;
 	selectedReminderId = null;
 	seatMenuSeat = null;
+	ghostVotesSeat = null;
+	nominationsOpen = false;
 	storytellerMenuName = null;
 	alignmentPickerSeat = null;
 	unseatConfirmSeat = null;
@@ -2840,6 +2861,11 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			selectedReminderId = null;
 			renderJoinedView();
 		}),
+		item("Ghost votes", "menu-ghost-votes", false, () => {
+			close();
+			ghostVotesSeat = seatNumber;
+			renderJoinedView();
+		}),
 		item("Message", "menu-message", false, () => {
 			const target = current?.state.participants.find(
 				(participant) =>
@@ -4030,6 +4056,7 @@ function renderReminderPicker(
 		kind: "character" | "global",
 		text: string,
 		sourceCharacterId: string,
+		effects?: Record<string, unknown>,
 	) => {
 		const key = `${kind}:${text}`;
 		if (seen.has(key)) return;
@@ -4042,7 +4069,12 @@ function renderReminderPicker(
 		option.addEventListener("click", () => {
 			sendCommand("reminder.add", {
 				seatNumber,
-				reminder: { kind, text, sourceCharacterId },
+				reminder: {
+					kind,
+					text,
+					sourceCharacterId,
+					...(effects ? { effects } : {}),
+				},
 			});
 			reminderPickerSeat = null;
 			renderJoinedView();
@@ -4052,7 +4084,12 @@ function renderReminderPicker(
 	for (const character of packCharacters) {
 		if (!inPlay.has(character.id)) continue;
 		for (const reminder of character.reminders ?? []) {
-			addOption("character", reminder, character.id);
+			addOption(
+				"character",
+				reminder,
+				character.id,
+				character.reminderEffects?.[reminder],
+			);
 		}
 	}
 	for (const character of packCharacters) {
@@ -5557,6 +5594,130 @@ function renderPointingPanel(
 	return panel;
 }
 
+function renderGhostVotesPanel(seatNumber: number): HTMLElement {
+	const state = current?.state;
+	const panel = el("section", "users-overlay ghost-votes-panel");
+	panel.dataset.testid = "ghost-votes-panel";
+	panel.dataset.seat = String(seatNumber);
+	panel.setAttribute("role", "dialog");
+	panel.setAttribute("aria-label", "Ghost votes");
+	const header = el("div", "users-overlay-header");
+	header.append(el("h2", undefined, `Seat ${seatNumber} ghost votes`));
+	const closeButton = el("button", "users-close", "Close");
+	closeButton.type = "button";
+	closeButton.addEventListener("click", () => {
+		ghostVotesSeat = null;
+		renderJoinedView();
+	});
+	header.append(closeButton);
+	panel.append(header);
+	const closeAndSend = (payload: Record<string, unknown>) => {
+		sendCommand("ghost-votes", payload);
+		ghostVotesSeat = null;
+		renderJoinedView();
+	};
+	const returnButton = el("button", "primary", "Return ghost vote");
+	returnButton.type = "button";
+	returnButton.dataset.testid = "ghost-votes-return";
+	returnButton.addEventListener("click", () => {
+		closeAndSend({ action: "return", seatNumber });
+	});
+	const returnAll = el(
+		"button",
+		"secondary",
+		"Return all ghost votes",
+	);
+	returnAll.type = "button";
+	returnAll.dataset.testid = "ghost-votes-return-all";
+	returnAll.addEventListener("click", () => {
+		closeAndSend({ action: "return-all" });
+	});
+	const moveRow = el("div", "ghost-votes-move");
+	const select = document.createElement("select");
+	select.dataset.testid = "ghost-votes-move-seat";
+	select.setAttribute("aria-label", "Move ghost vote to seat");
+	for (
+		let number = 1;
+		number <= (state?.seatCount ?? 0);
+		number += 1
+	) {
+		const option = document.createElement("option");
+		option.value = String(number);
+		option.textContent = `Seat ${number}`;
+		select.append(option);
+	}
+	select.value = String(seatNumber);
+	const move = el("button", "secondary", "Move");
+	move.type = "button";
+	move.dataset.testid = "ghost-votes-move";
+	move.addEventListener("click", () => {
+		closeAndSend({
+			action: "move",
+			seatNumber,
+			targetSeat: Number(select.value),
+		});
+	});
+	moveRow.append(select, move);
+	panel.append(returnButton, returnAll, moveRow);
+	return panel;
+}
+
+function renderNominationsPanel(state: PublicTableState): HTMLElement {
+	const panel = el("section", "users-overlay nominations-panel");
+	panel.dataset.testid = "nominations-panel";
+	panel.setAttribute("role", "dialog");
+	panel.setAttribute("aria-label", "Today's nominations");
+	const header = el("div", "users-overlay-header");
+	header.append(el("h2", undefined, "Today's nominations"));
+	const closeButton = el("button", "users-close", "Close");
+	closeButton.type = "button";
+	closeButton.addEventListener("click", () => {
+		nominationsOpen = false;
+		renderJoinedView();
+	});
+	header.append(closeButton);
+	panel.append(header);
+	const entries = state.dayNominations ?? [];
+	if (entries.length === 0) {
+		const empty = el("div", "nominations-empty", "No nominations today.");
+		empty.dataset.testid = "nominations-empty";
+		panel.append(empty);
+		return panel;
+	}
+	const list = el("div", "nominations-list");
+	for (const entry of entries) {
+		const row = el("div", "nominations-entry");
+		row.dataset.testid = "nominations-entry";
+		row.dataset.nomineeSeat = String(entry.nomineeSeat);
+		row.dataset.votes = String(entry.votes);
+		row.dataset.marked = entry.marked ? "true" : "false";
+		row.append(
+			el(
+				"span",
+				"nominations-entry-text",
+				`${seatPlayerName(state, entry.nominatorSeat)} nominated ${seatPlayerName(state, entry.nomineeSeat)} — ${entry.votes} ${entry.votes === 1 ? "vote" : "votes"}`,
+			),
+		);
+		if (entry.marked) {
+			row.append(
+				el("span", "nominations-marked", "About to die"),
+			);
+		}
+		list.append(row);
+	}
+	panel.append(list);
+	if (state.dayHighest) {
+		const highest = el("div", "nominations-highest");
+		highest.dataset.testid = "nominations-highest";
+		highest.textContent =
+			state.dayHighest.nomineeSeat === null
+				? `Tie — nobody marked (${state.dayHighest.count} votes)`
+				: `${seatPlayerName(state, state.dayHighest.nomineeSeat)} — ${state.dayHighest.count} votes`;
+		panel.append(highest);
+	}
+	return panel;
+}
+
 function renderNominationClock(
 	state: PublicTableState,
 	me: PublicParticipant,
@@ -5806,14 +5967,20 @@ function renderVoteCard(
 			ownVote.counted ||
 			nomination.complete === true;
 		const actions = el("div", "vote-card-actions vote-card-hands");
+		const ownSeat = state.seats?.find(
+			(seat) => seat.seatNumber === me.seatNumber,
+		);
+		const blocked =
+			ownSeat?.ghostVoteUsed === true ||
+			nomination.ineligibleSeats?.includes(me.seatNumber) === true;
 		const up = voteButton("Hand up", "vote-hand-up", () => {
 			sendCommand("nomination.hand", { raised: true });
 		});
 		const down = voteButton("Hand down", "vote-hand-down", () => {
 			sendCommand("nomination.hand", { raised: false });
 		});
-		up.disabled = ownCounted;
-		down.disabled = ownCounted;
+		up.disabled = ownCounted || blocked;
+		down.disabled = ownCounted || blocked;
 		actions.append(up, down);
 		card.append(actions);
 	}
@@ -6376,10 +6543,16 @@ function renderJoinedViewInner(): void {
 				tile.addEventListener("click", () => {
 					if (state.nomination?.locked) {
 						const ownVote = state.nomination.votes?.[seatNumber];
+						const blocked =
+							seatData?.ghostVoteUsed === true ||
+							state.nomination.ineligibleSeats?.includes(
+								seatNumber,
+							) === true;
 						if (
 							ownVote &&
 							!ownVote.counted &&
-							state.nomination.complete !== true
+							state.nomination.complete !== true &&
+							!blocked
 						) {
 							sendCommand("nomination.hand", {
 								raised: !ownVote.raised,
@@ -6633,6 +6806,12 @@ function renderJoinedViewInner(): void {
 			shroud.setAttribute("aria-hidden", "true");
 			seat.append(shroud);
 		}
+		if (seatData?.ghostVoteUsed === true) {
+			const ghostToken = el("span", "ghost-vote-token");
+			ghostToken.dataset.testid = "ghost-vote-token";
+			ghostToken.setAttribute("aria-label", "Ghost vote used");
+			seat.append(ghostToken);
+		}
 		if (voteState && (voteState.counted || voteState.raised)) {
 			const badge = el("span", "seat-vote");
 			if (voteState.counted && voteState.raised) {
@@ -6801,6 +6980,10 @@ function renderJoinedViewInner(): void {
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
 	if (usersOpen) view.append(renderUsersOverlay(state));
+	if (ghostVotesSeat !== null && me.role === "storyteller") {
+		view.append(renderGhostVotesPanel(ghostVotesSeat));
+	}
+	if (nominationsOpen) view.append(renderNominationsPanel(state));
 	if (
 		me.role === "player" &&
 		state.nomination?.locked === true &&
@@ -7087,6 +7270,14 @@ function closeOpenPopup(): boolean {
 		seatMenuSeat = null;
 		closed = true;
 	}
+	if (ghostVotesSeat !== null) {
+		ghostVotesSeat = null;
+		closed = true;
+	}
+	if (nominationsOpen) {
+		nominationsOpen = false;
+		closed = true;
+	}
 	if (storytellerMenuName !== null) {
 		storytellerMenuName = null;
 		closed = true;
@@ -7183,6 +7374,15 @@ function handleKeymapAction(
 				);
 				const seatNumber = participant?.seatNumber ?? null;
 				if (seatNumber === null) return;
+				const seatData = current.state.seats?.find(
+					(seat) => seat.seatNumber === seatNumber,
+				);
+				if (
+					seatData?.ghostVoteUsed === true ||
+					nomination.ineligibleSeats?.includes(seatNumber) === true
+				) {
+					return;
+				}
 				const vote = nomination.votes[seatNumber];
 				if (!vote || vote.counted || nomination.complete === true) return;
 				event.preventDefault();
@@ -7190,8 +7390,14 @@ function handleKeymapAction(
 				return;
 			}
 			if (current.role === "storyteller") {
+				if (nomination.complete === true) {
+					event.preventDefault();
+					if (nomination.marked !== true) {
+						sendCommand("nomination.mark", {});
+					}
+					return;
+				}
 				if (
-					nomination.complete === true ||
 					nomination.turnSeat === null ||
 					nomination.turnSeat === undefined
 				) {
@@ -7349,6 +7555,12 @@ function handleKeymapAction(
 			rightPanelTab = "night-order";
 			rightPanelOpen = true;
 			sheetOpen = false;
+			renderJoinedView();
+			return;
+		}
+		case "nominations": {
+			event.preventDefault();
+			nominationsOpen = !nominationsOpen;
 			renderJoinedView();
 			return;
 		}

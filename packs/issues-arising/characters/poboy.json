@@ -7,6 +7,11 @@
 		"3 Votes"
 	],
 	"globalReminders": [],
+	"reminderEffects": {
+		"3 Votes": {
+			"voteMultiplier": 3
+		}
+	},
 	"night": {
 		"first": 11,
 		"other": 7
