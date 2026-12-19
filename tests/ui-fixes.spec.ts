@@ -187,6 +187,10 @@ async function expectBoardDirectLabelsContrast(page: Page): Promise<void> {
 	}
 }
 
+function countBadge(page: Page, seatNumber: number) {
+	return seatLocator(page, seatNumber).getByTestId("reminder-count-badge");
+}
+
 async function apiJoin(
 	host: RunningHost,
 	body: {
@@ -1359,6 +1363,369 @@ test.describe("M1i.1 UI fixes", () => {
 		} finally {
 			for (const context of contexts) await context.close();
 			await host.stop();
+		}
+	});
+
+	test("users overlay lists spectators to storytellers, players and spectators", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await apiJoin(host, { name: "Quinn", role: "storyteller" });
+			await apiJoin(host, { name: "Sora", role: "spectator" });
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const tam = await joinSpectator(browser, host, "Tam");
+			contexts.push(tam.context);
+			for (const [label, page] of [
+				["storyteller", st.page],
+				["player", ines.page],
+				["spectator", tam.page],
+			] as const) {
+				await page.keyboard.press("u");
+				const overlay = page.getByTestId("users-overlay");
+				await expect(overlay, label).toBeVisible();
+				const spectators = overlay.getByTestId("users-group-spectators");
+				await expect(spectators, label).toContainText("Sora");
+				await expect(spectators, label).toContainText("Tam");
+				await expect(overlay).not.toContainText(
+					/spectators are listed here for storytellers only/i,
+				);
+				await page.keyboard.press("Escape");
+				await expect(overlay).toBeHidden();
+			}
+			for (const joined of [st, ines, tam]) {
+				expect(joined.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("reminder chips show their source character and the reminder picker groups reminders under the character name", async ({
+		browser,
+	}) => {
+		for (const viewport of [DESKTOP, PHONE]) {
+			const phone = viewport.width <= 768;
+			const host = await startHost({ name: "Thornfield", seats: 5 });
+			const contexts: BrowserContext[] = [];
+			try {
+				for (const [name, seatNumber] of [
+					["Ines", 1],
+					["Teo", 2],
+					["Juno", 3],
+					["Bram", 4],
+					["Odile", 5],
+				] as const) {
+					const token = await apiJoin(host, { name, role: "player" });
+					await apiClaim(host, token, seatNumber);
+				}
+				const stToken = await apiStoryteller(host);
+				const st = await joinStoryteller(browser, host, "Rae", viewport);
+				contexts.push(st.context);
+				const page = st.page;
+				await wsCommand(host, stToken, "character.assign", {
+					seatNumber: 1,
+					character: {
+						id: "laundry-attendant",
+						name: "Laundry Attendant",
+						type: "innocent",
+					},
+				});
+				await wsCommand(host, stToken, "character.assign", {
+					seatNumber: 2,
+					character: { id: "detective", name: "Detective", type: "innocent" },
+				});
+				await expect(
+					seatLocator(page, 1).getByTestId("token-official"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 2).getByTestId("token-official"),
+				).toBeVisible();
+
+				const addButton = seatLocator(page, 1).getByTestId("add-reminder");
+				const openPicker = async () => {
+					await addButton.click();
+					const picker = page.getByTestId("reminder-picker");
+					await expect(picker).toBeVisible();
+					return picker;
+				};
+				let picker = await openPicker();
+				const group = (id: string) =>
+					picker.locator(
+						`[data-testid="reminder-picker-group"][data-source-character-id="${id}"]`,
+					);
+				await expect(group("laundry-attendant")).toBeVisible();
+				await expect(group("laundry-attendant")).toContainText(
+					"Laundry Attendant",
+				);
+				await expect(
+					group("laundry-attendant").locator(
+						'[data-testid="reminder-option"][data-reminder-text="Wrong"]',
+					),
+				).toBeVisible();
+				await expect(group("detective")).toBeVisible();
+				await expect(group("detective")).toContainText("Detective");
+				await expect(
+					group("detective").locator(
+						'[data-testid="reminder-option"][data-reminder-text="Wrong"]',
+					),
+				).toBeVisible();
+				await expect(group("alcoholic")).toBeVisible();
+				await expect(group("alcoholic")).toContainText("Alcoholic");
+				await expect(
+					group("alcoholic").locator(
+						'[data-testid="reminder-option"][data-reminder-kind="global"][data-reminder-text="Is The Alcoholic"]',
+					),
+				).toBeVisible();
+
+				await group("laundry-attendant")
+					.locator(
+						'[data-testid="reminder-option"][data-reminder-kind="character"][data-reminder-text="Wrong"]',
+					)
+					.click();
+				await expect(picker).toBeHidden();
+				picker = await openPicker();
+				await group("detective")
+					.locator(
+						'[data-testid="reminder-option"][data-reminder-kind="character"][data-reminder-text="Wrong"]',
+					)
+					.click();
+				await expect(picker).toBeHidden();
+				picker = await openPicker();
+				await group("alcoholic")
+					.locator(
+						'[data-testid="reminder-option"][data-reminder-kind="global"][data-reminder-text="Is The Alcoholic"]',
+					)
+					.click();
+				await expect(picker).toBeHidden();
+				picker = await openPicker();
+				await picker.getByTestId("custom-reminder-input").fill("Checked 2");
+				await picker.getByTestId("add-custom-reminder").click();
+				await expect(picker).toBeHidden();
+
+				const seat1 = seatLocator(page, 1);
+				await expect(seat1.getByTestId("reminder-count-badge")).toHaveText(
+					"4",
+				);
+				const chips = seat1.getByTestId("reminder-chip");
+				await expect(chips).toHaveCount(4);
+				const initialsInDom = await chips.evaluateAll((elements) =>
+					elements.map((chip) => {
+						const initialsElement = chip.querySelector(
+							'[data-testid="reminder-source-initials"]',
+						);
+						const name = chip.querySelector(
+							'[data-testid="reminder-source-name"]',
+						);
+						const text = chip.querySelector(
+							'[data-testid="reminder-text"]',
+						);
+						return {
+							kind: chip.getAttribute("data-reminder-kind"),
+							reminderText: chip.getAttribute("data-reminder-text"),
+							initials: (initialsElement?.textContent ?? "").trim(),
+							name: (name?.textContent ?? "").trim(),
+							text: (text?.textContent ?? "").trim(),
+							id: chip.getAttribute("data-reminder-id"),
+						};
+					}),
+				);
+				const nonCustom = initialsInDom.filter(
+					(chip) => chip.kind !== "custom",
+				);
+				expect(nonCustom).toHaveLength(3);
+				const wrongChips = nonCustom.filter(
+					(chip) => chip.reminderText === "Wrong",
+				);
+				expect(wrongChips).toHaveLength(2);
+				expect(new Set(wrongChips.map((chip) => chip.id)).size).toBe(2);
+				expect(wrongChips.map((chip) => chip.initials).sort()).toEqual([
+					"DE",
+					"LA",
+				]);
+				expect(wrongChips.map((chip) => chip.name).sort()).toEqual([
+					"Detective",
+					"Laundry Attendant",
+				]);
+				const globalChip = nonCustom.find(
+					(chip) => chip.reminderText === "Is The Alcoholic",
+				);
+				expect(globalChip?.initials).toBe("AL");
+				expect(globalChip?.name).toBe("Alcoholic");
+				const customChip = initialsInDom.find(
+					(chip) => chip.kind === "custom",
+				);
+				expect(customChip?.text).toBe("Checked 2");
+				expect(customChip?.initials).toBe("");
+				expect(customChip?.name).toBe("");
+
+				if (!phone) {
+					await seat1.hover();
+					await expect(
+						seat1.locator('[data-testid="reminder-chip"]:visible'),
+					).toHaveCount(4);
+					const visible = await chips.evaluateAll((elements) =>
+						elements.map((chip) => {
+							const initialsElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-source-initials"]',
+							);
+							const nameElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-source-name"]',
+							);
+							const textElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-text"]',
+							);
+							const rect = (element: HTMLElement | null) =>
+								element?.getBoundingClientRect() ?? null;
+							const visibleBox = (element: HTMLElement | null) => {
+								if (!element) return false;
+								const style = window.getComputedStyle(element);
+								const box = element.getBoundingClientRect();
+								return (
+									style.display !== "none" &&
+									style.visibility !== "hidden" &&
+									box.width > 0 &&
+									box.height > 0
+								);
+							};
+							return {
+								kind: chip.getAttribute("data-reminder-kind"),
+								reminderText: chip.getAttribute("data-reminder-text"),
+								initialsVisible: visibleBox(initialsElement),
+								nameVisible: visibleBox(nameElement),
+								nameText: (nameElement?.textContent ?? "").trim(),
+								textSize: textElement
+									? Number.parseFloat(
+											window.getComputedStyle(textElement).fontSize,
+										)
+									: 0,
+								nameSize: nameElement
+									? Number.parseFloat(
+											window.getComputedStyle(nameElement).fontSize,
+										)
+									: 0,
+								textBox: rect(textElement),
+								nameBox: rect(nameElement),
+							};
+						}),
+					);
+					for (const chip of visible) {
+						expect(chip.nameVisible, `${chip.reminderText} full name`).toBe(
+							true,
+						);
+						if (chip.kind !== "custom") {
+							expect(chip.nameText.length).toBeGreaterThan(0);
+							expect(chip.nameSize).toBeLessThan(chip.textSize);
+							expect(chip.nameBox?.top ?? 0).toBeGreaterThanOrEqual(
+								(chip.textBox?.bottom ?? 0) - 2,
+							);
+							expect(chip.initialsVisible).toBe(false);
+						} else {
+							expect(chip.nameVisible).toBe(false);
+						}
+					}
+					const visibleWrong = visible.filter(
+						(chip) => chip.reminderText === "Wrong",
+					);
+					expect(
+						visibleWrong.map((chip) => chip.nameText).sort(),
+					).toEqual(["Detective", "Laundry Attendant"]);
+				} else {
+					await countBadge(page, 1).click();
+					const popup = page.getByTestId("reminder-popup");
+					await expect(popup).toBeVisible();
+					const popupChips = popup.getByTestId("reminder-chip");
+					await expect(popupChips).toHaveCount(4);
+					const visible = await popupChips.evaluateAll((elements) =>
+						elements.map((chip) => {
+							const initialsElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-source-initials"]',
+							);
+							const nameElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-source-name"]',
+							);
+							const textElement = chip.querySelector<HTMLElement>(
+								'[data-testid="reminder-text"]',
+							);
+							const visibleBox = (element: HTMLElement | null) => {
+								if (!element) return false;
+								const style = window.getComputedStyle(element);
+								const box = element.getBoundingClientRect();
+								return (
+									style.display !== "none" &&
+									style.visibility !== "hidden" &&
+									box.width > 0 &&
+									box.height > 0
+								);
+							};
+							const initialsStyle = initialsElement
+								? window.getComputedStyle(initialsElement)
+								: null;
+							const initialsBox = initialsElement?.getBoundingClientRect();
+							const textBox = textElement?.getBoundingClientRect();
+							return {
+								kind: chip.getAttribute("data-reminder-kind"),
+								reminderText: chip.getAttribute("data-reminder-text"),
+								id: chip.getAttribute("data-reminder-id"),
+								initials: (initialsElement?.textContent ?? "").trim(),
+								initialsVisible: visibleBox(initialsElement),
+								nameVisible: visibleBox(nameElement),
+								text: (textElement?.textContent ?? "").trim(),
+								textVisible: visibleBox(textElement),
+								initialsWidth: initialsBox?.width ?? 0,
+								initialsHeight: initialsBox?.height ?? 0,
+								initialsRadius: initialsStyle
+									? Number.parseFloat(initialsStyle.borderTopLeftRadius)
+									: 0,
+								initialsRight: initialsBox?.right ?? 0,
+								textLeft: textBox?.left ?? 0,
+							};
+						}),
+					);
+					for (const chip of visible) {
+						expect(chip.textVisible, `${chip.reminderText} text`).toBe(true);
+						if (chip.kind !== "custom") {
+							expect(chip.initialsVisible, `${chip.reminderText} initials`).toBe(
+								true,
+							);
+							expect(chip.initials.length).toBe(2);
+							expect(chip.nameVisible).toBe(false);
+							expect(
+								Math.abs(chip.initialsWidth - chip.initialsHeight),
+								`${chip.reminderText} circle`,
+							).toBeLessThanOrEqual(2);
+							expect(chip.initialsRadius).toBeGreaterThanOrEqual(
+								chip.initialsWidth / 2 - 1,
+							);
+							expect(
+								chip.initialsRight,
+								`${chip.reminderText} initials before text`,
+							).toBeLessThanOrEqual(chip.textLeft + 2);
+						} else {
+							expect(chip.initialsVisible).toBe(false);
+							expect(chip.nameVisible).toBe(false);
+						}
+					}
+					const visibleWrong = visible.filter(
+						(chip) => chip.reminderText === "Wrong",
+					);
+					expect(visibleWrong).toHaveLength(2);
+					expect(visibleWrong.map((chip) => chip.initials).sort()).toEqual([
+						"DE",
+						"LA",
+					]);
+					expect(new Set(visibleWrong.map((chip) => chip.id)).size).toBe(2);
+				}
+				expect(st.capture.errors).toEqual([]);
+			} finally {
+				for (const context of contexts) await context.close();
+				await host.stop();
+			}
 		}
 	});
 });
