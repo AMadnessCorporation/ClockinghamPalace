@@ -2613,7 +2613,6 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 
 	const phone = window.innerWidth <= 768;
 	const dense = n >= 14;
-	const hasAnyTokens = board.querySelector(".seat-token") !== null;
 	const tile = phone
 		? n <= 5
 			? 60
@@ -2621,7 +2620,11 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				? 56
 				: n <= 12
 					? 52
-					: 45
+					: n <= 16
+						? 45
+						: n <= 18
+							? 42
+							: 36
 		: n <= 5
 			? 84
 			: n <= 7
@@ -2633,42 +2636,16 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 						: 54;
 	const half = tile / 2;
 	const gapX = 12;
-	const verticalMargin = phone
-		? dense
-			? hasAnyTokens
-				? 20
-				: 34
-			: 46
-		: dense
-			? 38
-			: 52;
+	const verticalMargin = dense ? 38 : 52;
 	const maxRx = Math.max(40, width / 2 - half - gapX);
 	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
-	let bottomReserve = 0;
-	if (phone) {
-		const boardRect = board.getBoundingClientRect();
-		for (const overlay of table.querySelectorAll<HTMLElement>(
-			'[data-testid="vote-card"], [data-testid="vote-hint"]',
-		)) {
-			const overlayRect = overlay.getBoundingClientRect();
-			if (boardRect.height > 0 && overlayRect.height > 0) {
-				bottomReserve = Math.max(
-					bottomReserve,
-					Math.min(height * 0.55, boardRect.bottom - overlayRect.top + 12),
-				);
-			}
-		}
-	}
 	const cx = width / 2;
-	const cy = bottomReserve > 0 ? (height - bottomReserve) / 2 : height / 2;
+	const cy = height / 2;
 	let rx: number;
 	let ry: number;
 	if (phone) {
 		rx = maxRx;
-		ry =
-			bottomReserve > 0
-				? Math.max(40, cy - half - verticalMargin)
-				: maxRy;
+		ry = rx;
 	} else {
 		rx = Math.min(maxRx, width * 0.36);
 		ry = Math.min(maxRy, height * 0.42);
