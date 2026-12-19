@@ -611,9 +611,17 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 		const { table, st, players, spectator } = setup(dataDir);
 		const viewerTokens = [...players.map((p) => p.token), spectator.token];
 
+		expect(
+			send(table, st.token, "timer.start", { durationSeconds: 300 }),
+		).toMatchObject({ ok: true });
 		expect(send(table, st.token, "reveal.start")).toMatchObject({ ok: true });
+		// Revealing all is not allowed while the countdown can still be cancelled.
+		expect(send(table, st.token, "reveal.all")).toMatchObject({ ok: false });
+		expect(viewOf(table, st.token).reveal?.phase).toBe("countdown");
+		expect(viewOf(table, st.token).timer).toBeDefined();
 		advance(3000);
 		expect(viewOf(table, st.token).reveal?.revealedSeats).toEqual([1]);
+		expect(viewOf(table, st.token).timer).toBeUndefined();
 		expectNoLeak(table, [1], viewerTokens);
 
 		expect(send(table, st.token, "reveal.all")).toMatchObject({ ok: true });
@@ -635,6 +643,67 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 		]);
 		expect(viewOf(table, st.token).reveal?.phase).toBe("complete");
 		table.close();
+	});
+
+	it("resumes the countdown and the clockwise reveal from the log after a host restart", () => {
+		useClock();
+		const dataDir = tempDataDir();
+		const { table, st, players, spectator } = setup(dataDir);
+		const viewerTokens = [...players.map((p) => p.token), spectator.token];
+
+		expect(send(table, st.token, "reveal.start")).toMatchObject({ ok: true });
+		advance(1000);
+		table.close();
+
+		vi.setSystemTime(T0 + 1500);
+		const reopened = createTable({ dataDir });
+		try {
+			expect(viewOf(reopened, st.token).reveal).toMatchObject({
+				phase: "countdown",
+				revealedSeats: [],
+			});
+			advance(1499);
+			expect(viewOf(reopened, st.token).reveal?.phase).toBe("countdown");
+			advance(1);
+			expect(viewOf(reopened, st.token).reveal?.phase).toBe("revealing");
+			expect(viewOf(reopened, st.token).reveal?.revealedSeats).toEqual([1]);
+			advance(1000);
+			expect(viewOf(reopened, st.token).reveal?.revealedSeats).toEqual([
+				1, 2,
+			]);
+			expectNoLeak(reopened, [1, 2], viewerTokens);
+		} finally {
+			reopened.close();
+		}
+
+		vi.setSystemTime(T0 + 4500);
+		const restarted = createTable({ dataDir });
+		try {
+			expect(viewOf(restarted, st.token).reveal?.phase).toBe("revealing");
+			expect(viewOf(restarted, st.token).reveal?.revealedSeats).toEqual([
+				1, 2,
+			]);
+			advance(999);
+			expect(viewOf(restarted, st.token).reveal?.revealedSeats).toEqual([
+				1, 2,
+			]);
+			advance(1);
+			expect(viewOf(restarted, st.token).reveal?.revealedSeats).toEqual([
+				1, 2, 3,
+			]);
+			expectNoLeak(restarted, [1, 2, 3], viewerTokens);
+			advance(1000);
+			expect(viewOf(restarted, st.token).reveal?.revealedSeats).toEqual([
+				1, 2, 3, 4,
+			]);
+			advance(1000);
+			expect(viewOf(restarted, st.token).reveal?.revealedSeats).toEqual([
+				1, 2, 3, 4, 5,
+			]);
+			expect(viewOf(restarted, st.token).reveal?.phase).toBe("complete");
+		} finally {
+			restarted.close();
+		}
 	});
 });
 
@@ -813,6 +882,30 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			expect(text).not.toContain("Altruist");
 			expect(text).not.toContain("Cook");
 		}
+	});
+
+	it("ignores custom notes when deciding Is-the-X true-token flips", () => {
+		const state = {
+			...baseState(),
+			seatReminders: new Map([
+				[
+					5,
+					[
+						{
+							id: "rem-custom",
+							kind: "custom" as const,
+							text: "Is The Hero",
+						},
+					],
+				],
+			]),
+		};
+		const view = projectTableView(
+			withReveal(state, revealState("complete", [1, 2, 3, 4, 5])),
+			{ role: "player", seatId: "p-ines", seatNumber: 1 },
+		) as unknown as AnyView;
+		const seat5 = view.seats?.find((seat) => seat.seatNumber === 5);
+		expect(seat5?.revealedCharacter).toEqual(HERO);
 	});
 
 	it("ends grimoire-access spectators' access once the reveal begins but keeps it through the countdown and when cancelled", () => {
