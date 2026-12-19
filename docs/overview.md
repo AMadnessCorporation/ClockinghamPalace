@@ -46,7 +46,7 @@ V1 runs a complete 5–20 player audio game with guided nights and homebrew char
 - **Night:** script night order with holders under each role; manual wakes, signals, tokens, info, grimoire copies and picks; in-app player replies; audience-scoped delivery.
 - **Day:** public discussion, private conversations, named rooms, neighbour whispers, nominations, sweeping-clock votes, executions and exiles.
 - **Rules engine:** all state changes flow through the engine; hooks can edit procedures, voting and communication policy.
-- **Communication policy:** computed from phase, seating, rooms, pack flags and storyteller-granted channels.
+- **Communication policy:** computed from phase, seating, rooms, pack flags and storyteller-granted channels; players in a room hear the town square quietly at low volume by default.
 - **Roles:** storyteller, co-storyteller, seated player, spectator, and grimoire-access spectator.
 - **Content:** packs with characters, hooks, images, rooms and themes; community script JSON import (V1.1).
 - **Recovery:** storyteller undo, seamless reconnect, post-game replay, and multi-game tables with pack switching.
@@ -79,14 +79,13 @@ V2 adds server hosting with simple accounts, video via a central media server, a
 - **Storyteller-side rule characters:** publicly chosen rule modifiers displayed beside the board.
 - **Pack libraries:** per-account packs synced on demand by content hash and executed inside the hook sandbox.
 - **Lobby service:** browsable table list by script, language, open seats and phase; server hosts list by default, desktop hosts opt in.
-- **Accounts and moderation:** simple sign-in for saved preferences, nicknames, avatars, friends, blocking and reports.
+- **Accounts and moderation:** simple sign-in for saved preferences, nicknames, avatars, blocking and reports.
 - **Multi-process hosting:** Docker image, Caddy setup script, shared Postgres database, optional S3 file storage, and LiveKit for video (about 42 Mbps egress per 15-player video game).
 
 ## Open questions
 
 - Final project visual identity and licence choice (AGPL-3.0 vs MIT/Apache-2.0).
 - LiveKit server sizing and cost for V2 video.
-- Whether players hear the town square quietly while in a private room by default.
 - Whether hooks are TypeScript-only or also support a declarative format for simple characters.
 - Whether the hook sandbox ships in V1 or packs are trusted like game mods with a warning until V2.
 - Pack distribution via files/URLs only vs a later registry.

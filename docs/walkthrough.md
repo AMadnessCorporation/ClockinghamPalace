@@ -57,7 +57,7 @@ Nominations:
 - Cara (Altruist) is sent `1`.
 - Ana (Seer) picks Ben and Dev; Rae sends `Yes`.
 - At dawn, Fay's shroud shows to everyone.
-- Also on night 2, Rae has a private voice chat with Ana.
+- Also on night 2, Rae has a private voice chat with Ana and leaves the chat before dawn.
 
 ## Day 2
 
