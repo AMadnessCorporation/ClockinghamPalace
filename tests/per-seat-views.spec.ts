@@ -121,6 +121,69 @@ async function assignCharacter(
 	});
 }
 
+function decodeTokenPayload(token: string): { seatId?: string; role?: string } {
+	try {
+		const encoded = token.split(".")[0] ?? "";
+		return JSON.parse(
+			Buffer.from(encoded, "base64url").toString("utf8"),
+		) as { seatId?: string; role?: string };
+	} catch {
+		return {};
+	}
+}
+
+async function runWsCommand(
+	page: Page,
+	host: RunningHost,
+	token: string,
+	command: {
+		command: string;
+		payload?: Record<string, unknown>;
+		clientMessageId: string;
+	},
+): Promise<Record<string, unknown>[]> {
+	return page.evaluate(
+		async ({ tableId, token, command }) => {
+			const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+			const ws = new WebSocket(
+				`${proto}//${window.location.host}/api/tables/${encodeURIComponent(tableId)}/ws`,
+			);
+			const received: Record<string, unknown>[] = [];
+			return await new Promise((resolve, reject) => {
+				const timer = setTimeout(() => {
+					ws.close();
+					reject(new Error("WebSocket command timed out"));
+				}, 5000);
+				ws.addEventListener("open", () => {
+					ws.send(JSON.stringify({ type: "auth", token }));
+				});
+				ws.addEventListener("message", (event) => {
+					const message = JSON.parse(String(event.data)) as Record<
+						string,
+						unknown
+					>;
+					received.push(message);
+					if (message.type === "welcome") {
+						ws.send(JSON.stringify({ type: "command", ...command }));
+					} else if (
+						(message.type === "ack" || message.type === "reject") &&
+						message.clientMessageId === command.clientMessageId
+					) {
+						clearTimeout(timer);
+						ws.close();
+						resolve(received);
+					}
+				});
+				ws.addEventListener("error", () => {
+					clearTimeout(timer);
+					reject(new Error("WebSocket command failed"));
+				});
+			});
+		},
+		{ tableId: host.tableId, token, command },
+	);
+}
+
 test.describe("M0.5 per-seat views and leak check", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -207,14 +270,23 @@ test.describe("M0.5 per-seat views and leak check", () => {
 			await expect(specPage.getByTestId("join-screen")).toBeHidden();
 
 			// Storyteller assigns a distinct character to each of the 5 seats
+			// through the command list, so command acks and broadcasts are on the wire.
 			for (const player of playerPages) {
-				const res = await assignCharacter(
-					host,
-					stToken,
-					player.seatNumber,
-					player.character,
-				);
-				expect(res.status).toBe(200);
+				const frames = await runWsCommand(stPage, host, stToken, {
+					command: "character.assign",
+					payload: {
+						seatNumber: player.seatNumber,
+						character: player.character,
+					},
+					clientMessageId: `assign-${player.seatNumber}`,
+				});
+				expect(
+					frames.some(
+						(message) =>
+							message.type === "ack" &&
+							message.clientMessageId === `assign-${player.seatNumber}`,
+					),
+				).toBe(true);
 			}
 
 			// Storyteller sees ALL 5 characters rendered live
@@ -246,6 +318,30 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				reloadedPlayer.page.locator('[data-testid="seat"][data-seat="1"]'),
 			).toContainText(reloadedPlayer.character.name);
 
+			// Players trying a storyteller command directly are rejected with no state change
+			for (const player of playerPages) {
+				const frames = await runWsCommand(player.page, host, player.token, {
+					command: "character.assign",
+					payload: {
+						seatNumber: player.seatNumber === 1 ? 2 : 1,
+						character: ALCOHOLIC,
+						shownCharacter: ALTRUIST,
+					},
+					clientMessageId: `forbidden-${player.seatNumber}`,
+				});
+				const reject = frames.find(
+					(message) =>
+						message.type === "reject" &&
+						message.clientMessageId === `forbidden-${player.seatNumber}`,
+				);
+				expect(reject).toBeDefined();
+				expect(reject?.code).toBe("FORBIDDEN");
+				expect(frames.some((message) => message.type === "ack")).toBe(false);
+			}
+
+			const stSeatId = decodeTokenPayload(stToken).seatId;
+			expect(stSeatId).toBeTruthy();
+
 			// Wire-level leak check across ALL recorded WebSocket frames and API responses
 			for (const player of playerPages) {
 				expect(
@@ -258,6 +354,14 @@ test.describe("M0.5 per-seat views and leak check", () => {
 
 				expect(allWs).toContain(player.character.name);
 				expect(allWs).toContain(player.character.id);
+				expect(allWire).not.toContain(stToken);
+				expect(allWire).not.toContain(stSeatId);
+				expect(allWire).not.toContain("officialToken");
+				expect(allWire).not.toContain("shownCharacter");
+				expect(allWire).not.toContain(ALCOHOLIC.name);
+				expect(allWire).not.toContain(ALCOHOLIC.id);
+				expect(allWire).not.toContain(ALTRUIST.name);
+				expect(allWire).not.toContain(ALTRUIST.id);
 
 				for (const other of playerPages) {
 					if (other.seatNumber === player.seatNumber) continue;
@@ -273,6 +377,12 @@ test.describe("M0.5 per-seat views and leak check", () => {
 						allWire,
 						`${player.name} leaked ${other.name}'s auth token`,
 					).not.toContain(other.token);
+					const otherSeatId = decodeTokenPayload(other.token).seatId;
+					expect(otherSeatId).toBeTruthy();
+					expect(
+						allWire,
+						`${player.name} leaked ${other.name}'s seat id`,
+					).not.toContain(otherSeatId);
 				}
 				expect(player.capture.errors).toEqual([]);
 			}
@@ -284,9 +394,13 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				...specCapture.apiBodies,
 			].join("\n");
 			const specText = await specPage.getByTestId("table").innerText();
+			expect(specWire).not.toContain(stSeatId);
+			expect(specWire).not.toContain("officialToken");
+			expect(specWire).not.toContain("shownCharacter");
 			for (const player of playerPages) {
 				expect(specWire).not.toContain(player.character.name);
 				expect(specWire).not.toContain(player.character.id);
+				expect(specWire).not.toContain(player.token);
 				expect(specText).not.toContain(player.character.name);
 			}
 			expect(specCapture.errors).toEqual([]);
@@ -376,7 +490,7 @@ test.describe("M0.5 per-seat views and leak check", () => {
 			).toHaveAttribute("data-occupied", "true");
 			const playerToken = await readStoredToken(playerPage);
 
-			// Player cannot assign characters via API
+			// Player cannot assign characters via API or the command list
 			const forbiddenRes = await assignCharacter(
 				host,
 				playerToken,
@@ -384,6 +498,30 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				ALTRUIST,
 			);
 			expect(forbiddenRes.status).toBe(403);
+			const forbiddenCommand = await runWsCommand(
+				playerPage,
+				host,
+				playerToken,
+				{
+					command: "character.assign",
+					payload: {
+						seatNumber: 1,
+						character: ALCOHOLIC,
+						shownCharacter: ALTRUIST,
+					},
+					clientMessageId: "player-assign",
+				},
+			);
+			const reject = forbiddenCommand.find(
+				(message) =>
+					message.type === "reject" &&
+					message.clientMessageId === "player-assign",
+			);
+			expect(reject).toBeDefined();
+			expect(reject?.code).toBe("FORBIDDEN");
+			expect(
+				forbiddenCommand.some((message) => message.type === "ack"),
+			).toBe(false);
 
 			// Storyteller assigns Official: Alcoholic, Shown: Altruist to seat 1
 			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC, ALTRUIST);
@@ -404,6 +542,12 @@ test.describe("M0.5 per-seat views and leak check", () => {
 			expect(playerWire).toContain(ALTRUIST.name);
 			expect(playerWire).not.toContain(ALCOHOLIC.name);
 			expect(playerWire).not.toContain(ALCOHOLIC.id);
+			expect(playerWire).not.toContain("officialToken");
+			expect(playerWire).not.toContain("shownCharacter");
+			expect(playerWire).not.toContain(stToken);
+			const stSeatId = decodeTokenPayload(stToken).seatId;
+			expect(stSeatId).toBeTruthy();
+			expect(playerWire).not.toContain(stSeatId);
 
 			// Storyteller sees the official Alcoholic token on seat 1
 			const stSeat1 = stPage.locator('[data-testid="seat"][data-seat="1"]');
