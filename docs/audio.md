@@ -57,7 +57,7 @@ All comms code — WebRTC, signaling, ICE/STUN/TURN, the hybrid WebSocket relay,
 ## Rooms and night audio rules
 
 - **Only seated players and storytellers are heard:** unseated players and spectators can hear seated players and storytellers in the same square, room or conversation but are not heard by anyone.
-- **Town square:** everyone in the square hears every seated player there (and sees cameras in V2).
+- **Town square:** everyone in the square hears every seated player and storyteller there (and sees cameras in V2).
 - **Private conversations and rooms:** members hear each seated member and not the square. Hearing the town square quietly underneath is a per-player audio setting.
 - **Night:** dusk ends all private conversations, empties rooms, cancels pending requests, and turns off cameras (V2). Players remaining in the town square continue to hear each other all night. When a storyteller opens a private voice chat with a player at night, that player leaves the town square until they exit the chat; the storyteller can listen and is heard in the chat. Storytellers can grant additional channels.
 - **Privileged listeners:** storytellers and grimoire-access spectators can join any conversation or room without requesting.
