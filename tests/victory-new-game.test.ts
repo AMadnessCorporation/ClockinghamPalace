@@ -692,6 +692,7 @@ describe("M1e.3 new game", () => {
 		const dataDir = tempDir("clockingham-newgame-");
 		const { table, stToken, inesToken } = setup({ dataDir, packDir });
 		const gameIdBefore = table.gameId;
+		const participantsBefore = viewOf(table, inesToken)?.participants;
 
 		expect(
 			send(table, stToken, "game.new", {
@@ -702,7 +703,7 @@ describe("M1e.3 new game", () => {
 		expect(table.gameId).toBe(gameIdBefore);
 		expect(table.scriptName).toBe("Issues Arising");
 		expect(viewOf(table, inesToken)?.participants).toEqual(
-			table.publicState().participants,
+			participantsBefore,
 		);
 
 		expect(
