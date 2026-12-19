@@ -6022,13 +6022,7 @@ function renderVictoryBanner(
 	banner.setAttribute("role", "status");
 	const title = el("h2", "victory-title", victory.title);
 	title.dataset.testid = "victory-title";
-	const announcedBy = el(
-		"p",
-		"victory-announced-by",
-		`Announced by ${victory.announcedBy}`,
-	);
-	announcedBy.dataset.testid = "victory-announced-by";
-	banner.append(title, announcedBy);
+	banner.append(title);
 	if (role === "storyteller") {
 		const dismiss = el("button", "victory-dismiss", "Dismiss");
 		dismiss.type = "button";
