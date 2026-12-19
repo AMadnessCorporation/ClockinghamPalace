@@ -613,6 +613,14 @@ test.describe("token labels", () => {
 							).toBe(false);
 						}
 					}
+					for (let i = 0; i < reminderBoxes.length; i += 1) {
+						for (let j = i + 1; j < reminderBoxes.length; j += 1) {
+							expect(
+								boxesOverlap(reminderBoxes[i], reminderBoxes[j]),
+								`${viewport.name} ${seatCount} reminder controls ${i + 1} and ${j + 1} overlap`,
+							).toBe(false);
+						}
+					}
 
 					if (viewport.phone) {
 						await expect(
