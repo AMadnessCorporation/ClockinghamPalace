@@ -216,7 +216,10 @@ export type CommandType =
 	| "seat.remove"
 	| "character.assign"
 	| "bag.add"
+	| "bag.draw"
 	| "bluff.set"
+	| "seat.reorder"
+	| "seat.shuffle"
 	| "reminder.add"
 	| "reminder.move"
 	| "reminder.remove"
@@ -239,7 +242,10 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.remove", role: "storyteller" },
 	{ type: "character.assign", role: "storyteller" },
 	{ type: "bag.add", role: "storyteller" },
+	{ type: "bag.draw", role: "storyteller" },
 	{ type: "bluff.set", role: "storyteller" },
+	{ type: "seat.reorder", role: "storyteller" },
+	{ type: "seat.shuffle", role: "storyteller" },
 	{ type: "reminder.add", role: "storyteller" },
 	{ type: "reminder.move", role: "storyteller" },
 	{ type: "reminder.remove", role: "storyteller" },
@@ -337,7 +343,10 @@ const storytellerActionTypes = new Set([
 	"seat.remove",
 	"character.assign",
 	"bag.add",
+	"bag.draw",
 	"bluff.set",
+	"seat.reorder",
+	"seat.shuffle",
 	"reminder.add",
 	"reminder.move",
 	"reminder.remove",
@@ -365,6 +374,15 @@ function describeStorytellerAction(
 	}
 	if (type === "bag.add") {
 		return `${actorName} added a character to the bag`;
+	}
+	if (type === "bag.draw") {
+		return `${actorName} drew characters from the bag`;
+	}
+	if (type === "seat.reorder") {
+		return `${actorName} moved seat ${String(payload.seatNumber)} ${String(payload.direction)}`;
+	}
+	if (type === "seat.shuffle") {
+		return `${actorName} shuffled the seats`;
 	}
 	if (type === "bluff.set") {
 		return `${actorName} chose a Boss Monster bluff`;
@@ -611,6 +629,61 @@ export function createTable(options: TableOptions = {}): Table {
 			const list = nextSeatReminders.get(seatNumber) ?? [];
 			nextSeatReminders.set(seatNumber, [...list, reminder]);
 		};
+		const swapSeatContents = (a: number, b: number) => {
+			if (a === b) return;
+			for (const participant of participants) {
+				if (participant.seatNumber === a) participant.seatNumber = b;
+				else if (participant.seatNumber === b) participant.seatNumber = a;
+			}
+			const swapMap = <T>(map: Map<number, T>) => {
+				const left = map.get(a);
+				const right = map.get(b);
+				if (right === undefined) map.delete(a);
+				else map.set(a, right);
+				if (left === undefined) map.delete(b);
+				else map.set(b, left);
+			};
+			swapMap(nextSeatTokens);
+			swapMap(nextSeatReminders);
+			swapMap(nextActualShrouds);
+			swapMap(nextPublishedShrouds);
+			swapMap(nextAlignments);
+		};
+		const permuteSeats = (rawOrder: unknown) => {
+			if (!Array.isArray(rawOrder) || rawOrder.length !== nextSeatCount) return;
+			const order = rawOrder.map((value) => Number(value));
+			if (
+				!order.every(
+					(value) =>
+						Number.isInteger(value) && value >= 1 && value <= nextSeatCount,
+				) ||
+				new Set(order).size !== nextSeatCount
+			) {
+				return;
+			}
+			const destinationOf = new Map<number, number>();
+			for (let destination = 1; destination <= nextSeatCount; destination += 1) {
+				destinationOf.set(order[destination - 1], destination);
+			}
+			for (const participant of participants) {
+				if (participant.seatNumber === null) continue;
+				const destination = destinationOf.get(participant.seatNumber);
+				if (destination !== undefined) participant.seatNumber = destination;
+			}
+			const permuteMap = <T>(source: Map<number, T>) => {
+				const result = new Map<number, T>();
+				for (const [oldSeat, value] of source) {
+					const destination = destinationOf.get(oldSeat);
+					if (destination !== undefined) result.set(destination, value);
+				}
+				return result;
+			};
+			nextSeatTokens = permuteMap(nextSeatTokens);
+			nextSeatReminders = permuteMap(nextSeatReminders);
+			nextActualShrouds = permuteMap(nextActualShrouds);
+			nextPublishedShrouds = permuteMap(nextPublishedShrouds);
+			nextAlignments = permuteMap(nextAlignments);
+		};
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
 		for (const event of eventLog) {
@@ -743,6 +816,48 @@ export function createTable(options: TableOptions = {}): Table {
 						type: character.type,
 					});
 				}
+			} else if (event.type === "bag.draw") {
+				const assignments = event.payload.assignments;
+				if (Array.isArray(assignments)) {
+					for (const raw of assignments) {
+						if (typeof raw !== "object" || raw === null) continue;
+						const item = raw as Record<string, unknown>;
+						const seatNumber = Number(item.seatNumber);
+						if (
+							!Number.isInteger(seatNumber) ||
+							seatNumber < 1 ||
+							seatNumber > nextSeatCount
+						) {
+							continue;
+						}
+						const character = item.character;
+						if (isCharacterToken(character)) {
+							nextSeatTokens.set(seatNumber, {
+								officialToken: {
+									id: character.id,
+									name: character.name,
+									type: character.type,
+								},
+							});
+						}
+					}
+				}
+			} else if (event.type === "seat.reorder") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const direction = event.payload.direction;
+				if (
+					Number.isInteger(seatNumber) &&
+					seatNumber >= 1 &&
+					seatNumber <= nextSeatCount
+				) {
+					if (direction === "up" && seatNumber > 1) {
+						swapSeatContents(seatNumber, seatNumber - 1);
+					} else if (direction === "down" && seatNumber < nextSeatCount) {
+						swapSeatContents(seatNumber, seatNumber + 1);
+					}
+				}
+			} else if (event.type === "seat.shuffle") {
+				permuteSeats(event.payload.order);
 			} else if (event.type === "bluff.set") {
 				const slot = Number(event.payload.slot);
 				if (Number.isInteger(slot) && slot >= 0 && slot <= 2) {
@@ -990,6 +1105,21 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => AssignCharacterResult;
 		"bag.add": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"bag.draw": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.reorder": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.shuffle": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -1246,6 +1376,97 @@ export function createTable(options: TableOptions = {}): Table {
 						actorSeatId: participant.seatId,
 						actorName: participant.name,
 						character: token,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"bag.draw": (participant, _payload, clientMessageId) => {
+			const occupiedSeats = participants
+				.filter((p) => p.role === "player" && p.seatNumber !== null)
+				.map((p) => p.seatNumber as number)
+				.sort((a, b) => a - b);
+			const shuffled = bag.map((token) => ({
+				id: token.id,
+				name: token.name,
+				type: token.type,
+			}));
+			for (let i = shuffled.length - 1; i > 0; i -= 1) {
+				const j = bytes(4).readUInt32BE(0) % (i + 1);
+				const current = shuffled[i];
+				shuffled[i] = shuffled[j];
+				shuffled[j] = current;
+			}
+			if (shuffled.length === 0) return { ok: true };
+			const assignments = shuffled
+				.slice(0, occupiedSeats.length)
+				.map((character, index) => ({
+					seatNumber: occupiedSeats[index],
+					character,
+				}));
+			recordEvent(
+				"bag.draw",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						assignments,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"seat.reorder": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			const direction = payload.direction;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount ||
+				(direction !== "up" && direction !== "down") ||
+				(direction === "up" && seatNumber === 1) ||
+				(direction === "down" && seatNumber === seatCount)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat cannot move that way.",
+				};
+			}
+			recordEvent(
+				"seat.reorder",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						direction,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"seat.shuffle": (participant, _payload, clientMessageId) => {
+			const order = Array.from({ length: seatCount }, (_, index) => index + 1);
+			for (let i = order.length - 1; i > 0; i -= 1) {
+				const j = bytes(4).readUInt32BE(0) % (i + 1);
+				const current = order[i];
+				order[i] = order[j];
+				order[j] = current;
+			}
+			recordEvent(
+				"seat.shuffle",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						order,
 					},
 					clientMessageId,
 				),
@@ -1862,6 +2083,27 @@ export function createTable(options: TableOptions = {}): Table {
 					break;
 				case "bag.add":
 					result = commandHandlers["bag.add"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "bag.draw":
+					result = commandHandlers["bag.draw"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.reorder":
+					result = commandHandlers["seat.reorder"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.shuffle":
+					result = commandHandlers["seat.shuffle"](
 						auth.participant,
 						payload,
 						clientMessageId,
