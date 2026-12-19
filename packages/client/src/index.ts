@@ -74,6 +74,7 @@ type ProjectedSeat = {
 	awake?: true;
 	wokenBy?: string;
 	cardWaiting?: boolean;
+	cardReplied?: boolean;
 };
 
 type GrimoireToken = { id: string; name: string; type: string };
@@ -103,6 +104,9 @@ type NightCardView = {
 	id: string;
 	nightNumber: number;
 	message: CardChip[];
+	status?: "sent" | "opened" | "answered";
+	answerShape?: { pickCount?: number; notYourself?: boolean };
+	answers?: Array<{ id: string; name: string; message: CardChip[] }>;
 	recipients?: Array<{ name: string; seatNumber: number | null }>;
 };
 
@@ -143,6 +147,7 @@ type PublicTableState = {
 	nightType?: "first" | "other";
 	youAreAwake?: boolean;
 	lastWokenSeat?: number;
+	nightNumber?: number;
 	nightCards?: NightCardView[];
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
@@ -408,6 +413,14 @@ let playerGrimoireCopy: {
 	nightNumber: number;
 } | null = null;
 let pendingNightCardSendId: string | null = null;
+let pendingPlayerNightReplyId: string | null = null;
+let playerNightPanelOpen = false;
+let playerNightResponse: CardChip[] = [];
+let playerNightPickMode = false;
+let playerNightCharacterPickerOpen = false;
+let playerNightCustomOpen = false;
+let playerNightKnownCardIds = new Set<string>();
+let playerNightOpenRequested = new Set<string>();
 let shortcutsOpen = false;
 let leaveConfirm = false;
 let pushToTalkTimer: number | null = null;
@@ -486,6 +499,7 @@ function ensureReferenceLoaded(): void {
 			if (
 				current &&
 				(nightCardDialog !== null ||
+					playerNightCharacterPickerOpen ||
 					rightPanelTab === "characters" ||
 					(rightPanelTab === "night-order" &&
 						current.role === "storyteller"))
@@ -665,6 +679,7 @@ function subscribe(tableId: string, token: string): void {
 				};
 				if (message.type === "ack" || message.type === "reject") {
 					let nightCardAcked = false;
+					let playerNightReplyAcked = false;
 					if (
 						typeof message.clientMessageId === "string" &&
 						message.clientMessageId === pendingCommandId
@@ -682,13 +697,27 @@ function subscribe(tableId: string, token: string): void {
 							nightCardAcked = true;
 						}
 					}
+					if (
+						typeof message.clientMessageId === "string" &&
+						message.clientMessageId === pendingPlayerNightReplyId
+					) {
+						pendingPlayerNightReplyId = null;
+						if (message.type === "ack") {
+							playerNightPanelOpen = false;
+							playerNightResponse = [];
+							playerNightPickMode = false;
+							playerNightCharacterPickerOpen = false;
+							playerNightCustomOpen = false;
+							playerNightReplyAcked = true;
+						}
+					}
 					if (message.type === "reject") {
 						showNotice(
 							typeof message.message === "string" && message.message
 								? message.message
 								: "That action could not be completed.",
 						);
-					} else if (notice || nightCardAcked) {
+					} else if (notice || nightCardAcked || playerNightReplyAcked) {
 						if (notice) clearNotice();
 						renderJoinedView();
 					}
@@ -808,6 +837,8 @@ function subscribe(tableId: string, token: string): void {
 				pendingCommandId = null;
 				mutating = false;
 			}
+			pendingNightCardSendId = null;
+			pendingPlayerNightReplyId = null;
 			if (!current || current.state.tableId !== tableId) return;
 			if (event.code === 4401) {
 				const leaving = current;
@@ -860,6 +891,20 @@ function startJoined(
 	grimoireCopyEditor = null;
 	playerGrimoireCopy = null;
 	pendingNightCardSendId = null;
+	pendingPlayerNightReplyId = null;
+	playerNightResponse = [];
+	playerNightPickMode = false;
+	playerNightCharacterPickerOpen = false;
+	playerNightCustomOpen = false;
+	playerNightKnownCardIds = new Set(
+		(state.nightCards ?? []).map((card) => card.id),
+	);
+	playerNightOpenRequested = new Set();
+	playerNightPanelOpen =
+		role === "player" &&
+		(state.nightCards ?? []).some(
+			(card) => card.nightNumber === (state.nightNumber ?? 0),
+		);
 	shortcutsOpen = false;
 	leaveConfirm = false;
 	chatIconsOpen = false;
@@ -3946,40 +3991,259 @@ function renderGrimoireCopyOverlay(
 function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	const panel = el("section", "player-night-card");
 	panel.dataset.testid = "player-night-card";
+	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "The Storyteller woke you:");
-	panel.append(el("h2", "player-night-card-title", "The Storyteller woke you:"));
-	const received = el("div", "player-night-received");
-	received.dataset.testid = "player-night-received";
-	received.append(
-		el("span", "player-night-received-label", "← Received"),
-	);
-	const chips = el("div", "player-night-chips");
-	for (const card of state.nightCards ?? []) {
-		for (const messageChip of card.message ?? []) {
-			const label = nightChipLabel(messageChip);
-			const isGrimoire = messageChip.kind === "grimoire";
-			const chip = el(
-				isGrimoire ? "button" : "span",
-				isGrimoire ? "player-night-chip grimoire" : "player-night-chip",
-				label,
-			);
-			chip.dataset.testid = "player-night-chip";
-			chip.dataset.chipLabel = label;
-			if (messageChip.kind === "grimoire" && chip instanceof HTMLButtonElement) {
-				chip.type = "button";
-				chip.addEventListener("click", () => {
-					playerGrimoireCopy = {
-						snapshot: messageChip.snapshot,
-						nightNumber: card.nightNumber,
-					};
-					renderJoinedView();
-				});
-			}
-			chips.append(chip);
+	const header = el("div", "player-night-card-header");
+	const title = el("h2", "player-night-card-title", "The Storyteller woke you:");
+	title.dataset.testid = "player-night-card-title";
+	const close = el("button", "player-night-card-close", "×");
+	close.type = "button";
+	close.dataset.testid = "player-night-card-close";
+	close.setAttribute("aria-label", "Close");
+	close.addEventListener("click", () => {
+		playerNightPanelOpen = false;
+		playerNightPickMode = false;
+		renderJoinedView();
+	});
+	header.append(title, close);
+	panel.append(header);
+
+	const makeReceivedChip = (chip: CardChip, card: NightCardView): HTMLElement => {
+		const label = nightChipLabel(chip);
+		const isGrimoire = chip.kind === "grimoire";
+		const node = el(
+			isGrimoire ? "button" : "span",
+			isGrimoire ? "player-night-chip grimoire" : "player-night-chip",
+			label,
+		);
+		node.dataset.testid = "player-night-chip";
+		node.dataset.chipLabel = label;
+		if (isGrimoire && node instanceof HTMLButtonElement) {
+			node.type = "button";
+			node.addEventListener("click", () => {
+				playerGrimoireCopy = {
+					snapshot: chip.snapshot,
+					nightNumber: card.nightNumber,
+				};
+				renderJoinedView();
+			});
 		}
+		return node;
+	};
+
+	const cards = state.nightCards ?? [];
+	const history = el("div", "player-night-history");
+	history.dataset.testid = "player-night-history";
+	const nights = [...new Set(cards.map((card) => card.nightNumber))].sort(
+		(a, b) => a - b,
+	);
+	for (const night of nights) {
+		const group = el("div", "player-night-group");
+		group.dataset.testid = "player-night-group";
+		group.dataset.night = String(night);
+		group.append(el("h3", "player-night-group-title", `Night ${night}`));
+
+		const received = el("div", "player-night-received");
+		received.dataset.testid = "player-night-received";
+		const receivedLabel = el(
+			"span",
+			"player-night-received-label",
+			"← Received",
+		);
+		receivedLabel.dataset.testid = "player-night-received-label";
+		received.append(receivedLabel);
+		const nightCards = cards.filter((card) => card.nightNumber === night);
+		for (const card of nightCards) {
+			const entry = el("div", "player-night-entry");
+			entry.dataset.testid = "player-night-entry";
+			entry.dataset.cardId = card.id;
+			entry.dataset.status = card.status ?? "sent";
+			const chips = el("div", "player-night-chips");
+			for (const messageChip of card.message ?? []) {
+				chips.append(makeReceivedChip(messageChip, card));
+			}
+			entry.append(chips);
+			received.append(entry);
+		}
+		group.append(received);
+
+		const answeredCards = nightCards.filter(
+			(card) => (card.answers ?? []).length > 0,
+		);
+		if (answeredCards.length > 0) {
+			const sent = el("div", "player-night-sent");
+			sent.dataset.testid = "player-night-sent";
+			const sentLabel = el("span", "player-night-sent-label", "← Sent");
+			sentLabel.dataset.testid = "player-night-sent-label";
+			sent.append(sentLabel);
+			for (const card of answeredCards) {
+				const entry = el("div", "player-night-sent-entry");
+				entry.dataset.testid = "player-night-sent-entry";
+				entry.dataset.cardId = card.id;
+				const chips = el("div", "player-night-chips");
+				for (const answer of card.answers ?? []) {
+					for (const chip of answer.message ?? []) {
+						chips.append(makeReceivedChip(chip, card));
+					}
+				}
+				entry.append(chips);
+				sent.append(entry);
+			}
+			group.append(sent);
+		}
+		history.append(group);
 	}
-	received.append(chips);
-	panel.append(received);
+	panel.append(history);
+
+	const palette = el("div", "player-night-palette");
+	const replyDefs: Array<{
+		reply: string;
+		label: string;
+	}> = [
+		{ reply: "got-it", label: "Got it" },
+		{ reply: "yes", label: "Yes" },
+		{ reply: "no", label: "No" },
+		{ reply: "player", label: "Player" },
+		{ reply: "character", label: "Character" },
+		{ reply: "custom", label: "Custom" },
+	];
+	for (const def of replyDefs) {
+		const button = el("button", "player-night-reply", def.label);
+		button.type = "button";
+		button.dataset.testid = "player-night-reply";
+		button.dataset.reply = def.reply;
+		if (def.reply === "player" && playerNightPickMode) {
+			button.dataset.active = "true";
+		}
+		button.addEventListener("click", () => {
+			if (def.reply === "got-it" || def.reply === "yes" || def.reply === "no") {
+				playerNightResponse.push({ kind: "icon", icon: def.reply });
+			} else if (def.reply === "player") {
+				playerNightPickMode = !playerNightPickMode;
+			} else if (def.reply === "character") {
+				playerNightCharacterPickerOpen = !playerNightCharacterPickerOpen;
+				if (playerNightCharacterPickerOpen) {
+					playerNightCustomOpen = false;
+					ensureReferenceLoaded();
+				}
+			} else if (def.reply === "custom") {
+				playerNightCustomOpen = !playerNightCustomOpen;
+				if (playerNightCustomOpen) playerNightCharacterPickerOpen = false;
+			}
+			renderJoinedView();
+		});
+		palette.append(button);
+	}
+	panel.append(palette);
+
+	if (playerNightPickMode) {
+		const pickRow = el("div", "player-night-pick-row");
+		const hint = el(
+			"span",
+			"player-night-pick-hint",
+			"Select a player by clicking on their token in the town square",
+		);
+		hint.dataset.testid = "player-night-pick-hint";
+		const cancel = el("button", "player-night-pick-cancel", "Cancel");
+		cancel.type = "button";
+		cancel.dataset.testid = "player-night-pick-cancel";
+		cancel.addEventListener("click", () => {
+			playerNightPickMode = false;
+			renderJoinedView();
+		});
+		pickRow.append(hint, cancel);
+		panel.append(pickRow);
+	}
+
+	if (playerNightCharacterPickerOpen) {
+		const options = el("div", "player-night-character-options");
+		for (const character of referenceCharacters) {
+			const option = el(
+				"button",
+				"player-night-character-option",
+				character.name,
+			);
+			option.type = "button";
+			option.dataset.testid = "player-night-character-option";
+			option.dataset.name = character.name;
+			option.addEventListener("click", () => {
+				playerNightResponse.push({ kind: "character", name: character.name });
+				playerNightCharacterPickerOpen = false;
+				renderJoinedView();
+			});
+			options.append(option);
+		}
+		panel.append(options);
+	}
+
+	if (playerNightCustomOpen) {
+		const custom = el("div", "player-night-custom");
+		const input = el("input", "player-night-custom-input") as HTMLInputElement;
+		input.type = "text";
+		input.dataset.testid = "player-night-custom-input";
+		input.setAttribute("aria-label", "Custom reply");
+		const add = el("button", "player-night-custom-add", "Add");
+		add.type = "button";
+		add.dataset.testid = "player-night-custom-add";
+		add.addEventListener("click", () => {
+			const text = input.value.trim();
+			if (!text) return;
+			playerNightResponse.push({ kind: "text", text });
+			playerNightCustomOpen = false;
+			renderJoinedView();
+		});
+		custom.append(input, add);
+		panel.append(custom);
+	}
+
+	const responseRow = el("div", "player-night-response");
+	responseRow.dataset.testid = "player-night-response";
+	const responseLabel = el("span", "player-night-response-label", "Response");
+	responseRow.append(responseLabel);
+	for (const chip of playerNightResponse) {
+		const label = nightChipLabel(chip);
+		const node = el("span", "player-night-response-chip", label);
+		node.dataset.testid = "player-night-response-chip";
+		node.dataset.kind = chip.kind;
+		node.dataset.chipLabel = label;
+		if (chip.kind === "player") node.dataset.name = chip.name;
+		responseRow.append(node);
+	}
+	const clear = el("button", "player-night-response-clear", "🗑");
+	clear.type = "button";
+	clear.dataset.testid = "player-night-response-clear";
+	clear.setAttribute("aria-label", "Clear response");
+	clear.addEventListener("click", () => {
+		playerNightResponse = [];
+		renderJoinedView();
+	});
+	responseRow.append(clear);
+	panel.append(responseRow);
+
+	const footer = el("div", "player-night-footer");
+	const send = el("button", "primary player-night-send", "Send");
+	send.type = "button";
+	send.dataset.testid = "player-night-send";
+	send.disabled =
+		playerNightResponse.length === 0 || pendingPlayerNightReplyId !== null;
+	send.addEventListener("click", () => {
+		const allCards = state.nightCards ?? [];
+		const latest = allCards[allCards.length - 1];
+		if (
+			!latest ||
+			playerNightResponse.length === 0 ||
+			pendingPlayerNightReplyId !== null
+		) {
+			return;
+		}
+		pendingPlayerNightReplyId = sendCommand("night-card.reply", {
+			cardId: latest.id,
+			message: playerNightResponse,
+		});
+		send.disabled = true;
+	});
+	footer.append(send);
+	panel.append(footer);
 	return panel;
 }
 
@@ -4100,14 +4364,62 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 				recipient.seatNumber === dialog.seatNumber,
 		),
 	);
-	for (const sent of sentCards) {
-		const entry = el(
-			"div",
-			"night-card-sent-entry",
-			sent.message.map(nightChipLabel).join(" "),
+	if (sentCards.length > 0) {
+		const history = el("div", "night-card-history");
+		history.dataset.testid = "night-card-history";
+		const nights = [...new Set(sentCards.map((sent) => sent.nightNumber))].sort(
+			(a, b) => a - b,
 		);
-		entry.dataset.testid = "night-card-sent-entry";
-		card.append(entry);
+		for (const night of nights) {
+			const group = el("div", "night-card-history-group");
+			group.dataset.testid = "night-card-history-group";
+			group.dataset.night = String(night);
+			group.append(
+				el("h3", "night-card-history-title", `Night ${night}`),
+			);
+			for (const sent of sentCards.filter(
+				(candidate) => candidate.nightNumber === night,
+			)) {
+				const entry = el("div", "night-card-sent-entry");
+				entry.dataset.testid = "night-card-sent-entry";
+				entry.dataset.cardId = sent.id;
+				const status = sent.status ?? "sent";
+				entry.dataset.status = status;
+				const statusLabel =
+					status === "answered"
+						? "Answered"
+						: status === "opened"
+							? "Opened"
+							: "Sent";
+				const statusEl = el(
+					"span",
+					"night-card-entry-status",
+					statusLabel,
+				);
+				statusEl.dataset.testid = "night-card-entry-status";
+				entry.append(
+					statusEl,
+					el(
+						"span",
+						"night-card-entry-message",
+						sent.message.map(nightChipLabel).join(" "),
+					),
+				);
+				for (const answer of sent.answers ?? []) {
+					const reply = el(
+						"div",
+						"night-card-reply-entry",
+						answer.message.map(nightChipLabel).join(" "),
+					);
+					reply.dataset.testid = "night-card-reply-entry";
+					reply.dataset.from = answer.name;
+					entry.append(reply);
+				}
+				group.append(entry);
+			}
+			history.append(group);
+		}
+		card.append(history);
 	}
 
 	const messageRow = el("div", "night-message-row");
@@ -4305,6 +4617,32 @@ function renderJoinedView(): void {
 			role: current.role,
 			seatNumber: null,
 		};
+	if (me.role === "player") {
+		const cards = state.nightCards ?? [];
+		let hasNewCard = false;
+		for (const card of cards) {
+			if (!playerNightKnownCardIds.has(card.id)) {
+				playerNightKnownCardIds.add(card.id);
+				hasNewCard = true;
+			}
+		}
+		if (hasNewCard) playerNightPanelOpen = true;
+		if (playerNightPanelOpen) {
+			const unopened = cards
+				.filter(
+					(card) =>
+						card.status === "sent" &&
+						!playerNightOpenRequested.has(card.id),
+				)
+				.map((card) => card.id);
+			if (unopened.length > 0) {
+				for (const cardId of unopened) {
+					playerNightOpenRequested.add(cardId);
+				}
+				sendCommand("night-card.open", { cardIds: unopened });
+			}
+		}
+	}
 	const audioSnapshot = comms?.getSnapshot();
 	const relayedPeerIds = audioSnapshot?.relayedPeerIds ?? [];
 	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
@@ -4328,6 +4666,7 @@ function renderJoinedView(): void {
 	if (rightPanelOpen) view.classList.add("right-sheet-open");
 	if (
 		(nightCardDialog !== null && me.role === "storyteller") ||
+		(me.role === "player" && playerNightCharacterPickerOpen) ||
 		rightPanelTab === "characters" ||
 		(rightPanelTab === "night-order" && me.role === "storyteller")
 	) {
@@ -4552,13 +4891,42 @@ function renderJoinedView(): void {
 				});
 			} else if (me.role === "player" && occupant.name !== me.name) {
 				tile.addEventListener("click", () => {
+					if (playerNightPickMode && playerNightPanelOpen) {
+						const index = playerNightResponse.findIndex(
+							(chip) =>
+								chip.kind === "player" && chip.name === occupant.name,
+						);
+						if (index >= 0) {
+							playerNightResponse.splice(index, 1);
+						} else {
+							playerNightResponse.push({
+								kind: "player",
+								name: occupant.name,
+							});
+						}
+						renderJoinedView();
+						return;
+					}
 					storytellerMenuName = null;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
+			} else if (me.role === "player" && occupant.name === me.name) {
+				tile.addEventListener("click", () => {
+					playerNightPanelOpen = true;
+					renderJoinedView();
+				});
 			}
 			const isMine = occupant.name === me.name && me.role === "player";
+			if (
+				me.role === "player" &&
+				playerNightResponse.some(
+					(chip) => chip.kind === "player" && chip.name === occupant.name,
+				)
+			) {
+				tile.dataset.picked = "true";
+			}
 			if (isMine) {
 				tile.classList.add("mine");
 			}
@@ -4702,9 +5070,14 @@ function renderJoinedView(): void {
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
 				for (const node of content) tile.append(node);
-				tile.addEventListener("click", () =>
-					void seatAction("seat.claim", { seatNumber }),
-				);
+				tile.addEventListener("click", (event) => {
+					if (playerNightPickMode && playerNightPanelOpen) {
+						event.preventDefault();
+						event.stopPropagation();
+						return;
+					}
+					void seatAction("seat.claim", { seatNumber });
+				});
 				seat.append(tile);
 			} else if (me.role === "storyteller") {
 				const tile = el("button", "seat-tile empty");
@@ -4738,6 +5111,12 @@ function renderJoinedView(): void {
 			waiting.dataset.testid = "card-waiting";
 			waiting.setAttribute("aria-label", "Night card waiting");
 			seat.append(waiting);
+		}
+		if (me.role === "storyteller" && seatData?.cardReplied === true) {
+			const replied = el("div", "card-replied", "👍");
+			replied.dataset.testid = "card-replied";
+			replied.setAttribute("aria-label", "Night card replied");
+			seat.append(replied);
 		}
 		if (me.role === "storyteller") {
 			if (expandedReminderSeat === seatNumber) {
@@ -4823,7 +5202,11 @@ function renderJoinedView(): void {
 		}
 		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
-	if (me.role === "player" && (state.nightCards?.length ?? 0) > 0) {
+	if (
+		me.role === "player" &&
+		playerNightPanelOpen &&
+		(state.nightCards?.length ?? 0) > 0
+	) {
 		view.append(renderPlayerNightCard(state));
 	}
 	if (nightCardDialog !== null && me.role === "storyteller") {
@@ -5113,6 +5496,11 @@ function closeOpenPopup(): boolean {
 		chatIconsOpen = false;
 		closed = true;
 	}
+	if (!closed && playerNightPanelOpen) {
+		playerNightPanelOpen = false;
+		playerNightPickMode = false;
+		closed = true;
+	}
 	return closed;
 }
 
@@ -5210,6 +5598,18 @@ function handleKeymapAction(
 			const next =
 				(current.state.phase ?? "day") === "night" ? "day" : "night";
 			sendCommand("phase.set", { phase: next });
+			return;
+		}
+		case "show-night-info": {
+			if (current.role !== "player") return;
+			const nightsCards = (current.state.nightCards ?? []).filter(
+				(card) =>
+					card.nightNumber === (current?.state.nightNumber ?? 0),
+			);
+			if (nightsCards.length === 0) return;
+			event.preventDefault();
+			playerNightPanelOpen = true;
+			renderJoinedView();
 			return;
 		}
 		case "recall":

@@ -234,6 +234,8 @@ export type CommandType =
 	| "seat.wake"
 	| "recall.gong"
 	| "night-card.send"
+	| "night-card.open"
+	| "night-card.reply"
 	| "shroud.set"
 	| "alignment.set"
 	| "seat.unseat"
@@ -266,6 +268,8 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.wake", role: "storyteller" },
 	{ type: "recall.gong", role: "storyteller" },
 	{ type: "night-card.send", role: "storyteller" },
+	{ type: "night-card.open", role: "player" },
+	{ type: "night-card.reply", role: "player" },
 	{ type: "shroud.set", role: "storyteller" },
 	{ type: "alignment.set", role: "storyteller" },
 	{ type: "seat.unseat", role: "storyteller" },
@@ -315,6 +319,7 @@ export type CommandResult =
 				| "SEATING_LOCKED"
 				| "INVALID_RECIPIENT"
 				| "INVALID_MESSAGE"
+				| "INVALID_ANSWER"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -515,6 +520,37 @@ function isCharacterToken(value: unknown): value is CharacterToken {
 		typeof token.type === "string" &&
 		characterTypes.includes(token.type as CharacterType)
 	);
+}
+
+type AnswerShape = { pickCount?: number; notYourself?: boolean };
+
+function parseAnswerShape(
+	value: unknown,
+): { ok: true; shape?: AnswerShape } | { ok: false } {
+	if (value === undefined) return { ok: true };
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return { ok: false };
+	}
+	const record = value as Record<string, unknown>;
+	const shape: AnswerShape = {};
+	if (record.pickCount !== undefined) {
+		if (
+			typeof record.pickCount !== "number" ||
+			!Number.isInteger(record.pickCount) ||
+			record.pickCount <= 0
+		) {
+			return { ok: false };
+		}
+		shape.pickCount = record.pickCount;
+	}
+	if (record.notYourself !== undefined) {
+		if (typeof record.notYourself !== "boolean") return { ok: false };
+		shape.notYourself = record.notYourself;
+	}
+	return {
+		ok: true,
+		...(Object.keys(shape).length > 0 ? { shape } : {}),
+	};
 }
 
 function sameSecret(a: string, b: string): boolean {
@@ -1036,6 +1072,7 @@ export function createTable(options: TableOptions = {}): Table {
 				const message = Array.isArray(event.payload.message)
 					? event.payload.message
 					: [];
+				const answerShape = parseAnswerShape(event.payload.answerShape);
 				if (recipientPlayerIds.length > 0 && message.length > 0) {
 					nextNightCards.push({
 						id: `card-${event.seq}`,
@@ -1045,7 +1082,55 @@ export function createTable(options: TableOptions = {}): Table {
 								: nextNightNumber,
 						recipientPlayerIds,
 						message,
+						...(answerShape.ok && answerShape.shape
+							? { answerShape: answerShape.shape }
+							: {}),
 					});
+				}
+			} else if (event.type === "night-card.open") {
+				const actorSeatId =
+					typeof event.payload.actorSeatId === "string"
+						? event.payload.actorSeatId
+						: "";
+				const cardIds = Array.isArray(event.payload.cardIds)
+					? event.payload.cardIds.filter(
+							(value): value is string => typeof value === "string",
+						)
+					: [];
+				for (const cardId of cardIds) {
+					const card = nextNightCards.find(
+						(candidate) => candidate.id === cardId,
+					);
+					if (!card) continue;
+					const openedBy = card.openedBy ?? [];
+					if (actorSeatId && !openedBy.includes(actorSeatId)) {
+						card.openedBy = [...openedBy, actorSeatId];
+					}
+				}
+			} else if (event.type === "night-card.reply") {
+				const actorSeatId =
+					typeof event.payload.actorSeatId === "string"
+						? event.payload.actorSeatId
+						: "";
+				const cardId =
+					typeof event.payload.cardId === "string"
+						? event.payload.cardId
+						: "";
+				const message = Array.isArray(event.payload.message)
+					? event.payload.message
+					: [];
+				const card = nextNightCards.find(
+					(candidate) => candidate.id === cardId,
+				);
+				if (card && actorSeatId && message.length > 0) {
+					card.answers = [
+						...(card.answers ?? []),
+						{
+							id: `answer-${event.seq}`,
+							playerId: actorSeatId,
+							message,
+						},
+					];
 				}
 			} else if (event.type === "shroud.set") {
 				const seatNumber = Number(event.payload.seatNumber);
@@ -1346,6 +1431,16 @@ export function createTable(options: TableOptions = {}): Table {
 		) => SeatActionResult;
 		"recall.gong": () => SeatActionResult;
 		"night-card.send": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"night-card.open": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"night-card.reply": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -2001,6 +2096,14 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Write a message to send.",
 				};
 			}
+			const answerShape = parseAnswerShape(payload.answerShape);
+			if (!answerShape.ok) {
+				return {
+					ok: false,
+					code: "INVALID_MESSAGE",
+					message: "Write a message to send.",
+				};
+			}
 			const recipientPlayerIds = recipients.map((p) => p.seatId);
 			recordEvent(
 				"night-card.send",
@@ -2011,10 +2114,153 @@ export function createTable(options: TableOptions = {}): Table {
 						recipientPlayerIds,
 						message: rawMessage,
 						nightNumber,
+						...(answerShape.shape
+							? { answerShape: answerShape.shape }
+							: {}),
 					},
 					clientMessageId,
 				),
 				["storyteller", "grimoire-access-spectators", ...recipientPlayerIds],
+			);
+			return { ok: true };
+		},
+		"night-card.open": (participant, payload, clientMessageId) => {
+			const rawIds = payload.cardIds;
+			if (!Array.isArray(rawIds) || rawIds.length === 0) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot do that.",
+				};
+			}
+			const newlyOpened: string[] = [];
+			for (const rawId of rawIds) {
+				const cardId = typeof rawId === "string" ? rawId : "";
+				const card = nightCards.find((candidate) => candidate.id === cardId);
+				if (!card?.recipientPlayerIds.includes(participant.seatId)) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "You cannot do that.",
+					};
+				}
+				if (
+					!(card.openedBy ?? []).includes(participant.seatId) &&
+					!newlyOpened.includes(card.id)
+				) {
+					newlyOpened.push(card.id);
+				}
+			}
+			if (newlyOpened.length === 0) return { ok: true };
+			recordEvent(
+				"night-card.open",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						cardIds: newlyOpened,
+					},
+					clientMessageId,
+				),
+				["storyteller", "grimoire-access-spectators", participant.seatId],
+			);
+			return { ok: true };
+		},
+		"night-card.reply": (participant, payload, clientMessageId) => {
+			const cardId =
+				typeof payload.cardId === "string" ? payload.cardId : "";
+			const card = nightCards.find((candidate) => candidate.id === cardId);
+			if (!card?.recipientPlayerIds.includes(participant.seatId)) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot do that.",
+				};
+			}
+			const rawMessage = payload.message;
+			const replyIcons = new Set(["got-it", "yes", "no"]);
+			const seatedPlayerNames = new Set(
+				participants
+					.filter((p) => p.role === "player" && p.seatNumber !== null)
+					.map((p) => p.name),
+			);
+			const invalidAnswer = () =>
+				({
+					ok: false,
+					code: "INVALID_ANSWER",
+					message: "That reply is not valid.",
+				}) as const;
+			if (!Array.isArray(rawMessage) || rawMessage.length === 0) {
+				return invalidAnswer();
+			}
+			let playerPicks = 0;
+			for (const item of rawMessage) {
+				if (
+					typeof item !== "object" ||
+					item === null ||
+					Array.isArray(item)
+				) {
+					return invalidAnswer();
+				}
+				const chip = item as Record<string, unknown>;
+				if (chip.kind === "icon") {
+					if (
+						typeof chip.icon !== "string" ||
+						!replyIcons.has(chip.icon)
+					) {
+						return invalidAnswer();
+					}
+				} else if (chip.kind === "player") {
+					if (
+						typeof chip.name !== "string" ||
+						!seatedPlayerNames.has(chip.name)
+					) {
+						return invalidAnswer();
+					}
+					if (
+						card.answerShape?.notYourself === true &&
+						chip.name === participant.name
+					) {
+						return invalidAnswer();
+					}
+					playerPicks += 1;
+				} else if (chip.kind === "character") {
+					if (
+						typeof chip.name !== "string" ||
+						chip.name.trim().length === 0
+					) {
+						return invalidAnswer();
+					}
+				} else if (chip.kind === "text") {
+					if (
+						typeof chip.text !== "string" ||
+						chip.text.trim().length === 0
+					) {
+						return invalidAnswer();
+					}
+				} else {
+					return invalidAnswer();
+				}
+			}
+			if (
+				card.answerShape?.pickCount !== undefined &&
+				playerPicks > 0 &&
+				playerPicks !== card.answerShape.pickCount
+			) {
+				return invalidAnswer();
+			}
+			recordEvent(
+				"night-card.reply",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						cardId: card.id,
+						message: rawMessage,
+					},
+					clientMessageId,
+				),
+				["storyteller", "grimoire-access-spectators", participant.seatId],
 			);
 			return { ok: true };
 		},
@@ -2553,6 +2799,20 @@ export function createTable(options: TableOptions = {}): Table {
 					break;
 				case "night-card.send":
 					result = commandHandlers["night-card.send"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "night-card.open":
+					result = commandHandlers["night-card.open"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "night-card.reply":
+					result = commandHandlers["night-card.reply"](
 						auth.participant,
 						payload,
 						clientMessageId,
