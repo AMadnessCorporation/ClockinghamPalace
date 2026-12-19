@@ -1001,6 +1001,14 @@ test.describe("M1e.4 full walkthrough", () => {
 				await expect
 					.poll(() => ackedCommands(captures, "Ana", "night-card.reply").length)
 					.toBe(2);
+				for (const frame of [rae, quinn]) {
+					const card = await openNightCard(frame, 4);
+					const sent = card.getByTestId("night-card-sent-entry");
+					await expect(sent).toContainText("This is the Boss Monster");
+					await expect(sent).toContainText("Ben");
+					await card.getByTestId("night-card-close").click();
+					await expect(frame.getByTestId("night-card")).toHaveCount(0);
+				}
 			});
 
 			await test.step("Day 1: Ana and Fay talk in a private conversation", async () => {
@@ -1454,10 +1462,25 @@ test.describe("M1e.4 full walkthrough", () => {
 				await expect(panel).toHaveAttribute("data-phase", "revealing", {
 					timeout: 12_000,
 				});
-				await expect(
-					rae.locator('[data-testid="seat"][data-revealed="true"]'),
-				).toHaveCount(2, { timeout: 5_000 });
-				await panel.getByTestId("reveal-halt").click();
+				await rae.locator("body").evaluate(async () => {
+					const deadline = Date.now() + 5_000;
+					while (Date.now() < deadline) {
+						const revealed = document.querySelectorAll(
+							'[data-testid="seat"][data-revealed="true"]',
+						);
+						if (revealed.length >= 2) {
+							const halt = document.querySelector(
+								'[data-testid="reveal-halt"]',
+							);
+							if (halt instanceof HTMLElement) {
+								halt.click();
+								return;
+							}
+						}
+						await new Promise((resolve) => setTimeout(resolve, 20));
+					}
+					throw new Error("Reveal never reached two seats");
+				});
 				await expect(panel).toHaveAttribute("data-phase", "halted");
 				const revealedSeats = () =>
 					rae
