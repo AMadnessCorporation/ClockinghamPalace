@@ -9,6 +9,7 @@ import {
 import {
 	acceptRequest,
 	conversationRow,
+	memberSquare,
 	requestCard,
 	requestChatWithEnter,
 	requestStorytellerChat,
@@ -909,6 +910,15 @@ test.describe("seated-only audio", () => {
 					const row = conversationRow(pageSora, ["Ines", "Teo"]);
 					await row.click();
 					await expect(row).toHaveAttribute("data-listening", "true");
+					for (const page of [pageInes, pageTeo]) {
+						await expect(
+							page.getByTestId("conversation-overlay"),
+						).not.toContainText("Sora");
+						await expect(memberSquare(page, "Sora")).toHaveCount(0);
+						await expect(
+							page.getByTestId("voice-panel"),
+						).not.toContainText("Sora");
+					}
 					await expect(
 						pageSora.getByTestId("conversation-overlay"),
 					).toHaveCount(0);
@@ -976,6 +986,20 @@ test.describe("seated-only audio", () => {
 					await expect(
 						pageInes.getByTestId("conversation-overlay"),
 					).toContainText("Rae");
+					for (const page of [pageInes, pageTeo]) {
+						await expect(
+							page.getByTestId("conversation-overlay"),
+						).not.toContainText("Sora");
+						await expect(memberSquare(page, "Sora")).toHaveCount(0);
+					}
+					for (const page of [pageInes, pageTeo, pageRae]) {
+						await expect(
+							page.getByTestId("voice-panel"),
+						).not.toContainText("Sora");
+					}
+					await expect(
+						conversationRow(pageRae, ["Ines", "Teo"]),
+					).not.toContainText("Sora");
 					await expect(
 						conversationRow(pageSora, ["Ines", "Teo"]),
 					).toHaveCount(0);

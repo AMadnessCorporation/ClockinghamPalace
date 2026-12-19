@@ -10,6 +10,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { seatLocator } from "./helpers/ui.js";
 
 type PackCharacter = {
@@ -293,7 +294,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 		}
 	});
 
-	test("a player's overlay lists no spectators, hides grimoire access, and neither reaches the player's messages", async ({
+	test("a player's overlay lists spectators, hides grimoire access, and spectator names reach the player only in the overlay data", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -316,12 +317,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await expect(overlay).toBeVisible();
 			await expectGroup(overlay, "storytellers", 1, ["Rae"]);
 			await expectGroup(overlay, "players", 2, ["Ines", "Teo"]);
-			await expect(overlay.getByTestId("users-group-spectators")).toHaveCount(
-				0,
-			);
-			await expect(overlay).not.toContainText("Sora");
-			await expect(overlay).not.toContainText("Tam");
-			await expect(overlay).toContainText(
+			await expectGroup(overlay, "spectators", 2, ["Sora", "Tam"]);
+			await expect(overlay).not.toContainText(
 				/spectators are listed here for storytellers only/i,
 			);
 			await expect(overlay.getByTestId("users-grimoire-access")).toHaveCount(
@@ -349,11 +346,15 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				...player.capture.wsFrames,
 				...player.capture.apiBodies,
 			].join("\n");
-			expect(allWire).not.toContain("Sora");
-			expect(allWire).not.toContain("Tam");
 			expect(allWire).not.toMatch(/grimoire[\s_-]*access/i);
-			expect(allWire).not.toMatch(/"role"\s*:\s*"spectator"/);
+			expectSpectatorsOnlyInUsersOverlayData(player.capture, ["Sora", "Tam"]);
 
+			const boardText = await player.page.getByTestId("board").innerText();
+			expect(boardText).not.toContain("Sora");
+			expect(boardText).not.toContain("Tam");
+
+			await player.page.keyboard.press("Escape");
+			await expect(overlay).toBeHidden();
 			const tableText = await player.page.getByTestId("table").innerText();
 			expect(tableText).not.toContain("Sora");
 			expect(tableText).not.toContain("Tam");
@@ -591,11 +592,14 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			);
 			await expect(overlay.getByTestId("users-phase")).toContainText(/phase/i);
 			await expectGroup(overlay, "players", 2, ["Ines", "Teo"]);
-			await expect(overlay.getByTestId("users-group-spectators")).toHaveCount(
-				0,
+			await expectGroup(overlay, "spectators", 1, ["Sora"]);
+			await expect(overlay).not.toContainText(
+				/spectators are listed here for storytellers only/i,
 			);
 			await page.keyboard.press("Escape");
 			await expect(overlay).toBeHidden();
+			const phoneTableText = await page.getByTestId("table").innerText();
+			expect(phoneTableText).not.toContain("Sora");
 			expect(player.capture.errors).toEqual([]);
 		} finally {
 			await playerContext?.close();

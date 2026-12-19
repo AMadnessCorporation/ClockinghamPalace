@@ -23,6 +23,7 @@ import {
 	startConversation,
 } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 function initialsOf(name: string): string {
@@ -292,11 +293,6 @@ function expectNoDimming(
 		expect(tile.opacity, `seat ${tile.seat} opacity`).toBe("1");
 		expect(tile.filter, `seat ${tile.seat} filter`).toBe("none");
 	}
-}
-
-function expectWireSafe(capture: ReturnType<typeof attachCapture>, name: string) {
-	const wire = [...capture.wsFrames, ...capture.apiBodies].join("\n");
-	expect(wire).not.toContain(name);
 }
 
 test.describe("M1f.1 private conversations", () => {
@@ -1064,15 +1060,25 @@ test.describe("M1f.1 private conversations", () => {
 					inesTilesBefore[index]?.style,
 				);
 			}
-			expectWireSafe(ines.capture, "Sora");
-			expectWireSafe(teo.capture, "Sora");
-			expectWireSafe(bram.capture, "Sora");
+			for (const player of [ines, teo, bram]) {
+				expectSpectatorsOnlyInUsersOverlayData(player.capture, ["Sora"]);
+			}
 
 			// The spectator hears by clicking the conversation row, is never
 			// shown the overlay, is never listed and cannot request.
 			const row = conversationRow(sora.page, ["Ines", "Teo"]);
 			await row.click();
 			await expect(row).toHaveAttribute("data-listening", "true");
+			await sora.page.waitForTimeout(200);
+			for (const player of [ines, teo, bram]) {
+				await expect(
+					conversationRow(player.page, ["Ines", "Teo"]),
+				).not.toContainText("Sora");
+				await expect(
+					player.page.getByTestId("voice-panel"),
+				).not.toContainText("Sora");
+				expectSpectatorsOnlyInUsersOverlayData(player.capture, ["Sora"]);
+			}
 			await expect(sora.page.getByTestId("conversation-overlay")).toHaveCount(
 				0,
 			);

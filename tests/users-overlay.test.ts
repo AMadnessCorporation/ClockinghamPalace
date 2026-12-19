@@ -14,8 +14,25 @@ const PARTICIPANTS: FullTableState["participants"] = [
 	{ seatId: "sp-tam", name: "Tam", role: "spectator", seatNumber: null },
 ];
 
+function expectSpectatorNamesOnlyInParticipants(
+	view: ReturnType<typeof projectTableView>,
+	names: string[],
+): void {
+	const { participants: _participants, ...otherFields } =
+		view as unknown as Record<string, unknown>;
+	const otherSerialized = JSON.stringify(otherFields);
+	for (const name of names) {
+		expect(otherSerialized, `${name} outside participants`).not.toContain(name);
+	}
+	const spectators = view.participants.filter(
+		(participant) => participant.role === "spectator",
+	);
+	expect(spectators.map((participant) => participant.name)).toEqual(names);
+	expect(JSON.stringify(spectators)).not.toMatch(/seatId|token/i);
+}
+
 describe("M1a.8 users overlay privacy", () => {
-	it("shows spectators only to storytellers in projected views", () => {
+	it("lists spectators in the Users overlay data for every joined role and keeps them out of public views and other fields", () => {
 		const state: FullTableState = {
 			tableId: "tbl-overlay",
 			gameId: "game-overlay",
@@ -26,31 +43,24 @@ describe("M1a.8 users overlay privacy", () => {
 			seatTokens: new Map(),
 		};
 
-		const storytellerView = projectTableView(state, {
-			role: "storyteller",
-			seatId: "st-rae",
-		});
-		expect(
-			storytellerView.participants
-				.filter((participant) => participant.role === "spectator")
-				.map((participant) => participant.name),
-		).toEqual(["Sora", "Tam"]);
-
 		for (const viewer of [
+			{ role: "storyteller" as const, seatId: "st-rae" },
 			{ role: "player" as const, seatId: "p-ines", seatNumber: 1 },
 			{ role: "spectator" as const, seatId: "sp-sora" },
-			{ role: "public" as const },
 		]) {
 			const view = projectTableView(state, viewer);
-			const serialized = JSON.stringify(view);
-			expect(serialized).not.toContain("Sora");
-			expect(serialized).not.toContain("Tam");
-			expect(
-				view.participants.some(
-					(participant) => participant.role === "spectator",
-				),
-			).toBe(false);
+			expectSpectatorNamesOnlyInParticipants(view, ["Sora", "Tam"]);
 		}
+
+		const publicView = projectTableView(state, { role: "public" });
+		const serializedPublic = JSON.stringify(publicView);
+		expect(serializedPublic).not.toContain("Sora");
+		expect(serializedPublic).not.toContain("Tam");
+		expect(
+			publicView.participants.some(
+				(participant) => participant.role === "spectator",
+			),
+		).toBe(false);
 	});
 
 	it("carries lock state to everyone and grimoire access to storytellers only", () => {
@@ -82,7 +92,7 @@ describe("M1a.8 users overlay privacy", () => {
 		expect(player.grimoireAccess).toBeUndefined();
 	});
 
-	it("hides spectators and grimoire access from player and spectator views and public state", () => {
+	it("keeps grimoire access hidden from players and spectators and spectators out of public state while joined views list them in participants", () => {
 		const table = createTable({ name: "Thornfield", seatCount: 5 });
 		try {
 			const storyteller = table.join({
@@ -111,13 +121,8 @@ describe("M1a.8 users overlay privacy", () => {
 				const view = table.viewFor(token);
 				expect(view).not.toBeNull();
 				if (!view) continue;
+				expectSpectatorNamesOnlyInParticipants(view, ["Sora"]);
 				const serialized = JSON.stringify(view);
-				expect(serialized).not.toContain("Sora");
-				expect(
-					view.participants.some(
-						(participant) => participant.role === "spectator",
-					),
-				).toBe(false);
 				expect(serialized).not.toMatch(/grimoire[\s_-]*access/i);
 			}
 
