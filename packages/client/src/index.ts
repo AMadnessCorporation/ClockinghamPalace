@@ -70,12 +70,33 @@ function startDiagnosticsView(): void {
 	container.dataset.testid = "diagnostics";
 	container.className = "diagnostics";
 	document.body.append(container);
+	const notReported = (value: number | null): string =>
+		value === null || !Number.isFinite(value)
+			? "not reported"
+			: String(Math.round(value * 10) / 10);
+	const copyButton = document.createElement("button");
+	copyButton.type = "button";
+	copyButton.textContent = "Copy debug view";
+	copyButton.style.pointerEvents = "auto";
+	copyButton.addEventListener("click", () => {
+		if (navigator.clipboard?.writeText) {
+			void navigator.clipboard
+				.writeText(container.textContent ?? "")
+				.catch(() => {});
+		}
+	});
 	const refresh = async () => {
 		const diagnostics = comms ? await comms.getDiagnostics() : null;
 		const state = document.createElement("div");
 		state.dataset.testid = "diagnostics-audio-context";
 		state.dataset.state = diagnostics?.audioContextState ?? "none";
-		state.textContent = `Audio context: ${state.dataset.state}`;
+		const baseLatencyMs = notReported(diagnostics?.audioBaseLatencyMs ?? null);
+		const outputLatencyMs = notReported(
+			diagnostics?.audioOutputLatencyMs ?? null,
+		);
+		state.dataset.baseLatencyMs = baseLatencyMs;
+		state.dataset.outputLatencyMs = outputLatencyMs;
+		state.textContent = `Audio context: ${state.dataset.state} base latency ${baseLatencyMs} ms output latency ${outputLatencyMs} ms`;
 		const rows = (diagnostics?.peers ?? []).map((peer) => {
 			const mode = peer.relayed ? "relayed" : "direct";
 			const row = document.createElement("div");
@@ -88,10 +109,22 @@ function startDiagnosticsView(): void {
 			const bufferMs = Math.round(peer.playbackBufferMs);
 			row.dataset.playbackBufferMs = String(bufferMs);
 			row.dataset.framesDropped = String(peer.framesDropped);
-			row.textContent = `${peer.peerId} ${mode} ${peer.codec} sent ${peer.bytesSentLast5s} received ${peer.bytesReceivedLast5s} buffer ${bufferMs} ms dropped ${peer.framesDropped}`;
+			const localCandidateType = peer.localCandidateType ?? "not reported";
+			const remoteCandidateType = peer.remoteCandidateType ?? "not reported";
+			const roundTripMs = notReported(peer.roundTripMs);
+			const jitterBufferDelayMs = notReported(peer.jitterBufferDelayMs);
+			const packetsLost = String(peer.packetsLost);
+			const packetsLostLastSecond = String(peer.packetsLostLastSecond);
+			row.dataset.localCandidateType = localCandidateType;
+			row.dataset.remoteCandidateType = remoteCandidateType;
+			row.dataset.roundTripMs = roundTripMs;
+			row.dataset.jitterBufferDelayMs = jitterBufferDelayMs;
+			row.dataset.packetsLost = packetsLost;
+			row.dataset.packetsLostLastSecond = packetsLostLastSecond;
+			row.textContent = `${peer.peerId} ${mode} ${peer.codec} local ${localCandidateType} remote ${remoteCandidateType} rtt ${roundTripMs} ms jitter ${jitterBufferDelayMs} ms lost ${packetsLost} last second ${packetsLostLastSecond} sent ${peer.bytesSentLast5s} received ${peer.bytesReceivedLast5s} buffer ${bufferMs} ms dropped ${peer.framesDropped}`;
 			return row;
 		});
-		container.replaceChildren(state, ...rows);
+		container.replaceChildren(copyButton, state, ...rows);
 	};
 	void refresh();
 	window.setInterval(() => void refresh(), 500);
