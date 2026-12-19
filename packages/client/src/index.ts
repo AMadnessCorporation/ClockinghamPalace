@@ -4,7 +4,9 @@ import {
 	type CommsIceServer,
 	type CommsSignal,
 	type CommsTransport,
+	type CommsTunnelAddresses,
 	createComms,
+	parseTunnelAddresses,
 } from "./comms/index.js";
 
 export const packageName = "@clockingham/palace-client";
@@ -54,7 +56,6 @@ type StoredSession = {
 	mic: boolean;
 };
 
-const storageKey = `clockingham:${window.location.origin}`;
 const scenarioMode =
 	new URLSearchParams(window.location.search).get("scenario") === "1";
 
@@ -63,17 +64,20 @@ if (scenarioMode) {
 }
 
 function readHashToken(): string | null {
-	if (!scenarioMode) return null;
 	const raw = window.location.hash.replace(/^#/, "");
 	if (!raw) return null;
 	const token = new URLSearchParams(raw).get("token");
 	return token ? token : null;
 }
 
-function readStored(): StoredSession | null {
+function storageKeyFor(tableId: string): string {
+	return `clockingham:${tableId}`;
+}
+
+function readStored(tableId: string): StoredSession | null {
 	if (scenarioMode) return null;
 	try {
-		const raw = window.localStorage.getItem(storageKey);
+		const raw = window.localStorage.getItem(storageKeyFor(tableId));
 		if (!raw) return null;
 		const parsed: unknown = JSON.parse(raw);
 		if (typeof parsed !== "object" || parsed === null) return null;
@@ -96,10 +100,10 @@ function readStored(): StoredSession | null {
 	}
 }
 
-function writeStored(value: StoredSession): void {
+function writeStored(tableId: string, value: StoredSession): void {
 	if (scenarioMode) return;
 	try {
-		window.localStorage.setItem(storageKey, JSON.stringify(value));
+		window.localStorage.setItem(storageKeyFor(tableId), JSON.stringify(value));
 	} catch {
 		// Storage may be unavailable; the session still works until refresh.
 	}
@@ -110,6 +114,12 @@ function stripHostToken(): void {
 	if (!url.searchParams.has("hostToken")) return;
 	url.searchParams.delete("hostToken");
 	window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+}
+
+function stripHashToken(): void {
+	const url = new URL(window.location.href);
+	if (!url.hash) return;
+	window.history.replaceState(null, "", url.pathname + url.search);
 }
 
 function initials(name: string): string {
@@ -145,6 +155,11 @@ let comms: CommsTransport | null = null;
 let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let reconnectAttempt = 0;
+let tunnelCandidates: string[] = [];
+let candidateCursor = 0;
+let currentBase: string | null = null;
+let reconnectImmediately: (() => void) | null = null;
+let redirecting = false;
 let boardObserver: ResizeObserver | null = null;
 let sidebarHidden = false;
 let sheetOpen = false;
@@ -187,13 +202,102 @@ function closeSocket(): void {
 	}
 }
 
+function wsUrlForBase(base: string, tableId: string): string | null {
+	let url: URL;
+	try {
+		url = new URL(base);
+	} catch {
+		return null;
+	}
+	let protocol: string;
+	if (url.protocol === "https:") {
+		protocol = "wss:";
+	} else if (
+		url.protocol === "http:" &&
+		(url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+		url.port
+	) {
+		protocol = "ws:";
+	} else {
+		return null;
+	}
+	return `${protocol}//${url.host}/api/tables/${encodeURIComponent(tableId)}/ws`;
+}
+
+function localWsUrl(tableId: string): string {
+	const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+	return `${protocol}//${window.location.host}/api/tables/${encodeURIComponent(tableId)}/ws`;
+}
+
+function updateTunnelCandidates(tunnels: CommsTunnelAddresses): string[] {
+	const previous = tunnelCandidates;
+	const next = [tunnels.cloudflare, tunnels.localhostRun].filter(
+		(candidate, index, list): candidate is string =>
+			Boolean(candidate) && list.indexOf(candidate) === index,
+	);
+	const changed =
+		next.length !== previous.length ||
+		next.some((candidate, index) => candidate !== previous[index]);
+	tunnelCandidates = next;
+	if (changed) {
+		const currentOrigin = currentBase ?? window.location.origin;
+		const nextIndex = next.findIndex((candidate) => candidate !== currentOrigin);
+		candidateCursor = Math.max(nextIndex, 0);
+	}
+	return previous;
+}
+
+function pickCandidate(): string | undefined {
+	if (tunnelCandidates.length === 0) return undefined;
+	for (let offset = 0; offset < tunnelCandidates.length; offset += 1) {
+		const index = (candidateCursor + offset) % tunnelCandidates.length;
+		const candidate = tunnelCandidates[index];
+		if (candidate !== currentBase || tunnelCandidates.length === 1) {
+			candidateCursor = (index + 1) % tunnelCandidates.length;
+			return candidate;
+		}
+	}
+	return tunnelCandidates[0];
+}
+
+function reconnectIfSocketNotOpen(): void {
+	if (!current) return;
+	if (socket && socket.readyState === WebSocket.OPEN) return;
+	reconnectImmediately?.();
+}
+
+function handleSocketTunnelUpdate(tunnels: CommsTunnelAddresses): void {
+	updateTunnelCandidates(tunnels);
+	comms?.broadcastTunnelUpdate(tunnels);
+	reconnectIfSocketNotOpen();
+}
+
+function handlePeerTunnelUpdate(tunnels: CommsTunnelAddresses): void {
+	const previous = updateTunnelCandidates(tunnels);
+	if (!current) return;
+	const socketOpen = socket?.readyState === WebSocket.OPEN;
+	if (
+		!socketOpen &&
+		!redirecting &&
+		previous.includes(window.location.origin)
+	) {
+		redirecting = true;
+		const url = `${tunnels.cloudflare}/t/${encodeURIComponent(current.state.tableId)}#token=${encodeURIComponent(current.token)}`;
+		window.location.replace(url);
+		return;
+	}
+	reconnectIfSocketNotOpen();
+}
+
 function subscribe(tableId: string, token: string): void {
 	closeSocket();
-	const connect = () => {
-		const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-		const ws = new WebSocket(
-			`${protocol}//${window.location.host}/api/tables/${encodeURIComponent(tableId)}/ws`,
-		);
+	tunnelCandidates = [];
+	candidateCursor = 0;
+	currentBase = null;
+	const connect = (base?: string) => {
+		const tunnelUrl = base ? wsUrlForBase(base, tableId) : null;
+		currentBase = tunnelUrl ? (base ?? null) : null;
+		const ws = new WebSocket(tunnelUrl ?? localWsUrl(tableId));
 		socket = ws;
 		ws.onopen = () => {
 			if (socket !== ws) return;
@@ -205,6 +309,7 @@ function subscribe(tableId: string, token: string): void {
 				const message = JSON.parse(String(event.data)) as {
 					type?: string;
 					view?: PublicTableState;
+					tunnels?: unknown;
 					peerId?: string;
 					iceServers?: CommsIceServer[];
 					peers?: string[];
@@ -215,6 +320,15 @@ function subscribe(tableId: string, token: string): void {
 					sampleRate?: unknown;
 					data?: unknown;
 				};
+				if (message.type === "welcome") {
+					const tunnels = parseTunnelAddresses(message.tunnels);
+					if (tunnels) updateTunnelCandidates(tunnels);
+				}
+				if (message.type === "tunnel_update") {
+					const tunnels = parseTunnelAddresses(message.tunnels);
+					if (tunnels) handleSocketTunnelUpdate(tunnels);
+					return;
+				}
 				if (
 					message.type === "comms_welcome" &&
 					comms &&
@@ -282,9 +396,14 @@ function subscribe(tableId: string, token: string): void {
 			reconnectAttempt += 1;
 			reconnectTimer = window.setTimeout(() => {
 				reconnectTimer = null;
-				if (current?.state.tableId === tableId) connect();
+				if (current?.state.tableId === tableId) connect(pickCandidate());
 			}, delay);
 		};
+	};
+	reconnectImmediately = () => {
+		closeSocket();
+		if (!current || current.state.tableId !== tableId) return;
+		connect(pickCandidate());
 	};
 	connect();
 }
@@ -326,6 +445,7 @@ function startJoined(
 			onUpdate: () => {
 				if (current && comms) renderJoinedView();
 			},
+			onTunnelUpdate: (tunnels) => handlePeerTunnelUpdate(tunnels),
 		});
 		comms = transport;
 		const holder = window as unknown as {
@@ -434,7 +554,7 @@ function renderJoinScreen(
 				showError(body.message ?? "Could not join this table.");
 				return;
 			}
-			writeStored({
+			writeStored(body.table.tableId, {
 				tableId: body.table.tableId,
 				token: body.token,
 				name: body.participant.name,
@@ -1140,7 +1260,15 @@ async function boot(): Promise<void> {
 					table: PublicTableState;
 				};
 				if (body.session) {
+					writeStored(body.table.tableId, {
+						tableId: body.table.tableId,
+						token: embeddedToken,
+						name: body.session.name,
+						pronouns: body.session.pronouns ?? "",
+						mic: false,
+					});
 					stripHostToken();
+					stripHashToken();
 					startJoined(
 						body.table,
 						embeddedToken,
@@ -1156,7 +1284,7 @@ async function boot(): Promise<void> {
 		}
 	}
 
-	const stored = readStored();
+	const stored = readStored(state.tableId);
 	const hostToken = new URLSearchParams(window.location.search).get(
 		"hostToken",
 	);

@@ -16,6 +16,11 @@ export type CommsAudioFrame = {
 	data: string;
 };
 
+export type CommsTunnelAddresses = {
+	cloudflare: string;
+	localhostRun?: string;
+};
+
 export const RELAY_FALLBACK_TIMEOUT_MS = 10_000;
 
 export type CommsPeerDiagnostics = {
@@ -63,6 +68,7 @@ export type CommsTransport = {
 	handlePolicy: (allowedPeers: string[]) => void;
 	handleSignal: (from: string, signal: unknown) => void;
 	handleAudio: (from: string, frame: unknown) => void;
+	broadcastTunnelUpdate: (tunnels: CommsTunnelAddresses) => void;
 	setMuted: (muted: boolean) => void;
 	getSnapshot: () => CommsSnapshot;
 	getDiagnostics: () => Promise<CommsDiagnostics>;
@@ -74,11 +80,14 @@ type CommsOptions = {
 	sendSignal: (to: string, signal: CommsSignal) => void;
 	sendAudio?: (to: string, frame: CommsAudioFrame) => void;
 	onUpdate?: () => void;
+	onTunnelUpdate?: (tunnels: CommsTunnelAddresses) => void;
 };
 
 type Peer = {
 	peerId: string;
 	pc: RTCPeerConnection;
+	dataChannel: RTCDataChannel | null;
+	pendingTunnelUpdates: CommsTunnelAddresses[];
 	pendingCandidates: RTCIceCandidateInit[];
 	audioElement: HTMLAudioElement | null;
 	relayed: boolean;
@@ -232,6 +241,57 @@ function decodePcm16(bytes: Uint8Array): Float32Array {
 		samples[i] = view.getInt16(i * 2, true) / 0x8000;
 	}
 	return samples;
+}
+
+function parseTunnelBase(value: unknown): string | null {
+	if (typeof value !== "string" || value.length === 0) return null;
+	if (value !== value.trim() || /\s/.test(value)) return null;
+	if (value.includes("?") || value.includes("#") || value.includes("\\")) {
+		return null;
+	}
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return null;
+	}
+	if (url.username || url.password || value.includes("@")) return null;
+	if (url.search || url.hash) return null;
+	const afterScheme = value.slice(url.protocol.length + 2);
+	const slash = afterScheme.indexOf("/");
+	if (slash !== -1 && slash !== afterScheme.length - 1) return null;
+	if (url.pathname !== "/") return null;
+	if (url.protocol === "https:") {
+		if (!url.hostname) return null;
+		return url.origin;
+	}
+	if (url.protocol === "http:") {
+		const local = value.match(
+			/^http:\/\/(127\.0\.0\.1|localhost):(\d+)\/?$/i,
+		);
+		if (!local) return null;
+		const port = Number(local[2]);
+		if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+		return `http://${url.hostname}:${port}`;
+	}
+	return null;
+}
+
+export function parseTunnelAddresses(
+	value: unknown,
+): CommsTunnelAddresses | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		return null;
+	}
+	const record = value as Record<string, unknown>;
+	const cloudflare = parseTunnelBase(record.cloudflare);
+	if (!cloudflare) return null;
+	if (record.localhostRun === undefined || record.localhostRun === "") {
+		return { cloudflare };
+	}
+	const localhostRun = parseTunnelBase(record.localhostRun);
+	if (!localhostRun) return null;
+	return { cloudflare, localhostRun };
 }
 
 function parseAudioFrame(frame: unknown): CommsAudioFrame | null {
@@ -744,6 +804,66 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}, RELAY_FALLBACK_TIMEOUT_MS);
 	};
 
+	const sendTunnelUpdate = (
+		channel: RTCDataChannel,
+		tunnels: CommsTunnelAddresses,
+	): boolean => {
+		if (channel.readyState !== "open") return false;
+		try {
+			channel.send(JSON.stringify({ type: "tunnel_update", tunnels }));
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	const flushTunnelUpdates = (peer: Peer): void => {
+		const channel = peer.dataChannel;
+		if (channel?.readyState !== "open") return;
+		for (const tunnels of peer.pendingTunnelUpdates.splice(0)) {
+			sendTunnelUpdate(channel, tunnels);
+		}
+	};
+
+	const setupTunnelChannel = (peer: Peer, channel: RTCDataChannel): void => {
+		if (channel.label !== "tunnel") return;
+		if (peer.dataChannel && peer.dataChannel !== channel) {
+			try {
+				peer.dataChannel.close();
+			} catch {
+				// Already closed.
+			}
+		}
+		peer.dataChannel = channel;
+		channel.onopen = () => {
+			if (!isAlive(peer)) return;
+			flushTunnelUpdates(peer);
+		};
+		channel.onclose = () => {
+			if (peer.dataChannel === channel) peer.dataChannel = null;
+		};
+		channel.onmessage = (event) => {
+			if (!isAlive(peer) || typeof event.data !== "string") return;
+			try {
+				const parsed = JSON.parse(event.data) as unknown;
+				if (
+					typeof parsed !== "object" ||
+					parsed === null ||
+					Array.isArray(parsed)
+				) {
+					return;
+				}
+				const record = parsed as Record<string, unknown>;
+				if (record.type !== "tunnel_update") return;
+				const tunnels = parseTunnelAddresses(record.tunnels);
+				if (tunnels) options.onTunnelUpdate?.(tunnels);
+			} catch {
+				// Ignore malformed channel frames.
+			}
+		};
+		if (channel.readyState === "open") flushTunnelUpdates(peer);
+	};
+
 	const cleanupPeer = (peer: Peer): void => {
 		if (peer.relayTimer !== null) {
 			window.clearTimeout(peer.relayTimer);
@@ -753,12 +873,21 @@ export function createComms(options: CommsOptions): CommsTransport {
 		try {
 			peer.pc.onicecandidate = null;
 			peer.pc.ontrack = null;
+			peer.pc.ondatachannel = null;
 			peer.pc.onconnectionstatechange = null;
 			peer.pc.oniceconnectionstatechange = null;
+			if (peer.dataChannel) {
+				peer.dataChannel.onopen = null;
+				peer.dataChannel.onmessage = null;
+				peer.dataChannel.onclose = null;
+				peer.dataChannel.close();
+			}
 			peer.pc.close();
 		} catch {
 			// Already closed.
 		}
+		peer.dataChannel = null;
+		peer.pendingTunnelUpdates.length = 0;
 		if (peer.audioElement) {
 			peer.audioElement.pause();
 			peer.audioElement.srcObject = null;
@@ -767,13 +896,15 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}
 	};
 
-	const ensurePeer = (peerId: string): Peer => {
+	const ensurePeer = (peerId: string, initiator: boolean): Peer => {
 		const existing = peers.get(peerId);
 		if (existing) return existing;
 		const pc = new RTCPeerConnection({ iceServers });
 		const peer: Peer = {
 			peerId,
 			pc,
+			dataChannel: null,
+			pendingTunnelUpdates: [],
 			pendingCandidates: [],
 			audioElement: null,
 			relayed: false,
@@ -817,6 +948,10 @@ export function createComms(options: CommsOptions): CommsTransport {
 		};
 		pc.onconnectionstatechange = handleStateChange;
 		pc.oniceconnectionstatechange = handleStateChange;
+		pc.ondatachannel = (event) => setupTunnelChannel(peer, event.channel);
+		if (initiator) {
+			setupTunnelChannel(peer, pc.createDataChannel("tunnel"));
+		}
 		peers.set(peerId, peer);
 		scheduleRelayFallback(peer);
 		return peer;
@@ -1025,8 +1160,9 @@ export function createComms(options: CommsOptions): CommsTransport {
 		}
 		for (const peerId of wantedIds) {
 			if (peers.has(peerId)) continue;
-			const peer = ensurePeer(peerId);
-			if (selfPeerId && selfPeerId < peerId) {
+			const initiator = Boolean(selfPeerId && selfPeerId < peerId);
+			const peer = ensurePeer(peerId, initiator);
+			if (initiator) {
 				void initiate(peer);
 			}
 		}
@@ -1117,6 +1253,16 @@ export function createComms(options: CommsOptions): CommsTransport {
 		handleAudio(from, frame) {
 			if (stopped || !ready) return;
 			handleAudioNow(from, frame);
+		},
+		broadcastTunnelUpdate(tunnels) {
+			if (stopped) return;
+			for (const peer of peers.values()) {
+				const channel = peer.dataChannel;
+				if (channel && sendTunnelUpdate(channel, tunnels)) continue;
+				if (peer.pendingTunnelUpdates.length < MAX_QUEUE) {
+					peer.pendingTunnelUpdates.push(tunnels);
+				}
+			}
 		},
 		setMuted(nextMuted) {
 			muted = nextMuted;
