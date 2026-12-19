@@ -80,6 +80,9 @@ export type FullTableState = {
 	seatingLocked?: boolean;
 	seatAcknowledgements?: Map<number, boolean>;
 	seatNotices?: Map<number, SeatNotice>;
+	awakeSeats?: Map<number, string>;
+	lastWokenSeat?: number | null;
+	nightNumber?: number;
 };
 
 export type ProjectedParticipant = {
@@ -97,6 +100,8 @@ export type ProjectedSeat = {
 	reminders?: SeatReminder[];
 	shrouded?: boolean;
 	alignment?: Alignment;
+	awake?: true;
+	wokenBy?: string;
 };
 
 export type ProjectedTableView = {
@@ -116,6 +121,9 @@ export type ProjectedTableView = {
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
 	notice?: SeatNotice;
+	nightType: "first" | "other";
+	youAreAwake?: true;
+	lastWokenSeat?: number;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -170,6 +178,13 @@ export function projectTableView(
 				const alignment = state.seatAlignments?.get(seatNumber);
 				if (alignment) seat.alignment = alignment;
 			}
+			if (
+				viewer.role === "spectator" &&
+				state.grimoireAccess === "yes" &&
+				state.awakeSeats?.has(seatNumber) === true
+			) {
+				seat.awake = true;
+			}
 			seats.push(seat);
 			continue;
 		}
@@ -190,6 +205,11 @@ export function projectTableView(
 		if (shroud?.shrouded === true) seat.shrouded = true;
 		const alignment = state.seatAlignments?.get(seatNumber);
 		if (alignment) seat.alignment = alignment;
+		const waker = state.awakeSeats?.get(seatNumber);
+		if (waker !== undefined) {
+			seat.awake = true;
+			seat.wokenBy = waker;
+		}
 		seats.push(seat);
 	}
 
@@ -215,10 +235,21 @@ export function projectTableView(
 				seatNumber: p.seatNumber,
 			})),
 		seats,
+		nightType: (state.nightNumber ?? 0) >= 2 ? "other" : "first",
 		...(viewer.role === "storyteller"
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
 	};
+	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
+		view.lastWokenSeat = state.lastWokenSeat;
+	}
+	if (
+		viewer.role === "player" &&
+		typeof viewer.seatNumber === "number" &&
+		state.awakeSeats?.has(viewer.seatNumber) === true
+	) {
+		view.youAreAwake = true;
+	}
 	if (
 		distributed &&
 		viewer.role === "player" &&

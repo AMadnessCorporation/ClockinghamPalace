@@ -7,5 +7,9 @@
 		"Negative Vote"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 12,
+		"other": 8
+	},
 	"officialIdHash": "8dd29add9992f7006f4d0f57bd9e468d6cd32012be2d820da3b6f369952e1521"
 }

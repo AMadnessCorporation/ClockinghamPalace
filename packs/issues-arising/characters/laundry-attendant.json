@@ -8,5 +8,8 @@
 		"Wrong"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 26
+	},
 	"officialIdHash": "ca77c61f2ce0b1628f689dc280b2d0132ef933045338e744c8a5366feaa48407"
 }

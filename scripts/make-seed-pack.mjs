@@ -205,6 +205,25 @@ const ROSTER = [
 	},
 ];
 
+const NIGHT_ORDER = {
+	poboy: { first: 11, other: 7 },
+	bandit: { first: 12, other: 8 },
+	"toxin-mixer": { first: 17, other: 7 },
+	"laundry-attendant": { first: 26 },
+	bookkeeper: { first: 27 },
+	detective: { first: 28 },
+	cook: { first: 29 },
+	altruist: { first: 30, other: 52 },
+	clairvoyant: { first: 31, other: 53 },
+	majordomo: { first: 32, other: 56 },
+	spook: { first: 48, other: 68 },
+	friar: { other: 11 },
+	adulterer: { other: 19 },
+	devil: { other: 22 },
+	gravedigger: { other: 54 },
+	"troubled-soul": { other: 55 },
+};
+
 const TYPES_BY_HASH = {
 	"9b206f30a66610e7a20afe9459743d2947f9c15772ace1dd7ac836af76fca086": {
 		id: "innocent",
@@ -329,6 +348,7 @@ for (const { entry, role } of mapped) {
 		globalReminders: (role.remindersGlobal ?? []).map(swap),
 		...(role.setup === true ? { setupModifier: true } : {}),
 		...(bagDisabled ? { bagDisabled: true } : {}),
+		...(NIGHT_ORDER[entry.id] ? { night: NIGHT_ORDER[entry.id] } : {}),
 		officialIdHash: entry.officialHash,
 	});
 }

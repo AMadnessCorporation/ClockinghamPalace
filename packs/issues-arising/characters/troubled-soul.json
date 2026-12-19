@@ -5,5 +5,8 @@
 	"ability": "If you die at night, you are woken to choose a player: you learn their character.",
 	"reminders": [],
 	"globalReminders": [],
+	"night": {
+		"other": 55
+	},
 	"officialIdHash": "af7ff8014afd638766fc2d0102715f68c7563c418a4aa71a95d1fb26b1aa455c"
 }

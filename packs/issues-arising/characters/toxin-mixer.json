@@ -7,5 +7,9 @@
 		"Poisoned"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 17,
+		"other": 7
+	},
 	"officialIdHash": "2582130b83a5440f5afa5a4698c998f1cf52fb0b14413413dd065df5d93257ec"
 }

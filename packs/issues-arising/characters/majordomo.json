@@ -7,5 +7,9 @@
 		"Master"
 	],
 	"globalReminders": [],
+	"night": {
+		"first": 32,
+		"other": 56
+	},
 	"officialIdHash": "accb7fc4d0144dcaa760e485a8100fc977f3404d3bfdc8e589384f66ca934330"
 }
