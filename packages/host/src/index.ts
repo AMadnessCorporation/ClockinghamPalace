@@ -2244,7 +2244,6 @@ export function createTable(options: TableOptions = {}): Table {
 			}
 			if (
 				card.answerShape?.pickCount !== undefined &&
-				playerPicks > 0 &&
 				playerPicks !== card.answerShape.pickCount
 			) {
 				return invalidAnswer();
