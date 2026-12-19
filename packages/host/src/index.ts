@@ -815,6 +815,9 @@ export function createTable(options: TableOptions = {}): Table {
 	let votingSpeed = 1;
 	let voteInterval = 1;
 	let voteTimer: ReturnType<typeof setTimeout> | null = null;
+	let voteDueAt: number | null = null;
+	let lastVoteTimerKey: string | null = null;
+	let voteEpoch = 0;
 	let changeListener: (() => void) | null = null;
 	let syncVoteTimer = () => {};
 	let bag: CharacterToken[] = [];
@@ -875,6 +878,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextNominationRequests: NominationRequestState[] = [];
 		let nextVotingSpeed = 1;
 		let nextVoteInterval = 1;
+		let nextVoteEpoch = 0;
 		const nextClockwise = (seatNumber: number) =>
 			seatNumber >= nextSeatCount ? 1 : seatNumber + 1;
 		const nextNightCards: NightCardState[] = [];
@@ -1547,6 +1551,7 @@ export function createTable(options: TableOptions = {}): Table {
 						yesCount: 0,
 					};
 					nextVoteInterval = nextVotingSpeed;
+					nextVoteEpoch += 1;
 				}
 			} else if (
 				!staleNomination &&
@@ -1576,10 +1581,24 @@ export function createTable(options: TableOptions = {}): Table {
 					const seatNumber = Number(event.payload.seatNumber);
 					const vote = current.votes[seatNumber];
 					if (vote && !vote.counted) {
+						const raised =
+							typeof event.payload.raised === "boolean"
+								? event.payload.raised
+								: vote.raised;
+						const fallbackYesCount =
+							(current.yesCount ?? 0) + (raised ? 1 : 0);
 						const yesCount =
-							(current.yesCount ?? 0) + (vote.raised ? 1 : 0);
-						const countedVote: VoteSeatState = vote.raised
-							? { raised: true, counted: true, count: yesCount }
+							typeof event.payload.yesCount === "number" &&
+							Number.isFinite(event.payload.yesCount)
+								? event.payload.yesCount
+								: fallbackYesCount;
+						const count =
+							typeof event.payload.count === "number" &&
+							Number.isFinite(event.payload.count)
+								? event.payload.count
+								: yesCount;
+						const countedVote: VoteSeatState = raised
+							? { raised: true, counted: true, count }
 							: { raised: false, counted: true };
 						const complete = seatNumber === current.nomineeSeat;
 						nextNomination = {
@@ -1621,6 +1640,7 @@ export function createTable(options: TableOptions = {}): Table {
 						complete: false,
 						yesCount: 0,
 					};
+					nextVoteEpoch += 1;
 				}
 			} else if (!staleNomination && event.type === "nomination.mark") {
 				const current = nextNomination as NominationState | null;
@@ -1902,6 +1922,7 @@ export function createTable(options: TableOptions = {}): Table {
 		nominationRequests = nextNominationRequests;
 		votingSpeed = nextVotingSpeed;
 		voteInterval = nextVoteInterval;
+		voteEpoch = nextVoteEpoch;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		timer = nextTimer;
@@ -1929,30 +1950,67 @@ export function createTable(options: TableOptions = {}): Table {
 		}
 	};
 	syncVoteTimer = () => {
-		clearVoteTimer();
-		if (
-			nomination?.locked &&
-			nomination.votes &&
+		const running =
+			nomination?.locked === true &&
+			nomination.votes !== undefined &&
 			nomination.paused !== true &&
 			nomination.complete !== true &&
-			typeof nomination.turnSeat === "number"
-		) {
-			voteTimer = setTimeout(() => {
-				voteTimer = null;
-				if (
-					!nomination?.locked ||
-					!nomination.votes ||
-					nomination.paused === true ||
-					nomination.complete === true ||
-					typeof nomination.turnSeat !== "number"
-				) {
-					return;
-				}
-				const seatNumber = nomination.turnSeat;
-				recordEvent("nomination.sweep", { seatNumber }, ["all"]);
-				changeListener?.();
-			}, voteInterval * 1000);
+			typeof nomination.turnSeat === "number";
+		if (!running || !nomination?.votes) {
+			clearVoteTimer();
+			voteDueAt = null;
+			lastVoteTimerKey = null;
+			return;
 		}
+		const countedSeats = Object.entries(nomination.votes)
+			.filter(([, vote]) => vote.counted)
+			.map(([seat]) => Number(seat))
+			.sort((a, b) => a - b);
+		const timingKey = JSON.stringify([
+			voteEpoch,
+			nomination.locked,
+			nomination.paused === true,
+			nomination.complete === true,
+			nomination.sweepSeat ?? null,
+			nomination.turnSeat ?? null,
+			nomination.yesCount ?? 0,
+			countedSeats,
+		]);
+		if (lastVoteTimerKey !== timingKey || voteDueAt === null) {
+			voteDueAt = Date.now() + voteInterval * 1000;
+			lastVoteTimerKey = timingKey;
+		}
+		clearVoteTimer();
+		const delay = Math.max(0, voteDueAt - Date.now());
+		voteTimer = setTimeout(() => {
+			voteTimer = null;
+			if (
+				nomination?.locked !== true ||
+				nomination.votes === undefined ||
+				nomination.paused === true ||
+				nomination.complete === true ||
+				typeof nomination.turnSeat !== "number"
+			) {
+				return;
+			}
+			const seatNumber = nomination.turnSeat;
+			const vote = nomination.votes[seatNumber];
+			if (!vote) return;
+			const raised = vote.raised;
+			const nextYesCount =
+				(nomination.yesCount ?? 0) + (raised ? 1 : 0);
+			recordEvent(
+				"nomination.sweep",
+				{
+					seatNumber,
+					raised,
+					yesCount: nextYesCount,
+					...(raised ? { count: nextYesCount } : {}),
+				},
+				["all"],
+			);
+			changeListener?.();
+		}, delay);
 	};
 	syncVoteTimer();
 

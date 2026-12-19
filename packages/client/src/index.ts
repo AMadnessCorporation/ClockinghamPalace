@@ -582,6 +582,7 @@ let timerBeepedKey: string | null = null;
 let renderingJoinedView = false;
 let suppressWhisperRefocus = false;
 let typingFocusOverride: boolean | null = null;
+let lastTypingFocus = false;
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -5951,6 +5952,38 @@ function renderJoinedViewInner(): void {
 		add.disabled = state.seatCount >= 20;
 		add.addEventListener("click", () => void seatAction("seat.add"));
 		right.append(remove, add);
+		if (state.nomination?.locked) {
+			const control = el("div", "vote-speed-control");
+			const step = Math.round((state.votingSpeed ?? 1) * 4);
+			const down = el("button", "topbar-button vote-speed-button", "−");
+			down.type = "button";
+			down.dataset.testid = "vote-speed-down";
+			down.setAttribute("aria-label", "Slower voting speed");
+			down.disabled = step <= 1;
+			down.addEventListener("click", () => {
+				sendCommand("nomination.speed", {
+					seconds: Math.max(1, step - 1) / 4,
+				});
+			});
+			const value = el(
+				"span",
+				"vote-speed-label",
+				`Voting speed ${String(Number((step / 4).toFixed(2)))} s`,
+			);
+			value.dataset.testid = "vote-speed";
+			const up = el("button", "topbar-button vote-speed-button", "+");
+			up.type = "button";
+			up.dataset.testid = "vote-speed-up";
+			up.setAttribute("aria-label", "Faster voting speed");
+			up.disabled = step >= 240;
+			up.addEventListener("click", () => {
+				sendCommand("nomination.speed", {
+					seconds: Math.min(240, step + 1) / 4,
+				});
+			});
+			control.append(down, value, up);
+			right.append(control);
+		}
 	}
 	if (me.role === "storyteller" || state.joinUrl) {
 		const copy = el(
@@ -6724,6 +6757,7 @@ function renderJoinedView(): void {
 	try {
 		renderJoinedViewInner();
 	} finally {
+		lastTypingFocus = isTypingTarget(document.activeElement);
 		renderingJoinedView = false;
 	}
 }
@@ -7183,6 +7217,8 @@ async function boot(): Promise<void> {
 		if (current?.role !== "player") return;
 		if (!current.state.nomination?.locked) return;
 		if (!isTypingTarget(event.target)) return;
+		if (lastTypingFocus) return;
+		lastTypingFocus = true;
 		typingFocusOverride = true;
 		try {
 			renderJoinedView();
@@ -7195,9 +7231,10 @@ async function boot(): Promise<void> {
 		if (current?.role !== "player") return;
 		if (!current.state.nomination?.locked) return;
 		if (!isTypingTarget(event.target)) return;
-		typingFocusOverride = isTypingTarget(
-			(event as FocusEvent).relatedTarget,
-		);
+		const next = isTypingTarget((event as FocusEvent).relatedTarget);
+		if (next === lastTypingFocus) return;
+		lastTypingFocus = next;
+		typingFocusOverride = next;
 		suppressWhisperRefocus = true;
 		try {
 			renderJoinedView();
