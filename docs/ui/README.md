@@ -15,7 +15,7 @@ How to use them:
 - Background #0c0814 to #120c1c, panels #120c1c with 1px #3a2c52 borders, chips #241a35.
 - Text #efe8f7, secondary #cbbfe0, muted #b4a7c7.
 - Accent gold #f0b45a (storyteller actions, wake, primary buttons, raised hands), purple #b48cff (received, counted no), blue #6ea8ff (good team, you), red #ff6b7a (evil team), orange #ff8a3d (counted votes) and #ff9a6b (nominee).
-- Amber border on a tile means that player is talking, and amber is used for nothing else on tiles. White outlines are selection cues.
+- Amber border on a tile means that player is talking, and amber is used for nothing else on tiles; your own tile has a light blue border while you are silent and switches to amber while you speak. White outlines are selection cues.
 - Touch targets at least 44 px; text contrast at least 4.5:1.
 
 ## Join screen
