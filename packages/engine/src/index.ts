@@ -545,7 +545,7 @@ export function projectTableView(
 		seatingLocked: state.seatingLocked === true,
 		locked: state.locked ?? false,
 		participants: state.participants
-			.filter((p) => viewer.role === "storyteller" || p.role !== "spectator")
+			.filter((p) => viewer.role !== "public" || p.role !== "spectator")
 			.map((p) => ({
 				name: p.name,
 				...(p.pronouns ? { pronouns: p.pronouns } : {}),
