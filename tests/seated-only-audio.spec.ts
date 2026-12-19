@@ -9,6 +9,7 @@ import {
 import {
 	acceptRequest,
 	conversationRow,
+	expectInSquare,
 	memberSquare,
 	requestCard,
 	requestChatWithEnter,
@@ -1088,7 +1089,9 @@ test.describe("seated-only audio", () => {
 					await expect(
 						pageRae.getByTestId("conversation-overlay"),
 					).toBeVisible();
-					await expect(pageInes.getByTestId("square-card")).toHaveCount(0);
+					await expect(
+						conversationRow(pageInes, ["Rae", "Ines"]),
+					).toHaveAttribute("data-current", "true");
 
 					const [diagInes, diagTeo, diagBram, diagRae] = await Promise.all([
 						readCommsDiagnostics(pageInes),
@@ -1192,7 +1195,7 @@ test.describe("seated-only audio", () => {
 					await expect(
 						pageRae.getByTestId("conversation-overlay"),
 					).toHaveCount(0);
-					await expect(pageInes.getByTestId("square-card")).toBeVisible();
+					await expectInSquare(pageInes);
 					await expect
 						.poll(
 							async () => {

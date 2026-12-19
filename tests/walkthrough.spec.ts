@@ -1041,7 +1041,15 @@ test.describe("M1e.4 full walkthrough", () => {
 					await expect(frame.getByTestId("conversation-overlay")).toHaveCount(
 						0,
 					);
-					await expect(frame.getByTestId("square-card")).toBeVisible();
+					const voice = frame.getByTestId("voice-panel");
+					await expect(voice).toBeVisible();
+					await expect(voice).toContainText("Private Conversations");
+					await expect(voice).toContainText("Rooms");
+					await expect(frame.getByTestId("square-card")).toHaveCount(0);
+					await expect(voice).not.toContainText("You're in the town square");
+					await expect(voice).not.toContainText(
+						"Everyone in the square hears you",
+					);
 				}
 			});
 

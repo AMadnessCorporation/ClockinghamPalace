@@ -408,6 +408,10 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			const reference = page.getByTestId("character-reference");
 			await expect(reference).toBeVisible();
 			await expect(reference).toContainText("Issues Arising");
+			await expect(reference).not.toContainText(
+				"Scroll for every type, then Drifters",
+			);
+			await expect(reference.getByTestId("character-reference-list")).toBeVisible();
 			await expect(
 				rightPanel.getByTestId("night-order"),
 			).toHaveCount(0);

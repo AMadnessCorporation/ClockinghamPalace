@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import {
 	DESKTOP,
+	expectInSquare,
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
@@ -37,7 +38,6 @@ function roomRow(page: Page, room: string): Locator {
 }
 
 async function expectInRoom(page: Page, room: string, name: string) {
-	await expect(page.getByTestId("square-card")).toHaveCount(0);
 	await expect(roomRow(page, room)).toContainText(name);
 }
 
@@ -651,7 +651,7 @@ test.describe("M1f.2 rooms and recall", () => {
 
 			// Teo leaves to the square; Ines stays in Orchard, Tavern stays open.
 			await roomRow(teo.page, "square").click();
-			await expect(teo.page.getByTestId("square-card")).toBeVisible();
+			await expectInSquare(teo.page);
 			await expect(roomRow(teo.page, "Tavern")).toBeVisible();
 			await expect(roomRow(teo.page, "Tavern")).not.toContainText("Teo");
 			await expect(roomRow(teo.page, "Orchard")).toContainText("Ines");
@@ -662,7 +662,7 @@ test.describe("M1f.2 rooms and recall", () => {
 
 			// T returns to the square from a room through the shared keymap.
 			await ines.page.keyboard.press("t");
-			await expect(ines.page.getByTestId("square-card")).toBeVisible();
+			await expectInSquare(ines.page);
 			await expect(roomRow(ines.page, "square")).toHaveCount(0);
 			await expect(roomRow(ines.page, "Orchard")).not.toContainText("Ines");
 			await expectNotDimmed(teo.page, 1);
@@ -706,7 +706,7 @@ test.describe("M1f.2 rooms and recall", () => {
 				"night",
 			);
 			for (const page of [ines.page, teo.page]) {
-				await expect(page.getByTestId("square-card")).toBeVisible();
+				await expectInSquare(page);
 				await expect(roomRow(page, "square")).toHaveCount(0);
 			}
 			for (const page of [ines.page, teo.page, sora.page, st.page]) {
@@ -777,7 +777,7 @@ test.describe("M1f.2 rooms and recall", () => {
 			await expectInRoom(ines.page, "Tavern", "Ines");
 			await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible();
 			await expect(juno.page.getByTestId("conversation-overlay")).toBeVisible();
-			await expect(bram.page.getByTestId("square-card")).toBeVisible();
+			await expectInSquare(bram.page);
 
 			// It can be rung repeatedly and still never moves anyone.
 			await st.page.keyboard.press("r");
@@ -1011,7 +1011,7 @@ test.describe("M1f.2 rooms and recall", () => {
 
 					// Leaving the room restores the square at full volume.
 					await roomRow(pageInes, "square").click();
-					await expect(pageInes.getByTestId("square-card")).toBeVisible();
+					await expectInSquare(pageInes);
 					await expect
 						.poll(
 							async () => {

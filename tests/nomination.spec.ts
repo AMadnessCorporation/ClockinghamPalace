@@ -320,6 +320,12 @@ test.describe("M1d.1 opening a nomination", () => {
 			await expect(panel.getByTestId("nomination-nominee")).toContainText(
 				"Teo",
 			);
+			await expect(panel).not.toContainText(
+				"Drag either clock hand to another seat to fix a misclick. Both lock when the countdown starts.",
+			);
+			await expect(panel.getByTestId("nomination-countdown")).toBeVisible();
+			await expect(page.getByTestId("clock-hand-short")).toBeVisible();
+			await expect(page.getByTestId("clock-hand-long")).toBeVisible();
 
 			await panel.getByTestId("nomination-change-nominator").click();
 			await clickSeatTile(page, 5);
@@ -408,6 +414,10 @@ test.describe("M1d.1 opening a nomination", () => {
 			const panel = await openNomination(page, 1, 3);
 			const checkbox = panel.getByTestId("nomination-no-nominator");
 			await expect(checkbox).not.toBeChecked();
+			await expect(panel).toContainText("No nominator");
+			await expect(panel).not.toContainText(
+				"Hides the short hand, for nominations opened by an ability or for exiles.",
+			);
 
 			await checkbox.check();
 			await expect(page.getByTestId("clock-hand-short")).toBeHidden();

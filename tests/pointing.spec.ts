@@ -253,6 +253,9 @@ test.describe("M1e.1 pointing countdown", () => {
 				await expect(currentSelection(page)).toHaveText(
 					"Current selection: —",
 				);
+				await expect(page.locator(".pointing-hint")).toHaveText(
+					"Click a token to point; change or withdraw until FREEZE.",
+				);
 				for (let seatNumber = 1; seatNumber <= 5; seatNumber += 1) {
 					await expect(xAt(page, seatNumber)).toBeVisible();
 				}

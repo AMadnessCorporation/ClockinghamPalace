@@ -10,6 +10,7 @@ import {
 	type CapturedTraffic,
 	conversationRow,
 	DESKTOP,
+	expectInSquare,
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
@@ -69,7 +70,7 @@ async function expectConversation(page: Page, names: string[]) {
 
 async function expectOutOfConversation(page: Page) {
 	await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-	await expect(page.getByTestId("square-card")).toBeVisible();
+	await expectInSquare(page);
 	await expect(page.getByTestId("conversation-row")).toHaveCount(0);
 }
 
