@@ -9,8 +9,6 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      OFFICIAL_ROLES_URL: ${{ vars.OFFICIAL_ROLES_URL }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
     steps:

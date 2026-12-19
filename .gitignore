@@ -3,5 +3,4 @@ dist/
 data/
 test-results/
 playwright-report/
-.downloads/
 .env

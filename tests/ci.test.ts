@@ -70,23 +70,6 @@ describe("CI workflow", () => {
 		expect(runs).toContain("name-scan");
 	});
 
-	it("passes OFFICIAL_ROLES_URL to the test job from repository configuration", () => {
-		const wf = loadWorkflow();
-		const job = wf.jobs?.test;
-		const envs = [job?.env, ...(job?.steps ?? []).map((s) => s.env)];
-		const value = envs
-			.filter(
-				(env): env is Record<string, string> =>
-					Boolean(env && "OFFICIAL_ROLES_URL" in env),
-			)
-			.map((env) => env.OFFICIAL_ROLES_URL)[0];
-
-		expect(value).toBeDefined();
-		expect(value).toMatch(
-			/\$\{\{\s*(vars|secrets)\.OFFICIAL_ROLES_URL\s*\}\}/,
-		);
-	});
-
 	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
 		const wf = loadWorkflow();
 		const job = wf.jobs?.smoke;

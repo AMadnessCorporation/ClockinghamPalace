@@ -71,5 +71,4 @@ Every interaction gets a runnable scenario that opens straight into the target s
 - **Engine property tests:** random legal command sequences never leak hidden data and log replay always reconstructs identical state.
 - **Host reliability tests:** transfer, rollback, refresh-after-transfer, disk restart and reconnect gaps.
 - **Media tests:** 5–20 Chromium instances with fake mics measuring room-switch latency (<100 ms), upload and CPU.
-- **Official import tests:** download official data at test time from `OFFICIAL_ROLES_URL`; never commit the URL or downloaded fixtures.
 - **Playtests:** real group sessions; every bug found becomes a failing scenario before fixing.
