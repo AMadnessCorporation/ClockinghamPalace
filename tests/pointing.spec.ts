@@ -594,7 +594,15 @@ test.describe("M1e.1 pointing countdown", () => {
 					"day",
 				);
 
-				await st.page.getByTestId("toolbar-pointing").click();
+				if (viewport.name === "phone") {
+					await st.page.getByTestId("toolbar-more").click();
+					await st.page
+						.getByTestId("toolbar-more-menu")
+						.getByTestId("toolbar-pointing")
+						.click();
+				} else {
+					await st.page.getByTestId("toolbar-pointing").click();
+				}
 				await expect(pointingPanel(st.page)).toBeVisible();
 				await expect(ines.page.getByTestId("pointing-panel")).toHaveCount(0);
 				await clickSeatTile(ines.page, 3);
