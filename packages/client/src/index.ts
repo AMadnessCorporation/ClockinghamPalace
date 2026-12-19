@@ -2900,11 +2900,6 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		);
 	}
 	menu.append(
-		item("Nominate", "menu-nominate", false, () => {
-			close();
-			nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
-			renderJoinedView();
-		}),
 		item("Wake", "menu-wake", false, () => {
 			act("seat.wake", { seatNumbers: [seatNumber] });
 		}),
@@ -2916,6 +2911,10 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		item("Change alignment", "menu-change-alignment", false, () => {
 			close();
 			alignmentPickerSeat = seatNumber;
+			renderJoinedView();
+		}),
+		item("Follow player", "menu-follow-player", false, () => {
+			close();
 			renderJoinedView();
 		}),
 		item("Add reminder", "menu-add-reminder", false, () => {
@@ -2970,6 +2969,15 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			act("seat.empty", { seatNumber });
 		}),
 	);
+	if ((current?.state.phase ?? "day") !== "night") {
+		menu.append(
+			item("Nominate", "menu-nominate", false, () => {
+				close();
+				nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
+				renderJoinedView();
+			}),
+		);
+	}
 	return menu;
 }
 
