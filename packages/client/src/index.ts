@@ -2610,6 +2610,7 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 
 	const phone = window.innerWidth <= 768;
 	const dense = n >= 14;
+	const hasAnyTokens = board.querySelector(".seat-token") !== null;
 	const tile = phone
 		? n <= 5
 			? 60
@@ -2631,7 +2632,9 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 	const gapX = 12;
 	const verticalMargin = phone
 		? dense
-			? 34
+			? hasAnyTokens
+				? 20
+				: 34
 			: 46
 		: dense
 			? 38
@@ -2736,13 +2739,25 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		if (remindersBox) {
 			const ux = dx / dist;
 			const uy = dy / dist;
-			const stackOffset = tile * (phone ? 1.55 : 1.4);
+			const hasToken = tokens.length > 0;
+			const stackOffset = hasToken
+				? tile * (phone ? 1.55 : 1.4)
+				: tile * (phone ? 1.22 : 1.05);
 			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
 			const controls =
 				remindersBox.querySelector<HTMLElement>(".reminder-controls");
 			if (controls) {
-				const controlOffset = tile * 0.3;
-				controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
+				if (hasToken) {
+					const controlOffset = tile * (phone ? 0.35 : 0.3);
+					if (phone) {
+						controls.style.flexDirection =
+							Math.abs(dx) > Math.abs(dy) * 0.6 ? "row" : "column";
+					}
+					controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
+				} else {
+					controls.style.flexDirection = "";
+					controls.style.transform = "";
+				}
 			}
 			const chips = seat.querySelectorAll<HTMLElement>(
 				".reminder-stack .reminder-chip",
@@ -2750,9 +2765,10 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			const perpX = -uy;
 			const perpY = ux;
 			chips.forEach((chip, index) => {
-				const extra =
-					(phone ? 26 : tile * 0.3 + 36) +
-					index * (phone ? 16 : 27);
+				const extra = hasToken
+					? (phone ? 26 : tile * 0.3 + 36) +
+						index * (phone ? 16 : 27)
+					: (phone ? 26 : 16) + index * (phone ? 16 : 27);
 				const spread =
 					(index - (chips.length - 1) / 2) * (phone ? 16 : 27);
 				const tx = ux * extra + perpX * spread;
