@@ -466,6 +466,17 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 				INTROVERT,
 			]);
 
+			const earlierBluff = pendingAction(reopened, stToken);
+			expect(earlierBluff.type).toBe("bluff.set");
+			expect(send(reopened, stToken, "undo", { seq: earlierBluff.seq })).toMatchObject(
+				{ ok: true },
+			);
+			expect(setupView(reopened, stToken).setup?.bluffs).toEqual([
+				null,
+				null,
+				null,
+			]);
+
 			const latestBag = pendingAction(reopened, stToken);
 			expect(latestBag.type).toBe("bag.add");
 			expect(latestBag.description).toContain("Rae");
