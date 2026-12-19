@@ -184,12 +184,12 @@ async function runWsCommand(
 	);
 }
 
-test.describe("M0.5 per-seat views and leak check", () => {
+test.describe("M1a.3 per-seat views and leak check", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
-	test("leak check: 5 seated players each receive only their own character over WebSocket and HTTP while storyteller sees all and spectator sees none", async ({
+	test("leak check: 5 seated players each receive no token data over WebSocket and HTTP while storyteller sees all and spectator sees none", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -297,26 +297,26 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				await expect(seat).toContainText(player.character.name);
 			}
 
-			// Each of the 5 players sees ONLY their own character rendered live
+			// None of the 5 players sees any token data yet
 			for (const player of playerPages) {
-				const ownSeat = player.page.locator(
-					`[data-testid="seat"][data-seat="${player.seatNumber}"]`,
-				);
-				await expect(ownSeat).toContainText(player.character.name);
-
 				const pageText = await player.page.getByTestId("table").innerText();
-				for (const other of playerPages) {
-					if (other.seatNumber === player.seatNumber) continue;
-					expect(pageText).not.toContain(other.character.name);
+				for (const entry of playerPages) {
+					expect(pageText).not.toContain(entry.character.name);
+					expect(pageText).not.toContain(entry.character.id);
 				}
+				expect(pageText).not.toContain("officialToken");
+				expect(pageText).not.toContain("shownCharacter");
 			}
 
-			// Reloading seat 1 preserves their own character and still receives no other characters
+			// Reloading seat 1 still receives and renders no token data
 			const reloadedPlayer = playerPages[0];
 			await reloadedPlayer.page.reload();
 			await expect(
 				reloadedPlayer.page.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText(reloadedPlayer.character.name);
+			).toBeVisible();
+			expect(
+				await reloadedPlayer.page.getByTestId("table").innerText(),
+			).not.toContain(reloadedPlayer.character.name);
 
 			// Players trying a storyteller command directly are rejected with no state change
 			for (const player of playerPages) {
@@ -352,10 +352,9 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				const allWs = player.capture.wsFrames.join("\n");
 				const allWire = [allWs, ...player.capture.apiBodies].join("\n");
 
-				expect(allWs).toContain(player.character.name);
-				expect(allWs).toContain(player.character.id);
 				expect(allWire).not.toContain(stToken);
 				expect(allWire).not.toContain(stSeatId);
+				expect(allWire).not.toContain('"character"');
 				expect(allWire).not.toContain("officialToken");
 				expect(allWire).not.toContain("shownCharacter");
 				expect(allWire).not.toContain(ALCOHOLIC.name);
@@ -364,7 +363,6 @@ test.describe("M0.5 per-seat views and leak check", () => {
 				expect(allWire).not.toContain(ALTRUIST.id);
 
 				for (const other of playerPages) {
-					if (other.seatNumber === player.seatNumber) continue;
 					expect(
 						allWire,
 						`${player.name} leaked ${other.character.name}`,
@@ -373,6 +371,7 @@ test.describe("M0.5 per-seat views and leak check", () => {
 						allWire,
 						`${player.name} leaked ${other.character.id}`,
 					).not.toContain(other.character.id);
+					if (other.seatNumber === player.seatNumber) continue;
 					expect(
 						allWire,
 						`${player.name} leaked ${other.name}'s auth token`,
@@ -454,7 +453,7 @@ test.describe("M0.5 per-seat views and leak check", () => {
 		}
 	});
 
-	test("disguised player only receives their shown token, never official, and cannot assign characters", async ({
+	test("disguised player receives no token data, never official, and cannot assign characters", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -527,21 +526,24 @@ test.describe("M0.5 per-seat views and leak check", () => {
 			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC, ALTRUIST);
 			expect(okRes.status).toBe(200);
 
-			// Player sees Altruist and NEVER receives Alcoholic anywhere on the wire or DOM
+			// Player sees no tokens and NEVER receives Alcoholic or Altruist on the wire or DOM
 			const playerSeat1 = playerPage.locator(
 				'[data-testid="seat"][data-seat="1"]',
 			);
-			await expect(playerSeat1).toContainText(ALTRUIST.name);
+			await expect(playerSeat1).not.toContainText(ALTRUIST.name);
 			const playerText = await playerPage.getByTestId("table").innerText();
 			expect(playerText).not.toContain(ALCOHOLIC.name);
+			expect(playerText).not.toContain(ALTRUIST.name);
 
 			const playerWire = [
 				...playerCapture.wsFrames,
 				...playerCapture.apiBodies,
 			].join("\n");
-			expect(playerWire).toContain(ALTRUIST.name);
+			expect(playerWire).not.toContain(ALTRUIST.name);
+			expect(playerWire).not.toContain(ALTRUIST.id);
 			expect(playerWire).not.toContain(ALCOHOLIC.name);
 			expect(playerWire).not.toContain(ALCOHOLIC.id);
+			expect(playerWire).not.toContain('"character"');
 			expect(playerWire).not.toContain("officialToken");
 			expect(playerWire).not.toContain("shownCharacter");
 			expect(playerWire).not.toContain(stToken);
@@ -549,9 +551,10 @@ test.describe("M0.5 per-seat views and leak check", () => {
 			expect(stSeatId).toBeTruthy();
 			expect(playerWire).not.toContain(stSeatId);
 
-			// Storyteller sees the official Alcoholic token on seat 1
+			// Storyteller sees both the Official Alcoholic and Shown Altruist tokens on seat 1
 			const stSeat1 = stPage.locator('[data-testid="seat"][data-seat="1"]');
 			await expect(stSeat1).toContainText(ALCOHOLIC.name);
+			await expect(stSeat1).toContainText(ALTRUIST.name);
 			expect(playerCapture.errors).toEqual([]);
 		} finally {
 			await stContext.close();
