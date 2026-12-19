@@ -2687,12 +2687,37 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		const dist = Math.hypot(dx, dy) || 1;
 		const tokens = seat.querySelectorAll<HTMLElement>(".seat-token");
 		const tokenSize =
-			tokens.length > 1 ? (phone ? 0.44 : 0.54) : phone ? 0.56 : 0.72;
+			tokens.length > 1
+				? phone
+					? 0.44
+					: 0.54
+				: phone
+					? n <= 5
+						? 0.82
+						: n <= 12
+							? 0.8
+							: 0.9
+					: 0.8;
 		const tokenOffset =
-			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.64 : 0.46;
+			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.4 : 0.46;
+		const baseFont = phone ? (n <= 5 ? 9 : 8) : n <= 5 ? 10 : n <= 12 ? 9 : 8;
 		tokens.forEach((token, tokenIndex) => {
-			token.style.width = `${tile * tokenSize}px`;
-			token.style.height = `${tile * tokenSize}px`;
+			const tokenPixels = tile * tokenSize;
+			token.style.width = `${tokenPixels}px`;
+			token.style.height = `${tokenPixels}px`;
+			const label = token.querySelector<HTMLElement>(".seat-character");
+			if (label) {
+				const longest = Math.max(
+					1,
+					...(label.textContent ?? "")
+						.trim()
+						.split(/\s+/)
+						.map((word) => word.length),
+				);
+				// Shrinks long single words just enough to stay on one line inside the token.
+				const fit = (tokenPixels - 4) / (longest * 0.5);
+				label.style.fontSize = `${Math.min(baseFont, fit)}px`;
+			}
 			if (tokens.length > 1) {
 				const side = tokenIndex === 0 ? -1 : 1;
 				const perp = side * (phone ? 0.22 : 0.28);
@@ -2707,11 +2732,19 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
+		if (tokens.length > 0) {
+			const initialsEl =
+				seat.querySelector<HTMLElement>(".seat-initials");
+			if (initialsEl) {
+				const initialsShift = tile * (phone ? 0.28 : 0.2);
+				initialsEl.style.transform = `translate(${(-dx / dist) * initialsShift}px, ${(-dy / dist) * initialsShift}px)`;
+			}
+		}
 		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
 		if (remindersBox) {
 			const ux = dx / dist;
 			const uy = dy / dist;
-			const stackOffset = tile * (phone ? 1.22 : 1.05);
+			const stackOffset = tile * (phone ? 1.55 : 2);
 			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
 			const chips = seat.querySelectorAll<HTMLElement>(
 				".reminder-stack .reminder-chip",

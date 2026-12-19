@@ -677,7 +677,7 @@
 				display: grid;
 				place-items: center;
 				container-type: size;
-				padding: 2px;
+				padding: 1px;
 				overflow: hidden;
 				text-align: center;
 				background: linear-gradient(145deg, #3a2c52, #241a35);
@@ -977,23 +977,15 @@
 			}
 			.seat-character {
 				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
-				font-size: clamp(1px, 11.5cqw, 8.5px);
+				font-variant-caps: all-small-caps;
+				font-size: 8px;
 				font-weight: 600;
-				line-height: 1.05;
+				line-height: 1;
 				color: #efe8f7;
 				word-break: normal;
 				overflow-wrap: normal;
 				hyphens: none;
 				text-wrap: balance;
-			}
-			.seat-token[data-testid="token-own"] .seat-character {
-				font-size: clamp(6px, 18cqw, 11px);
-				line-height: 1;
-				letter-spacing: -0.02em;
-				white-space: nowrap;
-				word-break: normal;
-				overflow-wrap: normal;
-				hyphens: none;
 			}
 			.seat-token.has-character.team-innocent {
 				border-color: #6ea8ff;
