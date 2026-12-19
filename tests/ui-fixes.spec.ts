@@ -922,6 +922,24 @@ test.describe("M1i.1 UI fixes", () => {
 				await seatLocator(page, 1).getByTestId("awake-eye").click();
 				const card = page.getByTestId("night-card");
 				await expect(card).toBeVisible();
+				const gridColumns = await card.evaluate((element) =>
+					Array.from(
+						element.querySelectorAll(".night-icon-row, .night-card-heading-row"),
+					).map((row) => {
+						const lefts = new Set(
+							Array.from(row.children).map((child) =>
+								Math.round(child.getBoundingClientRect().left),
+							),
+						);
+						return { className: row.className, columns: lefts.size };
+					}),
+				);
+				for (const row of gridColumns) {
+					expect(
+						row.columns,
+						`${row.className} keeps a multi-column grid`,
+					).toBeGreaterThanOrEqual(4);
+				}
 
 				const results = await card.evaluate((element) => {
 					const buttons = Array.from(
