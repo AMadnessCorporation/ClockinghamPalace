@@ -229,10 +229,11 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 					maxDiffPixelRatio: 0.06,
 				});
 
-				// Tapping Voice opens the Voice/Players sheet; tapping Board closes it
+				// Tapping Voice opens the Voice/Text sheet without listing anyone; tapping Board closes it
 				await voiceTab.click();
 				await expect(page.getByTestId("voice-panel")).toBeVisible();
-				await expect(page.getByTestId("voice-panel")).toContainText("Mo");
+				await expect(page.getByTestId("voice-panel")).toContainText(/voice/i);
+				await expect(page.getByTestId("voice-panel")).not.toContainText("Mo");
 				await boardTab.click();
 				await expect(page.getByTestId("voice-panel")).toBeHidden();
 			} finally {

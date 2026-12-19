@@ -319,16 +319,16 @@ test.describe("M0.3 tables and tokens", () => {
 
 			await expect(joinScreen).toBeHidden();
 			const table = page.getByTestId("table");
-			await expect(table).toContainText(/spectator/i);
-			await expect(table).toContainText("Sora");
+			await expect(table).toContainText(/watching/i);
+			await expect(table).not.toContainText("Sora");
 			await expect(
 				table.locator('[data-testid="seat"][data-occupied="true"]'),
 			).toHaveCount(0);
 
 			await page.reload();
 			await expect(page.getByTestId("join-screen")).toBeHidden();
-			await expect(table).toContainText(/spectator/i);
-			await expect(table).toContainText("Sora");
+			await expect(table).toContainText(/watching/i);
+			await expect(table).not.toContainText("Sora");
 			await expect(
 				table.locator('[data-testid="seat"][data-occupied="true"]'),
 			).toHaveCount(0);
