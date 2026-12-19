@@ -1,0 +1,623 @@
+import { execFileSync } from "node:child_process";
+import {
+	type Browser,
+	type BrowserContext,
+	expect,
+	type Locator,
+	type Page,
+	test,
+} from "@playwright/test";
+import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+
+test.use({
+	launchOptions: {
+		args: [
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
+});
+
+type CapturedTraffic = {
+	errors: string[];
+};
+
+function attachCapture(page: Page): CapturedTraffic {
+	const capture: CapturedTraffic = { errors: [] };
+	page.on("pageerror", (error) => capture.errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") capture.errors.push(message.text());
+	});
+	return capture;
+}
+
+async function apiJoin(
+	host: RunningHost,
+	body: {
+		name: string;
+		role: "storyteller" | "player" | "spectator";
+		hostToken?: string;
+	},
+): Promise<string> {
+	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	expect(res.status).toBe(200);
+	const data = (await res.json()) as { token: string };
+	return data.token;
+}
+
+async function apiClaim(
+	host: RunningHost,
+	token: string,
+	seatNumber: number,
+): Promise<void> {
+	const res = await fetch(
+		`${host.url}/api/tables/${host.tableId}/seats/claim`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({ seatNumber }),
+		},
+	);
+	expect(res.status).toBe(200);
+}
+
+async function seededTable(
+	host: RunningHost,
+	names: Array<[string, number]>,
+): Promise<void> {
+	for (const [name, seatNumber] of names) {
+		const token = await apiJoin(host, { name, role: "player" });
+		await apiClaim(host, token, seatNumber);
+	}
+}
+
+async function joinStorytellerPage(
+	browser: Browser,
+	host: RunningHost,
+	viewport: { width: number; height: number } = {
+		width: 1440,
+		height: 900,
+	},
+) {
+	const context = await browser.newContext({
+		viewport,
+		permissions: ["microphone"],
+	});
+	const page = await context.newPage();
+	const capture = attachCapture(page);
+	await page.goto(host.hostUrl);
+	await page.getByLabel(/display name/i).fill("Rae");
+	await page
+		.getByRole("button", { name: /join as storyteller/i })
+		.click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page, capture };
+}
+
+async function joinPlayerPage(
+	browser: Browser,
+	host: RunningHost,
+	name: string,
+	seatNumber: number,
+	options: {
+		viewport?: { width: number; height: number };
+		withoutMic?: boolean;
+	} = {},
+) {
+	const context = await browser.newContext({
+		viewport: options.viewport ?? { width: 1440, height: 900 },
+		...(options.withoutMic ? {} : { permissions: ["microphone"] }),
+	});
+	const page = await context.newPage();
+	const capture = attachCapture(page);
+	await page.goto(host.joinUrl);
+	await page.getByLabel(/display name/i).fill(name);
+	await page
+		.getByRole("button", {
+			name: options.withoutMic ? /join without microphone/i : /^join$/i,
+		})
+		.click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	const seat = seatLocator(page, seatNumber);
+	await seat.getByTestId("seat-tile").click();
+	await expect(seat).toHaveAttribute("data-occupied", "true");
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page, capture };
+}
+
+async function openSeatMenu(page: Page, seatNumber: number): Promise<Locator> {
+	await clickSeatTile(page, seatNumber);
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toBeVisible();
+	await expect(menu).toHaveAttribute("data-seat", String(seatNumber));
+	return menu;
+}
+
+async function assignViaSetup(
+	page: Page,
+	characters: Array<[number, string]>,
+): Promise<void> {
+	await page.keyboard.press("5");
+	const setup = page.getByTestId("setup-screen");
+	await expect(setup).toBeVisible();
+	for (const [seatNumber, characterId] of characters) {
+		await setup
+			.locator(
+				`[data-testid="setup-seat-row"][data-seat="${seatNumber}"] [data-testid="setup-seat-official-select"]`,
+			)
+			.selectOption(characterId);
+	}
+}
+
+function pointingPanel(page: Page): Locator {
+	return page.getByTestId("pointing-panel");
+}
+
+function currentSelection(page: Page): Locator {
+	return page.getByTestId("pointing-current-selection");
+}
+
+function countdownDisplay(page: Page): Locator {
+	return page.getByTestId("pointing-countdown-display");
+}
+
+function handAt(page: Page, seatNumber: number): Locator {
+	return seatLocator(page, seatNumber).getByTestId("pointing-hand");
+}
+
+function xAt(page: Page, seatNumber: number): Locator {
+	return seatLocator(page, seatNumber).getByTestId("pointing-x");
+}
+
+function rotationAngle(style: string | null): number {
+	const match = /rotate\((-?[\d.]+)deg\)/.exec(style ?? "");
+	if (!match) throw new Error(`expected a rotate(deg) style, got ${style}`);
+	return Number(match[1]);
+}
+
+async function expectPointingGone(pages: Page[]): Promise<void> {
+	for (const page of pages) {
+		for (const testid of [
+			"pointing-panel",
+			"pointing-current-selection",
+			"pointing-countdown-display",
+			"pointing-chosen",
+			"pointing-x",
+			"pointing-hand",
+		]) {
+			await expect(page.getByTestId(testid)).toHaveCount(0);
+		}
+	}
+}
+
+test.describe("M1e.1 pointing countdown", () => {
+	test.beforeAll(() => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
+	});
+
+	test("a pointing-flag character adds <Character>: Choose player at the top of their seat menu; eligible seats show X, point with a rotated hand, change and withdraw, and everyone sees the live Current selection", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let priyaContext: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			priyaContext = priya.context;
+
+			await assignViaSetup(st.page, [[1, "hero"]]);
+			await st.page.keyboard.press("Escape");
+			await expect(st.page.getByTestId("setup-screen")).toHaveCount(0);
+
+			const menu = await openSeatMenu(st.page, 1);
+			const firstItem = menu.locator(".seat-menu-item").first();
+			await expect(firstItem).toHaveText("Hero: Choose player");
+			await expect(firstItem).toHaveAttribute("data-testid", "menu-pointing");
+			await menu.getByTestId("menu-pointing").click();
+			await expect(st.page.getByTestId("seat-menu")).toHaveCount(0);
+
+			const panel = pointingPanel(st.page);
+			await expect(panel).toBeVisible();
+			await expect(panel.getByTestId("pointing-countdown")).toHaveText(
+				"Countdown",
+			);
+			await expect(panel.getByTestId("pointing-close")).toHaveText("Close");
+
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: —",
+				);
+				for (let seatNumber = 1; seatNumber <= 5; seatNumber += 1) {
+					await expect(xAt(page, seatNumber)).toBeVisible();
+				}
+			}
+
+			// Ines points at Teo (seat 3); the hand rotates toward the target.
+			await clickSeatTile(ines.page, 3);
+			const inesHand = handAt(st.page, 1);
+			await expect(inesHand).toBeVisible();
+			await expect(inesHand).toHaveAttribute("data-target-seat", "3");
+			await expect(xAt(st.page, 1)).toHaveCount(0);
+			await expect(xAt(ines.page, 1)).toHaveCount(0);
+			const angleAtTeo = rotationAngle(await inesHand.getAttribute("style"));
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: Teo",
+				);
+			}
+
+			// Changing the target moves and rotates the hand.
+			await clickSeatTile(ines.page, 4);
+			await expect(inesHand).toHaveAttribute("data-target-seat", "4");
+			const angleAtBram = rotationAngle(await inesHand.getAttribute("style"));
+			expect(angleAtBram).not.toBe(angleAtTeo);
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Bram",
+			);
+
+			await clickSeatTile(ines.page, 3);
+			await expect(inesHand).toHaveAttribute("data-target-seat", "3");
+			await clickSeatTile(priya.page, 3);
+			await expect(handAt(st.page, 2)).toHaveAttribute("data-target-seat", "3");
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: Teo",
+				);
+			}
+
+			// A tie shows both leaders.
+			await clickSeatTile(priya.page, 4);
+			await expect(handAt(st.page, 2)).toHaveAttribute("data-target-seat", "4");
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: Teo, Bram",
+				);
+			}
+
+			// Ines joins Bram, then withdraws by clicking her target again.
+			await clickSeatTile(ines.page, 4);
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Bram",
+			);
+			await clickSeatTile(ines.page, 4);
+			await expect(handAt(st.page, 1)).toHaveCount(0);
+			await expect(xAt(st.page, 1)).toBeVisible();
+			await expect(xAt(ines.page, 1)).toBeVisible();
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Bram",
+			);
+
+			// Priya withdraws too, leaving no points and no selection.
+			await clickSeatTile(priya.page, 4);
+			await expect(handAt(st.page, 2)).toHaveCount(0);
+			await expect(xAt(st.page, 2)).toBeVisible();
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: —",
+				);
+			}
+
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await priyaContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("Countdown shows 3, 2, 1 then FREEZE, locks choices and shows Chosen player(s) for the storyteller to resolve by hand; Close before freeze cancels with no result", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let priyaContext: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			priyaContext = priya.context;
+
+			await expect(st.page.getByTestId("toolbar-pointing")).toBeVisible();
+			await expect(ines.page.getByTestId("toolbar-pointing")).toHaveCount(0);
+			await st.page.getByTestId("toolbar-pointing").click();
+			const panel = pointingPanel(st.page);
+			await expect(panel).toBeVisible();
+			await expect(ines.page.getByTestId("pointing-panel")).toHaveCount(0);
+
+			await clickSeatTile(ines.page, 3);
+			await clickSeatTile(priya.page, 4);
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: Teo, Bram",
+				);
+			}
+
+			await panel.getByTestId("pointing-countdown").click();
+			await expect(panel.getByTestId("pointing-chosen")).toHaveCount(0);
+			const display = countdownDisplay(st.page);
+			await expect(display).toHaveText("3", { timeout: 1500 });
+			const endsAt = await display.getAttribute("data-ends-at");
+			expect(endsAt).toBeTruthy();
+			for (const page of [ines.page, priya.page]) {
+				await expect(countdownDisplay(page)).toBeVisible();
+				await expect(countdownDisplay(page)).toHaveAttribute(
+					"data-ends-at",
+					endsAt ?? "",
+				);
+			}
+
+			// Choices are locked while the countdown runs.
+			await clickSeatTile(ines.page, 5);
+			await clickSeatTile(priya.page, 4);
+			await expect(display).toHaveText("2", { timeout: 2000 });
+			await expect(display).toHaveText("1", { timeout: 2000 });
+			await expect(display).toHaveText("FREEZE", { timeout: 2000 });
+			for (const page of [st.page, ines.page, priya.page]) {
+				await expect(countdownDisplay(page)).toHaveText("FREEZE");
+			}
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Teo, Bram",
+			);
+			const chosen = panel.getByTestId("pointing-chosen");
+			await expect(chosen).toBeVisible();
+			await expect(chosen).toContainText("Chosen player(s)");
+			await expect(chosen).toContainText("Teo");
+			await expect(chosen).toContainText("Bram");
+			await expect(handAt(st.page, 1)).toHaveAttribute("data-target-seat", "3");
+			await expect(handAt(st.page, 2)).toHaveAttribute("data-target-seat", "4");
+
+			// Frozen choices cannot change or be withdrawn.
+			await clickSeatTile(ines.page, 5);
+			await clickSeatTile(priya.page, 4);
+			await ines.page.waitForTimeout(300);
+			await expect(handAt(st.page, 1)).toHaveAttribute("data-target-seat", "3");
+			await expect(handAt(st.page, 2)).toHaveAttribute("data-target-seat", "4");
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Teo, Bram",
+			);
+
+			// The storyteller resolves the outcome by hand and presses Close.
+			await expect(st.page.getByTestId("shroud")).toHaveCount(0);
+			await panel.getByTestId("pointing-close").click();
+			await expectPointingGone([st.page, ines.page, priya.page]);
+			await expect(st.page.getByTestId("toolbar-pointing")).toBeVisible();
+
+			// Close before freeze cancels with no result and no leftover points.
+			await st.page.getByTestId("toolbar-pointing").click();
+			await expect(pointingPanel(st.page)).toBeVisible();
+			await expect(xAt(st.page, 1)).toBeVisible();
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: —",
+			);
+			await clickSeatTile(ines.page, 3);
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: Teo",
+			);
+			await pointingPanel(st.page).getByTestId("pointing-countdown").click();
+			await expect(countdownDisplay(st.page)).toBeVisible();
+			await pointingPanel(st.page).getByTestId("pointing-close").click();
+			await expectPointingGone([st.page, ines.page, priya.page]);
+			await st.page.waitForTimeout(400);
+			await expect(st.page.getByTestId("pointing-chosen")).toHaveCount(0);
+			await expect(ines.page.getByTestId("pointing-chosen")).toHaveCount(0);
+			await expect(currentSelection(st.page)).toHaveCount(0);
+
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await priyaContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("the storyteller can narrow eligible seats and a player who joined without a microphone can still point", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let priyaContext: BrowserContext | null = null;
+		let junoContext: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			priyaContext = priya.context;
+			const juno = await joinPlayerPage(browser, host, "Juno", 5, {
+				withoutMic: true,
+			});
+			junoContext = juno.context;
+
+			await st.page.getByTestId("toolbar-pointing").click();
+			const panel = pointingPanel(st.page);
+			await expect(panel).toBeVisible();
+			for (const page of [st.page, juno.page]) {
+				for (let seatNumber = 1; seatNumber <= 5; seatNumber += 1) {
+					await expect(xAt(page, seatNumber)).toBeVisible();
+				}
+			}
+
+			const toggles = panel.getByTestId("pointing-eligible-toggle");
+			await expect(toggles).toHaveCount(5);
+			const priyaToggle = panel.locator(
+				'[data-testid="pointing-eligible-toggle"][data-seat="2"]',
+			);
+			await priyaToggle.click();
+			await expect(priyaToggle).toHaveAttribute("aria-pressed", "false");
+			for (const page of [st.page, juno.page]) {
+				await expect(xAt(page, 2)).toHaveCount(0);
+				for (const seatNumber of [1, 3, 4, 5]) {
+					await expect(xAt(page, seatNumber)).toBeVisible();
+				}
+			}
+
+			// Priya is no longer eligible, so clicking a seat does not point.
+			await clickSeatTile(priya.page, 3);
+			await priya.page.waitForTimeout(300);
+			await expect(handAt(st.page, 2)).toHaveCount(0);
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: —",
+			);
+
+			// Juno joined without a microphone and can still point; everyone sees it.
+			await clickSeatTile(juno.page, 3);
+			await expect(handAt(st.page, 5)).toHaveAttribute("data-target-seat", "3");
+			await expect(xAt(juno.page, 5)).toHaveCount(0);
+			for (const page of [st.page, priya.page, juno.page]) {
+				await expect(currentSelection(page)).toHaveText(
+					"Current selection: Teo",
+				);
+			}
+
+			await panel.getByTestId("pointing-close").click();
+			await expectPointingGone([st.page, priya.page, juno.page]);
+
+			expect(st.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+			expect(juno.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await priyaContext?.close();
+			await junoContext?.close();
+			await host.stop();
+		}
+	});
+
+	const viewports = [
+		{ name: "desktop", width: 1440, height: 900 },
+		{ name: "phone", width: 390, height: 844 },
+	] as const;
+
+	for (const viewport of viewports) {
+		test(`pointing screen at ${viewport.name} width has a visual baseline`, async ({
+			browser,
+		}) => {
+			const host = await startHost({ name: "Thornfield", seats: 5 });
+			let stContext: BrowserContext | null = null;
+			let inesContext: BrowserContext | null = null;
+			let priyaContext: BrowserContext | null = null;
+			try {
+				await seededTable(host, [
+					["Teo", 3],
+					["Bram", 4],
+					["Juno", 5],
+				]);
+				const st = await joinStorytellerPage(browser, host);
+				stContext = st.context;
+				const ines = await joinPlayerPage(browser, host, "Ines", 1, {
+					viewport: { width: viewport.width, height: viewport.height },
+				});
+				inesContext = ines.context;
+				const priya = await joinPlayerPage(browser, host, "Priya", 2);
+				priyaContext = priya.context;
+
+				await assignViaSetup(st.page, [
+					[1, "hero"],
+					[2, "clairvoyant"],
+					[3, "bookkeeper"],
+					[4, "toxin-mixer"],
+					[5, "devil"],
+				]);
+				await st.page.getByTestId("distribute-characters").click();
+				for (const page of [ines.page, priya.page]) {
+					await expect(page.getByTestId("character-reveal")).toBeVisible();
+					await page.getByTestId("acknowledge-character").click();
+					await expect(page.getByTestId("character-reveal")).toHaveCount(0);
+				}
+				await st.page.keyboard.press("Escape");
+				await expect(st.page.getByTestId("setup-screen")).toHaveCount(0);
+
+				await st.page.keyboard.press("n");
+				await st.page.keyboard.press("n");
+				await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"day",
+				);
+
+				await st.page.getByTestId("toolbar-pointing").click();
+				await expect(pointingPanel(st.page)).toBeVisible();
+				await expect(ines.page.getByTestId("pointing-panel")).toHaveCount(0);
+				await clickSeatTile(ines.page, 3);
+				await clickSeatTile(priya.page, 3);
+				await expect(currentSelection(ines.page)).toHaveText(
+					"Current selection: Teo",
+				);
+				for (const seatNumber of [3, 4, 5]) {
+					await expect(xAt(ines.page, seatNumber)).toBeVisible();
+				}
+				await expect(handAt(ines.page, 1)).toHaveAttribute(
+					"data-target-seat",
+					"3",
+				);
+				await expect(handAt(ines.page, 2)).toHaveAttribute(
+					"data-target-seat",
+					"3",
+				);
+
+				await pointingPanel(st.page).getByTestId("pointing-countdown").click();
+				const display = countdownDisplay(ines.page);
+				await expect(display).toBeVisible();
+				const endsAt = Number(await display.getAttribute("data-ends-at"));
+				expect(Number.isFinite(endsAt)).toBe(true);
+				await ines.page.clock.setFixedTime(new Date(endsAt - 2000));
+				await expect(display).toHaveText("2", { timeout: 2500 });
+
+				await ines.page.mouse.move(1, 1);
+				await ines.page.evaluate(() => document.fonts.ready);
+				await expect(ines.page).toHaveScreenshot(
+					`pointing-${viewport.name}.png`,
+					{
+						animations: "disabled",
+						maxDiffPixelRatio: 0.06,
+					},
+				);
+				expect(st.capture.errors).toEqual([]);
+				expect(ines.capture.errors).toEqual([]);
+				expect(priya.capture.errors).toEqual([]);
+			} finally {
+				await stContext?.close();
+				await inesContext?.close();
+				await priyaContext?.close();
+				await host.stop();
+			}
+		});
+	}
+});
