@@ -70,17 +70,17 @@ function stubFullscreen(): void {
 	const holder = window as unknown as { __fullscreenCalls?: string[] };
 	holder.__fullscreenCalls = [];
 	let current: Element | null = null;
-	Object.defineProperty(document, "fullscreenElement", {
+	Object.defineProperty(Document.prototype, "fullscreenElement", {
 		configurable: true,
 		get: () => current,
 	});
-	document.documentElement.requestFullscreen = () => {
+	Element.prototype.requestFullscreen = function (this: Element) {
 		holder.__fullscreenCalls?.push("request");
-		current = document.documentElement;
+		current = this;
 		document.dispatchEvent(new Event("fullscreenchange"));
 		return Promise.resolve();
 	};
-	document.exitFullscreen = () => {
+	Document.prototype.exitFullscreen = () => {
 		holder.__fullscreenCalls?.push("exit");
 		current = null;
 		document.dispatchEvent(new Event("fullscreenchange"));
