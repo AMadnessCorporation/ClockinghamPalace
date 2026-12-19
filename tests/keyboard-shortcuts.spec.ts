@@ -211,13 +211,19 @@ async function readDiagnostics(
 async function joinStorytellerPage(
 	browser: Browser,
 	host: RunningHost,
-	initScript?: InitScript,
+	initScripts?: InitScript | InitScript[],
 ) {
 	const context = await browser.newContext({
 		viewport: { width: 1440, height: 900 },
 		permissions: ["microphone"],
 	});
-	if (initScript) await context.addInitScript(initScript);
+	for (const script of Array.isArray(initScripts)
+		? initScripts
+		: initScripts
+			? [initScripts]
+			: []) {
+		await context.addInitScript(script);
+	}
 	const page = await context.newPage();
 	const capture = attachCapture(page);
 	const packLoaded = page
@@ -530,7 +536,7 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 		let stContext: BrowserContext | null = null;
 		let playerContext: BrowserContext | null = null;
 		try {
-			const st = await joinStorytellerPage(browser, host);
+			const st = await joinStorytellerPage(browser, host, stubFullscreen);
 			stContext = st.context;
 			const player = await joinPlayerPage(browser, host, "Ines", 1);
 			playerContext = player.context;
@@ -548,6 +554,11 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 			await st.page.keyboard.press("Tab");
 			await expect(input).not.toBeFocused();
 			await picker.getByTestId("close-reminder-picker").click();
+
+			await st.page.keyboard.press("F11");
+			expect(await readFullscreenCalls(st.page)).toEqual(["request"]);
+			await st.page.keyboard.press("F11");
+			expect(await readFullscreenCalls(st.page)).toEqual(["request", "exit"]);
 
 			const mute = player.page.locator('[data-action="toggle-mute"]');
 			await expect(mute).toBeVisible({ timeout: 10_000 });
@@ -604,7 +615,52 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 					timeout: 2_000,
 				})
 				.toBe(true);
+
+			// Modified full stop is ignored on both press and release.
+			await player.page.keyboard.down("Control");
+			await player.page.keyboard.down(".");
+			await expect(mute).toHaveAttribute("aria-pressed", "true");
+			await player.page.keyboard.up(".");
+			await player.page.keyboard.up("Control");
+			await player.page.waitForTimeout(400);
+			await expect(mute).toHaveAttribute("aria-pressed", "true");
 			expect(player.capture.errors).toEqual([]);
+		} finally {
+			await closeContext(context);
+			await host.stop();
+		}
+	});
+
+	test("push to talk releases when focus moves into a text field while held", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Keywell", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host, enablePushToTalk);
+			context = st.context;
+			const mute = st.page.locator('[data-action="toggle-mute"]');
+			await expect(mute).toBeVisible({ timeout: 10_000 });
+			await expect(mute).toHaveAttribute("aria-pressed", "true");
+			await seatLocator(st.page, 1).getByTestId("add-reminder").click();
+			const picker = st.page.getByTestId("reminder-picker");
+			await expect(picker).toBeVisible();
+			const input = picker.getByTestId("custom-reminder-input");
+
+			await st.page.keyboard.down(".");
+			await expect(mute).toHaveAttribute("aria-pressed", "false");
+			await input.focus();
+			await expect(input).toBeFocused();
+			await st.page.keyboard.up(".");
+			await expect(mute).toHaveAttribute("aria-pressed", "true", {
+				timeout: 2_000,
+			});
+			await expect
+				.poll(async () => (await readDiagnostics(st.page)).muted, {
+					timeout: 2_000,
+				})
+				.toBe(true);
+			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await closeContext(context);
 			await host.stop();
