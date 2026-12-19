@@ -338,7 +338,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
-	test("W and the Game result button show Good Wins blue or Evil Wins red on every screen, announced by the storyteller, and dismiss", async ({
+	test("W and the Game result button show Good Wins blue or Evil Wins red on every screen without naming the announcer, and dismiss", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -407,9 +407,9 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				const title = page.getByTestId("victory-title");
 				await expect(title).toHaveText("Good Wins");
 				expect(await computedColor(title)).toBe("rgb(110, 168, 255)");
-				await expect(page.getByTestId("victory-announced-by")).toHaveText(
-					"Announced by Rae",
-				);
+				await expect(page.getByTestId("victory-announced-by")).toHaveCount(0);
+				await expect(banner).not.toContainText("Rae");
+				await expect(banner).not.toContainText("Announced by");
 			}
 			const boardBox = await st.page.getByTestId("board").boundingBox();
 			const bannerBox = await st.page
@@ -443,9 +443,9 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				const title = page.getByTestId("victory-title");
 				await expect(title).toHaveText("Evil Wins");
 				expect(await computedColor(title)).toBe("rgb(255, 107, 122)");
-				await expect(page.getByTestId("victory-announced-by")).toHaveText(
-					"Announced by Rae",
-				);
+				await expect(page.getByTestId("victory-announced-by")).toHaveCount(0);
+				await expect(banner).not.toContainText("Rae");
+				await expect(banner).not.toContainText("Announced by");
 			}
 			await st.page.getByTestId("victory-dismiss").click();
 			for (const page of [st.page, ines.page, spectator.page]) {
@@ -815,8 +815,12 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				await expect(page.getByTestId("victory-title")).toHaveText(
 					"Evil Wins",
 				);
-				await expect(page.getByTestId("victory-announced-by")).toHaveText(
-					"Announced by Rae",
+				await expect(page.getByTestId("victory-announced-by")).toHaveCount(0);
+				await expect(page.getByTestId("victory-banner")).not.toContainText(
+					"Rae",
+				);
+				await expect(page.getByTestId("victory-banner")).not.toContainText(
+					"Announced by",
 				);
 				if (viewport.name === "phone") {
 					const dismiss = page.getByTestId("victory-dismiss");
