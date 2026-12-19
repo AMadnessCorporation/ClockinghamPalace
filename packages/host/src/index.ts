@@ -1920,6 +1920,7 @@ export function createTable(options: TableOptions = {}): Table {
 							nomineeSeat: current.nomineeSeat,
 							votes: current.yesCount ?? 0,
 							marked: false,
+							...(current.secret === true ? { secret: true } : {}),
 						},
 					];
 					const max = Math.max(...entries.map((entry) => entry.votes));
