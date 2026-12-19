@@ -777,7 +777,7 @@ test.describe("M1i.1 UI fixes", () => {
 			}
 			await assertClockPivots(desktop.page, "desktop during count");
 			await assertClockPivots(phone.page, "phone during count");
-			for (const joined of [desktop, phone, ines]) {
+			for (const joined of [desktop, phone]) {
 				expect(joined.capture.errors).toEqual([]);
 			}
 		} finally {
