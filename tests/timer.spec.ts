@@ -240,6 +240,16 @@ test.describe("M1d.5 storyteller timer", () => {
 				timeout: 10_000,
 			});
 			expect(await readTimerSounds(st.page)).toBeGreaterThan(0);
+
+			// Reloading a page that shows an already-finished timer does not replay the sound.
+			await st.page.reload();
+			await expect(st.page.getByTestId("join-screen")).toBeHidden();
+			await expect(st.page.getByTestId("timer-display")).toHaveAttribute(
+				"data-status",
+				"finished",
+			);
+			await st.page.waitForTimeout(500);
+			expect(await readTimerSounds(st.page)).toBe(0);
 			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await closeContext(stContext);
