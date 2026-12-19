@@ -1,5 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
+import {
+	acceptRequest,
+	requestCard,
+	requestChatWithEnter,
+} from "./helpers/conversations.js";
 import { root, startHost } from "./helpers/host.js";
 
 test.use({
@@ -109,6 +114,17 @@ async function tileBorderColor(page: Page, seatNumber: number): Promise<string> 
 	return page
 		.locator(
 			`[data-testid="seat"][data-seat="${seatNumber}"] [data-testid="seat-tile"]`,
+		)
+		.evaluate((el) => window.getComputedStyle(el).borderTopColor);
+}
+
+async function conversationSquareBorderColor(
+	page: Page,
+	name: string,
+): Promise<string> {
+	return page
+		.locator(
+			`[data-testid="conversation-member"][data-name="${name}"]`,
 		)
 		.evaluate((el) => window.getComputedStyle(el).borderTopColor);
 }
@@ -423,6 +439,99 @@ test.describe("M0.10 speaking indicator", () => {
 			await expect
 				.poll(() => tileBorderColor(pageTeo, 2), { timeout: 3_000 })
 				.toBe(MINE_BORDER);
+
+			expect(errors).toEqual([]);
+		} finally {
+			await contextInes.close();
+			await contextTeo.close();
+			await host.stop();
+		}
+	});
+
+	test("the speaking member's conversation square has the amber border on both screens", async ({
+		browser,
+	}) => {
+		test.setTimeout(45_000);
+		const host = await startHost({ name: "Amber Chat", seats: 6 });
+		const contextInes = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+			permissions: ["microphone"],
+		});
+		const contextTeo = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+			permissions: ["microphone"],
+		});
+
+		try {
+			await contextInes.addInitScript(installFakeMicTone);
+			await contextTeo.addInitScript(installFakeMicTone);
+			const pageInes = await contextInes.newPage();
+			const pageTeo = await contextTeo.newPage();
+			const errors: string[] = [];
+			for (const page of [pageInes, pageTeo]) {
+				page.on("pageerror", (err) => errors.push(err.message));
+				page.on("console", (msg) => {
+					if (msg.type() === "error") errors.push(msg.text());
+				});
+			}
+
+			await joinAndClaimSeat(pageInes, host.joinUrl, "Ines", 1);
+			await joinAndClaimSeat(pageTeo, host.joinUrl, "Teo", 2);
+			await waitForDirectPair(pageInes, pageTeo);
+			await requestChatWithEnter(pageInes, 2);
+			await expect(requestCard(pageTeo, "incoming", "Ines")).toBeVisible();
+			await acceptRequest(pageTeo, "Ines");
+			for (const page of [pageInes, pageTeo]) {
+				await expect(page.getByTestId("conversation-overlay")).toBeVisible();
+			}
+			expect(await conversationSquareBorderColor(pageInes, "Ines")).not.toBe(
+				AMBER,
+			);
+			expect(await conversationSquareBorderColor(pageTeo, "Ines")).not.toBe(
+				AMBER,
+			);
+
+			// Ines speaks: her square turns amber on both screens; Teo's does not.
+			await setFakeMicTone(pageInes, true);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => conversationSquareBorderColor(page, "Ines"), {
+						timeout: 5_000,
+					})
+					.toBe(AMBER);
+				await expect(
+					conversationSquareBorderColor(page, "Teo"),
+				).not.toBe(AMBER);
+			}
+			await setFakeMicTone(pageInes, false);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => conversationSquareBorderColor(page, "Ines"), {
+						timeout: 3_000,
+					})
+					.not.toBe(AMBER);
+			}
+
+			// Teo speaks: his square turns amber on both screens; Ines's does not.
+			await setFakeMicTone(pageTeo, true);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => conversationSquareBorderColor(page, "Teo"), {
+						timeout: 5_000,
+					})
+					.toBe(AMBER);
+				await expect(
+					conversationSquareBorderColor(page, "Ines"),
+				).not.toBe(AMBER);
+			}
+			await setFakeMicTone(pageTeo, false);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => conversationSquareBorderColor(page, "Teo"), {
+						timeout: 3_000,
+					})
+					.not.toBe(AMBER);
+			}
 
 			expect(errors).toEqual([]);
 		} finally {

@@ -6,6 +6,12 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
+import {
+	acceptRequest,
+	conversationRow,
+	requestCard,
+	requestChatWithEnter,
+} from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 
 const AUDIBLE_THRESHOLD = 0.01;
@@ -25,6 +31,7 @@ type PeerDiagnostics = {
 	peerId: string;
 	connectionState: string;
 	relayed: boolean;
+	allowed?: boolean;
 };
 
 type CommsDiagnostics = {
@@ -505,6 +512,88 @@ async function openStorytellerTable(
 	}
 }
 
+async function openConversationAudioTable(
+	browser: Browser,
+	mode: Mode,
+	tableName: string,
+	seatedNames: string[],
+	spectatorName?: string,
+) {
+	const host = await startHost({ name: tableName, seats: 6 });
+	const contexts: BrowserContext[] = [];
+	const pages: Page[] = [];
+	const frames = new Map<Page, Array<Record<string, unknown>>>();
+	const errors: string[] = [];
+	try {
+		const total = seatedNames.length + (spectatorName ? 1 : 0);
+		for (let index = 0; index < total; index += 1) {
+			const context = await browser.newContext({
+				viewport: { width: 1280, height: 800 },
+				permissions: ["microphone"],
+			});
+			await context.addInitScript(installAudioOutputProbe);
+			await context.addInitScript(installFakeMicTone);
+			if (mode === "relayed") {
+				await context.addInitScript(forceIceFailureScript);
+			}
+			contexts.push(context);
+			const page = await context.newPage();
+			const captured: Array<Record<string, unknown>> = [];
+			frames.set(page, captured);
+			page.on("websocket", (ws) => {
+				ws.on("framereceived", (frame) => {
+					try {
+						const parsed = JSON.parse(String(frame.payload)) as Record<
+							string,
+							unknown
+						>;
+						if (parsed.type === "comms_audio") captured.push(parsed);
+					} catch {
+						// Ignore malformed frames.
+					}
+				});
+			});
+			page.on("pageerror", (error) => errors.push(error.message));
+			page.on("console", (message) => {
+				if (message.type() === "error") errors.push(message.text());
+			});
+			pages.push(page);
+		}
+		const seatedPages = pages.slice(0, seatedNames.length);
+		for (let index = 0; index < seatedNames.length; index += 1) {
+			const page = seatedPages[index];
+			const name = seatedNames[index];
+			if (!page || !name) throw new Error("page missing");
+			await joinWithMic(page, host.joinUrl, name);
+			await claimSeat(page, index + 1);
+		}
+		const spectatorPage = spectatorName
+			? (pages[pages.length - 1] ?? null)
+			: null;
+		if (spectatorPage && spectatorName) {
+			await joinSpectatorWithMic(spectatorPage, host, spectatorName);
+		}
+		for (const page of pages) {
+			await waitForPeers(page, total - 1, mode);
+		}
+		return {
+			host,
+			seatedPages,
+			spectatorPage,
+			frames,
+			errors,
+			close: async () => {
+				for (const context of contexts) await context.close();
+				await host.stop();
+			},
+		};
+	} catch (error) {
+		for (const context of contexts) await context.close();
+		await host.stop();
+		throw error;
+	}
+}
+
 test.describe("seated-only audio", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -611,6 +700,200 @@ test.describe("seated-only audio", () => {
 					]);
 					await setFakeMicTone(table.pageSpectator, false);
 
+					expect(table.errors).toEqual([]);
+				} finally {
+					await table.close();
+				}
+			});
+
+			test("a private conversation's audio reaches only its members: a seated non-member receives no audio or packets", async ({
+				browser,
+			}) => {
+				test.setTimeout(75_000);
+				const table = await openConversationAudioTable(
+					browser,
+					mode,
+					`Conversation Leak ${mode}`,
+					["Ines", "Teo", "Juno"],
+				);
+				try {
+					const [pageInes, pageTeo, pageJuno] = table.seatedPages;
+					if (!pageInes || !pageTeo || !pageJuno) {
+						throw new Error("pages missing");
+					}
+					await requestChatWithEnter(pageInes, 2);
+					await expect(
+						requestCard(pageTeo, "incoming", "Ines"),
+					).toBeVisible();
+					await acceptRequest(pageTeo, "Ines");
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(
+						pageTeo.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(
+						pageJuno.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+
+					// Communication policy: members hear each other only; the
+					// non-member in the square is neither heard nor allowed to hear.
+					await expect
+						.poll(
+							async () => {
+								const [di, dt, dj] = await Promise.all([
+									readCommsDiagnostics(pageInes),
+									readCommsDiagnostics(pageTeo),
+									readCommsDiagnostics(pageJuno),
+								]);
+								const inesId = di.peerId;
+								const teoId = dt.peerId;
+								if (!inesId || !teoId || !dj.peerId) return false;
+								return (
+									dj.peers.length === 2 &&
+									dj.peers.every((peer) => peer.allowed === false) &&
+									di.peers.every(
+										(peer) => peer.allowed === (peer.peerId === teoId),
+									) &&
+									dt.peers.every(
+										(peer) => peer.allowed === (peer.peerId === inesId),
+									)
+								);
+							},
+							{ timeout: 15_000 },
+						)
+						.toBe(true);
+
+					// Ignore any square audio frames from before the conversation.
+					await pageJuno.waitForTimeout(150);
+					(table.frames.get(pageJuno) ?? []).length = 0;
+
+					// Ines's tone reaches Teo and never Juno.
+					await setFakeMicTone(pageInes, true);
+					await resetHeard(pageTeo);
+					await waitUntilHeard(pageTeo);
+					await resetHeard(pageJuno);
+					await expectNeverHeard(pageJuno, 1_500);
+					await setFakeMicTone(pageInes, false);
+					await pageInes.waitForTimeout(300);
+
+					// Teo's tone reaches Ines and never Juno.
+					await setFakeMicTone(pageTeo, true);
+					await resetHeard(pageInes);
+					await waitUntilHeard(pageInes);
+					await resetHeard(pageJuno);
+					await expectNeverHeard(pageJuno, 1_500);
+					await setFakeMicTone(pageTeo, false);
+					await pageTeo.waitForTimeout(300);
+
+					// Juno's tone reaches neither member.
+					await setFakeMicTone(pageJuno, true);
+					await resetHeard(pageInes);
+					await resetHeard(pageTeo);
+					await Promise.all([
+						expectNeverHeard(pageInes, 1_200),
+						expectNeverHeard(pageTeo, 1_200),
+					]);
+					await setFakeMicTone(pageJuno, false);
+
+					expect(table.frames.get(pageJuno)).toEqual([]);
+					expect(table.errors).toEqual([]);
+				} finally {
+					await table.close();
+				}
+			});
+
+			test("a spectator listening to a conversation hears its members, is never heard, and is not listed", async ({
+				browser,
+			}) => {
+				test.setTimeout(75_000);
+				const table = await openConversationAudioTable(
+					browser,
+					mode,
+					`Spectator Conversation ${mode}`,
+					["Ines", "Teo"],
+					"Sora",
+				);
+				try {
+					const [pageInes, pageTeo] = table.seatedPages;
+					const pageSora = table.spectatorPage;
+					if (!pageInes || !pageTeo || !pageSora) {
+						throw new Error("pages missing");
+					}
+					await requestChatWithEnter(pageInes, 2);
+					await expect(
+						requestCard(pageTeo, "incoming", "Ines"),
+					).toBeVisible();
+					await acceptRequest(pageTeo, "Ines");
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(
+						pageTeo.getByTestId("conversation-overlay"),
+					).toBeVisible();
+
+					for (const page of [pageInes, pageTeo, pageSora]) {
+						const row = conversationRow(page, ["Ines", "Teo"]);
+						await expect(row).toBeVisible();
+						await expect(row).not.toContainText("Sora");
+						await expect(page.getByTestId("voice-panel")).not.toContainText(
+							"Sora",
+						);
+					}
+					const row = conversationRow(pageSora, ["Ines", "Teo"]);
+					await row.click();
+					await expect(row).toHaveAttribute("data-listening", "true");
+					await expect(
+						pageSora.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+					await expect
+						.poll(
+							async () => {
+								const diag = await readCommsDiagnostics(pageSora);
+								return (
+									diag.peers.length === 2 &&
+									diag.peers.every((peer) => peer.allowed === true)
+								);
+							},
+							{ timeout: 15_000 },
+						)
+						.toBe(true);
+
+					// Both members' tones reach the spectator's speakers.
+					await setFakeMicTone(pageInes, true);
+					await resetHeard(pageTeo);
+					await resetHeard(pageSora);
+					await waitUntilHeard(pageTeo);
+					await waitUntilHeard(pageSora);
+					await setFakeMicTone(pageInes, false);
+					await pageInes.waitForTimeout(300);
+
+					await setFakeMicTone(pageTeo, true);
+					await resetHeard(pageSora);
+					await waitUntilHeard(pageSora);
+					await setFakeMicTone(pageTeo, false);
+					await pageTeo.waitForTimeout(300);
+
+					// The spectator's tone reaches nobody.
+					(table.frames.get(pageInes) ?? []).length = 0;
+					(table.frames.get(pageTeo) ?? []).length = 0;
+					await setFakeMicTone(pageSora, true);
+					await resetHeard(pageInes);
+					await resetHeard(pageTeo);
+					await Promise.all([
+						expectNeverHeard(pageInes, 1_200),
+						expectNeverHeard(pageTeo, 1_200),
+					]);
+					await setFakeMicTone(pageSora, false);
+
+					const soraPeerId = (await readCommsDiagnostics(pageSora)).peerId;
+					expect(soraPeerId).toBeTruthy();
+					for (const page of [pageInes, pageTeo]) {
+						const fromSora = (table.frames.get(page) ?? []).filter(
+							(frame) => frame.from === soraPeerId,
+						);
+						expect(fromSora).toEqual([]);
+					}
 					expect(table.errors).toEqual([]);
 				} finally {
 					await table.close();
