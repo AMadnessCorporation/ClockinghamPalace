@@ -2996,6 +2996,232 @@
 				font-size: 11px;
 				pointer-events: none;
 			}
+			.nomination-clock {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 140px;
+				height: 140px;
+				transform: translate(-50%, -50%);
+				z-index: 8;
+				pointer-events: none;
+			}
+			.nomination-clock::before {
+				content: "";
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				width: 12px;
+				height: 12px;
+				margin: -6px 0 0 -6px;
+				border-radius: 50%;
+				background: #120c1c;
+				border: 2px solid #f0b45a;
+			}
+			.clock-hand {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				border-radius: 999px;
+				transform-origin: 50% 100%;
+				pointer-events: none;
+				touch-action: none;
+				box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+			}
+			.clock-hand-short {
+				width: 12px;
+				height: 72px;
+				margin-left: -6px;
+				margin-top: -72px;
+				background: #6ea8ff;
+			}
+			.clock-hand-long {
+				width: 10px;
+				height: 118px;
+				margin-left: -5px;
+				margin-top: -118px;
+				background: #f0b45a;
+			}
+			.clock-hand.draggable {
+				pointer-events: auto;
+				cursor: grab;
+			}
+			.nomination-panel {
+				position: absolute;
+				right: 4px;
+				top: calc(50% - 40px);
+				z-index: 40;
+				width: 208px;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+				padding: 10px 12px;
+				border-radius: 12px;
+				background: #120c1c;
+				border: 1px solid #3a2c52;
+				box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+				color: #efe8f7;
+				font-size: 12px;
+			}
+			.nomination-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: 15px;
+				font-weight: 600;
+			}
+			.nomination-row {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				flex-wrap: wrap;
+			}
+			.nomination-label {
+				color: #b4a7c7;
+				min-width: 56px;
+				font-size: 11.5px;
+			}
+			.nomination-value {
+				flex: 1 1 auto;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.nomination-button {
+				min-width: 44px;
+				min-height: 30px;
+				padding: 0 10px;
+				border-radius: 8px;
+				background: #241a35;
+				border: 1px solid #3a2c52;
+				color: #efe8f7;
+				font-size: 11.5px;
+				font-weight: 500;
+				cursor: pointer;
+			}
+			.nomination-button.primary {
+				background: #f0b45a;
+				border-color: #f0b45a;
+				color: #1b1326;
+				font-weight: 600;
+			}
+			.nomination-button:disabled {
+				opacity: 0.45;
+				cursor: not-allowed;
+			}
+			.nomination-check {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				min-height: 24px;
+			}
+			.nomination-check input {
+				width: 16px;
+				height: 16px;
+				accent-color: #f0b45a;
+			}
+			.nomination-hint {
+				margin: 0;
+				color: #b4a7c7;
+				font-size: 10px;
+				line-height: 1.3;
+			}
+			.nomination-check-hint {
+				padding-left: 22px;
+			}
+			.nomination-majority-input {
+				width: 56px;
+				min-height: 30px;
+				padding: 4px 8px;
+				border-radius: 8px;
+				border: 1px solid #3a2c52;
+				background: #241a35;
+				color: #efe8f7;
+				font: inherit;
+			}
+			.nomination-actions {
+				display: flex;
+				gap: 6px;
+				justify-content: flex-end;
+				flex-wrap: wrap;
+			}
+			.nomination-request-stack {
+				position: fixed;
+				left: 50%;
+				top: 76px;
+				transform: translateX(-50%);
+				z-index: 45;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 8px;
+				max-width: calc(100% - 16px);
+			}
+			.nomination-request {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				padding: 10px 12px;
+				border-radius: 12px;
+				background: #120c1c;
+				border: 1px solid #f0b45a;
+				color: #efe8f7;
+				font-size: 12.5px;
+				box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+			}
+			@media (max-width: 768px) {
+				.clock-hand-short {
+					height: 46px;
+					margin-top: -46px;
+				}
+				.clock-hand-long {
+					height: 72px;
+					margin-top: -72px;
+				}
+				.nomination-panel {
+					position: fixed;
+					left: 8px;
+					right: 8px;
+					top: auto;
+					bottom: 70px;
+					width: auto;
+					display: grid;
+					grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+					gap: 3px 6px;
+					padding: 6px 10px;
+				}
+				.nomination-panel > * {
+					grid-column: 1 / -1;
+				}
+				.nomination-panel > .nomination-seat-row {
+					grid-column: auto;
+				}
+				.nomination-button,
+				.nomination-majority-input {
+					min-height: 44px;
+				}
+				.nomination-row {
+					gap: 6px;
+				}
+				.nomination-seat-row .nomination-label {
+					min-width: 0;
+					font-size: 10.5px;
+				}
+				.nomination-seat-row .nomination-button {
+					padding: 0 8px;
+				}
+				.nomination-check {
+					min-height: 28px;
+				}
+				.nomination-check-hint {
+					padding-left: 0;
+				}
+				.nomination-request-stack {
+					top: auto;
+					bottom: 70px;
+					max-width: calc(100% - 16px);
+				}
+			}
 		</style>
 	</head>
 	<body>

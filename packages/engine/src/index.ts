@@ -74,6 +74,20 @@ export type ProjectedNightCard = {
 	recipients?: Array<{ name: string; seatNumber: number | null }>;
 };
 
+export type NominationState = {
+	nominatorSeat: number | null;
+	nomineeSeat: number;
+	noNominator: boolean;
+	majority: number;
+	locked: boolean;
+};
+
+export type NominationRequestState = {
+	id: string;
+	nominatorSeat: number;
+	nomineeSeat: number;
+};
+
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -98,6 +112,8 @@ export type FullTableState = {
 	lastWokenSeat?: number | null;
 	nightNumber?: number;
 	nightCards?: NightCardState[];
+	nomination?: NominationState;
+	nominationRequests?: NominationRequestState[];
 };
 
 export type ProjectedParticipant = {
@@ -141,6 +157,8 @@ export type ProjectedTableView = {
 	youAreAwake?: true;
 	lastWokenSeat?: number;
 	nightCards?: ProjectedNightCard[];
+	nomination?: NominationState;
+	nominationRequests?: NominationRequestState[];
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -273,6 +291,16 @@ export function projectTableView(
 	};
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;
+	}
+	if (state.nomination) view.nomination = { ...state.nomination };
+	if (
+		viewer.role === "storyteller" &&
+		state.nominationRequests &&
+		state.nominationRequests.length > 0
+	) {
+		view.nominationRequests = state.nominationRequests.map((request) => ({
+			...request,
+		}));
 	}
 	if (
 		viewer.role === "player" &&
