@@ -19,6 +19,7 @@ import {
 	requestCard,
 	requestChatFromSeatMenu,
 	requestChatWithEnter,
+	requestStorytellerChat,
 	startConversation,
 } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
@@ -298,78 +299,6 @@ function expectWireSafe(capture: ReturnType<typeof attachCapture>, name: string)
 	expect(wire).not.toContain(name);
 }
 
-// Sends a host chat request over a second authenticated socket so the
-// storyteller request-priority path can be exercised before M1f.3 adds a
-// player-facing storyteller request button.
-async function sendRawChatRequestFrom(
-	page: Page,
-	toName: string,
-): Promise<void> {
-	await page.evaluate(
-		(target) =>
-			new Promise<void>((resolve, reject) => {
-				const sessions = Object.keys(window.localStorage)
-					.filter((key) => key.startsWith("clockingham:"))
-					.map((key) => {
-						try {
-							return JSON.parse(
-								window.localStorage.getItem(key) ?? "",
-							) as { tableId?: string; token?: string };
-						} catch {
-							return null;
-						}
-					})
-					.filter(
-						(value): value is { tableId: string; token: string } =>
-							typeof value?.token === "string" &&
-							typeof value?.tableId === "string",
-					);
-				const session = sessions[0];
-				if (!session) {
-					reject(new Error("stored session missing"));
-					return;
-				}
-				const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-				const ws = new WebSocket(
-					`${scheme}//${location.host}/api/tables/${encodeURIComponent(session.tableId)}/ws`,
-				);
-				const holder = window as unknown as {
-					__rawChatSockets?: WebSocket[];
-				};
-				holder.__rawChatSockets ??= [];
-				holder.__rawChatSockets.push(ws);
-				const timer = window.setTimeout(
-					() => reject(new Error("raw chat request timed out")),
-					5_000,
-				);
-				ws.addEventListener("open", () => {
-					ws.send(JSON.stringify({ type: "auth", token: session.token }));
-				});
-				ws.addEventListener("message", (event) => {
-					try {
-						const message = JSON.parse(String(event.data)) as {
-							type?: string;
-						};
-						if (message.type === "welcome") {
-							ws.send(
-								JSON.stringify({ type: "chat", action: "request", toName: target }),
-							);
-							window.clearTimeout(timer);
-							resolve();
-						}
-					} catch {
-						// Ignore non-JSON frames.
-					}
-				});
-				ws.addEventListener("error", () => {
-					window.clearTimeout(timer);
-					reject(new Error("raw chat socket error"));
-				});
-			}),
-		toName,
-	);
-}
-
 test.describe("M1f.1 private conversations", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -601,11 +530,11 @@ test.describe("M1f.1 private conversations", () => {
 			contexts.push(teo.context);
 			const st = await joinStoryteller(browser, host);
 			contexts.push(st.context);
-			await sendRawChatRequestFrom(ines.page, "Rae");
+			await requestStorytellerChat(ines.page, "Rae");
 			await expect(
 				requestCard(st.page, "incoming", "Ines"),
 			).toBeVisible();
-			await sendRawChatRequestFrom(teo.page, "Rae");
+			await requestStorytellerChat(teo.page, "Rae");
 			await expect(requestCard(st.page, "incoming", "Teo")).toBeVisible();
 
 			// Key 2 accepts the second waiting request instead of opening the
@@ -828,7 +757,7 @@ test.describe("M1f.1 private conversations", () => {
 		}
 	});
 
-	test("hovering shows no icons, Enter shows bubble and envelope correctly, and the seat menu requests a chat", async ({
+	test("hovering shows no icons, Enter shows both icons on every other player tile, and the seat menu requests a chat", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 7 });
@@ -880,10 +809,11 @@ test.describe("M1f.1 private conversations", () => {
 			}
 			await pageInes.mouse.move(1, 1);
 
-			// Enter: bubble on every other occupied tile, never on own or the
-			// empty seat; envelope only on adjacent seats (2 and 7 of 7).
+			// Enter: both icons on every other occupied tile, never on own or
+			// the empty seat.
 			await pageInes.keyboard.press("Enter");
 			await expect(pageInes.getByTestId("chat-bubble")).toHaveCount(5);
+			await expect(pageInes.getByTestId("whisper-envelope")).toHaveCount(5);
 			for (const seatNumber of [2, 3, 4, 5, 7]) {
 				const tile = seatLocator(pageInes, seatNumber).getByTestId(
 					"seat-tile",
@@ -892,24 +822,10 @@ test.describe("M1f.1 private conversations", () => {
 					tile.getByTestId("chat-bubble"),
 					`bubble on seat ${seatNumber}`,
 				).toBeVisible();
-			}
-			for (const seatNumber of [2, 7]) {
-				const tile = seatLocator(pageInes, seatNumber).getByTestId(
-					"seat-tile",
-				);
 				await expect(
 					tile.getByTestId("whisper-envelope"),
-					`envelope on adjacent seat ${seatNumber}`,
+					`envelope on seat ${seatNumber}`,
 				).toBeVisible();
-			}
-			for (const seatNumber of [3, 4, 5, 6]) {
-				const tile = seatLocator(pageInes, seatNumber).getByTestId(
-					"seat-tile",
-				);
-				await expect(
-					tile.getByTestId("whisper-envelope"),
-					`no envelope on non-adjacent seat ${seatNumber}`,
-				).toHaveCount(0);
 			}
 			await expect(
 				seatLocator(pageInes, 1).getByTestId("chat-bubble"),
@@ -977,32 +893,35 @@ test.describe("M1f.1 private conversations", () => {
 		}
 	});
 
-	test("clicking the envelope opens a whisper composer for that adjacent neighbour, not a chat request", async ({
+	test("clicking the envelope opens a whisper composer for that player, not a chat request", async ({
 		browser,
 	}) => {
 		const table = await openHostTable(browser, "Thornfield", 6, [
 			"Ines",
 			"Teo",
+			"Bram",
 		]);
 		try {
-			const { Ines, Teo } = table.pages;
-			if (!Ines || !Teo) throw new Error("pages missing");
+			const { Ines, Teo, Bram } = table.pages;
+			if (!Ines || !Teo || !Bram) throw new Error("pages missing");
 			await Ines.keyboard.press("Enter");
-			const envelope = seatLocator(Ines, 2).getByTestId("whisper-envelope");
+			const envelope = seatLocator(Ines, 3).getByTestId("whisper-envelope");
 			await expect(envelope).toBeVisible();
 			await envelope.click();
 			const composer = Ines.locator(
-				'[data-testid="whisper-composer"][data-recipient="Teo"]',
+				'[data-testid="whisper-composer"][data-recipient="Bram"]',
 			);
 			await expect(composer).toBeVisible();
-			await expect(composer).toContainText(/Teo/);
+			await expect(composer).toContainText(/Bram/);
 			const field = composer.locator("input, textarea").first();
 			await expect(field).toBeFocused();
 			await expect(Ines.getByTestId("request-card")).toHaveCount(0);
 			await expect(Teo.getByTestId("request-card")).toHaveCount(0);
+			await expect(Bram.getByTestId("request-card")).toHaveCount(0);
 			await expect(Ines.getByTestId("conversation-overlay")).toHaveCount(0);
 			expect(table.captures.Ines?.errors ?? []).toEqual([]);
 			expect(table.captures.Teo?.errors ?? []).toEqual([]);
+			expect(table.captures.Bram?.errors ?? []).toEqual([]);
 		} finally {
 			await table.close();
 		}

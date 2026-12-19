@@ -151,6 +151,21 @@ export async function requestChatFromSeatMenu(
 	await expect(menu).toHaveCount(0);
 }
 
+export async function requestStorytellerChat(
+	page: Page,
+	storytellerName = "Rae",
+): Promise<void> {
+	const tile = page
+		.locator(".storyteller-tile")
+		.filter({ hasText: storytellerName });
+	await expect(tile).toBeVisible();
+	await tile.click();
+	const request = page.getByTestId("menu-request-chat");
+	await expect(request).toBeVisible();
+	await request.click();
+	await expect(page.getByTestId("menu-request-chat")).toHaveCount(0);
+}
+
 export async function requestChatWithEnter(
 	page: Page,
 	seatNumber: number,

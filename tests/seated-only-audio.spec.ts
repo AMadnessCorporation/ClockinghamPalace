@@ -11,6 +11,7 @@ import {
 	conversationRow,
 	requestCard,
 	requestChatWithEnter,
+	requestStorytellerChat,
 } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 
@@ -512,12 +513,51 @@ async function openStorytellerTable(
 	}
 }
 
+async function joinStorytellerWithMic(
+	page: Page,
+	host: RunningHost,
+	name: string,
+): Promise<void> {
+	const res = await fetch(
+		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				name,
+				role: "storyteller",
+				hostToken: host.hostToken,
+			}),
+		},
+	);
+	expect(res.ok).toBe(true);
+	const body = (await res.json()) as { token: string };
+	await page.addInitScript(
+		({ tableId, token, displayName }) => {
+			window.localStorage.setItem(
+				`clockingham:${tableId}`,
+				JSON.stringify({
+					tableId,
+					token,
+					name: displayName,
+					pronouns: "",
+					mic: true,
+				}),
+			);
+		},
+		{ tableId: host.tableId, token: body.token, displayName: name },
+	);
+	await page.goto(host.joinUrl);
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+}
+
 async function openConversationAudioTable(
 	browser: Browser,
 	mode: Mode,
 	tableName: string,
 	seatedNames: string[],
 	spectatorName?: string,
+	storytellerName?: string,
 ) {
 	const host = await startHost({ name: tableName, seats: 6 });
 	const contexts: BrowserContext[] = [];
@@ -525,7 +565,10 @@ async function openConversationAudioTable(
 	const frames = new Map<Page, Array<Record<string, unknown>>>();
 	const errors: string[] = [];
 	try {
-		const total = seatedNames.length + (spectatorName ? 1 : 0);
+		const total =
+			seatedNames.length +
+			(spectatorName ? 1 : 0) +
+			(storytellerName ? 1 : 0);
 		for (let index = 0; index < total; index += 1) {
 			const context = await browser.newContext({
 				viewport: { width: 1280, height: 800 },
@@ -567,11 +610,18 @@ async function openConversationAudioTable(
 			await joinWithMic(page, host.joinUrl, name);
 			await claimSeat(page, index + 1);
 		}
+		let nextPageIndex = seatedNames.length;
 		const spectatorPage = spectatorName
-			? (pages[pages.length - 1] ?? null)
+			? (pages[nextPageIndex++] ?? null)
 			: null;
 		if (spectatorPage && spectatorName) {
 			await joinSpectatorWithMic(spectatorPage, host, spectatorName);
+		}
+		const storytellerPage = storytellerName
+			? (pages[nextPageIndex++] ?? null)
+			: null;
+		if (storytellerPage && storytellerName) {
+			await joinStorytellerWithMic(storytellerPage, host, storytellerName);
 		}
 		for (const page of pages) {
 			await waitForPeers(page, total - 1, mode);
@@ -580,6 +630,7 @@ async function openConversationAudioTable(
 			host,
 			seatedPages,
 			spectatorPage,
+			storytellerPage,
 			frames,
 			errors,
 			close: async () => {
@@ -894,6 +945,210 @@ test.describe("seated-only audio", () => {
 						);
 						expect(fromSora).toEqual([]);
 					}
+					expect(table.errors).toEqual([]);
+				} finally {
+					await table.close();
+				}
+			});
+
+			test("night square audio stays on, and a storyteller chat takes the player out of the square until they leave", async ({
+				browser,
+			}) => {
+				test.setTimeout(90_000);
+				const table = await openConversationAudioTable(
+					browser,
+					mode,
+					`Night Square ${mode}`,
+					["Ines", "Teo", "Bram"],
+					undefined,
+					"Rae",
+				);
+				try {
+					const [pageInes, pageTeo, pageBram] = table.seatedPages;
+					const pageRae = table.storytellerPage;
+					if (!pageInes || !pageTeo || !pageBram || !pageRae) {
+						throw new Error("pages missing");
+					}
+					const allowed = (
+						diag: CommsDiagnostics,
+						peerId: string | null,
+					): boolean =>
+						Boolean(peerId) &&
+						diag.peers.find((peer) => peer.peerId === peerId)?.allowed ===
+							true;
+
+					await pageRae.keyboard.press("n");
+					await expect(pageRae.getByTestId("phase-indicator")).toHaveAttribute(
+						"data-phase",
+						"night",
+					);
+					await expect(pageInes.getByTestId("phase-indicator")).toHaveAttribute(
+						"data-phase",
+						"night",
+					);
+
+					// The town square still hears its seated players at night.
+					await setFakeMicTone(pageInes, true);
+					await resetHeard(pageTeo);
+					await waitUntilHeard(pageTeo);
+					await setFakeMicTone(pageInes, false);
+					await pageInes.waitForTimeout(300);
+
+					await setFakeMicTone(pageTeo, true);
+					await resetHeard(pageInes);
+					await waitUntilHeard(pageInes);
+					await setFakeMicTone(pageTeo, false);
+					await pageTeo.waitForTimeout(300);
+
+					await requestStorytellerChat(pageInes, "Rae");
+					await expect(
+						requestCard(pageRae, "incoming", "Ines"),
+					).toBeVisible();
+					await pageRae.keyboard.press("1");
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(
+						pageRae.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(pageInes.getByTestId("square-card")).toHaveCount(0);
+
+					const [diagInes, diagTeo, diagBram, diagRae] = await Promise.all([
+						readCommsDiagnostics(pageInes),
+						readCommsDiagnostics(pageTeo),
+						readCommsDiagnostics(pageBram),
+						readCommsDiagnostics(pageRae),
+					]);
+					const inesId = diagInes.peerId;
+					const teoId = diagTeo.peerId;
+					const bramId = diagBram.peerId;
+					const raeId = diagRae.peerId;
+					if (!inesId || !teoId || !bramId || !raeId) {
+						throw new Error("peer ids missing");
+					}
+
+					await expect
+						.poll(
+							async () => {
+								const [di, dt, db, dr] = await Promise.all([
+									readCommsDiagnostics(pageInes),
+									readCommsDiagnostics(pageTeo),
+									readCommsDiagnostics(pageBram),
+									readCommsDiagnostics(pageRae),
+								]);
+								return (
+									allowed(di, raeId) &&
+									!allowed(di, teoId) &&
+									!allowed(di, bramId) &&
+									allowed(dr, inesId) &&
+									!allowed(dr, teoId) &&
+									!allowed(dr, bramId) &&
+									allowed(dt, bramId) &&
+									!allowed(dt, inesId) &&
+									!allowed(dt, raeId) &&
+									allowed(db, teoId) &&
+									!allowed(db, inesId) &&
+									!allowed(db, raeId)
+								);
+							},
+							{ timeout: 15_000 },
+						)
+						.toBe(true);
+
+					await pageInes.waitForTimeout(300);
+					(table.frames.get(pageTeo) ?? []).length = 0;
+					(table.frames.get(pageBram) ?? []).length = 0;
+
+					// The player hears the storyteller in the chat and the
+					// storyteller hears the player; the square hears neither.
+					await setFakeMicTone(pageInes, true);
+					await resetHeard(pageRae);
+					await resetHeard(pageTeo);
+					await resetHeard(pageBram);
+					await waitUntilHeard(pageRae);
+					await Promise.all([
+						expectNeverHeard(pageTeo, 1_200),
+						expectNeverHeard(pageBram, 1_200),
+					]);
+					await setFakeMicTone(pageInes, false);
+					await pageInes.waitForTimeout(300);
+
+					await setFakeMicTone(pageRae, true);
+					await resetHeard(pageInes);
+					await resetHeard(pageTeo);
+					await resetHeard(pageBram);
+					await waitUntilHeard(pageInes);
+					await Promise.all([
+						expectNeverHeard(pageTeo, 1_200),
+						expectNeverHeard(pageBram, 1_200),
+					]);
+					await setFakeMicTone(pageRae, false);
+					await pageRae.waitForTimeout(300);
+
+					// The rest of the town square still hears each other at
+					// night, while the player in the storyteller chat hears none
+					// of the square.
+					await setFakeMicTone(pageTeo, true);
+					await resetHeard(pageBram);
+					await resetHeard(pageInes);
+					await resetHeard(pageRae);
+					await waitUntilHeard(pageBram);
+					await Promise.all([
+						expectNeverHeard(pageInes, 1_200),
+						expectNeverHeard(pageRae, 1_200),
+					]);
+					await setFakeMicTone(pageTeo, false);
+					await pageTeo.waitForTimeout(300);
+
+					for (const page of [pageTeo, pageBram]) {
+						const fromChat = (table.frames.get(page) ?? []).filter(
+							(frame) => frame.from === inesId || frame.from === raeId,
+						);
+						expect(fromChat).toEqual([]);
+					}
+
+					// Leaving the chat returns the player to the square.
+					await pageInes.keyboard.press("Backspace");
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+					await expect(
+						pageRae.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+					await expect(pageInes.getByTestId("square-card")).toBeVisible();
+					await expect
+						.poll(
+							async () => {
+								const [di, dt, db, dr] = await Promise.all([
+									readCommsDiagnostics(pageInes),
+									readCommsDiagnostics(pageTeo),
+									readCommsDiagnostics(pageBram),
+									readCommsDiagnostics(pageRae),
+								]);
+								return (
+									allowed(di, teoId) &&
+									allowed(di, bramId) &&
+									allowed(dt, inesId) &&
+									allowed(dt, bramId) &&
+									allowed(db, inesId) &&
+									allowed(db, teoId) &&
+									allowed(dr, inesId)
+								);
+							},
+							{ timeout: 15_000 },
+						)
+						.toBe(true);
+
+					await resetHeard(pageInes);
+					await setFakeMicTone(pageTeo, true);
+					await waitUntilHeard(pageInes);
+					await setFakeMicTone(pageTeo, false);
+					await pageTeo.waitForTimeout(300);
+					await resetHeard(pageTeo);
+					await setFakeMicTone(pageInes, true);
+					await waitUntilHeard(pageTeo);
+					await setFakeMicTone(pageInes, false);
+
 					expect(table.errors).toEqual([]);
 				} finally {
 					await table.close();
