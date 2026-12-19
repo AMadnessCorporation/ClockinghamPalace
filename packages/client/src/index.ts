@@ -3969,13 +3969,39 @@ function reminderChipElement(
 	const chip = el(
 		"button",
 		`reminder-chip${reminder.kind === "custom" ? " custom" : ""}`,
-		reminder.text,
 	);
 	chip.type = "button";
 	chip.dataset.testid = "reminder-chip";
 	chip.dataset.reminderId = reminder.id;
 	chip.dataset.reminderKind = reminder.kind;
 	chip.dataset.reminderText = reminder.text;
+	const sourceCharacter =
+		reminder.kind !== "custom" && reminder.sourceCharacterId
+			? packCharacters.find(
+					(character) => character.id === reminder.sourceCharacterId,
+				)
+			: undefined;
+	if (sourceCharacter) {
+		const badge = el(
+			"span",
+			"reminder-source-initials",
+			initials(sourceCharacter.name),
+		);
+		badge.dataset.testid = "reminder-source-initials";
+		chip.append(badge);
+	}
+	const text = el("span", "reminder-text", reminder.text);
+	text.dataset.testid = "reminder-text";
+	chip.append(text);
+	if (sourceCharacter) {
+		const name = el(
+			"span",
+			"reminder-source-name",
+			sourceCharacter.name,
+		);
+		name.dataset.testid = "reminder-source-name";
+		chip.append(name);
+	}
 	chip.addEventListener("click", (event) => {
 		event.stopPropagation();
 		selectedReminderId = reminder.id;
@@ -4138,12 +4164,13 @@ function renderReminderPicker(
 	const seen = new Set<string>();
 	const options = el("div", "reminder-options");
 	const addOption = (
+		container: HTMLElement,
 		kind: "character" | "global",
 		text: string,
 		sourceCharacterId: string,
 		effects?: Record<string, unknown>,
 	) => {
-		const key = `${kind}:${text}`;
+		const key = `${sourceCharacterId}:${kind}:${text}`;
 		if (seen.has(key)) return;
 		seen.add(key);
 		const option = el("button", "reminder-option", text);
@@ -4164,23 +4191,37 @@ function renderReminderPicker(
 			reminderPickerSeat = null;
 			renderJoinedView();
 		});
-		options.append(option);
+		container.append(option);
 	};
 	for (const character of packCharacters) {
-		if (!inPlay.has(character.id)) continue;
-		for (const reminder of character.reminders ?? []) {
+		const characterReminders = inPlay.has(character.id)
+			? (character.reminders ?? [])
+			: [];
+		const globalReminders = character.globalReminders ?? [];
+		if (characterReminders.length === 0 && globalReminders.length === 0) {
+			continue;
+		}
+		const group = el("div", "reminder-picker-group");
+		group.dataset.testid = "reminder-picker-group";
+		group.dataset.sourceCharacterId = character.id;
+		group.append(
+			el("div", "reminder-picker-group-name", character.name),
+		);
+		const groupOptions = el("div", "reminder-picker-group-options");
+		for (const reminder of characterReminders) {
 			addOption(
+				groupOptions,
 				"character",
 				reminder,
 				character.id,
 				character.reminderEffects?.[reminder],
 			);
 		}
-	}
-	for (const character of packCharacters) {
-		for (const reminder of character.globalReminders ?? []) {
-			addOption("global", reminder, character.id);
+		for (const reminder of globalReminders) {
+			addOption(groupOptions, "global", reminder, character.id);
 		}
+		group.append(groupOptions);
+		options.append(group);
 	}
 	picker.append(options);
 

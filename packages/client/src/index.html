@@ -1086,6 +1086,7 @@
 				top: 0;
 				align-items: center;
 				justify-content: center;
+				gap: 4px;
 				min-height: 0;
 				padding: 2px 7px;
 				border-radius: 8px;
@@ -1098,6 +1099,27 @@
 				white-space: nowrap;
 				pointer-events: none;
 			}
+			.reminder-source-initials {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 14px;
+				height: 14px;
+				flex: 0 0 14px;
+				border-radius: 999px;
+				background: #3a2c52;
+				color: #efe8f7;
+				font-size: 7px;
+				font-weight: 700;
+				line-height: 1;
+			}
+			.reminder-source-name {
+				display: none;
+				font-size: 8px;
+				font-weight: 500;
+				line-height: 1;
+				color: #b9a8d1;
+			}
 			.reminder-chip.custom {
 				border-style: dashed;
 				font-style: italic;
@@ -1109,6 +1131,22 @@
 				.seat:hover .reminder-stack .reminder-chip,
 				.seat.reminder-open .reminder-stack .reminder-chip {
 					display: inline-flex;
+					flex-direction: column;
+					gap: 1px;
+				}
+				.seat:hover .reminder-stack .reminder-chip .reminder-source-initials,
+				.seat.reminder-open
+					.reminder-stack
+					.reminder-chip
+					.reminder-source-initials {
+					display: none;
+				}
+				.seat:hover .reminder-stack .reminder-chip .reminder-source-name,
+				.seat.reminder-open
+					.reminder-stack
+					.reminder-chip
+					.reminder-source-name {
+					display: block;
 				}
 				.seat.reminder-open .reminder-stack .reminder-chip {
 					pointer-events: auto;
@@ -1178,6 +1216,21 @@
 				font-size: 18px;
 			}
 			.reminder-options {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+			}
+			.reminder-picker-group {
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+			}
+			.reminder-picker-group-name {
+				font-size: 12px;
+				font-weight: 600;
+				color: #efe8f7;
+			}
+			.reminder-picker-group-options {
 				display: flex;
 				flex-wrap: wrap;
 				gap: 6px;
