@@ -1967,6 +1967,15 @@ server.on("upgrade", (req, socket, head) => {
 				for (const info of peerInfo.values()) info.room = "square";
 			}
 			if (!result.replayed) {
+				if (record.command === "game.new") {
+					const frame = JSON.stringify({
+						type: "new_game",
+						gameId: table.gameId,
+						packId: table.packId,
+						manifestHash: table.manifestHash,
+					});
+					for (const connected of clients) connected.ws.send(frame);
+				}
 				if (record.command === "recall.gong") {
 					const frame = JSON.stringify({ type: "recall" });
 					for (const connected of clients) connected.ws.send(frame);

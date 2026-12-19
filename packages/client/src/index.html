@@ -3974,6 +3974,84 @@
 				justify-content: flex-end;
 				gap: 8px;
 			}
+			.game-result-actions {
+				display: flex;
+				gap: 8px;
+				justify-content: flex-end;
+				flex-wrap: wrap;
+			}
+			.game-result-actions button {
+				min-height: 44px;
+				min-width: 44px;
+				padding: 0 14px;
+			}
+			.new-game-dialog select {
+				min-height: 44px;
+				padding: 8px 10px;
+				border-radius: 8px;
+				border: 1px solid #3a2c52;
+				background: #181124;
+				color: #efe8f7;
+				font: inherit;
+			}
+			.new-game-dialog .timer-actions button {
+				min-height: 44px;
+				padding: 0 14px;
+			}
+			.victory-banner {
+				position: absolute;
+				left: 0;
+				right: 0;
+				top: 50%;
+				transform: translateY(-50%);
+				z-index: 80;
+				width: 100%;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 10px;
+				padding: 24px 16px;
+				text-align: center;
+				background: rgba(58, 14, 24, 0.92);
+				border-top: 1px solid rgba(255, 107, 122, 0.5);
+				border-bottom: 1px solid rgba(255, 107, 122, 0.5);
+				box-shadow: 0 18px 56px rgba(0, 0, 0, 0.6);
+			}
+			.victory-banner[data-winner="good"] {
+				background: rgba(14, 30, 60, 0.92);
+				border-color: rgba(110, 168, 255, 0.5);
+			}
+			.victory-title {
+				margin: 0;
+				font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+				font-size: clamp(34px, 7vw, 76px);
+				font-weight: 700;
+				letter-spacing: 0.06em;
+				line-height: 1.05;
+				text-transform: uppercase;
+				color: #ff6b7a;
+			}
+			.victory-banner[data-winner="good"] .victory-title {
+				color: #6ea8ff;
+			}
+			.victory-announced-by {
+				margin: 0;
+				font-size: 15px;
+				font-weight: 500;
+				color: #efe8f7;
+			}
+			.victory-dismiss {
+				min-width: 44px;
+				min-height: 44px;
+				padding: 0 16px;
+				border-radius: 8px;
+				border: 1px solid #3a2c52;
+				background: #241a35;
+				color: #efe8f7;
+				font-size: 12.5px;
+				font-weight: 500;
+			}
 		</style>
 	</head>
 	<body>

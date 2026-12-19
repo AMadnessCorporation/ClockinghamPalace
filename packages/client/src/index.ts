@@ -202,6 +202,12 @@ type PointingView = {
 	chosenSeats?: number[];
 };
 
+type VictoryView = {
+	winner: "good" | "evil";
+	title: string;
+	announcedBy: string;
+};
+
 type PublicTableState = {
 	tableId: string;
 	gameId?: string;
@@ -226,6 +232,7 @@ type PublicTableState = {
 	timer?: TimerView;
 	pointing?: PointingView;
 	votingSpeed?: number;
+	victory?: VictoryView;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;
@@ -583,6 +590,56 @@ let renderingJoinedView = false;
 let suppressWhisperRefocus = false;
 let typingFocusOverride: boolean | null = null;
 let lastTypingFocus = false;
+let victoryPanelOpen = false;
+let newGameDialogOpen = false;
+
+function resetForNewGame(): void {
+	packCharacters = [];
+	referenceCharacters = [];
+	referenceLoaded = false;
+	referenceLoading = false;
+	setupStep = null;
+	editorState = null;
+	reminderPickerSeat = null;
+	expandedReminderSeat = null;
+	reminderPopupSeat = null;
+	selectedReminderId = null;
+	seatMenuSeat = null;
+	storytellerMenuName = null;
+	nominationPick = null;
+	majorityEditing = false;
+	alignmentPickerSeat = null;
+	unseatConfirmSeat = null;
+	undoAction = null;
+	nightCardDialog = null;
+	grimoireCopyEditor = null;
+	playerGrimoireCopy = null;
+	pendingNightCardSendId = null;
+	pendingPlayerNightReplyId = null;
+	playerNightPanelOpen = false;
+	playerNightResponse = [];
+	playerNightPickMode = false;
+	playerNightCharacterPickerOpen = false;
+	playerNightCustomOpen = false;
+	playerNightKnownCardIds = new Set();
+	playerNightOpenRequested = new Set();
+	pendingPlayerNightOpen = new Map();
+	shortcutsOpen = false;
+	leaveConfirm = false;
+	chatIconsOpen = false;
+	conversationAddMenuOpen = false;
+	timerDialog = null;
+	victoryPanelOpen = false;
+	newGameDialogOpen = false;
+	usersOpen = false;
+	rightPanelOpen = false;
+	sheetOpen = false;
+	recallActive = false;
+	if (recallTimer !== null) {
+		window.clearTimeout(recallTimer);
+		recallTimer = null;
+	}
+}
 
 function pushToTalkEnabled(): boolean {
 	try {
@@ -892,6 +949,13 @@ function subscribe(tableId: string, token: string): void {
 					}
 					return;
 				}
+				if (message.type === "new_game") {
+					resetForNewGame();
+					if (current?.role === "storyteller") {
+						void loadPack(current.state.tableId, current.token);
+					}
+					return;
+				}
 				if (message.type === "welcome") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
 					if (tunnels) updateTunnelCandidates(tunnels);
@@ -1094,6 +1158,8 @@ function startJoined(
 	shortcutsOpen = false;
 	leaveConfirm = false;
 	chatIconsOpen = false;
+	victoryPanelOpen = false;
+	newGameDialogOpen = false;
 	activeTextTab = null;
 	textTabChosen = false;
 	textDraft = "";
@@ -5779,6 +5845,106 @@ function renderNominationRequest(
 	return box;
 }
 
+function renderVictoryBanner(
+	victory: VictoryView,
+	role: TokenRole,
+): HTMLElement {
+	const banner = el("section", "victory-banner");
+	banner.dataset.testid = "victory-banner";
+	banner.dataset.winner = victory.winner;
+	banner.setAttribute("role", "status");
+	const title = el("h2", "victory-title", victory.title);
+	title.dataset.testid = "victory-title";
+	const announcedBy = el(
+		"p",
+		"victory-announced-by",
+		`Announced by ${victory.announcedBy}`,
+	);
+	announcedBy.dataset.testid = "victory-announced-by";
+	banner.append(title, announcedBy);
+	if (role === "storyteller") {
+		const dismiss = el("button", "victory-dismiss", "Dismiss");
+		dismiss.type = "button";
+		dismiss.dataset.testid = "victory-dismiss";
+		dismiss.addEventListener("click", () => {
+			sendCommand("victory.hide", {});
+		});
+		banner.append(dismiss);
+	}
+	return banner;
+}
+
+function renderGameResultPanel(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor game-result-panel");
+	dialog.dataset.testid = "game-result-panel";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Game result");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Game result"));
+	dialog.append(header);
+	const actions = el("div", "game-result-actions");
+	for (const [winner, label] of [
+		["good", "Good Wins"],
+		["evil", "Evil Wins"],
+	] as const) {
+		const button = el("button", "secondary", label);
+		button.type = "button";
+		button.dataset.testid =
+			winner === "good" ? "victory-good" : "victory-evil";
+		button.addEventListener("click", () => {
+			sendCommand("victory.show", { winner });
+			victoryPanelOpen = false;
+			renderJoinedView();
+		});
+		actions.append(button);
+	}
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+function renderNewGameDialog(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor new-game-dialog");
+	dialog.dataset.testid = "new-game-dialog";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "New game");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "New game"));
+	dialog.append(header);
+	const field = el("label", "timer-field");
+	field.append(el("span", undefined, "Script and pack"));
+	const select = document.createElement("select");
+	select.dataset.testid = "new-game-pack";
+	const option = document.createElement("option");
+	option.value = "issues-arising";
+	option.textContent = "Issues Arising";
+	select.append(option);
+	field.append(select);
+	dialog.append(field);
+	const actions = el("div", "timer-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-new-game";
+	cancel.addEventListener("click", () => {
+		newGameDialogOpen = false;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Start new game");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-new-game";
+	confirm.addEventListener("click", () => {
+		sendCommand("game.new", { packId: select.value });
+		newGameDialogOpen = false;
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
 function renderJoinedViewInner(): void {
 	if (!current) return;
 	const state = current.state;
@@ -5985,6 +6151,24 @@ function renderJoinedViewInner(): void {
 			control.append(down, value, up);
 			right.append(control);
 		}
+		const gameResult = el("button", "topbar-button", "Game result");
+		gameResult.type = "button";
+		gameResult.dataset.testid = "game-result-button";
+		gameResult.addEventListener("click", () => {
+			victoryPanelOpen = !victoryPanelOpen;
+			newGameDialogOpen = false;
+			renderJoinedView();
+		});
+		right.append(gameResult);
+		const newGame = el("button", "topbar-button", "New game");
+		newGame.type = "button";
+		newGame.dataset.testid = "new-game-button";
+		newGame.addEventListener("click", () => {
+			newGameDialogOpen = !newGameDialogOpen;
+			victoryPanelOpen = false;
+			renderJoinedView();
+		});
+		right.append(newGame);
 	}
 	if (me.role === "storyteller" || state.joinUrl) {
 		const copy = el(
@@ -6031,6 +6215,12 @@ function renderJoinedViewInner(): void {
 		if (timerDialog !== null && me.role === "storyteller") {
 			view.append(renderTimerDialog(state));
 		}
+		if (victoryPanelOpen && me.role === "storyteller") {
+			view.append(renderGameResultPanel());
+		}
+		if (newGameDialogOpen && me.role === "storyteller") {
+			view.append(renderNewGameDialog());
+		}
 		if (recallActive) view.append(renderRecallIndicator());
 		table.append(view);
 		return;
@@ -6039,6 +6229,7 @@ function renderJoinedViewInner(): void {
 	const board = el("main", "board");
 	board.dataset.testid = "board";
 	if (me.role === "player" && playerGrimoireCopy !== null) board.hidden = true;
+	if (state.victory) board.append(renderVictoryBanner(state.victory, me.role));
 
 	const storytellers = state.participants.filter(
 		(p) => p.role === "storyteller",
@@ -6601,6 +6792,12 @@ function renderJoinedViewInner(): void {
 			}),
 		);
 	}
+	if (victoryPanelOpen && me.role === "storyteller") {
+		view.append(renderGameResultPanel());
+	}
+	if (newGameDialogOpen && me.role === "storyteller") {
+		view.append(renderNewGameDialog());
+	}
 	if (shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (leaveConfirm) view.append(renderLeaveConfirm());
 	if (usersOpen) view.append(renderUsersOverlay(state));
@@ -6866,6 +7063,14 @@ function closeOpenPopup(): boolean {
 		setupStep = null;
 		closed = true;
 	}
+	if (newGameDialogOpen) {
+		newGameDialogOpen = false;
+		closed = true;
+	}
+	if (victoryPanelOpen) {
+		victoryPanelOpen = false;
+		closed = true;
+	}
 	if (usersOpen) {
 		usersOpen = false;
 		closed = true;
@@ -7090,6 +7295,14 @@ function handleKeymapAction(
 			if (nightsCards.length === 0) return;
 			event.preventDefault();
 			playerNightPanelOpen = true;
+			renderJoinedView();
+			return;
+		}
+		case "victory": {
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			victoryPanelOpen = !victoryPanelOpen;
+			newGameDialogOpen = false;
 			renderJoinedView();
 			return;
 		}

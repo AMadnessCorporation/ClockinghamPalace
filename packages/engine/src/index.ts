@@ -60,6 +60,12 @@ export type SetupState = {
 	bluffs: Array<CharacterToken | null>;
 };
 
+export type VictoryView = {
+	winner: "good" | "evil";
+	title: string;
+	announcedBy: string;
+};
+
 export type NightCardAnswerState = {
 	id: string;
 	playerId: string;
@@ -261,6 +267,7 @@ export type FullTableState = {
 	timer?: ProjectedTimer;
 	pointing?: PointingView;
 	votingSpeed?: number;
+	victory?: VictoryView;
 };
 
 export type ProjectedParticipant = {
@@ -311,6 +318,7 @@ export type ProjectedTableView = {
 	timer?: ProjectedTimer;
 	pointing?: PointingView;
 	votingSpeed?: number;
+	victory?: VictoryView;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -455,6 +463,7 @@ export function projectTableView(
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
 		...(state.timer ? { timer: { ...state.timer } } : {}),
+		...(state.victory ? { victory: { ...state.victory } } : {}),
 		...(state.pointing
 			? {
 					pointing: {
