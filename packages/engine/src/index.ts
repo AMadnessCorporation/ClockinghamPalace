@@ -251,6 +251,14 @@ export function projectPointing(
 	return view;
 }
 
+export type RevealState = {
+	phase: "countdown" | "revealing" | "halted" | "complete";
+	countdownMs: number;
+	startedAt: number;
+	endsAt: number;
+	revealedSeats: number[];
+};
+
 export type FullTableState = {
 	tableId: string;
 	gameId: string;
@@ -284,6 +292,7 @@ export type FullTableState = {
 	victory?: VictoryView;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
+	reveal?: RevealState;
 };
 
 export type ProjectedParticipant = {
@@ -297,6 +306,7 @@ export type ProjectedSeat = {
 	seatNumber: number;
 	character?: CharacterToken;
 	shownCharacter?: CharacterToken;
+	revealedCharacter?: CharacterToken;
 	acknowledged?: true;
 	reminders?: SeatReminder[];
 	shrouded?: boolean;
@@ -338,7 +348,29 @@ export type ProjectedTableView = {
 	victory?: VictoryView;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
+	reveal?: RevealState;
 };
+
+function revealTokenForSeat(
+	state: FullTableState,
+	seatNumber: number,
+): CharacterToken | undefined {
+	const assignment = state.seatTokens.get(seatNumber);
+	if (!assignment) return undefined;
+	const reminders = state.seatReminders?.get(seatNumber) ?? [];
+	const overrides = reminders.some((reminder) => {
+		if (reminder.kind === "custom") return false;
+		const value = reminder.effects?.isCharacter;
+		return (
+			value === true ||
+			(typeof value === "string" && value.length > 0) ||
+			/^is the\s+\S/i.test(reminder.text)
+		);
+	});
+	return overrides
+		? assignment.officialToken
+		: (assignment.shownToken ?? assignment.officialToken);
+}
 
 function cloneToken(token: CharacterToken): CharacterToken {
 	return { id: token.id, name: token.name, type: token.type };
@@ -369,6 +401,18 @@ export function projectTableView(
 	viewer: Viewer,
 ): ProjectedTableView {
 	const distributed = state.distributed === true;
+	const reveal = state.reveal;
+	const revealVisible =
+		reveal !== undefined &&
+		(viewer.role === "storyteller" || reveal.phase !== "countdown");
+	const revealedSeats = new Set<number>(
+		revealVisible ? (reveal?.revealedSeats ?? []) : [],
+	);
+	const hideOwnCharacter =
+		reveal !== undefined && reveal.phase !== "countdown";
+	const grimoireOpen =
+		state.grimoireAccess === "yes" &&
+		!(reveal !== undefined && reveal.phase !== "countdown");
 	const nightCards = state.nightCards ?? [];
 	const participantsById = new Map(
 		state.participants.map((participant) => [participant.seatId, participant]),
@@ -409,7 +453,7 @@ export function projectTableView(
 				viewer.role === "player" &&
 				viewer.seatNumber === seatNumber
 			) {
-				if (assignment) {
+				if (assignment && !hideOwnCharacter) {
 					seat.shownCharacter = cloneToken(
 						assignment.shownToken ?? assignment.officialToken,
 					);
@@ -422,10 +466,14 @@ export function projectTableView(
 			}
 			if (
 				viewer.role === "spectator" &&
-				state.grimoireAccess === "yes" &&
+				grimoireOpen &&
 				state.awakeSeats?.has(seatNumber) === true
 			) {
 				seat.awake = true;
+			}
+			if (revealVisible && revealedSeats.has(seatNumber)) {
+				const token = revealTokenForSeat(state, seatNumber);
+				if (token) seat.revealedCharacter = cloneToken(token);
 			}
 			seats.push(seat);
 			continue;
@@ -457,6 +505,10 @@ export function projectTableView(
 		}
 		if (repliedSeats.has(seatNumber)) seat.cardReplied = true;
 		else if (waitingSeats.has(seatNumber)) seat.cardWaiting = true;
+		if (revealVisible && revealedSeats.has(seatNumber)) {
+			const token = revealTokenForSeat(state, seatNumber);
+			if (token) seat.revealedCharacter = cloneToken(token);
+		}
 		seats.push(seat);
 	}
 
@@ -504,6 +556,17 @@ export function projectTableView(
 						...(state.pointing.chosenSeats
 							? { chosenSeats: [...state.pointing.chosenSeats] }
 							: {}),
+					},
+				}
+			: {}),
+		...(reveal && revealVisible
+			? {
+					reveal: {
+						phase: reveal.phase,
+						countdownMs: reveal.countdownMs,
+						startedAt: reveal.startedAt,
+						endsAt: reveal.endsAt,
+						revealedSeats: [...reveal.revealedSeats],
 					},
 				}
 			: {}),
@@ -639,10 +702,7 @@ export function projectTableView(
 				};
 			});
 		}
-	} else if (
-		viewer.role === "spectator" &&
-		state.grimoireAccess === "yes"
-	) {
+	} else if (viewer.role === "spectator" && grimoireOpen) {
 		if (nightCards.length > 0) {
 			view.nightCards = nightCards.map((card) => ({
 				id: card.id,
