@@ -489,7 +489,7 @@ test.describe("M1d.1 opening a nomination", () => {
 		}
 	});
 
-	test("Countdown locks the hands and the before-count controls", async ({
+	test("Countdown locks the hands and replaces the before-count panel with the vote card", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -512,21 +512,26 @@ test.describe("M1d.1 opening a nomination", () => {
 				.poll(() => ackedCommands(st.capture, "nomination.start").length)
 				.toBe(1);
 
+			await expect(page.getByTestId("nomination-panel")).toHaveCount(0);
 			for (const control of [
-				panel.getByTestId("nomination-change-nominator"),
-				panel.getByTestId("nomination-change-nominee"),
-				panel.getByTestId("nomination-no-nominator"),
-				panel.getByTestId("nomination-majority-edit"),
+				"nomination-change-nominator",
+				"nomination-change-nominee",
+				"nomination-no-nominator",
+				"nomination-majority-edit",
 			]) {
-				await expect(control).toBeDisabled();
+				await expect(page.getByTestId(control)).toHaveCount(0);
 			}
+			const card = page.getByTestId("vote-card");
+			await expect(card).toBeVisible();
+			await expect(card.getByTestId("vote-card-nominator")).toContainText(
+				"Ines",
+			);
+			await expect(card.getByTestId("vote-card-nominee")).toContainText(
+				"Teo",
+			);
 			await expect(page.getByTestId("clock-hand-short")).toHaveAttribute(
 				"data-seat",
 				"1",
-			);
-			await expect(page.getByTestId("clock-hand-long")).toHaveAttribute(
-				"data-seat",
-				"3",
 			);
 
 			await dragHandToSeat(page, "short", 4);
@@ -535,7 +540,7 @@ test.describe("M1d.1 opening a nomination", () => {
 				"data-seat",
 				"1",
 			);
-			await expect(panel.getByTestId("nomination-nominator")).toContainText(
+			await expect(card.getByTestId("vote-card-nominator")).toContainText(
 				"Ines",
 			);
 			expect(ackedCommands(st.capture, "nomination.nominator")).toHaveLength(
@@ -544,11 +549,7 @@ test.describe("M1d.1 opening a nomination", () => {
 
 			await dragHandToSeat(page, "long", 5);
 			await page.waitForTimeout(200);
-			await expect(page.getByTestId("clock-hand-long")).toHaveAttribute(
-				"data-seat",
-				"3",
-			);
-			await expect(panel.getByTestId("nomination-nominee")).toContainText(
+			await expect(card.getByTestId("vote-card-nominee")).toContainText(
 				"Teo",
 			);
 			expect(ackedCommands(st.capture, "nomination.nominee")).toHaveLength(0);

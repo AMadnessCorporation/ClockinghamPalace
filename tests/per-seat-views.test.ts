@@ -276,6 +276,75 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			}
 		}
 	});
+
+	it("shows vote hands and running counts to everyone while keeping voting speed storyteller-only", () => {
+		const voteState: FullTableState = {
+			...baseState,
+			votingSpeed: 0.5,
+			nomination: {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				noNominator: false,
+				majority: 3,
+				locked: true,
+				sweepSeat: 3,
+				turnSeat: 4,
+				paused: false,
+				complete: false,
+				yesCount: 1,
+				votes: {
+					1: { raised: true, counted: false },
+					2: { raised: false, counted: false },
+					3: { raised: true, counted: true, count: 1 },
+					4: { raised: false, counted: true },
+					5: { raised: true, counted: false },
+				},
+			},
+		};
+
+		const storytellerView = projectTableView(voteState, {
+			role: "storyteller",
+			seatId: "st-secret-id",
+		});
+		expect(storytellerView.votingSpeed).toBe(0.5);
+		expect(storytellerView.nomination).toMatchObject({
+			nominatorSeat: 1,
+			nomineeSeat: 2,
+			locked: true,
+			sweepSeat: 3,
+			turnSeat: 4,
+			yesCount: 1,
+		});
+		expect(storytellerView.nomination?.votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+
+		for (const viewer of [
+			{ role: "player" as const, seatId: "p1-secret-id", seatNumber: 1 },
+			{ role: "spectator" as const, seatId: "sp-secret-id" },
+		]) {
+			const view = projectTableView(voteState, viewer);
+			expect(view.nomination).toMatchObject({
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				locked: true,
+				yesCount: 1,
+			});
+			expect(view.nomination?.votes?.[3]).toEqual({
+				raised: true,
+				counted: true,
+				count: 1,
+			});
+			expect(view.nomination?.votes?.[4]).toEqual({
+				raised: false,
+				counted: true,
+			});
+			expect(Object.hasOwn(view, "votingSpeed")).toBe(false);
+			expect(JSON.stringify(view)).not.toContain("votingSpeed");
+		}
+	});
 });
 
 describe("M1a.3 per-seat views: host table projection and permissions", () => {
