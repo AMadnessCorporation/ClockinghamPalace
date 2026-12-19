@@ -528,4 +528,261 @@ test.describe("M1i.1 UI fixes", () => {
 			await host.stop();
 		}
 	});
+
+	test("phone table shape: seat ring is a circle sized to board width for 5 to 12 seats, at most 1.25x tall at 20, centred, with no overlapping tiles at any seat count", async ({
+		browser,
+	}) => {
+		test.setTimeout(240_000);
+		const failures: string[] = [];
+		for (let seatCount = 5; seatCount <= 20; seatCount += 1) {
+			const host = await startHost({ name: "Thornfield", seats: seatCount });
+			let context: BrowserContext | null = null;
+			try {
+				const st = await joinStoryteller(browser, host, "Rae", PHONE);
+				context = st.context;
+				const page = st.page;
+				await expect(page.getByTestId("seat")).toHaveCount(seatCount);
+				const layout = await page.evaluate(() => {
+					const board = document.querySelector('[data-testid="board"]');
+					const ellipse = document.querySelector(".ellipse");
+					if (!board || !ellipse) return null;
+					const boardRect = board.getBoundingClientRect();
+					const eRect = ellipse.getBoundingClientRect();
+					const tiles = Array.from(
+						board.querySelectorAll('[data-testid="seat"]'),
+					).map((seat) => {
+						const rect = seat.getBoundingClientRect();
+						return {
+							seat: seat.getAttribute("data-seat"),
+							left: rect.left,
+							top: rect.top,
+							right: rect.right,
+							bottom: rect.bottom,
+						};
+					});
+					const overlaps: string[] = [];
+					for (let i = 0; i < tiles.length; i += 1) {
+						for (let j = i + 1; j < tiles.length; j += 1) {
+							const a = tiles[i];
+							const b = tiles[j];
+							const overlapX =
+								Math.min(a.right, b.right) - Math.max(a.left, b.left);
+							const overlapY =
+								Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+							if (overlapX > 0.5 && overlapY > 0.5) {
+								overlaps.push(`${a.seat}&${b.seat}`);
+							}
+						}
+					}
+					return {
+						board: {
+							width: boardRect.width,
+							height: boardRect.height,
+							cx: boardRect.left + boardRect.width / 2,
+							cy: boardRect.top + boardRect.height / 2,
+						},
+						ellipse: {
+							width: eRect.width,
+							height: eRect.height,
+							cx: eRect.left + eRect.width / 2,
+							cy: eRect.top + eRect.height / 2,
+						},
+						overlaps,
+					};
+				});
+				expect(layout, `seat count ${seatCount}`).not.toBeNull();
+				if (!layout) continue;
+				const ratio = layout.ellipse.height / layout.ellipse.width;
+				if (seatCount <= 12) {
+					expect(
+						Math.abs(ratio - 1),
+						`seat count ${seatCount} ring height/width ratio ${ratio}`,
+					).toBeLessThanOrEqual(0.02);
+				} else {
+					expect(
+						ratio,
+						`seat count ${seatCount} ring height/width ratio ${ratio}`,
+					).toBeGreaterThanOrEqual(0.98);
+					expect(
+						ratio,
+						`seat count ${seatCount} ring height/width ratio ${ratio}`,
+					).toBeLessThanOrEqual(1.25);
+				}
+				expect(
+					layout.ellipse.width / layout.board.width,
+					`seat count ${seatCount} ring sized to board width`,
+				).toBeGreaterThanOrEqual(0.7);
+				expect(layout.ellipse.width).toBeLessThanOrEqual(
+					layout.board.width + 1,
+				);
+				expect(
+					Math.abs(layout.ellipse.cx - layout.board.cx),
+					`seat count ${seatCount} ring centred horizontally`,
+				).toBeLessThanOrEqual(2);
+				expect(
+					Math.abs(layout.ellipse.cy - layout.board.cy),
+					`seat count ${seatCount} ring centred vertically`,
+				).toBeLessThanOrEqual(2);
+				expect(
+					layout.overlaps,
+					`seat count ${seatCount} overlapping tiles`,
+				).toEqual([]);
+			} catch (error) {
+				failures.push(
+					`seat count ${seatCount}: ${error instanceof Error ? error.message : String(error)}`,
+				);
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
+		}
+		expect(failures).toEqual([]);
+	});
+
+	test("vote clock hands pivot at the centre of the table shape on desktop and phone, before and during the count", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			for (const [name, seatNumber] of [
+				["Ines", 1],
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			] as const) {
+				const token = await apiJoin(host, { name, role: "player" });
+				await apiClaim(host, token, seatNumber);
+			}
+			const stToken = await apiStoryteller(host);
+			const desktop = await joinStoryteller(browser, host, "Rae", DESKTOP);
+			contexts.push(desktop.context);
+			const phone = await joinStoryteller(browser, host, "Ora", PHONE);
+			contexts.push(phone.context);
+			const ines = await joinUnseatedPlayer(browser, host, "InesPage");
+			contexts.push(ines.context);
+
+			const measure = async (page: Page) =>
+				page.evaluate(() => {
+					const board = document.querySelector('[data-testid="board"]');
+					const ellipse = document.querySelector(".ellipse");
+					const clock = document.querySelector(
+						'[data-testid="nomination-clock"]',
+					);
+					if (!board || !ellipse || !clock) return null;
+					const eRect = ellipse.getBoundingClientRect();
+					const cRect = clock.getBoundingClientRect();
+					const centre = {
+						x: eRect.left + eRect.width / 2,
+						y: eRect.top + eRect.height / 2,
+					};
+					const hands = ["short", "long"]
+						.map((kind) => {
+							const hand = document.querySelector<HTMLElement>(
+								`[data-testid="clock-hand-${kind}"]`,
+							);
+							if (!hand) return null;
+							const style = window.getComputedStyle(hand);
+							const origin = style.transformOrigin.split(/\s+/).map((part) =>
+								Number.parseFloat(part),
+							);
+							const originX = origin[0];
+							const originY = origin[1];
+							const parent = hand.offsetParent as HTMLElement | null;
+							const parentRect = (parent ?? clock).getBoundingClientRect();
+							return {
+								kind,
+								x: parentRect.left + hand.offsetLeft + originX,
+								y: parentRect.top + hand.offsetTop + originY,
+							};
+						})
+						.filter((hand): hand is { kind: string; x: number; y: number } =>
+							Boolean(hand),
+						);
+					const prompt = document.querySelector(".center-prompt");
+					const pRect = prompt?.getBoundingClientRect() ?? null;
+					return {
+						boardWidth: board.getBoundingClientRect().width,
+						ellipse: {
+							...centre,
+							width: eRect.width,
+							height: eRect.height,
+						},
+						clockCentre: {
+							x: cRect.left + cRect.width / 2,
+							y: cRect.top + cRect.height / 2,
+						},
+						hands,
+						promptCentre: pRect
+							? {
+									x: pRect.left + pRect.width / 2,
+									y: pRect.top + pRect.height / 2,
+								}
+							: null,
+					};
+				});
+
+			const assertClockPivots = async (page: Page, label: string) => {
+				const info = await measure(page);
+				expect(info, label).not.toBeNull();
+				if (!info) return;
+				expect(info.hands).toHaveLength(2);
+				expect(
+					Math.abs(info.clockCentre.x - info.ellipse.x),
+					`${label}: clock centre x at table centre`,
+				).toBeLessThanOrEqual(1.5);
+				expect(
+					Math.abs(info.clockCentre.y - info.ellipse.y),
+					`${label}: clock centre y at table centre`,
+				).toBeLessThanOrEqual(1.5);
+				for (const hand of info.hands) {
+					expect(
+						Math.abs(hand.x - info.ellipse.x),
+						`${label}: ${hand.kind} hand pivot x at table centre`,
+					).toBeLessThanOrEqual(1.5);
+					expect(
+						Math.abs(hand.y - info.ellipse.y),
+						`${label}: ${hand.kind} hand pivot y at table centre`,
+					).toBeLessThanOrEqual(1.5);
+				}
+				if (info.promptCentre) {
+					expect(
+						Math.abs(info.promptCentre.x - info.ellipse.x),
+						`${label}: centre text follows table centre x`,
+					).toBeLessThanOrEqual(2);
+					expect(
+						Math.abs(info.promptCentre.y - info.ellipse.y),
+						`${label}: centre text follows table centre y`,
+					).toBeLessThanOrEqual(2);
+				}
+			};
+
+			await wsCommand(host, stToken, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+			});
+			for (const page of [desktop.page, phone.page]) {
+				await expect(page.getByTestId("nomination-clock")).toBeVisible();
+			}
+			await assertClockPivots(desktop.page, "desktop before count");
+			await assertClockPivots(phone.page, "phone before count");
+			await expect(ines.page.locator(".center-prompt")).toBeVisible();
+			await assertClockPivots(ines.page, "phone player before count");
+
+			await wsCommand(host, stToken, "nomination.start", {});
+			for (const page of [desktop.page, phone.page]) {
+				await expect(page.getByTestId("vote-card")).toBeVisible();
+			}
+			await assertClockPivots(desktop.page, "desktop during count");
+			await assertClockPivots(phone.page, "phone during count");
+			for (const joined of [desktop, phone, ines]) {
+				expect(joined.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 });
