@@ -53,6 +53,35 @@ describe("M1a.8 users overlay privacy", () => {
 		}
 	});
 
+	it("carries lock state to everyone and grimoire access to storytellers only", () => {
+		const state = {
+			tableId: "tbl-overlay",
+			gameId: "game-overlay",
+			name: "Thornfield",
+			scriptName: "Issues Arising",
+			seatCount: 5,
+			participants: PARTICIPANTS,
+			seatTokens: new Map(),
+			locked: true,
+			grimoireAccess: "yes",
+		} as unknown as FullTableState;
+
+		const storyteller = projectTableView(state, {
+			role: "storyteller",
+			seatId: "st-rae",
+		}) as unknown as Record<string, unknown>;
+		expect(storyteller.locked).toBe(true);
+		expect(storyteller.grimoireAccess).toBe("yes");
+
+		const player = projectTableView(state, {
+			role: "player",
+			seatId: "p-ines",
+			seatNumber: 1,
+		}) as unknown as Record<string, unknown>;
+		expect(player.locked).toBe(true);
+		expect(player.grimoireAccess).toBeUndefined();
+	});
+
 	it("hides spectators and grimoire access from player and spectator views and public state", () => {
 		const table = createTable({ name: "Thornfield", seatCount: 5 });
 		try {
