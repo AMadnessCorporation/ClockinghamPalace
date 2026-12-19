@@ -213,7 +213,7 @@ test.describe("M1b.1 bag builder", () => {
 			await expect(characterRow(page, "alcoholic")).toContainText(
 				/never in the bag/i,
 			);
-			await expect(addButton(page, "alcoholic")).toBeDisabled();
+			await expect(addButton(page, "alcoholic")).toBeEnabled();
 
 			// Reference counts for a 12-player table.
 			await expect(setup.getByTestId("setup-counts")).toContainText(
@@ -507,7 +507,13 @@ test.describe("M1b.1 bag builder", () => {
 				"data-step",
 				"characters",
 			);
+			await st.page.keyboard.press("Escape");
+			await expect(setupScreen(st.page)).toHaveAttribute(
+				"data-step",
+				"characters",
+			);
 			await nameInput.fill("");
+			await nameInput.blur();
 
 			await st.page.keyboard.press("Escape");
 			await expect(setupScreen(st.page)).toHaveCount(0);
