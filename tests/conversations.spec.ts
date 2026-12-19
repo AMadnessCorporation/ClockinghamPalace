@@ -248,8 +248,8 @@ async function seatTileStyles(
 	const result = [];
 	for (const seatNumber of seatNumbers) {
 		const tile = seatLocator(page, seatNumber).getByTestId("seat-tile");
-		result.push(
-			await tile.evaluate((element, seat) => {
+		const read = () =>
+			tile.evaluate((element, seat) => {
 				const style = window.getComputedStyle(element);
 				return {
 					seat,
@@ -262,8 +262,15 @@ async function seatTileStyles(
 						element.closest("[data-dimmed]")?.getAttribute("data-dimmed") ??
 						null,
 				};
-			}, seatNumber),
-		);
+			}, seatNumber);
+		let styles = await read();
+		// A broadcast can replace the board between locator resolution and
+		// evaluate; a detached element reports empty computed styles.
+		for (let attempt = 0; attempt < 10 && !styles.opacity; attempt += 1) {
+			await page.waitForTimeout(50);
+			styles = await read();
+		}
+		result.push(styles);
 	}
 	return result;
 }
