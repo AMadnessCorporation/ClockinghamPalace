@@ -1146,6 +1146,8 @@ test.describe("M1i.1 UI fixes", () => {
 			contexts.push(ines.context);
 			const teo = await joinPlayer(browser, host, "Teo", 3);
 			contexts.push(teo.context);
+			const tam = await joinSpectator(browser, host, "Tam");
+			contexts.push(tam.context);
 			const junoToken = await apiJoin(host, { name: "Juno", role: "player" });
 			await apiClaim(host, junoToken, 2);
 			const bramToken = await apiJoin(host, { name: "Bram", role: "player" });
@@ -1430,6 +1432,43 @@ test.describe("M1i.1 UI fixes", () => {
 			await expect(stOrder.getByTestId("night-order-guess")).toHaveCount(0);
 			await expect(st.page.getByTestId("claim-marker")).toHaveCount(0);
 			await expect(st.page.getByTestId("guess-token")).toHaveCount(0);
+
+			// Spectators see the same plain list with no guesses or claims.
+			const tamOrder = tam.page
+				.getByTestId("right-panel")
+				.getByTestId("night-order");
+			await expect(tamOrder).toBeVisible();
+			await expect(
+				tamOrder.locator(
+					'[data-testid="night-order-step"][data-character-id]',
+				),
+			).toHaveCount(first.length);
+			await expect(tamOrder.getByTestId("night-order-holder")).toHaveCount(0);
+			await expect(
+				tamOrder.getByTestId("night-order-complete"),
+			).toHaveCount(0);
+			await expect(tamOrder.getByTestId("night-order-guess")).toHaveCount(0);
+			const tamSteps = await tamOrder
+				.locator('[data-testid="night-order-step"][data-character-id]')
+				.evaluateAll((elements) =>
+					elements.map((element) => ({
+						id: element.getAttribute("data-character-id"),
+						inPlay: element.getAttribute("data-in-play"),
+						complete: element.getAttribute("data-complete"),
+						current: element.getAttribute("data-current"),
+						className: element.className,
+					})),
+				);
+			for (const step of tamSteps) {
+				expect(step.inPlay, String(step.id)).toBeNull();
+				expect(step.complete, String(step.id)).toBeNull();
+				expect(step.current, String(step.id)).toBeNull();
+				expect(step.className, String(step.id)).not.toMatch(
+					/not-in-play|complete|current/,
+				);
+			}
+			await expect(tam.page.getByTestId("guess-token")).toHaveCount(0);
+			await expect(tam.page.getByTestId("claim-marker")).toHaveCount(0);
 			const sentAfterMark = ines.capture.wsSent.slice(wsSentMark).join("\n");
 			for (const guessed of ["Odile", "Juno", "Bram"]) {
 				expect(sentAfterMark).not.toContain(guessed);
@@ -1457,7 +1496,7 @@ test.describe("M1i.1 UI fixes", () => {
 			expect(apiWire).not.toMatch(
 				/"inPlay"|"in-play"|"holder"|"holders"|"wokenBy"|"lastWokenSeat"/i,
 			);
-			for (const joined of [st, ines, teo]) {
+			for (const joined of [st, ines, teo, tam]) {
 				expect(joined.capture.errors).toEqual([]);
 			}
 		} finally {
