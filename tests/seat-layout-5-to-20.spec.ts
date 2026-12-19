@@ -254,7 +254,10 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 			await page.getByRole("button", { name: /join as storyteller/i }).click();
 			await expect(page.getByTestId("join-screen")).toBeHidden();
 
-			const copyButton = page.getByRole("button", { name: /copy join link/i });
+			await page.getByTestId("toolbar-more").click();
+			const copyButton = page
+				.getByTestId("toolbar-more-menu")
+				.getByRole("button", { name: /copy join link/i });
 			await expect(copyButton).toBeVisible();
 			const box = await copyButton.boundingBox();
 			expect(box).not.toBeNull();
