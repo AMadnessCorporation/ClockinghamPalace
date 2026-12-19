@@ -50,8 +50,8 @@ export type CommsPeerDiagnostics = {
 	remoteCandidateType: string | null;
 	roundTripMs: number | null;
 	jitterBufferDelayMs: number | null;
-	packetsLost: number;
-	packetsLostLastSecond: number;
+	packetsLost: number | null;
+	packetsLostLastSecond: number | null;
 };
 
 export type CommsDiagnostics = {
@@ -1726,11 +1726,6 @@ export function createComms(options: CommsOptions): CommsTransport {
 						? candidate.candidateType
 						: null;
 				};
-				const inboundAudio = stats.find(
-					(stat) =>
-						stat.type === "inbound-rtp" &&
-						(stat.kind === "audio" || stat.mediaType === "audio"),
-				);
 				const localCandidateType = candidateType(pair?.localCandidateId);
 				const remoteCandidateType = candidateType(pair?.remoteCandidateId);
 				const rawRoundTrip = pair?.currentRoundTripTime;
@@ -1738,18 +1733,29 @@ export function createComms(options: CommsOptions): CommsTransport {
 					typeof rawRoundTrip === "number" && Number.isFinite(rawRoundTrip)
 						? rawRoundTrip * 1000
 						: null;
-				const rawJitterDelay = inboundAudio?.jitterBufferDelay;
-				const rawJitterEmitted = inboundAudio?.jitterBufferEmittedCount;
-				const jitterDelay =
-					typeof rawJitterDelay === "number" &&
-					Number.isFinite(rawJitterDelay)
-						? rawJitterDelay
-						: null;
-				const jitterEmitted =
-					typeof rawJitterEmitted === "number" &&
-					Number.isFinite(rawJitterEmitted)
-						? rawJitterEmitted
-						: null;
+				let jitterDelay: number | null = null;
+				let jitterEmitted: number | null = null;
+				for (const stat of stats) {
+					if (
+						stat.type !== "inbound-rtp" ||
+						!(stat.kind === "audio" || stat.mediaType === "audio")
+					) {
+						continue;
+					}
+					if (
+						typeof stat.jitterBufferDelay === "number" &&
+						Number.isFinite(stat.jitterBufferDelay)
+					) {
+						jitterDelay = (jitterDelay ?? 0) + stat.jitterBufferDelay;
+					}
+					if (
+						typeof stat.jitterBufferEmittedCount === "number" &&
+						Number.isFinite(stat.jitterBufferEmittedCount)
+					) {
+						jitterEmitted =
+							(jitterEmitted ?? 0) + stat.jitterBufferEmittedCount;
+					}
+				}
 				bytesSent += peer.relayBytesSent;
 				bytesReceived += peer.relayBytesReceived;
 				packetsSent += peer.relayPacketsSent;
@@ -1797,8 +1803,11 @@ export function createComms(options: CommsOptions): CommsTransport {
 						const emittedDelta =
 							jitterEmitted - baseline.jitterBufferEmittedCount;
 						const delayDelta = jitterDelay - baseline.jitterBufferDelay;
-						if (emittedDelta > 0 && delayDelta >= 0) {
-							jitterBufferDelayMs = (delayDelta / emittedDelta) * 1000;
+						if (emittedDelta > 0) {
+							jitterBufferDelayMs = Math.max(
+								0,
+								(delayDelta / emittedDelta) * 1000,
+							);
 						}
 					}
 				}
@@ -1855,12 +1864,14 @@ export function createComms(options: CommsOptions): CommsTransport {
 					videoTransceivers,
 					playbackBufferMs,
 					framesDropped: peer.framesDropped,
-					localCandidateType,
-					remoteCandidateType,
-					roundTripMs,
-					jitterBufferDelayMs,
-					packetsLost,
-					packetsLostLastSecond,
+					localCandidateType: peer.relayed ? null : localCandidateType,
+					remoteCandidateType: peer.relayed ? null : remoteCandidateType,
+					roundTripMs: peer.relayed ? null : roundTripMs,
+					jitterBufferDelayMs: peer.relayed ? null : jitterBufferDelayMs,
+					packetsLost: peer.relayed ? null : Math.max(0, Math.round(packetsLost)),
+					packetsLostLastSecond: peer.relayed
+						? null
+						: packetsLostLastSecond,
 				});
 			}
 			const baseLatency = audioContext?.baseLatency;
