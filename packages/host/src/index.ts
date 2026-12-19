@@ -196,6 +196,59 @@ export type UndoResult =
 			message: string;
 	  };
 
+export type CommandType =
+	| "seat.add"
+	| "seat.remove"
+	| "character.assign"
+	| "undo"
+	| "seat.claim";
+
+export type CommandDescriptor = {
+	type: CommandType;
+	role: TokenRole;
+};
+
+const commandDescriptors: readonly CommandDescriptor[] = [
+	{ type: "seat.add", role: "storyteller" },
+	{ type: "seat.remove", role: "storyteller" },
+	{ type: "character.assign", role: "storyteller" },
+	{ type: "undo", role: "storyteller" },
+	{ type: "seat.claim", role: "player" },
+];
+
+export function listCommands(): CommandDescriptor[] {
+	return commandDescriptors.map((command) => ({ ...command }));
+}
+
+export type CommandRequest = {
+	type: string;
+	payload?: Record<string, unknown>;
+	clientMessageId?: string;
+};
+
+export type CommandResult =
+	| {
+			ok: true;
+			participant?: Participant;
+			seatCount?: number;
+			replayed?: true;
+	  }
+	| {
+			ok: false;
+			code:
+				| "UNAUTHORIZED"
+				| "FORBIDDEN"
+				| "UNKNOWN_COMMAND"
+				| "INVALID_SEAT"
+				| "SEAT_TAKEN"
+				| "MIN_SEATS"
+				| "MAX_SEATS"
+				| "INVALID_CHARACTER"
+				| "NOTHING_TO_UNDO"
+				| "UNDO_CONFLICT";
+			message: string;
+	  };
+
 export type Table = {
 	tableId: string;
 	gameId: string;
@@ -203,6 +256,7 @@ export type Table = {
 	scriptName: string;
 	hostToken: string;
 	join: (options: JoinOptions) => JoinResult;
+	command: (token: string, request: CommandRequest) => CommandResult;
 	claimSeat: (token: string, seatNumber: number) => ClaimSeatResult;
 	addSeat: (token: string) => SeatActionResult;
 	removeSeat: (token: string, seatNumber?: number) => SeatActionResult;
@@ -524,6 +578,284 @@ export function createTable(options: TableOptions = {}): Table {
 		return { ok: true as const, participant };
 	};
 
+	const withClientMessageId = (
+		payload: Record<string, unknown>,
+		clientMessageId?: string,
+	): Record<string, unknown> =>
+		clientMessageId ? { ...payload, clientMessageId } : payload;
+
+	const commandHandlers: {
+		"seat.claim": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => ClaimSeatResult;
+		"seat.add": (
+			participant: Participant,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seat.remove": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"character.assign": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => AssignCharacterResult;
+		undo: (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => UndoResult;
+	} = {
+		"seat.claim": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const taken = participants.some(
+				(p) =>
+					p.role === "player" &&
+					p.seatNumber === seatNumber &&
+					p.seatId !== participant.seatId,
+			);
+			if (taken) {
+				return {
+					ok: false,
+					code: "SEAT_TAKEN",
+					message: "Someone already took that seat.",
+				};
+			}
+			recordEvent(
+				"seat.claim",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true, participant };
+		},
+		"seat.add": (participant, clientMessageId) => {
+			if (seatCount >= MAX_SEATS) {
+				return {
+					ok: false,
+					code: "MAX_SEATS",
+					message: `A table can have at most ${MAX_SEATS} seats.`,
+				};
+			}
+			recordEvent(
+				"seat.add",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true, seatCount };
+		},
+		"seat.remove": (participant, payload, clientMessageId) => {
+			if (seatCount <= MIN_SEATS) {
+				return {
+					ok: false,
+					code: "MIN_SEATS",
+					message: `A table needs at least ${MIN_SEATS} seats.`,
+				};
+			}
+			const target = (payload.seatNumber as number | undefined) ?? seatCount;
+			if (
+				!Number.isInteger(target) ||
+				target < 1 ||
+				target > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			recordEvent(
+				"seat.remove",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber: target,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true, seatCount };
+		},
+		"character.assign": (participant, payload, clientMessageId) => {
+			const seatNumber = payload.seatNumber as number;
+			if (
+				!Number.isInteger(seatNumber) ||
+				seatNumber < 1 ||
+				seatNumber > seatCount
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			const officialToken = payload.character as
+				| CharacterToken
+				| null
+				| undefined;
+			const shownToken = payload.shownCharacter as
+				| CharacterToken
+				| null
+				| undefined;
+			if (officialToken === null) {
+				recordEvent(
+					"character.assign",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							seatNumber,
+							officialToken: null,
+							shownToken: null,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			}
+			if (!isCharacterToken(officialToken)) {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			if (
+				shownToken !== undefined &&
+				shownToken !== null &&
+				!isCharacterToken(shownToken)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			const official: CharacterToken = {
+				id: officialToken.id,
+				name: officialToken.name,
+				type: officialToken.type,
+			};
+			const shown: CharacterToken | undefined = shownToken
+				? { id: shownToken.id, name: shownToken.name, type: shownToken.type }
+				: undefined;
+			recordEvent(
+				"character.assign",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						officialToken: official,
+						shownToken: shown ?? null,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		undo: (participant, payload, clientMessageId) => {
+			const expectedSeq = payload.seq as number;
+			const latest = findLatestAction();
+			if (!latest) {
+				return {
+					ok: false,
+					code: "NOTHING_TO_UNDO",
+					message: "There is nothing to undo.",
+				};
+			}
+			if (latest.seq !== expectedSeq) {
+				return {
+					ok: false,
+					code: "UNDO_CONFLICT",
+					message: "That action is no longer the latest.",
+				};
+			}
+			recordEvent(
+				"undo",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						revertsSeq: expectedSeq,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+	};
+
+	type AppliedCommand = Extract<CommandResult, { ok: true }>;
+	const appliedCommands = new Map<string, AppliedCommand>();
+
+	for (const event of eventLog) {
+		const clientMessageId = event.payload.clientMessageId;
+		const actorSeatId = event.payload.actorSeatId;
+		if (
+			typeof clientMessageId !== "string" ||
+			typeof actorSeatId !== "string"
+		) {
+			continue;
+		}
+		let result: AppliedCommand = { ok: true };
+		if (event.type === "seat.claim") {
+			result = {
+				ok: true,
+				participant: {
+					seatId: actorSeatId,
+					name:
+						typeof event.payload.actorName === "string"
+							? event.payload.actorName
+							: "",
+					role: "player",
+					seatNumber:
+						typeof event.payload.seatNumber === "number"
+							? event.payload.seatNumber
+							: null,
+				},
+			};
+		}
+		appliedCommands.set(`${actorSeatId}:${clientMessageId}`, result);
+	}
+
+	const snapshotAppliedCommand = (result: AppliedCommand): AppliedCommand =>
+		result.participant
+			? { ...result, participant: { ...result.participant } }
+			: { ...result };
+
 	return {
 		tableId,
 		gameId,
@@ -582,163 +914,109 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true, token, participant };
 		},
+		command(token, request) {
+			const auth = authorize(token);
+			if (!auth.ok) return auth;
+			const descriptor = commandDescriptors.find(
+				(candidate) => candidate.type === request.type,
+			);
+			if (!descriptor) {
+				return {
+					ok: false,
+					code: "UNKNOWN_COMMAND",
+					message: "Unknown command.",
+				};
+			}
+			if (auth.participant.role !== descriptor.role) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot do that.",
+				};
+			}
+			const clientMessageId =
+				typeof request.clientMessageId === "string" &&
+				request.clientMessageId.length > 0
+					? request.clientMessageId
+					: undefined;
+			const idempotencyKey = clientMessageId
+				? `${auth.participant.seatId}:${clientMessageId}`
+				: null;
+			if (idempotencyKey) {
+				const previous = appliedCommands.get(idempotencyKey);
+				if (previous) {
+					return {
+						...snapshotAppliedCommand(previous),
+						replayed: true,
+					};
+				}
+			}
+			const payload = request.payload ?? {};
+			let result: CommandResult;
+			switch (descriptor.type) {
+				case "seat.add":
+					result = commandHandlers["seat.add"](
+						auth.participant,
+						clientMessageId,
+					);
+					break;
+				case "seat.remove":
+					result = commandHandlers["seat.remove"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "character.assign":
+					result = commandHandlers["character.assign"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "undo":
+					result = commandHandlers.undo(
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seat.claim":
+					result = commandHandlers["seat.claim"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+			}
+			if (result.ok && idempotencyKey) {
+				appliedCommands.set(idempotencyKey, snapshotAppliedCommand(result));
+			}
+			return result;
+		},
 		claimSeat(token, seatNumber) {
 			const auth = authorize(token, "player");
 			if (!auth.ok) return auth;
-			if (
-				!Number.isInteger(seatNumber) ||
-				seatNumber < 1 ||
-				seatNumber > seatCount
-			) {
-				return {
-					ok: false,
-					code: "INVALID_SEAT",
-					message: "That seat does not exist.",
-				};
-			}
-			const taken = participants.some(
-				(p) =>
-					p.role === "player" &&
-					p.seatNumber === seatNumber &&
-					p.seatId !== auth.participant.seatId,
-			);
-			if (taken) {
-				return {
-					ok: false,
-					code: "SEAT_TAKEN",
-					message: "Someone already took that seat.",
-				};
-			}
-			recordEvent(
-				"seat.claim",
-				{
-					actorSeatId: auth.participant.seatId,
-					actorName: auth.participant.name,
-					seatNumber,
-				},
-				["all"],
-			);
-			return { ok: true, participant: auth.participant };
+			return commandHandlers["seat.claim"](auth.participant, { seatNumber });
 		},
 		addSeat(token) {
 			const auth = authorize(token, "storyteller");
 			if (!auth.ok) return auth;
-			if (seatCount >= MAX_SEATS) {
-				return {
-					ok: false,
-					code: "MAX_SEATS",
-					message: `A table can have at most ${MAX_SEATS} seats.`,
-				};
-			}
-			recordEvent(
-				"seat.add",
-				{
-					actorSeatId: auth.participant.seatId,
-					actorName: auth.participant.name,
-				},
-				["storyteller"],
-			);
-			return { ok: true, seatCount };
+			return commandHandlers["seat.add"](auth.participant);
 		},
 		removeSeat(token, seatNumber) {
 			const auth = authorize(token, "storyteller");
 			if (!auth.ok) return auth;
-			if (seatCount <= MIN_SEATS) {
-				return {
-					ok: false,
-					code: "MIN_SEATS",
-					message: `A table needs at least ${MIN_SEATS} seats.`,
-				};
-			}
-			const target = seatNumber ?? seatCount;
-			if (
-				!Number.isInteger(target) ||
-				target < 1 ||
-				target > seatCount
-			) {
-				return {
-					ok: false,
-					code: "INVALID_SEAT",
-					message: "That seat does not exist.",
-				};
-			}
-			recordEvent(
-				"seat.remove",
-				{
-					actorSeatId: auth.participant.seatId,
-					actorName: auth.participant.name,
-					seatNumber: target,
-				},
-				["storyteller"],
-			);
-			return { ok: true, seatCount };
+			return commandHandlers["seat.remove"](auth.participant, { seatNumber });
 		},
 		assignCharacter(token, seatNumber, officialToken, shownToken) {
 			const auth = authorize(token, "storyteller");
 			if (!auth.ok) return auth;
-			if (
-				!Number.isInteger(seatNumber) ||
-				seatNumber < 1 ||
-				seatNumber > seatCount
-			) {
-				return {
-					ok: false,
-					code: "INVALID_SEAT",
-					message: "That seat does not exist.",
-				};
-			}
-			if (officialToken === null) {
-				recordEvent(
-					"character.assign",
-					{
-						actorSeatId: auth.participant.seatId,
-						actorName: auth.participant.name,
-						seatNumber,
-						officialToken: null,
-						shownToken: null,
-					},
-					["storyteller"],
-				);
-				return { ok: true };
-			}
-			if (!isCharacterToken(officialToken)) {
-				return {
-					ok: false,
-					code: "INVALID_CHARACTER",
-					message: "That character token is not valid.",
-				};
-			}
-			if (
-				shownToken !== undefined &&
-				shownToken !== null &&
-				!isCharacterToken(shownToken)
-			) {
-				return {
-					ok: false,
-					code: "INVALID_CHARACTER",
-					message: "That character token is not valid.",
-				};
-			}
-			const official: CharacterToken = {
-				id: officialToken.id,
-				name: officialToken.name,
-				type: officialToken.type,
-			};
-			const shown: CharacterToken | undefined = shownToken
-				? { id: shownToken.id, name: shownToken.name, type: shownToken.type }
-				: undefined;
-			recordEvent(
-				"character.assign",
-				{
-					actorSeatId: auth.participant.seatId,
-					actorName: auth.participant.name,
-					seatNumber,
-					officialToken: official,
-					shownToken: shown ?? null,
-				},
-				["storyteller"],
-			);
-			return { ok: true };
+			return commandHandlers["character.assign"](auth.participant, {
+				seatNumber,
+				character: officialToken,
+				shownCharacter: shownToken,
+			});
 		},
 		pendingUndo(token) {
 			const auth = authorize(token, "storyteller");
@@ -748,31 +1026,7 @@ export function createTable(options: TableOptions = {}): Table {
 		undo(token, expectedSeq) {
 			const auth = authorize(token, "storyteller");
 			if (!auth.ok) return auth;
-			const latest = findLatestAction();
-			if (!latest) {
-				return {
-					ok: false,
-					code: "NOTHING_TO_UNDO",
-					message: "There is nothing to undo.",
-				};
-			}
-			if (latest.seq !== expectedSeq) {
-				return {
-					ok: false,
-					code: "UNDO_CONFLICT",
-					message: "That action is no longer the latest.",
-				};
-			}
-			recordEvent(
-				"undo",
-				{
-					actorSeatId: auth.participant.seatId,
-					actorName: auth.participant.name,
-					revertsSeq: expectedSeq,
-				},
-				["storyteller"],
-			);
-			return { ok: true };
+			return commandHandlers.undo(auth.participant, { seq: expectedSeq });
 		},
 		verifySession,
 		viewFor(token) {
