@@ -2703,14 +2703,6 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
-		const revealLabel = seat.querySelector<HTMLElement>(".reveal-label");
-		if (revealLabel) {
-			const hasToken = tokens.length > 0;
-			const tx = hasToken ? (dx / dist) * tile * tokenOffset : 0;
-			const ty = hasToken ? (dy / dist) * tile * tokenOffset : 0;
-			const labelShift = hasToken ? tile * tokenSize * 0.5 : 0;
-			revealLabel.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty + labelShift}px)`;
-		}
 		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
 		if (remindersBox) {
 			const ux = dx / dist;
@@ -2778,13 +2770,7 @@ function appendStorytellerTokens(
 	reveal?: { active: boolean; revealed: boolean },
 ): void {
 	if (!seatData?.character) return;
-	if (reveal?.active) {
-		if (reveal.revealed) return;
-		const hiddenToken = seatTokenElement("token-official", seatData.character);
-		hiddenToken.classList.add("reveal-hidden-token");
-		tile.append(hiddenToken);
-		return;
-	}
+	if (reveal?.active) return;
 	tile.append(
 		seatTokenElement("token-official", seatData.character, (event) => {
 			event.stopPropagation();
@@ -6973,19 +6959,20 @@ function renderJoinedViewInner(): void {
 			}
 		}
 		if (revealInProgress) {
-			if (revealed && seatData?.revealedCharacter) {
-				seat.append(
-					seatTokenElement("token-reveal", seatData.revealedCharacter),
-				);
+			if (revealed) {
+				if (seatData?.revealedCharacter) {
+					seat.append(
+						seatTokenElement(
+							"token-reveal",
+							seatData.revealedCharacter,
+						),
+					);
+				}
+			} else if (occupant) {
+				const faceDown = el("div", "seat-token token-face-down");
+				faceDown.dataset.testid = "token-face-down";
+				seat.append(faceDown);
 			}
-			const label = el(
-				"span",
-				"reveal-label",
-				revealed ? "shown" : "hidden",
-			);
-			label.dataset.testid = "reveal-label";
-			label.dataset.state = revealed ? "shown" : "hidden";
-			seat.append(label);
 		}
 		if (
 			me.role === "storyteller" &&
