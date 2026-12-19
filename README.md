@@ -73,4 +73,4 @@ Players join from their phones by opening the Join link in the phone browser. Th
 
 ## Tests
 
-Most tests run with `npm test`. The seed-pack and generator tests download official role data at test time, so they need `OFFICIAL_ROLES_URL` set in the environment or in a repo-root `.env` file. When `OFFICIAL_ROLES_URL` is not set, those tests are skipped with a message saying so.
+Run the tests with `npm test`.
