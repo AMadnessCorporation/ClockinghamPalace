@@ -428,6 +428,16 @@ test.describe("M0.8a hybrid audio", () => {
 		try {
 			await contextInes.addInitScript(spyWsScript);
 			await contextBram.addInitScript(spyWsScript);
+			await contextBram.addInitScript(() => {
+				try {
+					window.localStorage.setItem(
+						"clockingham:hear-square-quietly",
+						"false",
+					);
+				} catch {
+					// Storage may be unavailable.
+				}
+			});
 
 			const pageInes = await contextInes.newPage();
 			const pageTeo = await contextTeo.newPage();
