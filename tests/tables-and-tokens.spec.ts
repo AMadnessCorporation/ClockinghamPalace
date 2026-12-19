@@ -101,10 +101,9 @@ async function startHost(): Promise<RunningHost> {
 
 async function readStoredToken(page: Page): Promise<string | null> {
 	return page.evaluate(() => {
-		const origin = window.location.origin;
 		for (let i = 0; i < window.localStorage.length; i += 1) {
 			const key = window.localStorage.key(i);
-			if (!key?.includes(origin)) continue;
+			if (!key?.startsWith("clockingham:")) continue;
 			const raw = window.localStorage.getItem(key);
 			if (!raw) continue;
 			try {

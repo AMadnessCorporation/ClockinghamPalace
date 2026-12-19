@@ -1,10 +1,23 @@
 #!/usr/bin/env node
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { connect as tcpConnect } from "node:net";
+import { join } from "node:path";
 
 const argv = process.argv.slice(2);
 const urlIndex = argv.indexOf("--url");
-const targetRaw = urlIndex >= 0 ? argv[urlIndex + 1] : undefined;
+const forwardIndex = argv.indexOf("-R");
+let targetRaw = urlIndex >= 0 ? argv[urlIndex + 1] : undefined;
+let sshMode = false;
+
+if (!targetRaw && forwardIndex >= 0) {
+	sshMode = true;
+	const forward = argv[forwardIndex + 1] ?? "";
+	const direct = forward.split(":");
+	const host = direct.length === 3 ? direct[1] : direct[0];
+	const port = direct.length === 3 ? direct[2] : direct[1];
+	if (host && port) targetRaw = `http://${host}:${port}`;
+}
 
 if (process.env.FAKE_TUNNEL_ARGS_LOG) {
 	process.stdout.write(`ARGS:${JSON.stringify(argv)}\n`);
@@ -92,18 +105,27 @@ if (process.env.FAKE_TUNNEL_HANG === "1") {
 		const address = server.address();
 		const port = typeof address === "object" && address ? address.port : 0;
 		const tunnelUrl = `http://127.0.0.1:${port}`;
-		// Emit realistic cloudflared preamble with doc URLs before the tunnel URL.
-		process.stderr.write(
-			[
-				"2026-12-18T00:00:00Z INF Thank you for trying Cloudflare Tunnel (https://www.cloudflare.com/website-terms/).",
-				"2026-12-18T00:00:00Z INF Docs: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps",
-				"2026-12-18T00:00:00Z INF +-------------------------------------------------------------------+",
-				"2026-12-18T00:00:00Z INF |  Your quick Tunnel has been created! Visit it at:                 |",
-				`2026-12-18T00:00:00Z INF |  ${tunnelUrl}                                           |`,
-				"2026-12-18T00:00:00Z INF +-------------------------------------------------------------------+",
-				"",
-			].join("\n"),
-		);
+		const pidDir = process.env.FAKE_TUNNEL_PID_DIR;
+		if (pidDir) {
+			mkdirSync(pidDir, { recursive: true });
+			writeFileSync(join(pidDir, `${port}.pid`), String(process.pid));
+		}
+		if (sshMode) {
+			process.stderr.write(`Tunnel URL: ${tunnelUrl}\n`);
+		} else {
+			// Emit realistic cloudflared preamble with doc URLs before the tunnel URL.
+			process.stderr.write(
+				[
+					"2026-12-18T00:00:00Z INF Thank you for trying Cloudflare Tunnel (https://www.cloudflare.com/website-terms/).",
+					"2026-12-18T00:00:00Z INF Docs: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps",
+					"2026-12-18T00:00:00Z INF +-------------------------------------------------------------------+",
+					"2026-12-18T00:00:00Z INF |  Your quick Tunnel has been created! Visit it at:                 |",
+					`2026-12-18T00:00:00Z INF |  ${tunnelUrl}                                           |`,
+					"2026-12-18T00:00:00Z INF +-------------------------------------------------------------------+",
+					"",
+				].join("\n"),
+			);
+		}
 	});
 
 	const shutdown = () => {

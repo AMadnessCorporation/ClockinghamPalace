@@ -21,7 +21,14 @@ async function startTunneledHost(options: {
 	seats?: number;
 	tunnelBin?: string;
 }): Promise<TunneledHost> {
-	const args = [hostCli, "--port", "0", "--tunnel"];
+	const args = [
+		hostCli,
+		"--port",
+		"0",
+		"--tunnel",
+		"--localhost-run-bin",
+		fakeTunnel,
+	];
 	if (options.tunnelBin) args.push("--tunnel-bin", options.tunnelBin);
 	if (options.name) args.push("--name", options.name);
 	if (options.seats !== undefined) args.push("--seats", String(options.seats));
