@@ -2344,7 +2344,11 @@ function renderNightOrder(
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
 		if (isPlayer) {
-			const tableGuesses = (playerNightGuesses[guessKey] ??= {});
+			let tableGuesses = playerNightGuesses[guessKey];
+			if (!tableGuesses) {
+				tableGuesses = {};
+				playerNightGuesses[guessKey] = tableGuesses;
+			}
 			for (const guess of tableGuesses[character.id] ?? []) {
 				const item = el("span", "night-order-guess", guess);
 				item.dataset.testid = "night-order-guess";
@@ -2360,7 +2364,12 @@ function renderNightOrder(
 				event.preventDefault();
 				const name = input.value.trim();
 				if (!name) return;
-				(tableGuesses[character.id] ??= []).push(name);
+				let guesses = tableGuesses[character.id];
+				if (!guesses) {
+					guesses = [];
+					tableGuesses[character.id] = guesses;
+				}
+				guesses.push(name);
 				renderJoinedView();
 			});
 			step.append(input);
