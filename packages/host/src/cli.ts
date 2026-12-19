@@ -134,13 +134,18 @@ function dataDirFromArgs(): string | undefined {
 	return fromEnv ? fromEnv : undefined;
 }
 
-const ALLOWED_ROOMS = new Set([
-	"square",
-	"Tavern",
-	"Orchard",
-	"Mill",
-	"Chapel",
-]);
+const PACK_ROOMS: string[] = (() => {
+	const file = fileURLToPath(
+		new URL("../../../packs/issues-arising/theme/rooms.json", import.meta.url),
+	);
+	const parsed = JSON.parse(readFileSync(file, "utf8")) as {
+		rooms?: unknown;
+	};
+	return Array.isArray(parsed.rooms)
+		? parsed.rooms.filter((room): room is string => typeof room === "string")
+		: [];
+})();
+const ALLOWED_ROOMS = new Set(["square", ...PACK_ROOMS]);
 
 type FailPair = [string, string];
 
@@ -271,6 +276,7 @@ type ConnectedPeerInfo = {
 	name: string;
 	role: TokenRole;
 	room: string;
+	hearSquareQuietly: boolean;
 	token: string;
 };
 const peerInfo = new Map<string, ConnectedPeerInfo>();
@@ -311,6 +317,7 @@ type ChatRequestView = {
 type EnrichedTableView = ProjectedTableView & {
 	conversations: ChatConversationView[];
 	requests: ChatRequestView[];
+	rooms: string[];
 };
 
 const knownParticipants = new Map<string, ChatParticipant>();
@@ -380,7 +387,17 @@ const applyCommsPolicy = (): void => {
 			return speakerConversation?.id === listenerConversation.id;
 		}
 		if (speakerConversation) return false;
-		return roomOf(listener) === roomOf(speaker);
+		const listenerRoom = roomOf(listener);
+		const speakerRoom = roomOf(speaker);
+		if (listenerRoom === speakerRoom) return true;
+		if (
+			speakerRoom === "square" &&
+			listenerRoom !== "square" &&
+			(peerInfo.get(listener)?.hearSquareQuietly ?? true)
+		) {
+			return "quiet";
+		}
+		return false;
 	});
 };
 const registerBlockedPairs = (peerId: string, name: string): void => {
@@ -429,7 +446,7 @@ function withJoinUrl<T extends object>(state: T): T & { joinUrl?: string } {
 }
 
 function publicTableState() {
-	return withJoinUrl(table.publicState());
+	return { ...withJoinUrl(table.publicState()), rooms: PACK_ROOMS };
 }
 
 function tableViewFor(token: string) {
@@ -439,6 +456,7 @@ function tableViewFor(token: string) {
 	if (session) rememberParticipant(session);
 	const enriched: EnrichedTableView = {
 		...view,
+		rooms: PACK_ROOMS,
 		participants: view.participants.map((participant) => {
 			const connected = [...peerInfo.values()].reverse().find(
 				(peer) =>
@@ -1830,6 +1848,7 @@ server.on("upgrade", (req, socket, head) => {
 				name: session.name,
 				role: session.role,
 				room: "square",
+				hearSquareQuietly: true,
 				token: record.token,
 			});
 			registerBlockedPairs(peerId, session.name);
@@ -1839,6 +1858,14 @@ server.on("upgrade", (req, socket, head) => {
 		}
 		if (record.type === "ping") {
 			ws.send(JSON.stringify({ type: "pong", serverTime: Date.now() }));
+			return;
+		}
+		if (record.type === "preferences" && peerId) {
+			const info = peerInfo.get(peerId);
+			if (info && typeof record.hearSquareQuietly === "boolean") {
+				info.hearSquareQuietly = record.hearSquareQuietly;
+				applyCommsPolicy();
+			}
 			return;
 		}
 		if (record.type === "command") {
@@ -1890,8 +1917,13 @@ server.on("upgrade", (req, socket, head) => {
 				payload.phase === "night"
 			) {
 				clearChatState();
+				for (const info of peerInfo.values()) info.room = "square";
 			}
 			if (!result.replayed) {
+				if (record.command === "recall.gong") {
+					const frame = JSON.stringify({ type: "recall" });
+					for (const connected of clients) connected.ws.send(frame);
+				}
 				applyCommsPolicy();
 				broadcast();
 			}

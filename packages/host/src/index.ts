@@ -229,6 +229,7 @@ export type CommandType =
 	| "reminder.remove"
 	| "phase.set"
 	| "seat.wake"
+	| "recall.gong"
 	| "shroud.set"
 	| "alignment.set"
 	| "seat.unseat"
@@ -259,6 +260,7 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "reminder.remove", role: "storyteller" },
 	{ type: "phase.set", role: "storyteller" },
 	{ type: "seat.wake", role: "storyteller" },
+	{ type: "recall.gong", role: "storyteller" },
 	{ type: "shroud.set", role: "storyteller" },
 	{ type: "alignment.set", role: "storyteller" },
 	{ type: "seat.unseat", role: "storyteller" },
@@ -1306,6 +1308,7 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"recall.gong": () => SeatActionResult;
 		"shroud.set": (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -1907,6 +1910,7 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"recall.gong": () => ({ ok: true }),
 		"shroud.set": (participant, payload, clientMessageId) => {
 			const seatNumber = payload.seatNumber as number;
 			if (
@@ -2436,6 +2440,9 @@ export function createTable(options: TableOptions = {}): Table {
 						payload,
 						clientMessageId,
 					);
+					break;
+				case "recall.gong":
+					result = commandHandlers["recall.gong"]();
 					break;
 				case "shroud.set":
 					result = commandHandlers["shroud.set"](

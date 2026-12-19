@@ -224,6 +224,9 @@ const NIGHT_ORDER = {
 	"troubled-soul": { other: 55 },
 };
 
+// Our own pack data; never taken from the downloaded official payload.
+const ROOMS = ["Tavern", "Orchard", "Mill", "Chapel"];
+
 const TYPES_BY_HASH = {
 	"9b206f30a66610e7a20afe9459743d2947f9c15772ace1dd7ac836af76fca086": {
 		id: "innocent",
@@ -326,6 +329,7 @@ const swaps = [
 const swap = (text) => applySwaps(text, swaps);
 
 mkdirSync(join(outputDir, "characters"), { recursive: true });
+mkdirSync(join(outputDir, "theme"), { recursive: true });
 writeJson(join(outputDir, "pack.json"), {
 	id: "issues-arising",
 	name: "Issues Arising",
@@ -334,6 +338,7 @@ writeJson(join(outputDir, "pack.json"), {
 	license: "MIT",
 	engine: ">=1.0.0",
 });
+writeJson(join(outputDir, "theme", "rooms.json"), { rooms: ROOMS });
 
 for (const { entry, role } of mapped) {
 	const bagDisabled =
