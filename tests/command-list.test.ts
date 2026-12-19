@@ -30,6 +30,8 @@ const STORYTELLER_COMMANDS = [
 	"seat.add",
 	"seat.remove",
 	"character.assign",
+	"bag.add",
+	"bluff.set",
 	"reminder.add",
 	"reminder.move",
 	"reminder.remove",
@@ -50,6 +52,8 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 		character: TOKEN_A,
 		shownCharacter: TOKEN_B,
 	},
+	"bag.add": { character: TOKEN_A },
+	"bluff.set": { slot: 0, character: TOKEN_B },
 	"reminder.add": {
 		seatNumber: 1,
 		reminder: { kind: "custom", text: "note" },
