@@ -1,11 +1,17 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
-const hostCli = resolve(root, "packages/host/dist/cli.js");
 const fakeTunnel = resolve(root, "tests/helpers/fake-tunnel.mjs");
 
 const TURN_ENV_KEYS = [
@@ -42,6 +48,17 @@ afterEach(() => {
 function tempDir(): string {
 	const dir = mkdtempSync(join(tmpdir(), "c1b-env-turn-"));
 	tempDirs.push(dir);
+	return dir;
+}
+
+function tempRepoRoot(): string {
+	const dir = tempDir();
+	mkdirSync(join(dir, "packages", "host"), { recursive: true });
+	cpSync(resolve(root, "packages/host/dist"), join(dir, "packages/host/dist"), {
+		recursive: true,
+	});
+	cpSync(resolve(root, "packs"), join(dir, "packs"), { recursive: true });
+	symlinkSync(resolve(root, "node_modules"), join(dir, "node_modules"), "dir");
 	return dir;
 }
 
@@ -88,12 +105,17 @@ async function startHostProcess(options: {
 	nodeArgs?: string[];
 	env?: NodeJS.ProcessEnv;
 	cwd?: string;
+	repoRoot?: string;
 } = {}): Promise<StartedHost> {
+	const cli = join(
+		options.repoRoot ?? root,
+		"packages/host/dist/cli.js",
+	);
 	const child: ChildProcess = spawn(
 		process.execPath,
 		[
 			...(options.nodeArgs ?? []),
-			hostCli,
+			cli,
 			"--port",
 			"0",
 			...(options.args ?? []),
@@ -185,11 +207,20 @@ async function startHostProcess(options: {
 
 function runHostToExit(
 	args: string[],
-	options: { env?: NodeJS.ProcessEnv; cwd?: string; timeoutMs?: number } = {},
+	options: {
+		env?: NodeJS.ProcessEnv;
+		cwd?: string;
+		timeoutMs?: number;
+		repoRoot?: string;
+	} = {},
 ): Promise<{ code: number | null; output: string }> {
 	const timeoutMs = options.timeoutMs ?? 3_500;
+	const cli = join(
+		options.repoRoot ?? root,
+		"packages/host/dist/cli.js",
+	);
 	return new Promise((resolveRun, rejectRun) => {
-		const child: ChildProcess = spawn(process.execPath, [hostCli, ...args], {
+		const child: ChildProcess = spawn(process.execPath, [cli, ...args], {
 			cwd: options.cwd ?? root,
 			env: options.env ?? cleanEnv(),
 			stdio: ["ignore", "pipe", "pipe"],
@@ -325,10 +356,11 @@ globalThis.fetch = async (input, init) => {
 }
 
 describe("C1b .env loading", () => {
-	it("loads .env when present and prints which settings file it loaded without values", async () => {
+	it("loads .env from the repo root when present and prints which settings file it loaded without values", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const envPath = writeEnvFile(
-			cwd,
+			repo,
 			[
 				"TURN_URLS=turn:turn.file.example.test:3478",
 				"TURN_USERNAME=file-turn-user",
@@ -339,6 +371,7 @@ describe("C1b .env loading", () => {
 		const host = await startHostProcess({
 			args: ["--turn"],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv(),
 		});
 		try {
@@ -361,6 +394,7 @@ describe("C1b .env loading", () => {
 	});
 
 	it("loads the file given by --env-file when present", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const envDir = tempDir();
 		const envPath = writeEnvFile(
@@ -375,6 +409,7 @@ describe("C1b .env loading", () => {
 		const host = await startHostProcess({
 			args: ["--turn", "--env-file", envPath],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv(),
 		});
 		try {
@@ -389,9 +424,58 @@ describe("C1b .env loading", () => {
 		expect(lines[0]).toContain(envPath);
 	});
 
-	it("skips the settings file when it is absent and starts with TURN off", async () => {
+	it("loads .env from the directory given by --env-file", async () => {
+		const repo = tempRepoRoot();
+		writeEnvFile(
+			repo,
+			[
+				"TURN_URLS=turn:turn.repo.example.test:3478",
+				"TURN_USERNAME=repo-user",
+				"TURN_CREDENTIAL=repo-pass",
+				"",
+			].join("\n"),
+		);
 		const cwd = tempDir();
-		const host = await startHostProcess({ cwd, env: cleanEnv() });
+		const envDir = tempDir();
+		const envPath = writeEnvFile(
+			envDir,
+			[
+				"TURN_URLS=turn:turn.dirfile.example.test:3478",
+				"TURN_USERNAME=dirfile-user",
+				"TURN_CREDENTIAL=dirfile-pass",
+				"",
+			].join("\n"),
+		);
+		const host = await startHostProcess({
+			// `--` stops Node's own --env-file option from intercepting the flag.
+			args: ["--turn", "--", "--env-file", envDir],
+			cwd,
+			repoRoot: repo,
+			env: cleanEnv(),
+		});
+		try {
+			const { commsWelcome } = await joinAndReadClientMessages(host);
+			const turns = turnServersOf(commsWelcome.iceServers ?? []);
+			expect(urlsOf(turns)).toEqual([
+				"turn:turn.dirfile.example.test:3478",
+			]);
+			expect(turns[0]?.username).toBe("dirfile-user");
+		} finally {
+			await host.stop();
+		}
+		const lines = settingsLines(host.output());
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain(envPath);
+	});
+
+	it("skips the settings file when it is absent and starts with TURN off", async () => {
+		const repo = tempRepoRoot();
+		const cwd = tempDir();
+		const host = await startHostProcess({
+			cwd,
+			repoRoot: repo,
+			env: cleanEnv(),
+		});
 		try {
 			const { commsWelcome } = await joinAndReadClientMessages(host);
 			const servers = commsWelcome.iceServers ?? [];
@@ -411,10 +495,32 @@ describe("C1b .env loading", () => {
 		expect(output).toMatch(/^TURN: off$/m);
 	});
 
+	it("skips a missing --env-file path instead of loading the repo-root .env", async () => {
+		const repo = tempRepoRoot();
+		writeEnvFile(
+			repo,
+			[
+				"TURN_URLS=turn:turn.repo.example.test:3478",
+				"TURN_USERNAME=repo-user",
+				"TURN_CREDENTIAL=repo-pass",
+				"",
+			].join("\n"),
+		);
+		const missing = join(tempDir(), "missing.env");
+		const result = await runHostToExit(
+			["--port", "0", "--turn", "--", "--env-file", missing],
+			{ repoRoot: repo, env: cleanEnv() },
+		);
+		expect(result.code).not.toBe(0);
+		expect(result.output).toMatch(/TURN_KEY_ID/);
+		expect(result.output).not.toContain("turn:turn.repo.example.test");
+	});
+
 	it("lets shell variables win over values in the settings file", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		writeEnvFile(
-			cwd,
+			repo,
 			[
 				"TURN_URLS=turn:turn.file.example.test:3478",
 				"TURN_USERNAME=file-turn-user",
@@ -425,6 +531,7 @@ describe("C1b .env loading", () => {
 		const host = await startHostProcess({
 			args: ["--turn"],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv({
 				TURN_URLS: "turn:turn.shell.example.test:3478",
 				TURN_USERNAME: "shell-turn-user",
@@ -454,11 +561,12 @@ describe("C1b .env loading", () => {
 
 describe("C1b TURN opt-in", () => {
 	it("gives clients STUN only when TURN keys are in .env but --turn is not passed", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const keyId = "cf-file-key-id";
 		const apiToken = "cf-file-api-token-secret";
 		writeEnvFile(
-			cwd,
+			repo,
 			[
 				`TURN_KEY_ID=${keyId}`,
 				`TURN_KEY_API_TOKEN=${apiToken}`,
@@ -468,6 +576,7 @@ describe("C1b TURN opt-in", () => {
 		const preload = cloudflareMockPreload({ keyId, apiToken });
 		const host = await startHostProcess({
 			cwd,
+			repoRoot: repo,
 			nodeArgs: ["--import", preload],
 			env: cleanEnv(),
 		});
@@ -496,9 +605,9 @@ describe("C1b TURN opt-in", () => {
 	});
 
 	it("exits with a message naming the variables to add when --turn has no settings", async () => {
-		const cwd = tempDir();
+		const repo = tempRepoRoot();
 		const result = await runHostToExit(["--port", "0", "--turn"], {
-			cwd,
+			repoRoot: repo,
 			env: cleanEnv(),
 		});
 		expect(result.code).not.toBe(0);
@@ -510,10 +619,12 @@ describe("C1b TURN opt-in", () => {
 	});
 
 	it("gives clients TURN servers with --turn and static settings, printing TURN: own server without values", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const host = await startHostProcess({
 			args: ["--turn"],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv({
 				TURN_URLS: "turn:turn.example.test:3478?transport=udp",
 				TURN_USERNAME: "turn-user-value",
@@ -539,6 +650,7 @@ describe("C1b TURN opt-in", () => {
 	});
 
 	it("treats --turn-url, --turn-user and --turn-pass as --turn", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const host = await startHostProcess({
 			args: [
@@ -550,6 +662,7 @@ describe("C1b TURN opt-in", () => {
 				"flag-turn-pass-value",
 			],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv(),
 		});
 		try {
@@ -568,6 +681,7 @@ describe("C1b TURN opt-in", () => {
 	});
 
 	it("gives clients minted TURN servers with --turn and a Cloudflare key, without exposing the key or token", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		const keyId = "cf-cli-key-id";
 		const apiToken = "cf-cli-api-token-secret";
@@ -575,6 +689,7 @@ describe("C1b TURN opt-in", () => {
 		const host = await startHostProcess({
 			args: ["--turn"],
 			cwd,
+			repoRoot: repo,
 			nodeArgs: ["--import", preload],
 			env: cleanEnv({
 				TURN_KEY_ID: keyId,
@@ -603,9 +718,10 @@ describe("C1b TURN opt-in", () => {
 	});
 
 	it("keeps TURN off with --tunnel when --turn is not passed, even with TURN settings present", async () => {
+		const repo = tempRepoRoot();
 		const cwd = tempDir();
 		writeEnvFile(
-			cwd,
+			repo,
 			[
 				"TURN_URLS=turn:turn.tunnel.example.test:3478",
 				"TURN_USERNAME=tunnel-turn-user",
@@ -622,6 +738,7 @@ describe("C1b TURN opt-in", () => {
 				fakeTunnel,
 			],
 			cwd,
+			repoRoot: repo,
 			env: cleanEnv(),
 		});
 		try {
