@@ -24,9 +24,9 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
   - White outline = hover/selectable target; thicker white outline + check mark = selected.
   - Raised hand = gold hand icon over tile (hand symbol can switch to rock, paper, scissors, thumbs up or thumbs down).
   - Dead = dark shroud over token and desaturated tile; a dead player starts with no token and can vote once, and a white vote token appears on the shroud once that vote has been counted.
-  - Dimmed tile = player is in a room or storyteller visit (not the town square); private conversations do not dim tiles.
+  - Dimmed tile = player is in a room (not the town square); private conversations and storyteller chats do not dim tiles.
   - Offline = marked on tile; cleared only when the storyteller presses "Clear empty seats" (after 5 minutes offline), never automatically.
-- **Hover actions:** hovering a tile never shows chat or whisper icons. `Enter` shows a chat bubble and an envelope on every other player's tile: click the bubble to request a private conversation, or the envelope to open a whisper.
+- **Hover actions:** hovering a tile never shows chat or whisper icons. `Enter` shows a chat bubble and an envelope on every other player's tile, never on the player's own tile (for storytellers: both icons on every player's seat): click the bubble to request a private conversation, or the envelope to open a whisper.
 - **Center:** script emblem, living/total player count (Drifters counted separately), vote count, expected team breakdown (standard reference counts for non-Drifters, never adjusted for setup modifiers, hidden outside 5–15), and phase display with start time. During a vote, the center holds only the two clock hands.
 - **Top-left:** one fixed tile per storyteller.
 - **Left edge:** Voice tab (requests with countdowns, conversations, rooms) and Text tab; in V2 a Regulars tab is added. The list of who is at the table is not here; it lives in the Users overlay.

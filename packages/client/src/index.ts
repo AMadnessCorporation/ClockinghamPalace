@@ -365,6 +365,7 @@ let expandedReminderSeat: number | null = null;
 let reminderPopupSeat: number | null = null;
 let selectedReminderId: string | null = null;
 let seatMenuSeat: number | null = null;
+let storytellerMenuName: string | null = null;
 let alignmentPickerSeat: number | null = null;
 let unseatConfirmSeat: number | null = null;
 let undoAction: {
@@ -818,6 +819,7 @@ function startJoined(
 	reminderPopupSeat = null;
 	selectedReminderId = null;
 	seatMenuSeat = null;
+	storytellerMenuName = null;
 	alignmentPickerSeat = null;
 	unseatConfirmSeat = null;
 	undoAction = null;
@@ -1388,10 +1390,21 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	if (!inConversation && myRoom === "square") {
 		const square = el("div", "square-card");
 		square.dataset.testid = "square-card";
-		square.append(
-			el("strong", undefined, "You're in the town square"),
-			el("span", undefined, "Everyone in the square hears you"),
-		);
+		if ((state.phase ?? "day") === "night") {
+			square.append(
+				el("strong", undefined, "Night"),
+				el(
+					"span",
+					undefined,
+					"Everyone in the town square still hears you. Cameras are off.",
+				),
+			);
+		} else {
+			square.append(
+				el("strong", undefined, "You're in the town square"),
+				el("span", undefined, "Everyone in the square hears you"),
+			);
+		}
 		panel.append(square);
 	}
 
@@ -2204,6 +2217,24 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			act("seat.empty", { seatNumber });
 		}),
 	);
+	return menu;
+}
+
+function storytellerMenuElement(name: string): HTMLElement {
+	const menu = el("div", "seat-menu");
+	menu.dataset.testid = "storyteller-menu";
+	menu.setAttribute("role", "menu");
+	const request = el("button", "seat-menu-item", "Request private chat");
+	request.type = "button";
+	request.dataset.testid = "menu-request-chat";
+	request.setAttribute("role", "menuitem");
+	request.addEventListener("click", (event) => {
+		event.stopPropagation();
+		sendChat("request", { toName: name });
+		storytellerMenuName = null;
+		renderJoinedView();
+	});
+	menu.append(request);
 	return menu;
 }
 
@@ -3779,6 +3810,25 @@ function renderRecallIndicator(): HTMLElement {
 	return indicator;
 }
 
+function positionPopupMenu(menu: HTMLElement, anchor: HTMLElement): void {
+	const rect = anchor.getBoundingClientRect();
+	const width = menu.offsetWidth;
+	const height = menu.offsetHeight;
+	const left = Math.max(
+		8,
+		Math.min(
+			window.innerWidth - width - 8,
+			rect.left + rect.width / 2 - width / 2,
+		),
+	);
+	let top = rect.bottom + 6;
+	if (top + height > window.innerHeight - 8) {
+		top = Math.max(8, rect.top - height - 6);
+	}
+	menu.style.left = `${left}px`;
+	menu.style.top = `${top}px`;
+}
+
 function renderJoinedView(): void {
 	if (!current) return;
 	const state = current.state;
@@ -3946,6 +3996,7 @@ function renderJoinedView(): void {
 		(p) => p.role === "storyteller",
 	);
 	const stRow = el("div", "storyteller-row");
+	const storytellerTiles = new Map<string, HTMLElement>();
 	for (const st of storytellers) {
 		const stTile = el("div", "storyteller-tile");
 		const square = el("div", "storyteller-square", initials(st.name));
@@ -3959,6 +4010,17 @@ function renderJoinedView(): void {
 		) {
 			stTile.append(relayedBadge());
 		}
+		if (me.role === "player") {
+			stTile.classList.add("clickable");
+			stTile.addEventListener("click", (event) => {
+				event.stopPropagation();
+				seatMenuSeat = null;
+				storytellerMenuName =
+					storytellerMenuName === st.name ? null : st.name;
+				renderJoinedView();
+			});
+		}
+		storytellerTiles.set(st.name, stTile);
 		stRow.append(stTile);
 	}
 	board.append(stRow);
@@ -4017,12 +4079,14 @@ function renderJoinedView(): void {
 				tile.type = "button";
 				tile.setAttribute("aria-label", `Edit tokens for seat ${seatNumber}`);
 				tile.addEventListener("click", () => {
+					storytellerMenuName = null;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 			} else if (me.role === "player" && occupant.name !== me.name) {
 				tile.addEventListener("click", () => {
+					storytellerMenuName = null;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
@@ -4071,19 +4135,7 @@ function renderJoinedView(): void {
 			) {
 				tile.append(relayedBadge());
 			}
-			if (chatIconsOpen && me.role !== "spectator") {
-				const showBubble = me.role === "storyteller" ? true : !isMine;
-				let adjacent = false;
-				if (
-					me.role === "player" &&
-					me.seatNumber !== null &&
-					occupant.seatNumber !== null
-				) {
-					const diff = Math.abs(me.seatNumber - occupant.seatNumber);
-					adjacent = diff === 1 || diff === state.seatCount - 1;
-				}
-				const showEnvelope =
-					me.role === "storyteller" ? true : adjacent;
+			if (chatIconsOpen && me.role !== "spectator" && !isMine) {
 				const addIcon = (
 					testid: string,
 					label: string,
@@ -4107,34 +4159,30 @@ function renderJoinedView(): void {
 					});
 					tile.append(icon);
 				};
-				if (showBubble) {
-					addIcon(
-						"chat-bubble",
-						"Chat",
-						"chat-bubble",
-						() => {
-							sendChat("request", { toName: occupant.name });
-							chatIconsOpen = false;
-							renderJoinedView();
-						},
-					);
-				}
-				if (showEnvelope) {
-					addIcon(
-						"whisper-envelope",
-						"Whisper",
-						"whisper-envelope",
-						() => {
-							chatIconsOpen = false;
-							whisperComposer = { name: occupant.name };
-							if (isPhoneViewport()) {
-								sheetOpen = true;
-								voiceTab = "text";
-							}
-							renderJoinedView();
-						},
-					);
-				}
+				addIcon(
+					"chat-bubble",
+					"Chat",
+					"chat-bubble",
+					() => {
+						sendChat("request", { toName: occupant.name });
+						chatIconsOpen = false;
+						renderJoinedView();
+					},
+				);
+				addIcon(
+					"whisper-envelope",
+					"Whisper",
+					"whisper-envelope",
+					() => {
+						chatIconsOpen = false;
+						whisperComposer = { name: occupant.name };
+						if (isPhoneViewport()) {
+							sheetOpen = true;
+							voiceTab = "text";
+						}
+						renderJoinedView();
+					},
+				);
 			}
 			if (seatData?.awake === true || seatData?.cardWaiting === true) {
 				const eye = el("span", "awake-eye", "👁");
@@ -4200,6 +4248,7 @@ function renderJoinedView(): void {
 				appendStorytellerTokens(tile, seatNumber, seatData);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
+					storytellerMenuName = null;
 					seatMenuSeat =
 						seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
@@ -4383,22 +4432,15 @@ function renderJoinedView(): void {
 	) {
 		const menu = seatMenuElement(seatMenuSeat, gameStarted);
 		view.append(menu);
-		const rect = seatElements[seatMenuSeat - 1].getBoundingClientRect();
-		const width = menu.offsetWidth;
-		const height = menu.offsetHeight;
-		const left = Math.max(
-			8,
-			Math.min(
-				window.innerWidth - width - 8,
-				rect.left + rect.width / 2 - width / 2,
-			),
-		);
-		let top = rect.bottom + 6;
-		if (top + height > window.innerHeight - 8) {
-			top = Math.max(8, rect.top - height - 6);
+		positionPopupMenu(menu, seatElements[seatMenuSeat - 1]);
+	}
+	if (me.role === "player" && storytellerMenuName) {
+		const anchor = storytellerTiles.get(storytellerMenuName);
+		if (anchor) {
+			const menu = storytellerMenuElement(storytellerMenuName);
+			view.append(menu);
+			positionPopupMenu(menu, anchor);
 		}
-		menu.style.left = `${left}px`;
-		menu.style.top = `${top}px`;
 	}
 	boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
 	boardObserver.observe(board);
@@ -4535,6 +4577,10 @@ function closeOpenPopup(): boolean {
 	}
 	if (seatMenuSeat !== null) {
 		seatMenuSeat = null;
+		closed = true;
+	}
+	if (storytellerMenuName !== null) {
+		storytellerMenuName = null;
 		closed = true;
 	}
 	if (editorState) {
