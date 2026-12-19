@@ -7,6 +7,11 @@
 		"Negative Vote"
 	],
 	"globalReminders": [],
+	"reminderEffects": {
+		"Negative Vote": {
+			"voteMultiplier": -1
+		}
+	},
 	"night": {
 		"first": 12,
 		"other": 8

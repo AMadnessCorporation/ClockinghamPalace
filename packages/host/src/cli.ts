@@ -1132,6 +1132,7 @@ type PackCharacter = {
 	ability: string;
 	reminders: string[];
 	globalReminders: string[];
+	reminderEffects?: Record<string, Record<string, unknown>>;
 	flags?: string[];
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
@@ -1155,6 +1156,7 @@ function packCharacters(): PackCharacter[] {
 				ability?: unknown;
 				reminders?: unknown;
 				globalReminders?: unknown;
+				reminderEffects?: unknown;
 				flags?: unknown;
 				setupModifier?: unknown;
 				bagDisabled?: unknown;
@@ -1181,6 +1183,16 @@ function packCharacters(): PackCharacter[] {
 							(item): item is string => typeof item === "string",
 						)
 					: [],
+				...(typeof raw.reminderEffects === "object" &&
+				raw.reminderEffects !== null &&
+				!Array.isArray(raw.reminderEffects)
+					? {
+							reminderEffects: raw.reminderEffects as Record<
+								string,
+								Record<string, unknown>
+							>,
+						}
+					: {}),
 				...(Array.isArray(raw.flags)
 					? {
 							flags: raw.flags.filter(

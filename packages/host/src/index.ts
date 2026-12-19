@@ -17,6 +17,8 @@ import {
 	type Alignment,
 	type CharacterToken,
 	type CharacterType,
+	type DayHighestView,
+	type DayNominationView,
 	type FullTableState,
 	type NightCardState,
 	type NominationRequestState,
@@ -309,7 +311,8 @@ type SeatError = {
 		| "INVALID_VOTE"
 		| "INVALID_SPEED"
 		| "INVALID_VICTORY"
-		| "UNKNOWN_PACK";
+		| "UNKNOWN_PACK"
+		| "GHOST_VOTE_USED";
 	message: string;
 };
 
@@ -400,7 +403,11 @@ export type CommandType =
 	| "nomination.mark"
 	| "victory.show"
 	| "victory.hide"
-	| "game.new";
+	| "game.new"
+	| "nomination.threshold"
+	| "nomination.eligibility"
+	| "nomination.correct"
+	| "ghost-votes";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -460,6 +467,10 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "victory.show", role: "storyteller" },
 	{ type: "victory.hide", role: "storyteller" },
 	{ type: "game.new", role: "storyteller" },
+	{ type: "nomination.threshold", role: "storyteller" },
+	{ type: "nomination.eligibility", role: "storyteller" },
+	{ type: "nomination.correct", role: "storyteller" },
+	{ type: "ghost-votes", role: "storyteller" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -515,7 +526,8 @@ export type CommandResult =
 				| "INVALID_VOTE"
 				| "INVALID_SPEED"
 				| "INVALID_VICTORY"
-				| "UNKNOWN_PACK";
+				| "UNKNOWN_PACK"
+				| "GHOST_VOTE_USED";
 			message: string;
 	  };
 
@@ -603,6 +615,10 @@ const storytellerActionTypes = new Set([
 	"nomination.pause",
 	"nomination.restart",
 	"nomination.mark",
+	"nomination.threshold",
+	"nomination.eligibility",
+	"nomination.correct",
+	"ghost-votes",
 ]);
 
 function describeStorytellerAction(
@@ -719,6 +735,20 @@ function describeStorytellerAction(
 	}
 	if (type === "nomination.mark") {
 		return `${actorName} marked the nominee`;
+	}
+	if (type === "nomination.threshold") {
+		return `${actorName} changed the threshold to ${String(payload.threshold)}`;
+	}
+	if (type === "nomination.eligibility") {
+		return payload.eligible === true
+			? `${actorName} let seat ${String(payload.seatNumber)} vote`
+			: `${actorName} stopped seat ${String(payload.seatNumber)} voting`;
+	}
+	if (type === "nomination.correct") {
+		return `${actorName} corrected the count to ${String(payload.count)}`;
+	}
+	if (type === "ghost-votes") {
+		return `${actorName} changed ghost votes`;
 	}
 	return `${actorName} acted`;
 }
@@ -898,6 +928,7 @@ export function createTable(options: TableOptions = {}): Table {
 	const grimoireAccess: "ask" | "yes" | "no" = "ask";
 	let actualShrouds = new Map<number, boolean>();
 	let publishedShrouds = new Map<number, boolean>();
+	let ghostVoteUsed = new Map<number, true>();
 	let seatAlignments = new Map<number, Alignment>();
 	let distributed = false;
 	let seatingLocked = false;
@@ -909,6 +940,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let nightCards: NightCardState[] = [];
 	let nomination: NominationState | null = null;
 	let nominationRequests: NominationRequestState[] = [];
+	let dayNominations: DayNominationView[] = [];
+	let dayHighest: DayHighestView | null = null;
 	let votingSpeed = 1;
 	let voteInterval = 1;
 	let voteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -970,6 +1003,7 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextGameStarted = false;
 		let nextActualShrouds = new Map<number, boolean>();
 		let nextPublishedShrouds = new Map<number, boolean>();
+		let nextGhostVoteUsed = new Map<number, true>();
 		let nextAlignments = new Map<number, Alignment>();
 		let nextDistributed = false;
 		let nextSeatingLocked = false;
@@ -980,6 +1014,8 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextNightNumber = 0;
 		let nextNomination: NominationState | null = null;
 		let nextNominationRequests: NominationRequestState[] = [];
+		let nextDayNominations: DayNominationView[] = [];
+		let nextDayHighest: DayHighestView | null = null;
 		let nextVotingSpeed = 1;
 		let nextVoteInterval = 1;
 		let nextVoteEpoch = 0;
@@ -1096,6 +1132,7 @@ export function createTable(options: TableOptions = {}): Table {
 			swapMap(nextSeatReminders);
 			swapMap(nextActualShrouds);
 			swapMap(nextPublishedShrouds);
+			swapMap(nextGhostVoteUsed);
 			swapMap(nextAlignments);
 			swapMap(nextAcknowledgements);
 			swapMap(nextNotices);
@@ -1139,6 +1176,7 @@ export function createTable(options: TableOptions = {}): Table {
 			nextSeatReminders = permuteMap(nextSeatReminders);
 			nextActualShrouds = permuteMap(nextActualShrouds);
 			nextPublishedShrouds = permuteMap(nextPublishedShrouds);
+			nextGhostVoteUsed = permuteMap(nextGhostVoteUsed);
 			nextAlignments = permuteMap(nextAlignments);
 			nextAcknowledgements = permuteMap(nextAcknowledgements);
 			nextNotices = permuteMap(nextNotices);
@@ -1409,6 +1447,8 @@ export function createTable(options: TableOptions = {}): Table {
 					}
 					nextNomination = null;
 					nextNominationRequests = [];
+					nextDayNominations = [];
+					nextDayHighest = null;
 					nextPhase = "night";
 					nextGameStarted = true;
 				} else if (event.payload.phase === "day") {
@@ -1565,7 +1605,7 @@ export function createTable(options: TableOptions = {}): Table {
 			} else if (event.type === "nomination.open") {
 				staleNomination = false;
 				const existing = nextNomination as NominationState | null;
-				if (!existing?.locked) {
+				if (!existing?.locked || existing.complete === true) {
 					const nominatorSeat = Number(event.payload.nominatorSeat);
 					const nomineeSeat = Number(event.payload.nomineeSeat);
 					const livingSeated = participants.filter(
@@ -1638,6 +1678,55 @@ export function createTable(options: TableOptions = {}): Table {
 						};
 					}
 				}
+			} else if (!staleNomination && event.type === "nomination.threshold") {
+				const current = nextNomination as NominationState | null;
+				const threshold = Number(event.payload.threshold);
+				if (
+					current &&
+					Number.isInteger(threshold) &&
+					threshold > 0
+				) {
+					nextNomination = { ...current, majority: threshold };
+				}
+			} else if (!staleNomination && event.type === "nomination.eligibility") {
+				const current = nextNomination as NominationState | null;
+				if (current) {
+					const seatNumber = Number(event.payload.seatNumber);
+					const eligible = event.payload.eligible === true;
+					const ineligible = new Set(current.ineligibleSeats ?? []);
+					if (eligible) ineligible.delete(seatNumber);
+					else ineligible.add(seatNumber);
+					const ineligibleSeats = [...ineligible].sort(
+						(a, b) => a - b,
+					);
+					const next: NominationState = { ...current };
+					if (ineligibleSeats.length > 0) {
+						next.ineligibleSeats = ineligibleSeats;
+					} else {
+						delete next.ineligibleSeats;
+					}
+					if (
+						!eligible &&
+						next.votes?.[seatNumber] &&
+						!next.votes[seatNumber].counted
+					) {
+						next.votes = {
+							...next.votes,
+							[seatNumber]: { raised: false, counted: false },
+						};
+					}
+					nextNomination = next;
+				}
+			} else if (!staleNomination && event.type === "nomination.correct") {
+				const current = nextNomination as NominationState | null;
+				const count = Number(event.payload.count);
+				if (
+					current?.locked &&
+					Number.isInteger(count) &&
+					count >= 0
+				) {
+					nextNomination = { ...current, yesCount: count };
+				}
 			} else if (!staleNomination && event.type === "nomination.start") {
 				const current = nextNomination as NominationState | null;
 				if (current) {
@@ -1657,6 +1746,9 @@ export function createTable(options: TableOptions = {}): Table {
 						paused: false,
 						complete: false,
 						yesCount: 0,
+						...(current.ineligibleSeats
+							? { ineligibleSeats: [...current.ineligibleSeats] }
+							: {}),
 					};
 					nextVoteInterval = nextVotingSpeed;
 					nextVoteEpoch += 1;
@@ -1689,8 +1781,9 @@ export function createTable(options: TableOptions = {}): Table {
 					const seatNumber = Number(event.payload.seatNumber);
 					const vote = current.votes[seatNumber];
 					if (vote && !vote.counted) {
-						const raised =
-							typeof event.payload.raised === "boolean"
+						const raised = current.ineligibleSeats?.includes(seatNumber)
+							? false
+							: typeof event.payload.raised === "boolean"
 								? event.payload.raised
 								: vote.raised;
 						const fallbackYesCount =
@@ -1708,6 +1801,9 @@ export function createTable(options: TableOptions = {}): Table {
 						const countedVote: VoteSeatState = raised
 							? { raised: true, counted: true, count }
 							: { raised: false, counted: true };
+						if (raised && nextActualShrouds.has(seatNumber)) {
+							nextGhostVoteUsed.set(seatNumber, true);
+						}
 						const complete = seatNumber === current.nomineeSeat;
 						nextNomination = {
 							...current,
@@ -1753,7 +1849,35 @@ export function createTable(options: TableOptions = {}): Table {
 			} else if (!staleNomination && event.type === "nomination.mark") {
 				const current = nextNomination as NominationState | null;
 				if (current?.complete) {
-					nextNomination = { ...current, marked: true };
+					const entries: DayNominationView[] = [
+						...nextDayNominations.map((entry) => ({ ...entry })),
+						{
+							nominatorSeat: current.nominatorSeat,
+							nomineeSeat: current.nomineeSeat,
+							votes: current.yesCount ?? 0,
+							marked: false,
+						},
+					];
+					const max = Math.max(...entries.map((entry) => entry.votes));
+					const top = entries
+						.map((entry, index) => (entry.votes === max ? index : -1))
+						.filter((index) => index >= 0);
+					const uniqueIndex = top.length === 1 ? top[0] : -1;
+					nextDayNominations = entries.map((entry, index) => ({
+						...entry,
+						marked: index === uniqueIndex,
+					}));
+					nextDayHighest = {
+						count: max,
+						nomineeSeat:
+							uniqueIndex === -1
+								? null
+								: entries[uniqueIndex].nomineeSeat,
+					};
+					nextNomination = {
+						...current,
+						marked: uniqueIndex === entries.length - 1,
+					};
 				}
 			} else if (!staleNomination && event.type === "nomination.close") {
 				nextNomination = null;
@@ -1783,6 +1907,21 @@ export function createTable(options: TableOptions = {}): Table {
 						},
 					];
 				}
+			} else if (event.type === "ghost-votes") {
+				const action = event.payload.action;
+				if (action === "return") {
+					const seatNumber = Number(event.payload.seatNumber);
+					nextGhostVoteUsed.delete(seatNumber);
+				} else if (action === "return-all") {
+					nextGhostVoteUsed.clear();
+				} else if (action === "move") {
+					const seatNumber = Number(event.payload.seatNumber);
+					const targetSeat = Number(event.payload.targetSeat);
+					if (nextGhostVoteUsed.has(seatNumber)) {
+						nextGhostVoteUsed.delete(seatNumber);
+						nextGhostVoteUsed.set(targetSeat, true);
+					}
+				}
 			} else if (event.type === "seat.unseat") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -1806,6 +1945,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextSeatReminders.delete(seatNumber);
 				nextActualShrouds.delete(seatNumber);
 				nextPublishedShrouds.delete(seatNumber);
+				nextGhostVoteUsed.delete(seatNumber);
 				nextAlignments.delete(seatNumber);
 				nextAcknowledgements.delete(seatNumber);
 				nextNotices.delete(seatNumber);
@@ -2032,6 +2172,7 @@ export function createTable(options: TableOptions = {}): Table {
 		gameStarted = nextGameStarted;
 		actualShrouds = nextActualShrouds;
 		publishedShrouds = nextPublishedShrouds;
+		ghostVoteUsed = nextGhostVoteUsed;
 		seatAlignments = nextAlignments;
 		distributed = nextDistributed;
 		seatingLocked = nextSeatingLocked;
@@ -2043,6 +2184,8 @@ export function createTable(options: TableOptions = {}): Table {
 		nightCards = nextNightCards;
 		nomination = nextNomination;
 		nominationRequests = nextNominationRequests;
+		dayNominations = nextDayNominations;
+		dayHighest = nextDayHighest;
 		votingSpeed = nextVotingSpeed;
 		voteInterval = nextVoteInterval;
 		voteEpoch = nextVoteEpoch;
@@ -2121,8 +2264,15 @@ export function createTable(options: TableOptions = {}): Table {
 			const vote = nomination.votes[seatNumber];
 			if (!vote) return;
 			const raised = vote.raised;
-			const nextYesCount =
-				(nomination.yesCount ?? 0) + (raised ? 1 : 0);
+			let multiplier: number | null = null;
+			for (const reminder of seatReminders.get(seatNumber) ?? []) {
+				const value = reminder.effects?.voteMultiplier;
+				if (typeof value === "number" && Number.isFinite(value)) {
+					multiplier = (multiplier ?? 0) + value;
+				}
+			}
+			const contribution = raised ? (multiplier ?? 1) : 0;
+			const nextYesCount = (nomination.yesCount ?? 0) + contribution;
 			recordEvent(
 				"nomination.sweep",
 				{
@@ -2517,6 +2667,26 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => CommandResult;
 		"game.new": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.threshold": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.eligibility": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"nomination.correct": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
+		"ghost-votes": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -3622,7 +3792,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.open": (participant, payload, clientMessageId) => {
-			if (nomination?.locked) {
+			if (nomination?.locked && nomination.complete !== true) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4137,6 +4307,23 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Choose whether your hand is raised.",
 				};
 			}
+			if (nomination.ineligibleSeats?.includes(seatNumber)) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot vote in this nomination.",
+				};
+			}
+			if (
+				payload.raised === true &&
+				ghostVoteUsed.has(seatNumber)
+			) {
+				return {
+					ok: false,
+					code: "GHOST_VOTE_USED",
+					message: "Your ghost vote has been used.",
+				};
+			}
 			const vote = nomination.votes[seatNumber];
 			if (!vote) {
 				return {
@@ -4291,6 +4478,13 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "The vote has not started.",
 				};
 			}
+			if (nomination.marked === true) {
+				return {
+					ok: false,
+					code: "VOTE_LOCKED",
+					message: "The vote is over.",
+				};
+			}
 			recordEvent(
 				"nomination.restart",
 				withClientMessageId(
@@ -4324,6 +4518,13 @@ export function createTable(options: TableOptions = {}): Table {
 					ok: false,
 					code: "VOTE_NOT_COMPLETE",
 					message: "The sweep has not reached the nominee.",
+				};
+			}
+			if (nomination.marked === true) {
+				return {
+					ok: false,
+					code: "VOTE_LOCKED",
+					message: "The vote is over.",
 				};
 			}
 			recordEvent(
@@ -4410,6 +4611,195 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			rebuildFromLog();
 			saveRecord();
+			return { ok: true };
+		},
+		"nomination.threshold": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			const threshold = payload.threshold;
+			if (
+				typeof threshold !== "number" ||
+				!Number.isInteger(threshold) ||
+				threshold < 1
+			) {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Threshold must be a whole number.",
+				};
+			}
+			recordEvent(
+				"nomination.threshold",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						threshold,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.eligibility": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			const seatNumber = payload.seatNumber;
+			if (!validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			if (typeof payload.eligible !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_NOMINATION",
+					message: "Choose whether that seat may vote.",
+				};
+			}
+			recordEvent(
+				"nomination.eligibility",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						eligible: payload.eligible,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"nomination.correct": (participant, payload, clientMessageId) => {
+			if (!nomination) {
+				return {
+					ok: false,
+					code: "NO_NOMINATION",
+					message: "There is no open nomination.",
+				};
+			}
+			if (!nomination.locked || !nomination.votes) {
+				return {
+					ok: false,
+					code: "VOTE_NOT_STARTED",
+					message: "The vote has not started.",
+				};
+			}
+			const count = payload.count;
+			if (
+				typeof count !== "number" ||
+				!Number.isInteger(count) ||
+				count < 0
+			) {
+				return {
+					ok: false,
+					code: "INVALID_VOTE",
+					message: "Count must be zero or more.",
+				};
+			}
+			recordEvent(
+				"nomination.correct",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						count,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"ghost-votes": (participant, payload, clientMessageId) => {
+			const action = payload.action;
+			if (
+				action !== "return" &&
+				action !== "return-all" &&
+				action !== "move"
+			) {
+				return {
+					ok: false,
+					code: "INVALID_VOTE",
+					message: "Choose a ghost vote action.",
+				};
+			}
+			if (action === "return-all") {
+				recordEvent(
+					"ghost-votes",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							action,
+						},
+						clientMessageId,
+					),
+					["all"],
+				);
+				return { ok: true };
+			}
+			const seatNumber = payload.seatNumber;
+			if (!validSeat(seatNumber)) {
+				return {
+					ok: false,
+					code: "INVALID_SEAT",
+					message: "That seat does not exist.",
+				};
+			}
+			if (action === "move") {
+				const targetSeat = payload.targetSeat;
+				if (!validSeat(targetSeat)) {
+					return {
+						ok: false,
+						code: "INVALID_SEAT",
+						message: "That seat does not exist.",
+					};
+				}
+				recordEvent(
+					"ghost-votes",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							action,
+							seatNumber,
+							targetSeat,
+						},
+						clientMessageId,
+					),
+					["all"],
+				);
+				return { ok: true };
+			}
+			recordEvent(
+				"ghost-votes",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						action,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
 			return { ok: true };
 		},
 		undo: (participant, payload, clientMessageId) => {
@@ -5241,6 +5631,34 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "nomination.threshold":
+					result = commandHandlers["nomination.threshold"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.eligibility":
+					result = commandHandlers["nomination.eligibility"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "nomination.correct":
+					result = commandHandlers["nomination.correct"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "ghost-votes":
+					result = commandHandlers["ghost-votes"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -5331,6 +5749,7 @@ export function createTable(options: TableOptions = {}): Table {
 				locked,
 				grimoireAccess,
 				seatShrouds,
+				ghostVoteUsed,
 				seatAlignments,
 				setup: { bag, bluffs },
 				distributed,
@@ -5344,6 +5763,8 @@ export function createTable(options: TableOptions = {}): Table {
 				votingSpeed,
 				...(nomination ? { nomination } : {}),
 				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
+				...(dayNominations.length > 0 ? { dayNominations } : {}),
+				...(dayHighest ? { dayHighest } : {}),
 				...(timer ? { timer: projectTimer(timer, Date.now()) } : {}),
 				...(pointing
 					? { pointing: projectPointing(pointing, Date.now()) }

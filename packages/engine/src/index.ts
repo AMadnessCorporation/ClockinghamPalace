@@ -110,7 +110,20 @@ export type NominationState = {
 	complete?: boolean;
 	marked?: boolean;
 	yesCount?: number;
+	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatState>;
+};
+
+export type DayNominationView = {
+	nominatorSeat: number | null;
+	nomineeSeat: number;
+	votes: number;
+	marked: boolean;
+};
+
+export type DayHighestView = {
+	count: number;
+	nomineeSeat: number | null;
 };
 
 export type NominationRequestState = {
@@ -252,6 +265,7 @@ export type FullTableState = {
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
 	seatShrouds?: Map<number, SeatShroudState>;
+	ghostVoteUsed?: Map<number, true>;
 	seatAlignments?: Map<number, Alignment>;
 	setup?: SetupState;
 	distributed?: boolean;
@@ -268,6 +282,8 @@ export type FullTableState = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	dayNominations?: DayNominationView[];
+	dayHighest?: DayHighestView;
 };
 
 export type ProjectedParticipant = {
@@ -284,6 +300,7 @@ export type ProjectedSeat = {
 	acknowledged?: true;
 	reminders?: SeatReminder[];
 	shrouded?: boolean;
+	ghostVoteUsed?: true;
 	alignment?: Alignment;
 	awake?: true;
 	wokenBy?: string;
@@ -319,6 +336,8 @@ export type ProjectedTableView = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	dayNominations?: DayNominationView[];
+	dayHighest?: DayHighestView;
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -382,6 +401,9 @@ export function projectTableView(
 		if (viewer.role !== "storyteller") {
 			const seat: ProjectedSeat = { seatNumber };
 			if (shroud?.published === true) seat.shrouded = true;
+			if (state.ghostVoteUsed?.has(seatNumber) === true) {
+				seat.ghostVoteUsed = true;
+			}
 			if (
 				distributed &&
 				viewer.role === "player" &&
@@ -423,6 +445,9 @@ export function projectTableView(
 			seat.reminders = reminders.map(cloneReminder);
 		}
 		if (shroud?.shrouded === true) seat.shrouded = true;
+		if (state.ghostVoteUsed?.has(seatNumber) === true) {
+			seat.ghostVoteUsed = true;
+		}
 		const alignment = state.seatAlignments?.get(seatNumber);
 		if (alignment) seat.alignment = alignment;
 		const waker = state.awakeSeats?.get(seatNumber);
@@ -483,6 +508,14 @@ export function projectTableView(
 				}
 			: {}),
 	};
+	if (state.dayNominations && state.dayNominations.length > 0) {
+		view.dayNominations = state.dayNominations.map((entry) => ({
+			...entry,
+		}));
+	}
+	if (state.dayHighest) {
+		view.dayHighest = { ...state.dayHighest };
+	}
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;
 	}
@@ -494,6 +527,9 @@ export function projectTableView(
 				votes[Number(key)] = { ...vote };
 			}
 			nomination.votes = votes;
+		}
+		if (state.nomination.ineligibleSeats) {
+			nomination.ineligibleSeats = [...state.nomination.ineligibleSeats];
 		}
 		view.nomination = nomination;
 	}
