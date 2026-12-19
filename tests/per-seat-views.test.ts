@@ -26,7 +26,7 @@ const ALTRUIST: CharacterToken = {
 	type: "innocent",
 };
 
-describe("M0.5 per-seat views: engine projection", () => {
+describe("M1a.3 per-seat views: engine projection", () => {
 	const baseState: FullTableState = {
 		tableId: "tbl-1",
 		gameId: "game-1",
@@ -51,9 +51,8 @@ describe("M0.5 per-seat views: engine projection", () => {
 		),
 	};
 
-	it("sends each of 5 seated players only their own character and never leaks others or seatIds", () => {
+	it("sends each of 5 seated players no token data yet and never leaks seatIds", () => {
 		for (let seatNumber = 1; seatNumber <= 5; seatNumber += 1) {
-			const own = FIVE_CHARACTERS[seatNumber - 1];
 			const view = projectTableView(baseState, {
 				role: "player",
 				seatId: `p${seatNumber}-secret-id`,
@@ -62,21 +61,14 @@ describe("M0.5 per-seat views: engine projection", () => {
 
 			expect(view.seats).toHaveLength(5);
 			for (const seat of view.seats) {
-				if (seat.seatNumber === seatNumber) {
-					expect(seat.character).toEqual(own);
-				} else {
-					expect(seat.character).toBeUndefined();
-				}
-				expect(seat.shownCharacter).toBeUndefined();
+				expect(Object.hasOwn(seat, "character")).toBe(false);
+				expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 			}
 
 			const serialized = JSON.stringify(view);
-			expect(serialized).toContain(own.id);
-			expect(serialized).toContain(own.name);
-			for (const other of FIVE_CHARACTERS) {
-				if (other.id === own.id) continue;
-				expect(serialized).not.toContain(other.id);
-				expect(serialized).not.toContain(other.name);
+			for (const token of FIVE_CHARACTERS) {
+				expect(serialized).not.toContain(token.id);
+				expect(serialized).not.toContain(token.name);
 			}
 			for (const participant of baseState.participants) {
 				expect(serialized).not.toContain(participant.seatId);
@@ -105,7 +97,7 @@ describe("M0.5 per-seat views: engine projection", () => {
 		}
 	});
 
-	it("shows a disguised player only their shownToken while storyteller sees both official and shown", () => {
+	it("sends no tokens to a player on a disguised seat while storyteller sees both official and shown", () => {
 		const disguisedState: FullTableState = {
 			...baseState,
 			seatTokens: new Map([
@@ -119,10 +111,11 @@ describe("M0.5 per-seat views: engine projection", () => {
 			seatId: "p1-secret-id",
 			seatNumber: 1,
 		});
-		expect(seat1View.seats[0].character).toEqual(ALTRUIST);
+		expect(seat1View.seats[0].character).toBeUndefined();
 		expect(seat1View.seats[0].shownCharacter).toBeUndefined();
 		const serialized = JSON.stringify(seat1View);
-		expect(serialized).toContain(ALTRUIST.name);
+		expect(serialized).not.toContain(ALTRUIST.name);
+		expect(serialized).not.toContain(ALTRUIST.id);
 		expect(serialized).not.toContain(ALCOHOLIC.id);
 		expect(serialized).not.toContain(ALCOHOLIC.name);
 		expect(serialized).not.toContain(FIVE_CHARACTERS[1].name);
@@ -161,8 +154,8 @@ describe("M0.5 per-seat views: engine projection", () => {
 	});
 });
 
-describe("M0.5 per-seat views: host table projection and permissions", () => {
-	it("restricts character assignment to storytellers and projects per-viewer state via viewFor", () => {
+describe("M1a.3 per-seat views: host table projection and permissions", () => {
+	it("restricts character assignment to storytellers and sends players no token data in viewFor", () => {
 		const table = createTable({ name: "Thornfield", seatCount: 5 });
 		const st = table.join({
 			name: "Rae",
@@ -210,15 +203,16 @@ describe("M0.5 per-seat views: host table projection and permissions", () => {
 			).toMatchObject({ ok: true });
 		}
 
-		// Each player's viewFor returns ONLY their own character
+		// Each player's viewFor returns no token data before distribution
 		for (let i = 0; i < 5; i += 1) {
 			const view = table.viewFor(playerSessions[i].token);
 			expect(view).not.toBeNull();
 			const serialized = JSON.stringify(view);
-			expect(view?.seats[i].character).toEqual(FIVE_CHARACTERS[i]);
+			for (const seat of view?.seats ?? []) {
+				expect(seat.character).toBeUndefined();
+				expect(seat.shownCharacter).toBeUndefined();
+			}
 			for (let j = 0; j < 5; j += 1) {
-				if (i === j) continue;
-				expect(view?.seats[j].character).toBeUndefined();
 				expect(serialized).not.toContain(FIVE_CHARACTERS[j].id);
 				expect(serialized).not.toContain(FIVE_CHARACTERS[j].name);
 			}
@@ -272,7 +266,13 @@ describe("M0.5 per-seat views: host table projection and permissions", () => {
 		expect(junoView?.seats.every((s) => s.character === undefined)).toBe(true);
 
 		const bramView = table.viewFor(p4.token);
-		expect(bramView?.seats[2].character).toEqual(FIVE_CHARACTERS[3]);
+		expect(bramView?.seats[2].character).toBeUndefined();
+		expect(JSON.stringify(bramView)).not.toContain(FIVE_CHARACTERS[3].name);
 		expect(JSON.stringify(bramView)).not.toContain(FIVE_CHARACTERS[2].name);
+
+		// The storyteller still sees the surviving token shifted to seat 3.
+		const stView = table.viewFor(st.token);
+		expect(stView?.seats[2].character).toEqual(FIVE_CHARACTERS[3]);
+		expect(JSON.stringify(stView)).not.toContain(FIVE_CHARACTERS[2].name);
 	});
 });

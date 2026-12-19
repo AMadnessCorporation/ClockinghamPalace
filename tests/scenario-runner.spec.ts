@@ -266,19 +266,17 @@ test.describe("M0.6 scenario runner and table view", () => {
 					expect(text).toContain(seat.character.name);
 				}
 
-				// Each seat pane sees ONLY its own character and none of the other 4
+				// Each seat pane sees no character tokens yet
 				for (const seat of scenario.seats) {
 					if (!seat.character) {
 						throw new Error(`Seat ${seat.seatNumber} missing character`);
 					}
 					const rendered = snapshot.playerViews[seat.seatNumber];
-					expect(rendered[seat.seatNumber - 1]).toContain(seat.character.name);
 					const combined = rendered.join("\n");
 					for (const other of scenario.seats) {
-						if (other.seatNumber === seat.seatNumber || !other.character) {
-							continue;
-						}
+						if (!other.character) continue;
 						expect(combined).not.toContain(other.character.name);
+						expect(combined).not.toContain(other.character.id);
 					}
 				}
 
@@ -298,13 +296,14 @@ test.describe("M0.6 scenario runner and table view", () => {
 
 				for (const frames of playerSockets) {
 					const wire = frames.join("\n");
-					const matchingSeats = scenario.seats.filter(
-						(s) =>
-							s.character &&
-							(wire.includes(s.character.name) ||
-								wire.includes(s.character.id)),
-					);
-					expect(matchingSeats).toHaveLength(1);
+					for (const seat of scenario.seats) {
+						if (!seat.character) continue;
+						expect(wire).not.toContain(seat.character.name);
+						expect(wire).not.toContain(seat.character.id);
+					}
+					expect(wire).not.toContain('"character"');
+					expect(wire).not.toContain("officialToken");
+					expect(wire).not.toContain("shownCharacter");
 				}
 
 				// Deterministic API metadata
@@ -429,7 +428,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 			).toContainText("Laundry Attendant");
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText("Laundry Attendant");
+			).not.toContainText("Laundry Attendant");
 			await expect(prevBtn).toBeDisabled();
 			await expect(nextBtn).toBeEnabled();
 
@@ -440,10 +439,10 @@ test.describe("M0.6 scenario runner and table view", () => {
 			).toContainText("Alcoholic");
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText("Altruist");
-			expect(await p1Frame.getByTestId("table").innerText()).not.toContain(
-				"Alcoholic",
-			);
+			).not.toContainText("Altruist");
+			const p1Text = await p1Frame.getByTestId("table").innerText();
+			expect(p1Text).not.toContain("Alcoholic");
+			expect(p1Text).not.toContain("Altruist");
 			await expect(nextBtn).toBeDisabled();
 			await expect(prevBtn).toBeEnabled();
 
@@ -546,7 +545,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 			).toContainText("Laundry Attendant");
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText("Laundry Attendant");
+			).not.toContainText("Laundry Attendant");
 
 			// Edit the scenario file on disk without refreshing the browser
 			const updated: ScenarioFile = {
@@ -571,7 +570,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 			).toContainText("Altruist", { timeout: 10_000 });
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText("Altruist", { timeout: 10_000 });
+			).not.toContainText("Altruist", { timeout: 10_000 });
 		} finally {
 			await context.close();
 			await runner.stop();

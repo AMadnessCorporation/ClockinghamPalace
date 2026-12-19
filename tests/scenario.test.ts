@@ -143,7 +143,7 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		}
 	});
 
-	it("gives the storyteller all characters, each player only their own, and spectators none", () => {
+	it("gives the storyteller all characters, each player no tokens yet, and spectators none", () => {
 		const seeded = seedTableFromScenario({
 			...BASE_SCENARIO,
 			spectators: [{ name: "Sora" }],
@@ -168,14 +168,14 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 			expect(view).not.toBeNull();
 			if (!view) throw new Error("Missing player view");
 			for (const seat of view.seats) {
-				if (seat.seatNumber === player.seatNumber) {
-					const expected = BASE_SCENARIO.seats.find(
-						(s) => s.seatNumber === player.seatNumber,
-					);
-					expect(seat.character?.id).toBe(expected?.character?.id);
-				} else {
-					expect(seat.character).toBeUndefined();
-				}
+				expect(seat.character).toBeUndefined();
+				expect(seat.shownCharacter).toBeUndefined();
+			}
+			const serialized = JSON.stringify(view);
+			for (const seat of BASE_SCENARIO.seats) {
+				if (!seat.character) continue;
+				expect(serialized).not.toContain(seat.character.id);
+				expect(serialized).not.toContain(seat.character.name);
 			}
 		}
 
@@ -228,8 +228,13 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		expect(stSeat1?.shownCharacter?.id).toBe("altruist");
 
 		const p1Seat1 = step1.table.viewFor(seat1.token)?.seats[0];
-		expect(p1Seat1?.character?.id).toBe("altruist");
+		expect(p1Seat1?.character).toBeUndefined();
 		expect(p1Seat1?.shownCharacter).toBeUndefined();
+		const p1Serialized = JSON.stringify(step1.table.viewFor(seat1.token));
+		expect(p1Serialized).not.toContain("alcoholic");
+		expect(p1Serialized).not.toContain("Alcoholic");
+		expect(p1Serialized).not.toContain("altruist");
+		expect(p1Serialized).not.toContain("Altruist");
 
 		const reset = seedTableFromScenario(withSteps, 0);
 		expect(reset.table.viewFor(st.token)).toEqual(

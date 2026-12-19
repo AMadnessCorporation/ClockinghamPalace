@@ -302,8 +302,13 @@ test.describe("M1a.1 event log survives host restart", () => {
 			const playerSeat2 = playerBoard.seats.find(
 				(seat) => seat.seatNumber === 2,
 			);
-			expect(playerSeat2?.character?.id).toBe("altruist");
+			expect(playerSeat2?.character).toBeUndefined();
 			expect(playerSeat2?.shownCharacter).toBeUndefined();
+			const playerBoardWire = JSON.stringify(playerBoard);
+			expect(playerBoardWire).not.toContain("clairvoyant");
+			expect(playerBoardWire).not.toContain("altruist");
+			expect(playerBoardWire).not.toContain("Clairvoyant");
+			expect(playerBoardWire).not.toContain("Altruist");
 		} finally {
 			await host.stop();
 			rmSync(dataDir, { recursive: true, force: true });
