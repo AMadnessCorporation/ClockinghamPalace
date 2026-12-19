@@ -795,13 +795,22 @@ export function createComms(options: CommsOptions): CommsTransport {
 		updateCapture();
 	};
 
+	const hasTurnServer = (): boolean =>
+		iceServers.some((server) =>
+			(Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) =>
+				/^turns?:/i.test(url),
+			),
+		);
+
 	const scheduleRelayFallback = (peer: Peer): void => {
 		if (peer.relayTimer !== null || peer.relayed) return;
+		// With TURN, wait for failure or a slower backstop so TURN gets a chance.
+		const delay = hasTurnServer() ? 30_000 : RELAY_FALLBACK_TIMEOUT_MS;
 		peer.relayTimer = window.setTimeout(() => {
 			peer.relayTimer = null;
 			if (!isAlive(peer)) return;
 			if (peer.pc.connectionState !== "connected") markRelayed(peer);
-		}, RELAY_FALLBACK_TIMEOUT_MS);
+		}, delay);
 	};
 
 	const sendTunnelUpdate = (

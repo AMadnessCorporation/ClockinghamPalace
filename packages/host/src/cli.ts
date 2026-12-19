@@ -9,8 +9,10 @@ import type {
 } from "@clockingham/palace-engine";
 import {
 	buildIceServers,
+	createIceServerSource,
 	createSignalingHub,
 	type IceOptions,
+	iceOptionsFromEnv,
 } from "./comms.js";
 import {
 	createTable,
@@ -153,16 +155,18 @@ function failPairsFromArgs(): FailPair[] {
 }
 
 function iceOptionsFromArgs(): IceOptions {
-	const stunRaw = argValue("--stun") ?? process.env.STUN_URLS;
+	const fromEnv = iceOptionsFromEnv(process.env);
+	const stunRaw = argValue("--stun");
 	const stunUrls = stunRaw
 		?.split(",")
 		.map((url) => url.trim())
 		.filter(Boolean);
 	return {
-		stunUrls: stunUrls && stunUrls.length > 0 ? stunUrls : undefined,
+		...fromEnv,
+		stunUrls: stunUrls && stunUrls.length > 0 ? stunUrls : fromEnv.stunUrls,
 		turnUrl: argValue("--turn-url") ?? process.env.TURN_URL,
-		turnUsername: argValue("--turn-user") ?? process.env.TURN_USERNAME,
-		turnCredential: argValue("--turn-pass") ?? process.env.TURN_CREDENTIAL,
+		turnUsername: argValue("--turn-user") ?? fromEnv.turnUsername,
+		turnCredential: argValue("--turn-pass") ?? fromEnv.turnCredential,
 	};
 }
 
@@ -238,16 +242,18 @@ if (scenarioArg !== undefined) {
 	});
 }
 
-let iceServers: ReturnType<typeof buildIceServers>;
+let iceServerSource: ReturnType<typeof createIceServerSource>;
 try {
-	iceServers = buildIceServers(iceOptionsFromArgs());
+	const iceOptions = iceOptionsFromArgs();
+	buildIceServers(iceOptions);
+	iceServerSource = createIceServerSource(iceOptions);
 } catch (error) {
 	process.stderr.write(
 		`${error instanceof Error ? error.message : String(error)}\n`,
 	);
 	process.exit(1);
 }
-const signalingHub = createSignalingHub({ iceServers });
+const signalingHub = createSignalingHub({ iceServers: iceServerSource });
 
 type ConnectedPeerInfo = {
 	peerId: string;
