@@ -12,6 +12,7 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
 6. **Reconnecting and reclaiming:** claiming a seat stores the seat token in browser storage for that address, so refreshes return straight to the seat. On a new device or cleared browser, the player clicks their seat and chooses **This is me**; storyteller approval transfers the seat and invalidates the old token.
 7. **Late joiners:** after seating locks, newcomers join unseated as spectators. The storyteller can seat them as a Drifter or in place of a departed player.
 8. **Co-storytellers:** a storyteller can promote any participant (with confirmation), and co-storytellers can step down to a seat or spectator.
+9. **No friends system:** there is no friend list, friend requests or friend-only access; people join a table through its link.
 
 ## Board layout
 
@@ -25,11 +26,12 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
   - Dead = dark shroud over token and desaturated tile; a dead player starts with no token and can vote once, and a white vote token appears on the shroud once that vote has been counted.
   - Dimmed tile = player is in a private conversation, room or storyteller visit (not the town square).
   - Offline = marked on tile; cleared only when the storyteller presses "Clear empty seats" (after 5 minutes offline), never automatically.
-- **Hover actions:** hovering another player's token reveals icons to request a private chat or send a whisper.
+- **Hover actions:** hovering a tile never shows chat or whisper icons. `Enter` shows a chat bubble and an envelope on every other player's tile: click the bubble to request a private conversation, or the envelope to open a whisper.
 - **Center:** script emblem, living/total player count (Drifters counted separately), vote count, expected team breakdown (standard reference counts for non-Drifters, never adjusted for setup modifiers, hidden outside 5–15), and phase display with start time. During a vote, the center holds only the two clock hands.
 - **Top-left:** one fixed tile per storyteller.
-- **Left edge:** Voice tab (requests with countdowns, conversations, rooms), collapsed Players list (all storytellers, players and spectators), and Text tab.
-- **Right edge:** Character tab (short list + full sheet with jinxes and house-rule notes) and expandable Night order tab (First night / Other nights, showing true holders for storytellers and personal guesses for players).
+- **Left edge:** Voice tab (requests with countdowns, conversations, rooms) and Text tab; in V2 a Regulars tab is added. The list of who is at the table is not here; it lives in the Users overlay.
+- **Right edge:** one tab with a Characters / Night order toggle. Characters is the character reference from the seed pack grouped by type (Innocents, Strangers, Henchmen, Boss Monsters, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows First night / Other nights, with true holders for storytellers and personal guesses for players. On phones both become bottom-tab sheets.
+- **Users overlay:** opened with `U` or a button, covering the board: the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts; spectators are listed to storytellers only.
 - **Personal board:** each player can place private guessed character tokens, reminders and shrouds on any seat.
 
 ## Responsive layout and phones
@@ -43,26 +45,34 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
 
 ## Keyboard shortcuts
 
-Shortcuts match physical keys (layout-independent), fire on key down, are disabled while typing in the text box, and are rebindable and resettable in Settings.
+Shortcuts match physical keys (layout-independent), fire on key down, are disabled while typing in any text field, and are rebindable and resettable in Settings. These are the defaults; waiting chat requests take priority over the storyteller's `1` to `3`.
 
 | Key | Action |
 | --- | --- |
-| `Space` | raise/lower hand or vote; storyteller toggles execution mark during a nomination |
-| `Enter` | request private chat or open whisper box |
-| `Backspace` | leave current conversation or room |
-| `Tab` | move focus into or out of the text box |
-| `Esc` | close any popup or cancel grimoire reveal countdown |
-| `.` | toggle microphone |
+| `Space` | raise or lower hand; storyteller: mark the player during a vote |
+| `Enter` | open a chat or text message |
+| `1`, `2`, `3` | accept waiting chat request 1, 2 or 3 |
+| `Backspace` | leave a chat |
+| `T` | show the town square |
+| `N` | storyteller: toggle the night phase; player: show tonight's night info until the next dusk |
+| `C` | character reference |
+| `O` | night order |
+| `U` | users |
+| `Q` | settings |
+| `/` | list of shortcuts |
+| `Z` | storyteller: set the timer |
+| `R` | storyteller: recall everyone (gong) |
+| `G` | storyteller: reveal the grimoire (countdown; `G` again or `Esc` cancels) |
+| `W` | storyteller: victory reveal |
+| `V` | today's nominations only |
 | `D` | deafen |
-| `T` | toggle town square / personal token view |
-| `N` | storyteller: toggle night/day; player: reopen tonight's night cards until next dusk |
-| `R` | storyteller: recall everyone to the town square (gong) |
-| `Z` | storyteller: open/manage timer |
-| `G` | storyteller: start/cancel grimoire reveal countdown |
-| `Q` | open Settings |
-| `L` | leave game (with confirmation) |
-| `1`, `2`, `5` | storyteller: seats, script/background, characters |
-| `1`–`3` (in dialogs) | trigger dialog buttons |
+| Full stop | mute mic, or push to talk when that setting is on |
+| Comma | toggle camera (V2) |
+| `L` | leave the session, with confirmation |
+| `F11` | fullscreen |
+| `1` to `5` (storyteller, when no chat requests are waiting) | gather players (seats), select edition, read the rules, add a Regular or House Rule (V2), select characters |
+| `Tab` | move focus into or out of the text box |
+| `Esc` | close any popup |
 
 If a vote starts while a player's text box has focus, a prominent warning tells them `Space` is typing rather than voting.
 
@@ -71,7 +81,7 @@ If a vote starts while a player's text box has focus, a prominent warning tells 
 `Q` or the gear button opens Settings (dialog on desktop, full screen on phones), persisted per host address in the browser (or per account in V2):
 
 - **Profile:** display name, pronouns, avatar image (V1.1, resized square WebP, SVG rejected).
-- **Audio:** mic/speaker selection, mic test, push-to-talk (250 ms release delay), per-person volume (0–200%), mic gain, noise suppression/echo cancellation/auto gain toggles, stereo-to-mono mix, quiet town-square bleed in rooms, notification sounds.
+- **Audio:** mic/speaker selection, mic test, push-to-talk (250 ms release delay), per-person volume (0–200%), mic gain, noise suppression/echo cancellation/auto gain toggles, stereo-to-mono mix, hear the town square quietly while in a room (on by default at low volume), notification sounds.
 - **Key bindings:** rebind and reset all shortcuts; shortcut reference list.
 - **Display:** reduce motion (smaller whisper animations), text size, hand icon style (hand/rock/paper/scissors), touch swipe toggle, Reload button.
 - **Storyteller-only tabs:** **Table** (lock table, lock seating, spectator grimoire access Ask/Yes/No, code of conduct toggle, promote co-storytellers, unseat/kick, camera rules), **Game** (voting speed in 0.25 s steps, reveal and pointing countdown lengths), and **Scripts and packs** (V1.1).
