@@ -928,6 +928,81 @@ test.describe("M1d.2 vote sweep", () => {
 		}
 	});
 
+	test("storytellers adjust voting speed in 0.25 s steps and co-storytellers see it", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const quinn = await joinStorytellerPage(browser, host, {
+				name: "Quinn",
+			});
+			contexts.push(quinn.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+
+			await setVotingSpeed(host, rae.page, 1);
+			const panel = await openNomination(rae.page, 1, 2);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await expect(rae.page.getByTestId("vote-card")).toBeVisible();
+
+			await expect(rae.page.getByTestId("vote-speed")).toContainText("1");
+			await expect(quinn.page.getByTestId("vote-speed")).toContainText("1");
+			await expect(ines.page.getByTestId("vote-speed")).toHaveCount(0);
+
+			await rae.page.getByTestId("vote-speed-up").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.speed").length)
+				.toBe(1);
+			expect(
+				ackedCommands(rae.capture, "nomination.speed")[0]?.payload,
+			).toMatchObject({ seconds: 1.25 });
+			await expect(rae.page.getByTestId("vote-speed")).toContainText("1.25");
+			await expect(quinn.page.getByTestId("vote-speed")).toContainText(
+				"1.25",
+			);
+
+			await rae.page.getByTestId("vote-speed-up").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.speed").length)
+				.toBe(2);
+			expect(
+				ackedCommands(rae.capture, "nomination.speed")[1]?.payload,
+			).toMatchObject({ seconds: 1.5 });
+			await expect(quinn.page.getByTestId("vote-speed")).toContainText("1.5");
+
+			await quinn.page.getByTestId("vote-speed-down").click();
+			await expect
+				.poll(() => ackedCommands(quinn.capture, "nomination.speed").length)
+				.toBe(1);
+			expect(
+				ackedCommands(quinn.capture, "nomination.speed")[0]?.payload,
+			).toMatchObject({ seconds: 1.25 });
+			await expect(rae.page.getByTestId("vote-speed")).toContainText("1.25");
+
+			await rae.page.getByTestId("vote-close").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.close").length)
+				.toBe(1);
+			expect(rae.capture.errors).toEqual([]);
+			expect(quinn.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	async function prepareFrozenVoteScreen(
 		browser: Browser,
 		host: RunningHost,

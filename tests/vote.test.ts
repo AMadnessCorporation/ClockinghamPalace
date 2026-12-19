@@ -682,6 +682,147 @@ describe("M1d.2 vote sweep", () => {
 		});
 	});
 
+	it("keeps the sweep cadence when hands change during the count", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, teoToken, priyaToken } = setup({ dataDir });
+
+		expect(
+			cmd(table, stToken, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+
+		for (let index = 0; index < 4; index += 1) {
+			vi.advanceTimersByTime(50);
+			expect(
+				cmd(table, teoToken, "nomination.hand", {
+					raised: index % 2 === 0,
+				}),
+			).toMatchObject({ ok: true });
+		}
+		vi.advanceTimersByTime(50);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 3,
+			turnSeat: 4,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]?.counted).toBe(true);
+
+		for (const raised of [true, false, true]) {
+			vi.advanceTimersByTime(50);
+			expect(
+				cmd(table, priyaToken, "nomination.hand", { raised }),
+			).toMatchObject({ ok: true });
+		}
+		vi.advanceTimersByTime(99);
+		expect(nominationOf(table, stToken).votes?.[4]?.counted).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 4,
+			turnSeat: 5,
+		});
+		expect(nominationOf(table, stToken).votes?.[4]?.counted).toBe(true);
+	});
+
+	it("keeps a counted vote locked when a storyteller undoes a hand mark made before the sweep reached that seat", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken, teoToken } = setup({ dataDir });
+
+		expect(
+			cmd(table, stToken, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			cmd(table, stToken, "nomination.turn-hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		vi.advanceTimersByTime(250);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 3,
+			turnSeat: 4,
+			yesCount: 1,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+
+		const pendingLocked = table.pendingUndo(stToken);
+		if (!pendingLocked.ok || !pendingLocked.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pendingLocked.action.type).toBe("nomination.turn-hand");
+		expect(
+			cmd(table, stToken, "undo", { seq: pendingLocked.action.seq }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 3,
+			turnSeat: 4,
+			yesCount: 1,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+		expect(nominationOf(table, teoToken).votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+
+		// A waiting seat's hand mark can still be undone before the sweep reaches it.
+		expect(
+			cmd(table, stToken, "nomination.turn-hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[4]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
+		const pendingWaiting = table.pendingUndo(stToken);
+		if (!pendingWaiting.ok || !pendingWaiting.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pendingWaiting.action.type).toBe("nomination.turn-hand");
+		expect(
+			cmd(table, stToken, "undo", { seq: pendingWaiting.action.seq }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[4]).toEqual({
+			raised: false,
+			counted: false,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+		vi.advanceTimersByTime(250);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 4,
+			turnSeat: 5,
+			yesCount: 1,
+		});
+		expect(nominationOf(table, stToken).votes?.[4]).toEqual({
+			raised: false,
+			counted: true,
+		});
+		expect(nominationOf(table, inesToken).yesCount).toBe(1);
+	});
+
 	it("clears hands, marks and the running count at dusk and keeps no vote history into the next day", () => {
 		const dataDir = tempDataDir();
 		const {
