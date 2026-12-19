@@ -1,0 +1,9 @@
+{
+	"id": "spook",
+	"name": "Spook",
+	"team": "henchman",
+	"ability": "Each night, you see the Grimoire. You might register as good & as a Innocent or Stranger, even if dead.",
+	"reminders": [],
+	"globalReminders": [],
+	"officialIdHash": "57d4aa377250296d19d9f55f132db4bc2725c657672b0c3e54467839e6c05356"
+}

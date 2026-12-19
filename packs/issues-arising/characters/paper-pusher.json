@@ -1,0 +1,9 @@
+{
+	"id": "paper-pusher",
+	"name": "Paper Pusher",
+	"team": "drifter",
+	"ability": "If a player of your alignment is executed, you might be executed instead.",
+	"reminders": [],
+	"globalReminders": [],
+	"officialIdHash": "3eb21a1f99f3e85687d499ab6f383951cab7243113e129de917b9a2c647decb9"
+}

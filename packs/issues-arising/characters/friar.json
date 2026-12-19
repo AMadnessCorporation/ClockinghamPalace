@@ -1,0 +1,11 @@
+{
+	"id": "friar",
+	"name": "Friar",
+	"team": "innocent",
+	"ability": "Each night*, choose a player (not yourself): they are safe from the Boss Monster tonight.",
+	"reminders": [
+		"Safe"
+	],
+	"globalReminders": [],
+	"officialIdHash": "9b550d15e298bd082ff0378694e05688e79f6a710a600ec00b834e8b15d6f6e4"
+}

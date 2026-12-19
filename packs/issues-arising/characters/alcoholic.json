@@ -1,0 +1,11 @@
+{
+	"id": "alcoholic",
+	"name": "Alcoholic",
+	"team": "stranger",
+	"ability": "You do not know you are the Alcoholic. You think you are a Innocent character, but you are not.",
+	"reminders": [],
+	"globalReminders": [
+		"Is The Alcoholic"
+	],
+	"officialIdHash": "05b8b79eea5088487f0312ab244e3f542eb61d9545791b1a9992975767d6d227"
+}

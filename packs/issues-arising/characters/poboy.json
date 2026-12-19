@@ -1,0 +1,11 @@
+{
+	"id": "poboy",
+	"name": "Poboy",
+	"team": "drifter",
+	"ability": "Each night, choose a player (not yourself): their vote counts as 3 votes tomorrow.",
+	"reminders": [
+		"3 Votes"
+	],
+	"globalReminders": [],
+	"officialIdHash": "c576c6ee6eebf884515823f2202ede5799821db5cfae148d9fa3159445fcb2e4"
+}

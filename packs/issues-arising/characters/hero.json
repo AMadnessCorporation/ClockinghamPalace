@@ -1,0 +1,11 @@
+{
+	"id": "hero",
+	"name": "Hero",
+	"team": "innocent",
+	"ability": "Once per game, during the day, publicly choose a player: if they are the Boss Monster, they die.",
+	"reminders": [
+		"No Ability"
+	],
+	"globalReminders": [],
+	"officialIdHash": "6061913f881d4dca9a230e3e86a75a412cf26487501a9e6a25873dcfde6d5dcc"
+}

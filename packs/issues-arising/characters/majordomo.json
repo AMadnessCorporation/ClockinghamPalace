@@ -1,0 +1,11 @@
+{
+	"id": "majordomo",
+	"name": "Majordomo",
+	"team": "stranger",
+	"ability": "Each night, choose a player (not yourself): tomorrow, you may only vote if they are voting too.",
+	"reminders": [
+		"Master"
+	],
+	"globalReminders": [],
+	"officialIdHash": "accb7fc4d0144dcaa760e485a8100fc977f3404d3bfdc8e589384f66ca934330"
+}

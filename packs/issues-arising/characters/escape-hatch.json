@@ -1,0 +1,9 @@
+{
+	"id": "escape-hatch",
+	"name": "Escape Hatch",
+	"team": "drifter",
+	"ability": "You must use a vote token to vote. If a dead player gives you theirs, you learn their alignment. You are sober & healthy.",
+	"reminders": [],
+	"globalReminders": [],
+	"officialIdHash": "0d5afdf3c070bed1b01f73b8b9ee8b840ea7071feb38bce431b4d8dd6447dd78"
+}
