@@ -631,10 +631,15 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				);
 				playerContext = player.context;
 				const page = player.page;
-				await expect(page.getByTestId("right-panel")).toBeVisible();
-				await expect(
-					page.getByTestId("night-order-placeholder"),
-				).toBeVisible();
+				if (variant.name === "desktop") {
+					await expect(page.getByTestId("right-panel")).toBeVisible();
+					await expect(
+						page.getByTestId("night-order-placeholder"),
+					).toBeVisible();
+				} else {
+					await expect(page.getByTestId("right-panel")).toBeHidden();
+					await expect(page.getByTestId("bottom-tabs")).toBeVisible();
+				}
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`main-${variant.name}.png`, {
