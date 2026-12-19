@@ -89,10 +89,10 @@ function storedEvents(dataDir: string): StoredEvent[] {
 	}
 }
 
-function setup(options: { dataDir: string }) {
+function setup(options: { dataDir: string; seatCount?: number }) {
 	const table = createTable({
 		name: "Thornfield",
-		seatCount: 5,
+		seatCount: options.seatCount ?? 5,
 		dataDir: options.dataDir,
 	});
 	const join = (
@@ -338,6 +338,11 @@ describe("M1d.1 opening a nomination", () => {
 		}
 		expect(viewOf(table, stToken).nomination).toMatchObject(locked);
 
+		expect(openNomination(table, stToken, 4, 5, "locked-open")).toMatchObject({
+			ok: false,
+		});
+		expect(viewOf(table, stToken).nomination).toMatchObject(locked);
+
 		expect(
 			table.command(stToken, {
 				type: "nomination.close",
@@ -426,6 +431,117 @@ describe("M1d.1 opening a nomination", () => {
 			actorName: "Ines",
 			nomineeSeat: 3,
 		});
+	});
+
+	it("undoes the latest nomination action like any storyteller action", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken } = setup({ dataDir });
+
+		expect(openNomination(table, stToken, 1, 3)).toMatchObject({ ok: true });
+		const pendingOpen = table.pendingUndo(stToken);
+		if (!pendingOpen.ok || !pendingOpen.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pendingOpen.action.type).toBe("nomination.open");
+		expect(
+			table.command(stToken, {
+				type: "undo",
+				payload: { seq: pendingOpen.action.seq },
+				clientMessageId: "undo-open",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nomination).toBeUndefined();
+		expect(viewOf(table, inesToken).nomination).toBeUndefined();
+
+		expect(
+			openNomination(table, stToken, 2, 4, "reopen-after-undo"),
+		).toMatchObject({ ok: true });
+		expect(
+			table.command(stToken, {
+				type: "nomination.majority",
+				payload: { majority: 5 },
+				clientMessageId: "set-majority-to-undo",
+			}),
+		).toMatchObject({ ok: true });
+		const pendingMajority = table.pendingUndo(stToken);
+		if (!pendingMajority.ok || !pendingMajority.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pendingMajority.action.type).toBe("nomination.majority");
+		expect(
+			table.command(stToken, {
+				type: "undo",
+				payload: { seq: pendingMajority.action.seq },
+				clientMessageId: "undo-majority",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nomination).toMatchObject({
+			nominatorSeat: 2,
+			nomineeSeat: 4,
+			majority: 3,
+		});
+		table.close();
+	});
+
+	it("keeps the nomination and pending requests on the right seats when seats move or are removed", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken } = setup({
+			dataDir,
+			seatCount: 7,
+		});
+
+		expect(
+			table.command(inesToken, {
+				type: "nomination.request",
+				payload: { nomineeSeat: 4 },
+				clientMessageId: "remap-request",
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			table.command(stToken, {
+				type: "seat.reorder",
+				payload: { seatNumber: 4, direction: "down" },
+				clientMessageId: "remap-reorder-request",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nominationRequests).toEqual([
+			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 5 }),
+		]);
+
+		expect(openNomination(table, stToken, 1, 3)).toMatchObject({ ok: true });
+		expect(
+			table.command(stToken, {
+				type: "seat.reorder",
+				payload: { seatNumber: 1, direction: "down" },
+				clientMessageId: "remap-reorder-nominator",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nomination).toMatchObject({
+			nominatorSeat: 2,
+			nomineeSeat: 3,
+		});
+
+		expect(
+			table.command(stToken, {
+				type: "seat.remove",
+				payload: { seatNumber: 1 },
+				clientMessageId: "remap-remove-before",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nomination).toMatchObject({
+			nominatorSeat: 1,
+			nomineeSeat: 2,
+		});
+
+		expect(
+			table.command(stToken, {
+				type: "seat.remove",
+				payload: { seatNumber: 1 },
+				clientMessageId: "remap-remove-nominator",
+			}),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken).nomination).toBeUndefined();
+		table.close();
 	});
 
 	it("clears the nomination, its hands, its count and pending requests when the day ends at dusk", () => {
