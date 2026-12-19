@@ -12,6 +12,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { clickSeatTile } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -275,7 +276,10 @@ function addReminderButton(page: Page, seatNumber: number): Locator {
 }
 
 async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
-	await seatLocator(page, seatNumber).getByTestId("seat-tile").click();
+	await clickSeatTile(page, seatNumber);
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toBeVisible();
+	await menu.getByTestId("menu-change-character").click();
 	const editor = page.getByTestId("token-editor");
 	await expect(editor).toBeVisible();
 	await expect(editor).toHaveAttribute("data-seat", String(seatNumber));

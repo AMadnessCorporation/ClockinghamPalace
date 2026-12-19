@@ -33,6 +33,12 @@ const STORYTELLER_COMMANDS = [
 	"reminder.add",
 	"reminder.move",
 	"reminder.remove",
+	"phase.set",
+	"shroud.set",
+	"alignment.set",
+	"seat.unseat",
+	"seat.kick",
+	"seat.empty",
 	"undo",
 ] as const;
 
@@ -50,6 +56,12 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	},
 	"reminder.move": { reminderId: "r1", seatNumber: 1 },
 	"reminder.remove": { reminderId: "r1" },
+	"phase.set": { phase: "night" },
+	"shroud.set": { seatNumber: 1, shrouded: true },
+	"alignment.set": { seatNumber: 1, alignment: "evil" },
+	"seat.unseat": { seatNumber: 1 },
+	"seat.kick": { seatNumber: 1 },
+	"seat.empty": { seatNumber: 1 },
 	undo: { seq: 0 },
 };
 
