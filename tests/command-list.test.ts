@@ -56,6 +56,8 @@ const STORYTELLER_COMMANDS = [
 	"nomination.majority",
 	"nomination.start",
 	"nomination.close",
+	"timer.start",
+	"timer.cancel",
 	"undo",
 ] as const;
 
@@ -99,6 +101,8 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"nomination.majority": { majority: 4 },
 	"nomination.start": {},
 	"nomination.close": {},
+	"timer.start": { durationSeconds: 300 },
+	"timer.cancel": {},
 	undo: { seq: 0 },
 };
 
