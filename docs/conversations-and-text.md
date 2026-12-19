@@ -40,9 +40,9 @@ All text — public chat, neighbour whispers, storyteller messages, spectator ch
 
 Everyone uses the same collapsible text box with horizontally scrollable tabs, unread counters and incoming message highlights:
 
-- **Seated player:** `Table` (public event feed: joins, leaves, seat changes, phases, announcements), `Public`, one tab per adjacent neighbour, and one tab per storyteller they have messaged. Replies default to the last whisper received.
-- **Storyteller:** `Table`, `Public`, `Whispers` (unified stream of every neighbour whisper with sender, recipient, full text and timestamp), `Spectators`, and one tab per player thread.
-- **Spectator:** `Table`, `Public` (read-only), and `Spectators` (read/write).
+- **Seated player:** `Public`, one tab per adjacent neighbour, and one tab per storyteller they have messaged. Replies default to the last whisper received.
+- **Storyteller:** `Public`, `Whispers` (unified stream of every neighbour whisper with sender, recipient, full text and timestamp), `Spectators`, and one tab per player thread.
+- **Spectator:** `Public` (read-only), and `Spectators` (read/write).
 
 ### Privacy and fading rules
 
