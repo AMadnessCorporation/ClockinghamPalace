@@ -604,6 +604,43 @@ test.describe("M1e.2 grimoire reveal", () => {
 			expect(haltedRevealed).not.toContain(5);
 			await st.page.waitForTimeout(1500);
 			expect(await revealedSeatNumbers(st.page)).toEqual(haltedRevealed);
+			expect(await revealedSeatNumbers(ines.page)).toEqual(haltedRevealed);
+
+			// Every token is face down for everyone until its seat is revealed.
+			for (const page of [st.page, ines.page]) {
+				await expect(page.getByTestId("reveal-label")).toHaveCount(0);
+				await expect(page.getByTestId("token-official")).toHaveCount(0);
+				for (const seatNumber of [1, 2, 3, 4, 5]) {
+					const seat = seatLocator(page, seatNumber);
+					if (haltedRevealed.includes(seatNumber)) {
+						await expect(seat.getByTestId("token-face-down")).toHaveCount(
+							0,
+						);
+						continue;
+					}
+					const faceDown = seat.getByTestId("token-face-down");
+					await expect(faceDown).toBeVisible();
+					await expect(faceDown).not.toHaveAttribute(
+						"data-character-id",
+						/.+/,
+					);
+					await expect(faceDown).not.toContainText(
+						/Clairvoyant|Devil|Alcoholic|Aristocrat|Friar/,
+					);
+					await expect(seat.getByTestId("token-reveal")).toHaveCount(0);
+				}
+			}
+			const faceDownStyles = await st.page
+				.getByTestId("token-face-down")
+				.evaluateAll((elements) =>
+					elements.map((element) => {
+						const style = window.getComputedStyle(element);
+						return `${element.className}|${style.backgroundColor}|${style.borderColor}|${style.color}`;
+					}),
+				);
+			expect(faceDownStyles.length).toBeGreaterThan(0);
+			expect(new Set(faceDownStyles).size).toBe(1);
+			await expect(ines.page.getByTestId("reveal-peek")).toHaveCount(0);
 
 			const seat5 = seatLocator(st.page, 5);
 			const peek = seat5.getByTestId("reveal-peek");
@@ -669,6 +706,10 @@ test.describe("M1e.2 grimoire reveal", () => {
 					token.name,
 				);
 			}
+			for (const page of [st.page, ines.page]) {
+				await expect(page.getByTestId("reveal-label")).toHaveCount(0);
+				await expect(page.getByTestId("token-face-down")).toHaveCount(0);
+			}
 			assertFramesLeakSafe(ines.capture, mark, { expectReveal: true });
 			expect(st.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
@@ -720,6 +761,8 @@ test.describe("M1e.2 grimoire reveal", () => {
 				await expect(
 					page.locator('[data-testid="seat"][data-revealed="true"]'),
 				).toHaveCount(7);
+				await expect(page.getByTestId("reveal-label")).toHaveCount(0);
+				await expect(page.getByTestId("token-face-down")).toHaveCount(0);
 			}
 			const walkthroughTokens: SeatToken[] = [
 				{ seat: 1, id: "clairvoyant", name: "Clairvoyant" },
@@ -818,6 +861,9 @@ test.describe("M1e.2 grimoire reveal", () => {
 					"true",
 				);
 				await expect(panel).toContainText(/halted/i);
+				await expect(page.getByTestId("reveal-label")).toHaveCount(0);
+				await expect(page.getByTestId("token-official")).toHaveCount(0);
+				await expect(page.getByTestId("token-face-down")).toHaveCount(5);
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(
