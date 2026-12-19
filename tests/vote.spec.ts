@@ -1162,3 +1162,444 @@ test.describe("M1d.2 vote sweep", () => {
 		}
 	});
 });
+
+test.describe("M1d.3 ghost votes, multipliers and marking", () => {
+	test.beforeAll(() => {
+		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
+	});
+
+	async function joinApiPlayers(
+		host: RunningHost,
+		names: Array<[string, number]>,
+	): Promise<Record<number, string>> {
+		const tokens: Record<number, string> = {};
+		for (const [name, seatNumber] of names) {
+			const token = await apiJoin(host, { name, role: "player" });
+			await apiClaim(host, token, seatNumber);
+			tokens[seatNumber] = token;
+		}
+		return tokens;
+	}
+
+	async function sendHand(
+		host: RunningHost,
+		token: string,
+		raised = true,
+	): Promise<void> {
+		const client = await WsClient.connect(host, token);
+		try {
+			await client.command("nomination.hand", { raised });
+		} finally {
+			client.close();
+		}
+	}
+
+	async function storytellerCommand(
+		host: RunningHost,
+		page: Page,
+		command: string,
+		payload: Record<string, unknown> = {},
+	): Promise<void> {
+		const token = await pageToken(page, host.tableId);
+		const client = await WsClient.connect(host, token);
+		try {
+			await client.command(command, payload);
+		} finally {
+			client.close();
+		}
+	}
+
+	async function placeToken(
+		page: Page,
+		seatNumber: number,
+		characterId: string,
+	): Promise<void> {
+		const menu = await openSeatMenu(page, seatNumber);
+		await menu.getByTestId("menu-change-character").click();
+		const editor = page.getByTestId("token-editor");
+		await expect(editor).toBeVisible();
+		await editor.getByTestId("slot-official").click();
+		await editor
+			.locator(
+				`[data-testid="character-option"][data-character-id="${characterId}"]`,
+			)
+			.click();
+		await page.getByTestId("close-token-editor").click();
+		await expect(page.getByTestId("token-editor")).toBeHidden();
+	}
+
+	async function addReminderOption(
+		page: Page,
+		seatNumber: number,
+		text: string,
+	): Promise<void> {
+		await seatLocator(page, seatNumber).getByTestId("add-reminder").click();
+		const picker = page.getByTestId("reminder-picker");
+		await expect(picker).toBeVisible();
+		await picker
+			.locator(
+				`[data-testid="reminder-option"][data-reminder-text="${text}"]`,
+			)
+			.click();
+		await expect(picker).toBeHidden();
+	}
+
+	test("storyteller Space marks the nominee after the sweep, V shows today's nominations with the highest count and ties marking nobody, and dusk clears them", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const tokens = await joinApiPlayers(host, [
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host, {
+				name: "Rae",
+			});
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const inesToken = await pageToken(ines.page, host.tableId);
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const first = await openNomination(rae.page, 1, 2);
+			await first.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await Promise.all([
+				sendHand(host, tokens[3] ?? ""),
+				sendHand(host, tokens[4] ?? ""),
+				sendHand(host, tokens[5] ?? ""),
+			]);
+			await expect(rae.page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 10_000,
+			});
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.mark").length)
+				.toBe(1);
+			await expect(rae.page.getByTestId("vote-card")).toHaveAttribute(
+				"data-marked",
+				"true",
+			);
+
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("v");
+			const panel = rae.page.getByTestId("nominations-panel");
+			await expect(panel).toBeVisible();
+			const entries = panel.getByTestId("nominations-entry");
+			await expect(entries).toHaveCount(1);
+			await expect(entries.first()).toHaveAttribute(
+				"data-nominee-seat",
+				"2",
+			);
+			await expect(entries.first()).toHaveAttribute("data-votes", "3");
+			await expect(entries.first()).toHaveAttribute("data-marked", "true");
+			await expect(panel.getByTestId("nominations-highest")).toContainText(
+				"Priya",
+			);
+			await expect(panel.getByTestId("nominations-highest")).toContainText(
+				"3",
+			);
+			await ines.page.mouse.click(5, 5);
+			await ines.page.keyboard.press("v");
+			const playerPanel = ines.page.getByTestId("nominations-panel");
+			await expect(playerPanel).toBeVisible();
+			await expect(
+				playerPanel.getByTestId("nominations-entry"),
+			).toHaveCount(1);
+			await ines.page.keyboard.press("Escape");
+			await expect(playerPanel).toHaveCount(0);
+			await rae.page.keyboard.press("Escape");
+			await expect(panel).toHaveCount(0);
+
+			await rae.page.getByTestId("vote-close").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.close").length)
+				.toBe(1);
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+
+			const second = await openNomination(rae.page, 2, 4);
+			await second.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(2);
+			await Promise.all([
+				sendHand(host, inesToken),
+				sendHand(host, tokens[3] ?? ""),
+				sendHand(host, tokens[5] ?? ""),
+			]);
+			await expect(
+				seatLocator(rae.page, 4).getByTestId("seat-vote-x"),
+			).toBeVisible({ timeout: 10_000 });
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.mark").length)
+				.toBe(2);
+
+			await rae.page.keyboard.press("v");
+			await expect(panel).toBeVisible();
+			await expect(entries).toHaveCount(2);
+			for (let index = 0; index < 2; index += 1) {
+				await expect(entries.nth(index)).toHaveAttribute(
+					"data-marked",
+					"false",
+				);
+			}
+			const highest = panel.getByTestId("nominations-highest");
+			await expect(highest).toContainText(/tie/i);
+			await expect(highest).toContainText(/nobody marked/i);
+			await expect(highest).toContainText("3");
+			await rae.page.keyboard.press("Escape");
+			await expect(panel).toHaveCount(0);
+
+			await storytellerCommand(host, rae.page, "phase.set", {
+				phase: "night",
+			});
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("v");
+			await expect(panel).toBeVisible();
+			await expect(entries).toHaveCount(0);
+			await expect(panel.getByTestId("nominations-empty")).toBeVisible();
+			await rae.page.keyboard.press("Escape");
+			await ines.page.mouse.click(5, 5);
+			await ines.page.keyboard.press("v");
+			await expect(playerPanel).toBeVisible();
+			await expect(
+				playerPanel.getByTestId("nominations-entry"),
+			).toHaveCount(0);
+			await expect(
+				playerPanel.getByTestId("nominations-empty"),
+			).toBeVisible();
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a dead player's white ghost-vote token appears when counted, blocks another raise, and the storyteller ghost-votes panel returns one, moves and returns all", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const tokens = await joinApiPlayers(host, [
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host, {
+				name: "Rae",
+			});
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+
+			for (const seatNumber of [1, 2]) {
+				const menu = await openSeatMenu(rae.page, seatNumber);
+				await menu.getByTestId("menu-kill").click();
+			}
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("shroud"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 2).getByTestId("shroud"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+				await expect(
+					seatLocator(page, 2).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const first = await openNomination(rae.page, 3, 4);
+			await first.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await ines.page.mouse.click(5, 5);
+			await ines.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 2).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			await rae.page.getByTestId("vote-close").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.close").length)
+				.toBe(1);
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+
+			const second = await openNomination(rae.page, 3, 4);
+			await second.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(2);
+			await expect(ines.page.getByTestId("vote-hand-up")).toBeDisabled();
+			await expect(ines.page.getByTestId("vote-hand-down")).toBeDisabled();
+			await ines.page.keyboard.press("Space");
+			await ines.page.waitForTimeout(400);
+			expect(ackedCommands(ines.capture, "nomination.hand")).toHaveLength(1);
+
+			const openGhostVotes = async (seatNumber: number) => {
+				const menu = await openSeatMenu(rae.page, seatNumber);
+				await menu.getByTestId("menu-ghost-votes").click();
+				const panel = rae.page.getByTestId("ghost-votes-panel");
+				await expect(panel).toBeVisible();
+				return panel;
+			};
+
+			let ghostPanel = await openGhostVotes(1);
+			await ghostPanel.getByTestId("ghost-votes-return").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "ghost-votes").length)
+				.toBe(1);
+			expect(
+				ackedCommands(rae.capture, "ghost-votes")[0]?.payload,
+			).toMatchObject({ action: "return", seatNumber: 1 });
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			await expect(ines.page.getByTestId("vote-hand-up")).toBeEnabled();
+			await ines.page.mouse.click(5, 5);
+			await ines.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(2);
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("ghost-vote-token"),
+			).toBeVisible();
+			await rae.page.getByTestId("vote-close").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.close").length)
+				.toBe(2);
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+
+			ghostPanel = await openGhostVotes(1);
+			await ghostPanel.getByTestId("ghost-votes-move-seat").selectOption("2");
+			await ghostPanel.getByTestId("ghost-votes-move").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "ghost-votes").length)
+				.toBe(2);
+			expect(
+				ackedCommands(rae.capture, "ghost-votes")[1]?.payload,
+			).toMatchObject({ action: "move", seatNumber: 1, targetSeat: 2 });
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+				await expect(
+					seatLocator(page, 2).getByTestId("ghost-vote-token"),
+				).toBeVisible();
+			}
+
+			ghostPanel = await openGhostVotes(2);
+			await ghostPanel.getByTestId("ghost-votes-return-all").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "ghost-votes").length)
+				.toBe(3);
+			expect(
+				ackedCommands(rae.capture, "ghost-votes")[2]?.payload,
+			).toMatchObject({ action: "return-all" });
+			for (const page of [rae.page, ines.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+				await expect(
+					seatLocator(page, 2).getByTestId("ghost-vote-token"),
+				).toHaveCount(0);
+			}
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(tokens[2]).toBeTruthy();
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a 3 Votes and a Negative Vote reminder placed from the pack adjust the running count while placed", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const tokens = await joinApiPlayers(host, [
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host, {
+				name: "Rae",
+			});
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+
+			await placeToken(rae.page, 3, "poboy");
+			await placeToken(rae.page, 4, "bandit");
+			await addReminderOption(rae.page, 3, "3 Votes");
+			await addReminderOption(rae.page, 4, "Negative Vote");
+
+			await setVotingSpeed(host, rae.page, 0.5);
+			const panel = await openNomination(rae.page, 1, 2);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await Promise.all([
+				sendHand(host, tokens[3] ?? ""),
+				sendHand(host, tokens[4] ?? ""),
+			]);
+			await expect(
+				seatLocator(rae.page, 2).getByTestId("seat-vote-x"),
+			).toBeVisible({ timeout: 10_000 });
+			await expect(
+				seatLocator(rae.page, 3).getByTestId("seat-vote-count"),
+			).toHaveText("3");
+			await expect(
+				seatLocator(rae.page, 4).getByTestId("seat-vote-count"),
+			).toHaveText("2");
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+});
+
