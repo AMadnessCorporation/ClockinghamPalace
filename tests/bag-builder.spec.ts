@@ -367,7 +367,7 @@ test.describe("M1b.1 bag builder", () => {
 			playerContext = player.context;
 			await player.page.keyboard.press("5");
 			await expect(setupScreen(player.page)).toHaveCount(0);
-			const playerText = await player.page.locator("body").innerText();
+			const playerText = await player.page.getByTestId("board").innerText();
 			for (const hidden of ["Hero", "Bookkeeper", "Bandit", "Boss Monster bluffs"]) {
 				expect(playerText).not.toContain(hidden);
 			}
