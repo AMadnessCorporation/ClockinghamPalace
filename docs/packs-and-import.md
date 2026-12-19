@@ -64,6 +64,8 @@ my-pack/
 }
 ```
 
+Optional boolean flags: `setupModifier` marks a character that changes setup counts (the bag builder shows `!` and never adjusts the reference counts), and `bagDisabled` marks a character whose token never goes in the bag.
+
 Omitting `hooks` produces a **data-only character** that appears in the bag builder, grimoire and night order and is run manually by the storyteller. That covers the vast majority of characters; hooks are only for characters that alter software behavior.
 
 ## Reminders

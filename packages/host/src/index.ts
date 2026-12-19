@@ -170,7 +170,8 @@ type SeatError = {
 		| "INVALID_REMINDER"
 		| "INVALID_PHASE"
 		| "INVALID_SHROUD"
-		| "INVALID_ALIGNMENT";
+		| "INVALID_ALIGNMENT"
+		| "INVALID_SLOT";
 	message: string;
 };
 
@@ -213,6 +214,8 @@ export type CommandType =
 	| "seat.add"
 	| "seat.remove"
 	| "character.assign"
+	| "bag.add"
+	| "bluff.set"
 	| "reminder.add"
 	| "reminder.move"
 	| "reminder.remove"
@@ -234,6 +237,8 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.add", role: "storyteller" },
 	{ type: "seat.remove", role: "storyteller" },
 	{ type: "character.assign", role: "storyteller" },
+	{ type: "bag.add", role: "storyteller" },
+	{ type: "bluff.set", role: "storyteller" },
 	{ type: "reminder.add", role: "storyteller" },
 	{ type: "reminder.move", role: "storyteller" },
 	{ type: "reminder.remove", role: "storyteller" },
@@ -279,6 +284,7 @@ export type CommandResult =
 				| "INVALID_PHASE"
 				| "INVALID_SHROUD"
 				| "INVALID_ALIGNMENT"
+				| "INVALID_SLOT"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -329,6 +335,8 @@ const storytellerActionTypes = new Set([
 	"seat.add",
 	"seat.remove",
 	"character.assign",
+	"bag.add",
+	"bluff.set",
 	"reminder.add",
 	"reminder.move",
 	"reminder.remove",
@@ -353,6 +361,12 @@ function describeStorytellerAction(
 		return payload.officialToken
 			? `${actorName} assigned a character to seat ${String(payload.seatNumber)}`
 			: `${actorName} cleared seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "bag.add") {
+		return `${actorName} added a character to the bag`;
+	}
+	if (type === "bluff.set") {
+		return `${actorName} chose a Boss Monster bluff`;
 	}
 	if (type === "reminder.add") {
 		return `${actorName} added a reminder to seat ${String(payload.seatNumber)}`;
@@ -509,6 +523,8 @@ export function createTable(options: TableOptions = {}): Table {
 	let actualShrouds = new Map<number, boolean>();
 	let publishedShrouds = new Map<number, boolean>();
 	let seatAlignments = new Map<number, Alignment>();
+	let bag: CharacterToken[] = [];
+	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
 	const eventLog: StoredEvent[] = store.loadEvents(gameId);
@@ -551,6 +567,8 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextActualShrouds = new Map<number, boolean>();
 		let nextPublishedShrouds = new Map<number, boolean>();
 		let nextAlignments = new Map<number, Alignment>();
+		const nextBag: CharacterToken[] = [];
+		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
 		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
@@ -713,6 +731,30 @@ export function createTable(options: TableOptions = {}): Table {
 							: { officialToken },
 					);
 				}
+			} else if (event.type === "bag.add") {
+				const character = event.payload.character;
+				if (isCharacterToken(character)) {
+					nextBag.push({
+						id: character.id,
+						name: character.name,
+						type: character.type,
+					});
+				}
+			} else if (event.type === "bluff.set") {
+				const slot = Number(event.payload.slot);
+				if (Number.isInteger(slot) && slot >= 0 && slot <= 2) {
+					const character = event.payload.character;
+					nextBluffs[slot] =
+						character === null
+							? null
+							: isCharacterToken(character)
+								? {
+										id: character.id,
+										name: character.name,
+										type: character.type,
+									}
+								: null;
+				}
 			} else if (event.type === "reminder.add") {
 				const reminder = reminderFromPayload(event.payload.reminder);
 				const seatNumber = Number(event.payload.seatNumber);
@@ -816,6 +858,8 @@ export function createTable(options: TableOptions = {}): Table {
 		actualShrouds = nextActualShrouds;
 		publishedShrouds = nextPublishedShrouds;
 		seatAlignments = nextAlignments;
+		bag = nextBag;
+		bluffs = nextBluffs;
 		kickedUntil = nextKicked;
 	};
 	rebuildFromLog();
@@ -942,6 +986,16 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => AssignCharacterResult;
+		"bag.add": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"bluff.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		"reminder.add": (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -1161,6 +1215,76 @@ export function createTable(options: TableOptions = {}): Table {
 						seatNumber,
 						officialToken: official,
 						shownToken: shown ?? null,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"bag.add": (participant, payload, clientMessageId) => {
+			const character = payload.character;
+			if (!isCharacterToken(character)) {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			const token: CharacterToken = {
+				id: character.id,
+				name: character.name,
+				type: character.type,
+			};
+			recordEvent(
+				"bag.add",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						character: token,
+					},
+					clientMessageId,
+				),
+				["storyteller"],
+			);
+			return { ok: true };
+		},
+		"bluff.set": (participant, payload, clientMessageId) => {
+			const slot = payload.slot;
+			if (
+				typeof slot !== "number" ||
+				!Number.isInteger(slot) ||
+				slot < 0 ||
+				slot > 2
+			) {
+				return {
+					ok: false,
+					code: "INVALID_SLOT",
+					message: "Choose bluff slot 0, 1 or 2.",
+				};
+			}
+			const raw = payload.character;
+			let character: CharacterToken | null;
+			if (raw === null) {
+				character = null;
+			} else if (isCharacterToken(raw)) {
+				character = { id: raw.id, name: raw.name, type: raw.type };
+			} else {
+				return {
+					ok: false,
+					code: "INVALID_CHARACTER",
+					message: "That character token is not valid.",
+				};
+			}
+			recordEvent(
+				"bluff.set",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						slot,
+						character,
 					},
 					clientMessageId,
 				),
@@ -1733,6 +1857,20 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "bag.add":
+					result = commandHandlers["bag.add"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "bluff.set":
+					result = commandHandlers["bluff.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "reminder.add":
 					result = commandHandlers["reminder.add"](
 						auth.participant,
@@ -1885,6 +2023,7 @@ export function createTable(options: TableOptions = {}): Table {
 				gameStarted,
 				seatShrouds,
 				seatAlignments,
+				setup: { bag, bluffs },
 			};
 			return projectTableView(state, {
 				role: session.role,

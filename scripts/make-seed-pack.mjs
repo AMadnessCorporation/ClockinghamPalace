@@ -317,6 +317,9 @@ writeJson(join(outputDir, "pack.json"), {
 });
 
 for (const { entry, role } of mapped) {
+	const bagDisabled =
+		Array.isArray(role.special) &&
+		role.special.some((item) => item?.name === "bag-disabled");
 	writeJson(join(outputDir, "characters", `${entry.id}.json`), {
 		id: entry.id,
 		name: entry.name,
@@ -324,6 +327,8 @@ for (const { entry, role } of mapped) {
 		ability: swap(role.ability),
 		reminders: (role.reminders ?? []).map(swap),
 		globalReminders: (role.remindersGlobal ?? []).map(swap),
+		...(role.setup === true ? { setupModifier: true } : {}),
+		...(bagDisabled ? { bagDisabled: true } : {}),
 		officialIdHash: entry.officialHash,
 	});
 }

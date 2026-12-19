@@ -33,6 +33,13 @@ type CharacterToken = {
 	type: string;
 	reminders?: string[];
 	globalReminders?: string[];
+	setupModifier?: boolean;
+	bagDisabled?: boolean;
+};
+
+type SetupState = {
+	bag: CharacterToken[];
+	bluffs: Array<CharacterToken | null>;
 };
 
 type Reminder = {
@@ -63,6 +70,7 @@ type PublicTableState = {
 	gameStarted?: boolean;
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
+	setup?: SetupState;
 	joinUrl?: string;
 };
 
@@ -278,6 +286,7 @@ let pendingCommandId: string | null = null;
 let commandQueue: string[] = [];
 let commandCounter = 0;
 let packCharacters: CharacterToken[] = [];
+let setupStep: "characters" | "edition" | "rules" | null = null;
 let editorState: { seat: number; slot: "official" | "shown" } | null = null;
 let reminderPickerSeat: number | null = null;
 let expandedReminderSeat: number | null = null;
@@ -318,7 +327,8 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 		const body = (await res.json()) as { characters?: CharacterToken[] };
 		if (current?.role !== "storyteller") return;
 		packCharacters = Array.isArray(body.characters) ? body.characters : [];
-		if (editorState || reminderPickerSeat !== null) renderJoinedView();
+		if (editorState || reminderPickerSeat !== null || setupStep !== null)
+			renderJoinedView();
 	} catch {
 		// Pack is only needed for the storyteller picker.
 	}
@@ -613,6 +623,7 @@ function startJoined(
 	stopComms();
 	current = { state, token, name, role };
 	packCharacters = [];
+	setupStep = null;
 	editorState = null;
 	reminderPickerSeat = null;
 	expandedReminderSeat = null;
@@ -1665,6 +1676,301 @@ function renderTokenEditor(
 	return overlay;
 }
 
+const setupCharacterTypes = new Set(characterGroups.map(([type]) => type));
+
+const setupReferenceCounts: Record<number, Record<string, number>> = {
+	5: { innocent: 3, stranger: 0, henchman: 1, "boss-monster": 1 },
+	6: { innocent: 3, stranger: 1, henchman: 1, "boss-monster": 1 },
+	7: { innocent: 5, stranger: 0, henchman: 1, "boss-monster": 1 },
+	8: { innocent: 5, stranger: 1, henchman: 1, "boss-monster": 1 },
+	9: { innocent: 5, stranger: 2, henchman: 1, "boss-monster": 1 },
+	10: { innocent: 7, stranger: 0, henchman: 2, "boss-monster": 1 },
+	11: { innocent: 7, stranger: 1, henchman: 2, "boss-monster": 1 },
+	12: { innocent: 7, stranger: 2, henchman: 2, "boss-monster": 1 },
+	13: { innocent: 9, stranger: 0, henchman: 3, "boss-monster": 1 },
+	14: { innocent: 9, stranger: 1, henchman: 3, "boss-monster": 1 },
+	15: { innocent: 9, stranger: 2, henchman: 3, "boss-monster": 1 },
+};
+
+function referenceCountsFor(seatCount: number): Record<string, number> {
+	const clamped = Math.min(15, Math.max(5, seatCount));
+	return setupReferenceCounts[clamped] ?? setupReferenceCounts[12];
+}
+
+function allowedSetupCharacters(): CharacterToken[] {
+	return packCharacters.filter((character) =>
+		setupCharacterTypes.has(character.type),
+	);
+}
+
+function toCharacterToken(character: CharacterToken): CharacterToken {
+	return { id: character.id, name: character.name, type: character.type };
+}
+
+function renderSetupScreen(state: PublicTableState): HTMLElement {
+	const screen = el("main", "setup-screen");
+	screen.dataset.testid = "setup-screen";
+	screen.dataset.step = setupStep ?? "characters";
+
+	if (setupStep === "edition") {
+		const panel = el("section", "setup-step-panel");
+		panel.append(
+			el("h2", undefined, "Select edition"),
+			el(
+				"p",
+				"muted",
+				`The script for this table is ${state.scriptName}.`,
+			),
+		);
+		screen.append(panel);
+		return screen;
+	}
+
+	if (setupStep === "rules") {
+		const panel = el("section", "setup-step-panel");
+		panel.append(
+			el("h2", undefined, "Read the rules"),
+			el(
+				"p",
+				"muted",
+				"The storyteller runs the table and records what happens.",
+			),
+			el(
+				"p",
+				"muted",
+				"Bag counts are a reference for this many players and are never enforced.",
+			),
+			el(
+				"p",
+				"muted",
+				"Duplicates, off-script characters and extra tokens are always allowed.",
+			),
+		);
+		screen.append(panel);
+		return screen;
+	}
+
+	const allowed = allowedSetupCharacters();
+	const setup = state.setup ?? { bag: [], bluffs: [null, null, null] };
+	const layout = el("div", "setup-layout");
+
+	const scriptPanel = el("aside", "setup-script");
+	scriptPanel.append(el("h2", undefined, `Script: ${state.scriptName}`));
+	for (const [type, headingText] of characterGroups) {
+		const group = el("section", "setup-character-group");
+		group.dataset.testid = "setup-character-group";
+		group.dataset.type = type;
+		group.append(el("h3", "setup-group-heading", headingText));
+		for (const character of allowed.filter(
+			(candidate) => candidate.type === type,
+		)) {
+			const selectedCount = setup.bag.filter(
+				(token) => token.id === character.id,
+			).length;
+			const row = el(
+				"div",
+				`setup-character team-${character.type}${selectedCount > 0 ? " selected" : ""}`,
+			);
+			row.dataset.testid = "setup-character";
+			row.dataset.characterId = character.id;
+			row.dataset.type = character.type;
+			row.append(
+				el("span", "setup-team-dot"),
+				el("span", "setup-character-name", character.name),
+			);
+			if (character.setupModifier === true) {
+				const indicator = el("span", "setup-modifier-indicator", "!");
+				indicator.dataset.testid = "setup-modifier-indicator";
+				indicator.title = "Setup modifier";
+				row.append(indicator);
+			}
+			if (character.bagDisabled === true) {
+				row.append(el("span", "setup-never-bag", "never in the bag"));
+			}
+			if (selectedCount > 0) {
+				row.append(
+					el("span", "setup-selected-count", String(selectedCount)),
+				);
+			}
+			const add = el("button", "setup-character-add", "+");
+			add.type = "button";
+			add.dataset.testid = "setup-character-add";
+			add.dataset.characterId = character.id;
+			add.setAttribute("aria-label", `Add ${character.name} to the bag`);
+			add.addEventListener("click", () => {
+				sendCommand("bag.add", {
+					character: toCharacterToken(character),
+				});
+			});
+			row.append(add);
+			group.append(row);
+		}
+		scriptPanel.append(group);
+	}
+	layout.append(scriptPanel);
+
+	const main = el("section", "setup-main");
+	main.append(
+		el(
+			"h2",
+			undefined,
+			`Bag · ${setup.bag.length} ${setup.bag.length === 1 ? "token" : "tokens"} for ${state.seatCount} players`,
+		),
+	);
+	const bag = el("div", "setup-bag");
+	bag.dataset.testid = "setup-bag";
+	if (setup.bag.length === 0) {
+		bag.append(el("p", "muted", "No characters in the bag yet."));
+	}
+	for (const token of setup.bag) {
+		const chip = el(
+			"span",
+			`setup-bag-chip team-${token.type}`,
+		);
+		chip.append(
+			el("span", "setup-team-dot"),
+			document.createTextNode(token.name),
+		);
+		chip.dataset.testid = "setup-bag-chip";
+		chip.dataset.characterId = token.id;
+		bag.append(chip);
+	}
+	main.append(bag);
+
+	const offScript = el("div", "setup-offscript");
+	const nameInput = document.createElement("input");
+	nameInput.dataset.testid = "bag-offscript-name";
+	nameInput.setAttribute("aria-label", "Off-script character name");
+	nameInput.placeholder = "Off-script character";
+	const typeSelect = document.createElement("select");
+	typeSelect.dataset.testid = "bag-offscript-type";
+	typeSelect.setAttribute("aria-label", "Off-script character type");
+	for (const [type, label] of [
+		["innocent", "Innocent"],
+		["stranger", "Stranger"],
+		["henchman", "Henchman"],
+		["boss-monster", "Boss Monster"],
+		["drifter", "Drifter"],
+	]) {
+		const option = document.createElement("option");
+		option.value = type;
+		option.textContent = label;
+		typeSelect.append(option);
+	}
+	const addOffScript = el("button", "secondary", "Add off-script");
+	addOffScript.type = "button";
+	addOffScript.dataset.testid = "bag-offscript-add";
+	addOffScript.addEventListener("click", () => {
+		const name = nameInput.value.trim();
+		if (!name) return;
+		sendCommand("bag.add", {
+			character: {
+				id: slugify(name),
+				name,
+				type: typeSelect.value,
+			},
+		});
+	});
+	offScript.append(nameInput, typeSelect, addOffScript);
+	main.append(offScript);
+
+	const counts = el("div", "setup-counts");
+	counts.dataset.testid = "setup-counts";
+	counts.append(el("h3", undefined, "In the bag"));
+	const expectedCounts = referenceCountsFor(state.seatCount);
+	const countRow = el("div", "setup-counts-row");
+	for (const [type, label] of [
+		["innocent", "Innocents"],
+		["stranger", "Strangers"],
+		["henchman", "Henchmen"],
+		["boss-monster", "Boss Monsters"],
+	] as const) {
+		const selected = setup.bag.filter((token) => token.type === type).length;
+		const expected = expectedCounts[type] ?? 0;
+		const cell = el("div", `setup-count team-${type}`);
+		cell.dataset.testid = "setup-count";
+		cell.dataset.type = type;
+		cell.dataset.selected = String(selected);
+		cell.dataset.expected = String(expected);
+		const countLabel = el("span", "setup-count-label");
+		countLabel.append(
+			el("span", "setup-team-dot"),
+			document.createTextNode(label),
+		);
+		cell.append(
+			countLabel,
+			el(
+				"span",
+				selected > expected ? "setup-count-value over" : "setup-count-value",
+				`${selected} / ${expected}`,
+			),
+		);
+		countRow.append(cell);
+	}
+	counts.append(
+		countRow,
+		el("p", "muted", `Standard for ${state.seatCount} (reference only)`),
+	);
+	main.append(counts);
+	main.append(
+		el(
+			"p",
+			"muted",
+			"Duplicates and characters off the script are allowed.",
+		),
+	);
+
+	const bluffSection = el("section", "setup-bluffs");
+	bluffSection.append(el("h3", undefined, "Boss Monster bluffs"));
+	const bluffRow = el("div", "setup-bluff-row");
+	for (let slot = 0; slot < 3; slot += 1) {
+		const select = document.createElement("select");
+		select.dataset.testid = "bluff-select";
+		select.dataset.slot = String(slot);
+		select.setAttribute("aria-label", `Boss Monster bluff ${slot + 1}`);
+		const empty = document.createElement("option");
+		empty.value = "";
+		empty.textContent = "None";
+		select.append(empty);
+		for (const character of allowed) {
+			const option = document.createElement("option");
+			option.value = character.id;
+			option.textContent = character.name;
+			select.append(option);
+		}
+		const current = setup.bluffs[slot] ?? null;
+		if (current && !allowed.some((c) => c.id === current.id)) {
+			const option = document.createElement("option");
+			option.value = current.id;
+			option.textContent = current.name;
+			select.append(option);
+		}
+		select.value = current?.id ?? "";
+		select.addEventListener("change", () => {
+			const id = select.value;
+			const character = allowed.find((candidate) => candidate.id === id);
+			sendCommand("bluff.set", {
+				slot,
+				character: character ? toCharacterToken(character) : null,
+			});
+		});
+		bluffRow.append(select);
+	}
+	bluffSection.append(
+		bluffRow,
+		el(
+			"p",
+			"muted",
+			"Picked by hand. Sent when you wake the Boss Monster.",
+		),
+	);
+	main.append(bluffSection);
+
+	layout.append(main);
+	screen.append(layout);
+	return screen;
+}
+
 function reminderChipElement(
 	reminder: Reminder,
 	seatNumber: number,
@@ -1942,22 +2248,26 @@ function renderJoinedView(): void {
 	const focusSelector = focusSelectorFor(document.activeElement);
 
 	clearTable();
+	const setupOpen = me.role === "storyteller" && setupStep !== null;
 	const view = el("div", "table-view");
 	if (sidebarHidden) view.classList.add("sidebar-hidden");
 	if (sheetOpen) view.classList.add("sheet-open");
+	if (setupOpen) view.classList.add("setup-view");
 
-	const panel = renderVoicePanel(state, me);
-	view.append(panel);
+	if (!setupOpen) {
+		const panel = renderVoicePanel(state, me);
+		view.append(panel);
 
-	const restore = el("button", "restore-panel", "›");
-	restore.type = "button";
-	restore.dataset.action = "show-panel";
-	restore.setAttribute("aria-label", "Show panel");
-	restore.addEventListener("click", () => {
-		sidebarHidden = false;
-		renderJoinedView();
-	});
-	view.append(restore);
+		const restore = el("button", "restore-panel", "›");
+		restore.type = "button";
+		restore.dataset.action = "show-panel";
+		restore.setAttribute("aria-label", "Show panel");
+		restore.addEventListener("click", () => {
+			sidebarHidden = false;
+			renderJoinedView();
+		});
+		view.append(restore);
+	}
 
 	const topbar = el("header", "topbar");
 	const titleGroup = el("div", "title-group");
@@ -2047,6 +2357,12 @@ function renderJoinedView(): void {
 	}
 	topbar.append(right);
 	view.append(topbar);
+
+	if (setupOpen) {
+		view.append(renderSetupScreen(state));
+		table.append(view);
+		return;
+	}
 
 	const board = el("main", "board");
 	board.dataset.testid = "board";
@@ -2440,6 +2756,10 @@ function firstVisibleTextField(): HTMLElement | null {
 
 function closeOpenPopup(): boolean {
 	let closed = false;
+	if (setupStep !== null) {
+		setupStep = null;
+		closed = true;
+	}
 	if (leaveConfirm) {
 		leaveConfirm = false;
 		closed = true;
@@ -2489,6 +2809,24 @@ function handleKeymapAction(
 ): void {
 	if (!current) return;
 	switch (action) {
+		case "select-characters":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			setupStep = "characters";
+			renderJoinedView();
+			return;
+		case "select-edition":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			setupStep = "edition";
+			renderJoinedView();
+			return;
+		case "read-rules":
+			if (current.role !== "storyteller") return;
+			event.preventDefault();
+			setupStep = "rules";
+			renderJoinedView();
+			return;
 		case "toggle-phase": {
 			const next =
 				(current.state.phase ?? "day") === "night" ? "day" : "night";
