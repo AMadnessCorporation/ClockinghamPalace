@@ -263,8 +263,29 @@ function wsCommand(
 	});
 }
 
-async function apiStoryteller(host: RunningHost): Promise<string> {
-	return apiJoin(host, { name: "Rae", role: "storyteller" });
+async function apiStoryteller(
+	host: RunningHost,
+	name = "Quinn",
+): Promise<string> {
+	return apiJoin(host, { name, role: "storyteller" });
+}
+
+async function joinUnseatedPlayer(
+	browser: Parameters<typeof joinPlayer>[0],
+	host: RunningHost,
+	name: string,
+	viewport = DESKTOP,
+) {
+	const context = await browser.newContext({ viewport });
+	const page = await context.newPage();
+	await page.goto(host.joinUrl);
+	await page.getByLabel(/display name/i).fill(name);
+	await page
+		.getByRole("button", { name: /join without microphone/i })
+		.click();
+	await expect(page.getByTestId("join-screen")).toBeHidden();
+	await expect(page.getByTestId("board")).toBeVisible();
+	return { context, page };
 }
 
 test.describe("M1i.1 UI fixes", () => {
@@ -317,6 +338,96 @@ test.describe("M1i.1 UI fixes", () => {
 			for (const joined of [st, player, spectator]) {
 				expect(joined.capture.errors).toEqual([]);
 			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("board centre for players and spectators shows phase and day number, nominations line and alive and vote counts, drops Seat N and keeps Pick a seat in setup", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			for (const [name, seatNumber] of [
+				["Teo", 2],
+				["Juno", 3],
+				["Bram", 4],
+				["Odile", 5],
+			] as const) {
+				const token = await apiJoin(host, { name, role: "player" });
+				await apiClaim(host, token, seatNumber);
+			}
+			const stToken = await apiStoryteller(host);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			const kit = await joinUnseatedPlayer(browser, host, "Kit");
+			contexts.push(kit.context);
+
+			const inesCentre = ines.page.locator(".center-prompt");
+			const soraCentre = sora.page.locator(".center-prompt");
+			const kitCentre = kit.page.locator(".center-prompt");
+
+			// Setup: an unseated player still sees Pick a seat, and no centre shows Seat N.
+			await expect(kitCentre).toBeVisible();
+			await expect(kitCentre).toContainText("Pick a seat");
+			await expect(inesCentre).toBeVisible();
+			await expect(inesCentre).not.toContainText(/Seat \d+/i);
+
+			await wsCommand(host, stToken, "phase.set", { phase: "night" });
+			await wsCommand(host, stToken, "phase.set", { phase: "day" });
+			for (const page of [ines.page, sora.page]) {
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"day",
+				);
+				const centre = page.locator(".center-prompt");
+				await expect(centre).toContainText(/Day 1/i);
+				await expect(centre).toContainText(/nominations/i);
+				await expect(centre).toContainText(/\b5 alive\b/i);
+				await expect(centre).toContainText(/\b5 votes\b/i);
+				await expect(centre).not.toContainText(/Seat \d+/i);
+				await expect(centre).not.toContainText(/Watching/i);
+			}
+
+			await wsCommand(host, stToken, "shroud.set", {
+				seatNumber: 5,
+				shrouded: true,
+				publish: true,
+			});
+			for (const page of [ines.page, sora.page]) {
+				const centre = page.locator(".center-prompt");
+				await expect(centre).toContainText(/\b4 alive\b/i);
+				await expect(centre).toContainText(/\b5 votes\b/i);
+				await expect(centre).not.toContainText(/\b5 alive\b/i);
+			}
+
+			await wsCommand(host, stToken, "phase.set", { phase: "night" });
+			for (const page of [ines.page, sora.page]) {
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
+				const centre = page.locator(".center-prompt");
+				await expect(centre).toContainText(/Night 2/i);
+				await expect(centre).not.toContainText(/Nominations open/i);
+				await expect(centre).toContainText(/\b4 alive\b/i);
+				await expect(centre).toContainText(/\b5 votes\b/i);
+			}
+
+			await wsCommand(host, stToken, "phase.set", { phase: "day" });
+			for (const page of [ines.page, sora.page]) {
+				const centre = page.locator(".center-prompt");
+				await expect(centre).toContainText(/Day 2/i);
+				await expect(centre).toContainText(/nominations/i);
+				await expect(centre).not.toContainText(/Seat \d+/i);
+			}
+			expect(ines.capture.errors).toEqual([]);
+			expect(sora.capture.errors).toEqual([]);
+			expect(kit.page.url()).toContain("/t/");
 		} finally {
 			for (const context of contexts) await context.close();
 			await host.stop();
