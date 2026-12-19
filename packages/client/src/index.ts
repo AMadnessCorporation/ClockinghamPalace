@@ -544,6 +544,7 @@ let referenceCharacters: ReferenceCharacter[] = [];
 let referenceLoaded = false;
 let referenceLoading = false;
 let playerNightGuesses: Record<string, Record<string, string[]>> = {};
+let guessPickerSeat: number | null = null;
 let latencyMs: number | null = null;
 let pingSentAt: number | null = null;
 let copyFeedback = false;
@@ -642,6 +643,7 @@ function resetForNewGame(): void {
 	referenceLoaded = false;
 	referenceLoading = false;
 	playerNightGuesses = {};
+	guessPickerSeat = null;
 	setupStep = null;
 	editorState = null;
 	reminderPickerSeat = null;
@@ -1271,6 +1273,7 @@ function startJoined(
 	referenceLoaded = false;
 	referenceLoading = false;
 	playerNightGuesses = {};
+	guessPickerSeat = null;
 	latencyMs = null;
 	pingSentAt = null;
 	copyFeedback = false;
@@ -2283,6 +2286,61 @@ function renderCharacterReference(state: PublicTableState): HTMLElement {
 	return reference;
 }
 
+function guessStoreKey(
+	state: PublicTableState,
+	me: PublicParticipant,
+): string {
+	return `${state.tableId}:${me.seatNumber ?? me.name}`;
+}
+
+function guessedCharacterForSeat(
+	state: PublicTableState,
+	me: PublicParticipant,
+	occupantName: string,
+): string | null {
+	const tableGuesses = playerNightGuesses[guessStoreKey(state, me)];
+	if (!tableGuesses) return null;
+	for (const [characterId, names] of Object.entries(tableGuesses)) {
+		if (names.includes(occupantName)) return characterId;
+	}
+	return null;
+}
+
+function clearGuessForSeat(
+	state: PublicTableState,
+	me: PublicParticipant,
+	occupantName: string,
+): void {
+	const tableGuesses = playerNightGuesses[guessStoreKey(state, me)];
+	if (!tableGuesses) return;
+	for (const [id, names] of Object.entries(tableGuesses)) {
+		const index = names.indexOf(occupantName);
+		if (index >= 0) names.splice(index, 1);
+		if (names.length === 0) delete tableGuesses[id];
+	}
+}
+
+function setGuessForSeat(
+	state: PublicTableState,
+	me: PublicParticipant,
+	occupantName: string,
+	characterId: string,
+): void {
+	clearGuessForSeat(state, me, occupantName);
+	const key = guessStoreKey(state, me);
+	let tableGuesses = playerNightGuesses[key];
+	if (!tableGuesses) {
+		tableGuesses = {};
+		playerNightGuesses[key] = tableGuesses;
+	}
+	let names = tableGuesses[characterId];
+	if (!names) {
+		names = [];
+		tableGuesses[characterId] = names;
+	}
+	names.push(occupantName);
+}
+
 function renderNightOrder(
 	state: PublicTableState,
 	me: PublicParticipant,
@@ -2315,8 +2373,8 @@ function renderNightOrder(
 	);
 	header.append(tabs);
 	reference.append(header);
-	const isPlayer = me.role !== "storyteller";
-	const guessKey = `${state.tableId}:${me.seatNumber ?? me.name}`;
+	const isPlayer = me.role === "player";
+	const guessKey = guessStoreKey(state, me);
 
 	const steps = el("div", "night-order-steps");
 	const fixedStep = (stepId: string, label: string) => {
@@ -2359,25 +2417,6 @@ function renderNightOrder(
 				item.dataset.testid = "night-order-guess";
 				step.append(item);
 			}
-			const input = el("input", "night-order-guess-input");
-			input.type = "text";
-			input.placeholder = "Guess a name";
-			input.setAttribute("aria-label", "Guess a name");
-			input.dataset.testid = "night-order-guess-input";
-			input.addEventListener("keydown", (event) => {
-				if (event.key !== "Enter") return;
-				event.preventDefault();
-				const name = input.value.trim();
-				if (!name) return;
-				let guesses = tableGuesses[character.id];
-				if (!guesses) {
-					guesses = [];
-					tableGuesses[character.id] = guesses;
-				}
-				guesses.push(name);
-				renderJoinedView();
-			});
-			step.append(input);
 		} else {
 			const holderSeats = (state.seats ?? []).filter(
 				(seat) => seat.character?.id === character.id,
@@ -3302,6 +3341,86 @@ const characterGroups: ReadonlyArray<[string, string]> = [
 	["drifter", "Drifters"],
 ];
 
+function characterPicker<T extends { id: string; name: string; type: string }>(
+	characters: ReadonlyArray<T>,
+	onPick: (character: T) => void,
+): HTMLElement {
+	const picker = el("div", "character-picker");
+	for (const [type, headingText] of characterGroups) {
+		const group = el("div", "character-group");
+		group.append(el("h3", "character-group-heading", headingText));
+		const options = el("div", "character-options");
+		for (const character of characters.filter(
+			(candidate) => candidate.type === type,
+		)) {
+			const option = el("button", "character-option", character.name);
+			option.type = "button";
+			option.dataset.testid = "character-option";
+			option.dataset.characterId = character.id;
+			option.addEventListener("click", () => onPick(character));
+			options.append(option);
+		}
+		group.append(options);
+		picker.append(group);
+	}
+	return picker;
+}
+
+function renderGuessPicker(
+	state: PublicTableState,
+	me: PublicParticipant,
+	seatNumber: number,
+): HTMLElement {
+	const occupant = state.participants.find(
+		(participant) =>
+			participant.role === "player" &&
+			participant.seatNumber === seatNumber,
+	);
+	const existing = occupant
+		? guessedCharacterForSeat(state, me, occupant.name)
+		: null;
+	const overlay = el("div", "token-editor-overlay");
+	const picker = el("section", "token-editor");
+	picker.dataset.testid = "guess-picker";
+	picker.setAttribute("role", "dialog");
+	picker.setAttribute(
+		"aria-label",
+		`Guess for ${occupant?.name ?? `seat ${seatNumber}`}`,
+	);
+	const header = el("div", "token-editor-header");
+	header.append(
+		el("h2", undefined, `Guess for ${occupant?.name ?? `seat ${seatNumber}`}`),
+	);
+	const close = el("button", "token-editor-close", "Close");
+	close.type = "button";
+	close.addEventListener("click", () => {
+		guessPickerSeat = null;
+		renderJoinedView();
+	});
+	header.append(close);
+	picker.append(header);
+	if (existing && occupant) {
+		const remove = el("button", "secondary token-remove", "Remove guess");
+		remove.type = "button";
+		remove.dataset.testid = "remove-guess";
+		remove.addEventListener("click", () => {
+			clearGuessForSeat(state, me, occupant.name);
+			guessPickerSeat = null;
+			renderJoinedView();
+		});
+		picker.append(remove);
+	}
+	picker.append(
+		characterPicker(referenceCharacters, (character) => {
+			if (occupant) setGuessForSeat(state, me, occupant.name, character.id);
+			guessPickerSeat = null;
+			renderJoinedView();
+		}),
+	);
+	overlay.append(picker);
+	return overlay;
+}
+
 function renderTokenEditor(
 	seatNumber: number,
 	activeSlot: "official" | "shown",
@@ -3376,32 +3495,16 @@ function renderTokenEditor(
 	});
 	editor.append(remove);
 
-	const picker = el("div", "character-picker");
-	for (const [type, headingText] of characterGroups) {
-		const group = el("div", "character-group");
-		group.append(el("h3", "character-group-heading", headingText));
-		const options = el("div", "character-options");
-		for (const character of packCharacters.filter(
-			(candidate) => candidate.type === type,
-		)) {
-			const option = el("button", "character-option", character.name);
-			option.type = "button";
-			option.dataset.testid = "character-option";
-			option.dataset.characterId = character.id;
-			option.addEventListener("click", () => {
-				assignTokenToSeat(
-					seatNumber,
-					activeSlot,
-					character,
-					notify ? notify.input.checked : null,
-				);
-			});
-			options.append(option);
-		}
-		group.append(options);
-		picker.append(group);
-	}
-	editor.append(picker);
+	editor.append(
+		characterPicker(packCharacters, (character) => {
+			assignTokenToSeat(
+				seatNumber,
+				activeSlot,
+				character,
+				notify ? notify.input.checked : null,
+			);
+		}),
+	);
 
 	const offPack = el("div", "off-pack");
 	const nameInput = document.createElement("input");
@@ -6999,6 +7102,39 @@ function renderJoinedViewInner(): void {
 			) {
 				tile.append(seatTokenElement("token-own", seatData.shownCharacter));
 			}
+			if (me.role === "player" && !isMine) {
+				const guessToken = el("div", "seat-token clickable guess-token");
+				guessToken.dataset.testid = "guess-token";
+				guessToken.setAttribute("role", "button");
+				guessToken.setAttribute("aria-label", `Guess ${occupant.name}`);
+				guessToken.addEventListener("click", (event) => {
+					event.stopPropagation();
+					event.preventDefault();
+					seatMenuSeat = null;
+					guessPickerSeat = seatNumber;
+					ensureReferenceLoaded();
+					renderJoinedView();
+				});
+				tile.append(guessToken);
+				const guessedId = guessedCharacterForSeat(
+					state,
+					me,
+					occupant.name,
+				);
+				if (guessedId) {
+					const guessedName =
+						referenceCharacters.find(
+							(character) => character.id === guessedId,
+						)?.name ?? guessedId;
+					const marker = el(
+						"span",
+						"claim-marker",
+						`claim: ${guessedName}`,
+					);
+					marker.dataset.testid = "claim-marker";
+					tile.append(marker);
+				}
+			}
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.dataset.testid = "seat-nameplate";
 			nameplate.append(el("span", "seat-name", occupant.name));
@@ -7443,6 +7579,9 @@ function renderJoinedViewInner(): void {
 			}),
 		);
 	}
+	if (me.role === "player" && guessPickerSeat !== null) {
+		view.append(renderGuessPicker(state, me, guessPickerSeat));
+	}
 	if (victoryPanelOpen && me.role === "storyteller") {
 		view.append(renderGameResultPanel());
 	}
@@ -7751,6 +7890,10 @@ function closeOpenPopup(): boolean {
 	}
 	if (editorState) {
 		editorState = null;
+		closed = true;
+	}
+	if (guessPickerSeat !== null) {
+		guessPickerSeat = null;
 		closed = true;
 	}
 	if (alignmentPickerSeat !== null) {
