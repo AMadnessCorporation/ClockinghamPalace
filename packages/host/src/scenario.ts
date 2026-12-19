@@ -4,6 +4,20 @@ import { createTable, MAX_SEATS, MIN_SEATS, type Table } from "./index.js";
 
 export type ScenarioCharacter = CharacterToken;
 
+export type ScenarioReminder = {
+	kind: "character" | "global" | "custom";
+	text: string;
+	sourceCharacterId?: string;
+	effects?: Record<string, unknown>;
+};
+
+export type ScenarioSetup = {
+	bag: ScenarioCharacter[];
+	bluffs: ScenarioCharacter[];
+	counts: Partial<Record<CharacterType, number>>;
+	distributed: boolean;
+};
+
 export type ScenarioPerson = {
 	name: string;
 	pronouns?: string;
@@ -14,6 +28,7 @@ export type ScenarioSeat = {
 	player?: ScenarioPerson;
 	character?: ScenarioCharacter;
 	shownCharacter?: ScenarioCharacter | null;
+	reminders?: ScenarioReminder[];
 };
 
 export type ScenarioStep = {
@@ -31,6 +46,7 @@ export type ScenarioDefinition = {
 	seats: ScenarioSeat[];
 	spectators?: ScenarioPerson[];
 	steps?: ScenarioStep[];
+	setup?: ScenarioSetup;
 };
 
 export type ScenarioViewer = {
@@ -54,6 +70,12 @@ const characterTypes: readonly CharacterType[] = [
 	"henchman",
 	"boss-monster",
 	"drifter",
+];
+
+const reminderKinds: readonly ScenarioReminder["kind"][] = [
+	"character",
+	"global",
+	"custom",
 ];
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -115,6 +137,43 @@ function parseCharacter(raw: unknown, label: string): ScenarioCharacter {
 	};
 }
 
+function parseReminder(raw: unknown, label: string): ScenarioReminder {
+	if (!isObject(raw)) throw new Error(`${label} must be an object`);
+	if (
+		typeof raw.kind !== "string" ||
+		!reminderKinds.includes(raw.kind as ScenarioReminder["kind"])
+	) {
+		throw new Error(`${label}.kind is not valid`);
+	}
+	if (!isNonEmptyString(raw.text)) {
+		throw new Error(`${label}.text must be a non-empty string`);
+	}
+	const text = raw.text.trim();
+	if (raw.kind === "custom" && text.length > 16) {
+		throw new Error(`${label}.text must be 1 to 16 characters`);
+	}
+	let sourceCharacterId: string | undefined;
+	if (raw.sourceCharacterId !== undefined) {
+		if (!isNonEmptyString(raw.sourceCharacterId)) {
+			throw new Error(`${label}.sourceCharacterId must be a non-empty string`);
+		}
+		sourceCharacterId = raw.sourceCharacterId.trim();
+	}
+	let effects: Record<string, unknown> | undefined;
+	if (raw.effects !== undefined) {
+		if (!isObject(raw.effects)) {
+			throw new Error(`${label}.effects must be an object`);
+		}
+		effects = { ...raw.effects };
+	}
+	return {
+		kind: raw.kind as ScenarioReminder["kind"],
+		text,
+		...(sourceCharacterId !== undefined ? { sourceCharacterId } : {}),
+		...(effects !== undefined ? { effects } : {}),
+	};
+}
+
 function parseSeat(
 	raw: unknown,
 	maxSeats: number,
@@ -145,6 +204,14 @@ function parseSeat(
 			`${label}.shownCharacter`,
 		);
 	}
+	if (raw.reminders !== undefined) {
+		if (!Array.isArray(raw.reminders)) {
+			throw new Error(`${label}.reminders must be an array`);
+		}
+		seat.reminders = raw.reminders.map((entry, index) =>
+			parseReminder(entry, `${label}.reminders[${index}]`),
+		);
+	}
 	return seat;
 }
 
@@ -173,6 +240,42 @@ function parseSeats(
 		}
 	}
 	return seats;
+}
+
+function parseCharacterList(raw: unknown, label: string): ScenarioCharacter[] {
+	if (!Array.isArray(raw)) throw new Error(`${label} must be an array`);
+	return raw.map((entry, index) =>
+		parseCharacter(entry, `${label}[${index}]`),
+	);
+}
+
+function parseSetup(raw: unknown, label: string): ScenarioSetup {
+	if (!isObject(raw)) throw new Error(`${label} must be an object`);
+	const bag = parseCharacterList(raw.bag, `${label}.bag`);
+	const bluffs = parseCharacterList(raw.bluffs, `${label}.bluffs`);
+	if (!isObject(raw.counts)) {
+		throw new Error(`${label}.counts must be an object`);
+	}
+	const counts: Partial<Record<CharacterType, number>> = {};
+	for (const [key, value] of Object.entries(raw.counts)) {
+		if (!characterTypes.includes(key as CharacterType)) {
+			throw new Error(`${label}.counts has unknown type: ${key}`);
+		}
+		if (
+			typeof value !== "number" ||
+			!Number.isInteger(value) ||
+			value < 0
+		) {
+			throw new Error(
+				`${label}.counts.${key} must be a non-negative integer`,
+			);
+		}
+		counts[key as CharacterType] = value;
+	}
+	if (typeof raw.distributed !== "boolean") {
+		throw new Error(`${label}.distributed must be a boolean`);
+	}
+	return { bag, bluffs, counts, distributed: raw.distributed };
 }
 
 export function resolveScenarioPath(name: string, rootDir: string): string {
@@ -249,6 +352,11 @@ export function parseScenario(raw: unknown): ScenarioDefinition {
 		}
 	}
 
+	let setup: ScenarioSetup | undefined;
+	if (raw.setup !== undefined) {
+		setup = parseSetup(raw.setup, "setup");
+	}
+
 	let steps: ScenarioStep[] | undefined;
 	if (raw.steps !== undefined) {
 		if (!Array.isArray(raw.steps)) {
@@ -291,6 +399,7 @@ export function parseScenario(raw: unknown): ScenarioDefinition {
 		seats,
 		...(spectators ? { spectators } : {}),
 		...(steps ? { steps } : {}),
+		...(setup ? { setup } : {}),
 	};
 }
 
@@ -322,6 +431,11 @@ function applyStep(
 					: previous?.shownCharacter;
 		}
 		if (shown) nextSeat.shownCharacter = shown;
+		if (stepSeat.reminders !== undefined) {
+			nextSeat.reminders = stepSeat.reminders;
+		} else if (previous?.reminders !== undefined) {
+			nextSeat.reminders = previous.reminders;
+		}
 		seats.set(stepSeat.seatNumber, nextSeat);
 	}
 	return nextCount;
@@ -364,6 +478,7 @@ export function seedTableFromScenario(
 		seed: definition.seed ?? definition.name,
 	});
 	const viewers: ScenarioViewer[] = [];
+	let reminderClientCounter = 0;
 
 	const storyteller = table.join({
 		name: definition.storyteller.name,
@@ -397,6 +512,27 @@ export function seedTableFromScenario(
 				seat.shownCharacter ?? null,
 			);
 			if (!assigned.ok) throw new Error(assigned.message);
+		}
+		for (const reminder of seat.reminders ?? []) {
+			reminderClientCounter += 1;
+			const added = table.command(storyteller.token, {
+				type: "reminder.add",
+				payload: {
+					seatNumber: seat.seatNumber,
+					reminder: {
+						kind: reminder.kind,
+						text: reminder.text,
+						...(reminder.sourceCharacterId !== undefined
+							? { sourceCharacterId: reminder.sourceCharacterId }
+							: {}),
+						...(reminder.effects !== undefined
+							? { effects: reminder.effects }
+							: {}),
+					},
+				},
+				clientMessageId: `rem-${reminderClientCounter}`,
+			});
+			if (!added.ok) throw new Error(added.message);
 		}
 		viewers.push({
 			token: joined.token,
