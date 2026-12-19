@@ -1892,6 +1892,44 @@ test.describe("M1d.4 secret vote and exile mode", () => {
 			await expect(
 				seatLocator(rae.page, 2).getByTestId("seat-vote-x"),
 			).toBeVisible();
+			await rae.page.getByTestId("vote-mark").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveAttribute(
+				"data-marked",
+				"true",
+			);
+			await ines.page.mouse.click(5, 5);
+			await ines.page.keyboard.press("v");
+			const playerNominations = ines.page.getByTestId("nominations-panel");
+			await expect(playerNominations).toBeVisible();
+			await expect(
+				playerNominations.getByTestId("nominations-entry"),
+			).toHaveCount(1);
+			const playerEntryText =
+				(await playerNominations
+					.getByTestId("nominations-entry")
+					.textContent()) ?? "";
+			expect(playerEntryText).not.toMatch(/\bvotes?\b/i);
+			const playerHighestText =
+				(await playerNominations
+					.getByTestId("nominations-highest")
+					.textContent()) ?? "";
+			expect(playerHighestText).not.toMatch(/\d+\s+votes?/i);
+			await ines.page.keyboard.press("Escape");
+			await expect(playerNominations).toHaveCount(0);
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("v");
+			const storytellerNominations = rae.page.getByTestId(
+				"nominations-panel",
+			);
+			await expect(storytellerNominations).toBeVisible();
+			await expect(
+				storytellerNominations.getByTestId("nominations-entry"),
+			).toContainText("4 votes");
+			await expect(
+				storytellerNominations.getByTestId("nominations-highest"),
+			).toContainText("4");
+			await rae.page.keyboard.press("Escape");
+			await expect(storytellerNominations).toHaveCount(0);
 
 			const inesNoms = nominationFrames(ines.capture).filter(
 				(nomination) => nomination.secret === true,
