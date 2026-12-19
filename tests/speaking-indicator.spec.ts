@@ -334,4 +334,101 @@ test.describe("M0.10 speaking indicator", () => {
 			await host.stop();
 		}
 	});
+
+	test("phone view shows own tile light blue, amber while speaking with the hold, and another player's tile amber only while they speak", async ({
+		browser,
+	}) => {
+		const viewport = { width: 390, height: 844 };
+		const host = await startHost({ name: "Blue Bell", seats: 6 });
+		const contextInes = await browser.newContext({
+			viewport,
+			permissions: ["microphone"],
+		});
+		const contextTeo = await browser.newContext({
+			viewport,
+			permissions: ["microphone"],
+		});
+
+		try {
+			await contextInes.addInitScript(installFakeMicTone);
+			await contextTeo.addInitScript(installFakeMicTone);
+			const pageInes = await contextInes.newPage();
+			const pageTeo = await contextTeo.newPage();
+			const errors: string[] = [];
+			for (const page of [pageInes, pageTeo]) {
+				page.on("pageerror", (err) => errors.push(err.message));
+				page.on("console", (msg) => {
+					if (msg.type() === "error") errors.push(msg.text());
+				});
+			}
+
+			await joinAndClaimSeat(pageInes, host.joinUrl, "Ines", 1);
+			await joinAndClaimSeat(pageTeo, host.joinUrl, "Teo", 2);
+			await waitForDirectPair(pageInes, pageTeo);
+
+			// Silent: each own tile is light blue; the other player's tile has
+			// the ordinary occupied border (no amber).
+			expect(await tileBorderColor(pageInes, 1)).toBe(MINE_BORDER);
+			expect(await tileBorderColor(pageInes, 2)).toBe(
+				DEFAULT_OCCUPIED_BORDER,
+			);
+			expect(await tileBorderColor(pageTeo, 2)).toBe(MINE_BORDER);
+			expect(await tileBorderColor(pageTeo, 1)).toBe(
+				DEFAULT_OCCUPIED_BORDER,
+			);
+
+			// Ines speaks: her own tile switches to amber on both screens,
+			// while Teo's silent tiles keep their light blue and occupied borders.
+			await setFakeMicTone(pageInes, true);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => tileBorderColor(page, 1), { timeout: 5_000 })
+					.toBe(AMBER);
+			}
+			expect(await tileBorderColor(pageInes, 2)).toBe(
+				DEFAULT_OCCUPIED_BORDER,
+			);
+			expect(await tileBorderColor(pageTeo, 2)).toBe(MINE_BORDER);
+
+			// Silence holds amber briefly, then the own tile returns to light
+			// blue and the other screen's tile to the ordinary occupied border.
+			await setFakeMicTone(pageInes, false);
+			await pageInes.waitForTimeout(150);
+			expect(await tileBorderColor(pageInes, 1)).toBe(AMBER);
+			expect(await tileBorderColor(pageTeo, 1)).toBe(AMBER);
+			await expect
+				.poll(() => tileBorderColor(pageInes, 1), { timeout: 3_000 })
+				.toBe(MINE_BORDER);
+			await expect
+				.poll(() => tileBorderColor(pageTeo, 1), { timeout: 3_000 })
+				.toBe(DEFAULT_OCCUPIED_BORDER);
+
+			// Another player's tile: Teo speaks, so his tile turns amber on
+			// both screens while Ines's silent tile stays non-amber.
+			await setFakeMicTone(pageTeo, true);
+			for (const page of [pageInes, pageTeo]) {
+				await expect
+					.poll(() => tileBorderColor(page, 2), { timeout: 5_000 })
+					.toBe(AMBER);
+			}
+			expect(await tileBorderColor(pageInes, 1)).toBe(MINE_BORDER);
+			expect(await tileBorderColor(pageTeo, 1)).toBe(
+				DEFAULT_OCCUPIED_BORDER,
+			);
+
+			await setFakeMicTone(pageTeo, false);
+			await expect
+				.poll(() => tileBorderColor(pageInes, 2), { timeout: 3_000 })
+				.toBe(DEFAULT_OCCUPIED_BORDER);
+			await expect
+				.poll(() => tileBorderColor(pageTeo, 2), { timeout: 3_000 })
+				.toBe(MINE_BORDER);
+
+			expect(errors).toEqual([]);
+		} finally {
+			await contextInes.close();
+			await contextTeo.close();
+			await host.stop();
+		}
+	});
 });
