@@ -13,7 +13,9 @@ import {
 	type NominationRequestState,
 	type NominationState,
 	type Phase,
+	type PointingState,
 	type ProjectedTableView,
+	projectPointing,
 	projectTableView,
 	projectTimer,
 	type SeatAssignment,
@@ -231,7 +233,10 @@ type SeatError = {
 		| "NOMINATION_LOCKED"
 		| "NO_NOMINATION"
 		| "INVALID_NOMINATION"
-		| "INVALID_TIMER";
+		| "INVALID_TIMER"
+		| "POINTING_LOCKED"
+		| "NO_POINTING"
+		| "INVALID_POINTING";
 	message: string;
 };
 
@@ -307,7 +312,13 @@ export type CommandType =
 	| "nomination.majority"
 	| "nomination.start"
 	| "nomination.close"
-	| "nomination.request";
+	| "nomination.request"
+	| "pointing.open"
+	| "pointing.eligible"
+	| "pointing.point"
+	| "pointing.withdraw"
+	| "pointing.countdown"
+	| "pointing.close";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -352,6 +363,12 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "nomination.start", role: "storyteller" },
 	{ type: "nomination.close", role: "storyteller" },
 	{ type: "nomination.request", role: "player" },
+	{ type: "pointing.open", role: "storyteller" },
+	{ type: "pointing.eligible", role: "storyteller" },
+	{ type: "pointing.countdown", role: "storyteller" },
+	{ type: "pointing.close", role: "storyteller" },
+	{ type: "pointing.point", role: "player" },
+	{ type: "pointing.withdraw", role: "player" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -397,7 +414,10 @@ export type CommandResult =
 				| "UNDO_CONFLICT"
 				| "NOMINATION_LOCKED"
 				| "NO_NOMINATION"
-				| "INVALID_NOMINATION";
+				| "INVALID_NOMINATION"
+				| "POINTING_LOCKED"
+				| "NO_POINTING"
+				| "INVALID_POINTING";
 			message: string;
 	  };
 
@@ -748,6 +768,7 @@ export function createTable(options: TableOptions = {}): Table {
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let timer: TimerState | null = null;
 	let timerHeld = false;
+	let pointing: PointingState | null = null;
 	let kickedUntil = new Map<string, number>();
 	let reminderCounter = 0;
 	const eventLog: StoredEvent[] = store.loadEvents(gameId);
@@ -804,6 +825,7 @@ export function createTable(options: TableOptions = {}): Table {
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
 		let nextTimer: TimerState | null = null;
 		let nextTimerHeld = false;
+		let nextPointing: PointingState | null = null;
 		const nextKicked = new Map<string, number>();
 		reminderCounter = 0;
 		for (const event of eventLog) {
@@ -1556,6 +1578,109 @@ export function createTable(options: TableOptions = {}): Table {
 							event.timestamp + activeTimer.remainingMs,
 					};
 				}
+			} else if (event.type === "pointing.open") {
+				const eligibleSeats = Array.isArray(event.payload.eligibleSeats)
+					? event.payload.eligibleSeats
+							.filter(
+								(value): value is number =>
+									typeof value === "number" &&
+									Number.isInteger(value),
+							)
+							.sort((a, b) => a - b)
+					: [];
+				nextPointing = {
+					eligibleSeats,
+					points: [],
+					startedBy:
+						typeof event.payload.actorName === "string"
+							? event.payload.actorName
+							: "",
+				};
+			} else if (event.type === "pointing.eligible") {
+				const currentPointing = nextPointing as PointingState | null;
+				if (currentPointing && !currentPointing.countdown) {
+					const eligibleSeats = Array.isArray(event.payload.eligibleSeats)
+						? event.payload.eligibleSeats
+								.filter(
+									(value): value is number =>
+										typeof value === "number" &&
+										Number.isInteger(value),
+								)
+								.sort((a, b) => a - b)
+						: [];
+					nextPointing = {
+						eligibleSeats,
+						points: currentPointing.points.filter((point) =>
+							eligibleSeats.includes(point.seatNumber),
+						),
+						startedBy: currentPointing.startedBy,
+					};
+				}
+			} else if (event.type === "pointing.point") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const targetSeat = Number(event.payload.targetSeat);
+				const currentPointing = nextPointing as PointingState | null;
+				if (
+					currentPointing &&
+					Number.isInteger(seatNumber) &&
+					Number.isInteger(targetSeat) &&
+					!(currentPointing.countdown &&
+						event.timestamp >= currentPointing.countdown.endsAt)
+				) {
+					const points = currentPointing.points
+						.filter((point) => point.seatNumber !== seatNumber)
+						.concat([{ seatNumber, targetSeat }]);
+					points.sort((a, b) => a.seatNumber - b.seatNumber);
+					nextPointing = {
+						eligibleSeats: currentPointing.eligibleSeats,
+						points,
+						startedBy: currentPointing.startedBy,
+						...(currentPointing.countdown
+							? { countdown: currentPointing.countdown }
+							: {}),
+					};
+				}
+			} else if (event.type === "pointing.withdraw") {
+				const seatNumber = Number(event.payload.seatNumber);
+				const currentPointing = nextPointing as PointingState | null;
+				if (
+					currentPointing &&
+					Number.isInteger(seatNumber) &&
+					!(currentPointing.countdown &&
+						event.timestamp >= currentPointing.countdown.endsAt)
+				) {
+					nextPointing = {
+						eligibleSeats: currentPointing.eligibleSeats,
+						points: currentPointing.points.filter(
+							(point) => point.seatNumber !== seatNumber,
+						),
+						startedBy: currentPointing.startedBy,
+						...(currentPointing.countdown
+							? { countdown: currentPointing.countdown }
+							: {}),
+					};
+				}
+			} else if (event.type === "pointing.countdown") {
+				const durationMs = Number(event.payload.durationMs);
+				const startedAt = Number(event.payload.startedAt);
+				const endsAt = Number(event.payload.endsAt);
+				const currentPointing = nextPointing as PointingState | null;
+				if (
+					currentPointing &&
+					!currentPointing.countdown &&
+					Number.isFinite(durationMs) &&
+					Number.isFinite(startedAt) &&
+					Number.isFinite(endsAt)
+				) {
+					nextPointing = {
+						eligibleSeats: currentPointing.eligibleSeats,
+						points: currentPointing.points,
+						startedBy: currentPointing.startedBy,
+						countdown: { durationMs, startedAt, endsAt },
+					};
+				}
+			} else if (event.type === "pointing.close") {
+				nextPointing = null;
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -1609,6 +1734,7 @@ export function createTable(options: TableOptions = {}): Table {
 		bluffs = nextBluffs;
 		timer = nextTimer;
 		timerHeld = nextTimerHeld;
+		pointing = nextPointing;
 		kickedUntil = nextKicked;
 	};
 	rebuildFromLog();
@@ -1708,6 +1834,40 @@ export function createTable(options: TableOptions = {}): Table {
 		Number.isInteger(value) &&
 		value >= 1 &&
 		value <= seatCount;
+
+	const occupiedPlayerSeats = (): number[] =>
+		participants
+			.filter(
+				(participant) =>
+					participant.role === "player" &&
+					participant.seatNumber !== null,
+			)
+			.map((participant) => participant.seatNumber as number)
+			.sort((a, b) => a - b);
+
+	const parsePointingEligibleSeats = (raw: unknown): number[] | null => {
+		if (!Array.isArray(raw) || raw.length === 0) return null;
+		const seated = new Set(occupiedPlayerSeats());
+		if (
+			!raw.every(
+				(value) =>
+					typeof value === "number" &&
+					Number.isInteger(value) &&
+					seated.has(value),
+			)
+		) {
+			return null;
+		}
+		const unique = new Set(raw as number[]);
+		if (unique.size !== raw.length) return null;
+		return [...unique].sort((a, b) => a - b);
+	};
+
+	const pointingFrozen = (): boolean =>
+		Boolean(
+			pointing?.countdown &&
+				Date.now() >= pointing.countdown.endsAt,
+		);
 
 	const findReminder = (
 		reminderId: string,
@@ -1893,6 +2053,36 @@ export function createTable(options: TableOptions = {}): Table {
 			clientMessageId?: string,
 		) => SeatActionResult;
 		"nomination.request": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.open": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.eligible": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.point": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.withdraw": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.countdown": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"pointing.close": (
 			participant: Participant,
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
@@ -3251,6 +3441,238 @@ export function createTable(options: TableOptions = {}): Table {
 			);
 			return { ok: true };
 		},
+		"pointing.open": (participant, payload, clientMessageId) => {
+			let eligibleSeats: number[];
+			if (payload.eligibleSeats === undefined) {
+				eligibleSeats = occupiedPlayerSeats();
+			} else {
+				const parsed = parsePointingEligibleSeats(payload.eligibleSeats);
+				if (!parsed) {
+					return {
+						ok: false,
+						code: "INVALID_POINTING",
+						message: "Choose one or more seated players.",
+					};
+				}
+				eligibleSeats = parsed;
+			}
+			recordEvent(
+				"pointing.open",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						eligibleSeats,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"pointing.eligible": (participant, payload, clientMessageId) => {
+			if (!pointing) {
+				return {
+					ok: false,
+					code: "NO_POINTING",
+					message: "Pointing is not open.",
+				};
+			}
+			if (pointing.countdown) {
+				return {
+					ok: false,
+					code: "POINTING_LOCKED",
+					message: "Countdown has started.",
+				};
+			}
+			const eligibleSeats = parsePointingEligibleSeats(
+				payload.eligibleSeats,
+			);
+			if (!eligibleSeats) {
+				return {
+					ok: false,
+					code: "INVALID_POINTING",
+					message: "Choose one or more seated players.",
+				};
+			}
+			recordEvent(
+				"pointing.eligible",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						eligibleSeats,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"pointing.point": (participant, payload, clientMessageId) => {
+			if (!pointing) {
+				return {
+					ok: false,
+					code: "NO_POINTING",
+					message: "Pointing is not open.",
+				};
+			}
+			if (pointingFrozen()) {
+				return {
+					ok: false,
+					code: "POINTING_LOCKED",
+					message: "Choices are frozen.",
+				};
+			}
+			const seatNumber = participant.seatNumber;
+			if (
+				seatNumber === null ||
+				!pointing.eligibleSeats.includes(seatNumber)
+			) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot point right now.",
+				};
+			}
+			const targetSeat = payload.targetSeat;
+			if (
+				typeof targetSeat !== "number" ||
+				!Number.isInteger(targetSeat) ||
+				!occupiedPlayerSeats().includes(targetSeat)
+			) {
+				return {
+					ok: false,
+					code: "INVALID_POINTING",
+					message: "Choose a seated player to point at.",
+				};
+			}
+			recordEvent(
+				"pointing.point",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+						targetSeat,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"pointing.withdraw": (participant, _payload, clientMessageId) => {
+			if (!pointing) {
+				return {
+					ok: false,
+					code: "NO_POINTING",
+					message: "Pointing is not open.",
+				};
+			}
+			if (pointingFrozen()) {
+				return {
+					ok: false,
+					code: "POINTING_LOCKED",
+					message: "Choices are frozen.",
+				};
+			}
+			const seatNumber = participant.seatNumber;
+			if (
+				seatNumber === null ||
+				!pointing.eligibleSeats.includes(seatNumber)
+			) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot point right now.",
+				};
+			}
+			recordEvent(
+				"pointing.withdraw",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"pointing.countdown": (participant, payload, clientMessageId) => {
+			if (!pointing) {
+				return {
+					ok: false,
+					code: "NO_POINTING",
+					message: "Pointing is not open.",
+				};
+			}
+			if (pointing.countdown) {
+				return {
+					ok: false,
+					code: "POINTING_LOCKED",
+					message: "Countdown has already started.",
+				};
+			}
+			const rawDuration = payload.durationSeconds;
+			let durationSeconds = 3;
+			if (rawDuration !== undefined) {
+				if (
+					typeof rawDuration !== "number" ||
+					!Number.isInteger(rawDuration) ||
+					rawDuration < 1 ||
+					rawDuration > 60
+				) {
+					return {
+						ok: false,
+						code: "INVALID_POINTING",
+						message: "Countdown must be from 1 to 60 seconds.",
+					};
+				}
+				durationSeconds = rawDuration;
+			}
+			const now = Date.now();
+			const durationMs = durationSeconds * 1000;
+			recordEvent(
+				"pointing.countdown",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						durationMs,
+						startedAt: now,
+						endsAt: now + durationMs,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"pointing.close": (participant, _payload, clientMessageId) => {
+			if (!pointing) {
+				return {
+					ok: false,
+					code: "NO_POINTING",
+					message: "Pointing is not open.",
+				};
+			}
+			recordEvent(
+				"pointing.close",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
 		undo: (participant, payload, clientMessageId) => {
 			const expectedSeq = payload.seq as number;
 			const latest = findLatestAction();
@@ -3969,6 +4391,48 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "pointing.open":
+					result = commandHandlers["pointing.open"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "pointing.eligible":
+					result = commandHandlers["pointing.eligible"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "pointing.point":
+					result = commandHandlers["pointing.point"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "pointing.withdraw":
+					result = commandHandlers["pointing.withdraw"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "pointing.countdown":
+					result = commandHandlers["pointing.countdown"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "pointing.close":
+					result = commandHandlers["pointing.close"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -4072,6 +4536,9 @@ export function createTable(options: TableOptions = {}): Table {
 				...(nomination ? { nomination } : {}),
 				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
 				...(timer ? { timer: projectTimer(timer, Date.now()) } : {}),
+				...(pointing
+					? { pointing: projectPointing(pointing, Date.now()) }
+					: {}),
 			};
 			return projectTableView(state, {
 				role: session.role,
