@@ -18,7 +18,13 @@ npm run build
 npm start
 ```
 
-`npm start` runs the host with the tunnel on (`node packages/host/dist/cli.js --tunnel`), so remote players can join. To run only on your local machine without a tunnel:
+`npm start` runs the host with the tunnel on (`node packages/host/dist/cli.js --tunnel`), so remote players can join, with TURN off. To run the host with the tunnel and TURN on:
+
+```sh
+npm run start:turn
+```
+
+`npm run start:turn` runs `node packages/host/dist/cli.js --tunnel --turn`. To run only on your local machine without a tunnel:
 
 ```sh
 node packages/host/dist/cli.js
@@ -36,13 +42,28 @@ Flags for the host:
 - `--turn-url <url>`: a TURN server URL.
 - `--turn-user <username>`: TURN username.
 - `--turn-pass <password>`: TURN password.
+- `--turn`: turn TURN on. Any of `--turn-url`, `--turn-user` or `--turn-pass` also turns it on.
+- `--env-file <path>`: settings file to load instead of the repo root `.env` (a directory loads `<path>/.env`).
 - `--tunnel`: start the cloudflared tunnel (and the ssh backup tunnel).
 
-TURN is off by default; STUN servers are used unless you configure TURN. TURN environment options:
+The host loads `.env` from the repo root at startup, or the file given by `--env-file <path>`, before reading `PORT`, `DATA_DIR`, STUN and TURN settings. Variables already set in your shell win over values in the file, and `.env` is never committed. At startup the host prints one `Settings file: <path>` line when a file is loaded, and one TURN line (`TURN: off`, `TURN: Cloudflare key` or `TURN: own server`), never any TURN values.
 
-- `TURN_URLS`: comma-separated static TURN URLs.
-- `TURN_USERNAME` and `TURN_CREDENTIAL`: credentials for static TURN.
+TURN is off by default: clients get STUN only and failed pairs use the WebSocket relay. With `--turn`, the host uses settings from the environment or flags:
+
+- `TURN_URLS`: comma-separated static TURN URLs, with `TURN_USERNAME` and `TURN_CREDENTIAL` for credentials (or the `--turn-url`, `--turn-user` and `--turn-pass` flags).
 - `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`: a Cloudflare TURN key pair, used instead of static `TURN_URLS`. Set one set or the other, not both.
+
+If TURN is on with neither set, the host exits with a message naming the variables to add. Sample `.env` (never committed):
+
+```sh
+# Cloudflare TURN key pair (use this or the static settings, not both)
+TURN_KEY_ID=
+TURN_KEY_API_TOKEN=
+# Own-server static TURN
+TURN_URLS=turn:turn.example.com:3478
+TURN_USERNAME=
+TURN_CREDENTIAL=
+```
 
 ## Links and players on phones
 
