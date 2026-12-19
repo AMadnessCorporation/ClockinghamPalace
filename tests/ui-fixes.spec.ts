@@ -433,4 +433,99 @@ test.describe("M1i.1 UI fixes", () => {
 			await host.stop();
 		}
 	});
+
+	test("phone storyteller toolbar is one row with Night or Dawn visible and every other action in a More menu", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStoryteller(browser, host, "Rae", PHONE);
+			contexts.push(st.context);
+			const page = st.page;
+			// Leave setup so the phase pill is short and the game is on day 1.
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+
+			const topbar = page.locator(".topbar");
+			const nightButton = page.getByTestId("night-button");
+			const moreButton = page.getByTestId("toolbar-more");
+			await expect(nightButton).toBeVisible();
+			await expect(nightButton).toHaveText(/night/i);
+			await expect(page.getByTestId("dawn-button")).toBeHidden();
+			await expect(moreButton).toBeVisible();
+			await expect(moreButton).toHaveText(/more/i);
+
+			// Only the phase action and More are visible in the toolbar row.
+			await expect(topbar.locator("button:visible")).toHaveCount(2);
+			const box = await topbar.boundingBox();
+			expect(box).not.toBeNull();
+			expect(box?.height ?? 999).toBeLessThanOrEqual(72);
+			for (const id of [
+				"toolbar-pointing",
+				"reveal-grimoire",
+				"undo-button",
+				"game-result-button",
+				"new-game-button",
+				"open-users",
+			]) {
+				await expect(page.getByTestId(id)).toBeHidden();
+			}
+			await expect(page.locator('[data-action="add-seat"]')).toBeHidden();
+			await expect(page.locator('[data-action="remove-seat"]')).toBeHidden();
+			await expect(page.locator('[data-action="copy-link"]')).toBeHidden();
+
+			// Every other action lives in the More menu.
+			await moreButton.click();
+			const menu = page.getByTestId("toolbar-more-menu");
+			await expect(menu).toBeVisible();
+			for (const id of [
+				"toolbar-pointing",
+				"reveal-grimoire",
+				"undo-button",
+				"game-result-button",
+				"new-game-button",
+				"open-users",
+			]) {
+				await expect(menu.getByTestId(id), id).toBeVisible();
+			}
+			await expect(menu.locator('[data-action="add-seat"]')).toBeVisible();
+			await expect(menu.locator('[data-action="remove-seat"]')).toBeVisible();
+			await expect(menu.locator('[data-action="copy-link"]')).toBeVisible();
+			await menu.getByTestId("open-users").click();
+			await expect(page.getByTestId("users-overlay")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("users-overlay")).toBeHidden();
+
+			// The visible phase action switches between Night and Dawn.
+			await nightButton.click();
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(page.getByTestId("night-button")).toBeHidden();
+			const dawnButton = page.getByTestId("dawn-button");
+			await expect(dawnButton).toBeVisible();
+			await expect(dawnButton).toHaveText(/dawn/i);
+			await expect(topbar.locator("button:visible")).toHaveCount(2);
+			await dawnButton.click();
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+			await expect(page.getByTestId("night-button")).toBeVisible();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 });
