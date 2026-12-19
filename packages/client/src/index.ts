@@ -1451,7 +1451,19 @@ function confirmUndo(): void {
 					body: JSON.stringify({ seq }),
 				},
 			);
-			if (!res.ok) return;
+			if (!res.ok) {
+				let message = "Could not undo that action.";
+				try {
+					const error = (await res.json()) as { message?: unknown };
+					if (typeof error.message === "string" && error.message) {
+						message = error.message;
+					}
+				} catch {
+					// Use the fallback message.
+				}
+				showNotice(message);
+				return;
+			}
 			const body = (await res.json()) as { table?: PublicTableState };
 			if (body.table && current?.state.tableId === tableId) {
 				current.state = body.table;
