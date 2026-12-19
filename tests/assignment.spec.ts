@@ -675,7 +675,7 @@ test.describe("M1b.2 assignment", () => {
 					`setup-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

@@ -1088,7 +1088,7 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(
 					`board-day-${variant.name}.png`,
-					{ animations: "disabled", maxDiffPixelRatio: 0.06 },
+					{ animations: "disabled", maxDiffPixelRatio: 0.01 },
 				);
 
 				await wsCommand(host, stToken, "phase.set", { phase: "night" });
@@ -1101,7 +1101,7 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(
 					`board-night-${variant.name}.png`,
-					{ animations: "disabled", maxDiffPixelRatio: 0.06 },
+					{ animations: "disabled", maxDiffPixelRatio: 0.01 },
 				);
 				expect(ines.capture.errors).toEqual([]);
 			} finally {

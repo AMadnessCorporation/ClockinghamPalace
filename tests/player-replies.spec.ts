@@ -1394,7 +1394,7 @@ test.describe("M1c.3 player replies and card history", () => {
 			await ines.page.evaluate(() => document.fonts.ready);
 			await expect(ines.page).toHaveScreenshot("night-wake-desktop.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.06,
+				maxDiffPixelRatio: 0.01,
 			});
 			expect(rae.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
@@ -1459,7 +1459,7 @@ test.describe("M1c.3 player replies and card history", () => {
 			await ines.page.evaluate(() => document.fonts.ready);
 			await expect(ines.page).toHaveScreenshot("phone-night-phone.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.06,
+				maxDiffPixelRatio: 0.01,
 			});
 			expect(rae.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);

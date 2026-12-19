@@ -865,7 +865,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 					`storyteller-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.06,
+						maxDiffPixelRatio: 0.01,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);
