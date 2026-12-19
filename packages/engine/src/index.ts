@@ -67,6 +67,8 @@ export type FullTableState = {
 	seatReminders?: Map<number, SeatReminder[]>;
 	phase?: Phase;
 	gameStarted?: boolean;
+	locked?: boolean;
+	grimoireAccess?: "ask" | "yes" | "no";
 	seatShrouds?: Map<number, SeatShroudState>;
 	seatAlignments?: Map<number, Alignment>;
 	setup?: SetupState;
@@ -100,6 +102,8 @@ export type ProjectedTableView = {
 	participants: ProjectedParticipant[];
 	seats: ProjectedSeat[];
 	setup?: SetupState;
+	locked?: boolean;
+	grimoireAccess?: "ask" | "yes" | "no";
 };
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -161,13 +165,19 @@ export function projectTableView(
 		seatCount: state.seatCount,
 		phase: state.phase ?? "day",
 		gameStarted: state.gameStarted ?? false,
-		participants: state.participants.map((p) => ({
-			name: p.name,
-			...(p.pronouns ? { pronouns: p.pronouns } : {}),
-			role: p.role,
-			seatNumber: p.seatNumber,
-		})),
+		locked: state.locked ?? false,
+		participants: state.participants
+			.filter((p) => viewer.role === "storyteller" || p.role !== "spectator")
+			.map((p) => ({
+				name: p.name,
+				...(p.pronouns ? { pronouns: p.pronouns } : {}),
+				role: p.role,
+				seatNumber: p.seatNumber,
+			})),
 		seats,
+		...(viewer.role === "storyteller"
+			? { grimoireAccess: state.grimoireAccess ?? "ask" }
+			: {}),
 	};
 	if (viewer.role === "storyteller" && state.setup) {
 		view.setup = {
