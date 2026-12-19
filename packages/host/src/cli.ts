@@ -1,7 +1,7 @@
-import { type FSWatcher, readFileSync, watch } from "node:fs";
+import { type FSWatcher, readdirSync, readFileSync, watch } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { basename, dirname, extname, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ProjectedTableView } from "@clockingham/palace-engine";
 import {
@@ -720,6 +720,29 @@ function bearerToken(req: IncomingMessage): string {
 	return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
 
+let cachedPackCharacters:
+	| Array<{ id: string; name: string; type: string }>
+	| null = null;
+
+function packCharacters(): Array<{ id: string; name: string; type: string }> {
+	if (cachedPackCharacters) return cachedPackCharacters;
+	const dir = fileURLToPath(
+		new URL("../../../packs/issues-arising/characters/", import.meta.url),
+	);
+	cachedPackCharacters = readdirSync(dir)
+		.filter((file) => file.endsWith(".json"))
+		.sort()
+		.map((file) => {
+			const raw = JSON.parse(readFileSync(join(dir, file), "utf8")) as {
+				id: string;
+				name: string;
+				team: string;
+			};
+			return { id: raw.id, name: raw.name, type: raw.team };
+		});
+	return cachedPackCharacters;
+}
+
 function seatErrorStatus(code: string): number {
 	if (code === "UNAUTHORIZED") return 401;
 	if (code === "FORBIDDEN") return 403;
@@ -1004,6 +1027,24 @@ async function handler(
 					participant: result.participant,
 					table: tableViewFor(result.token) ?? publicTableState(),
 				});
+				return;
+			}
+			if (
+				method === "GET" &&
+				segments.length === 4 &&
+				segments[3] === "characters"
+			) {
+				const token = bearerToken(req);
+				const session = token ? table.verifySession(token) : null;
+				if (!session) {
+					sendJson(res, 401, { error: "UNAUTHORIZED" });
+					return;
+				}
+				if (session.role !== "storyteller") {
+					sendJson(res, 403, { error: "FORBIDDEN" });
+					return;
+				}
+				sendJson(res, 200, { characters: packCharacters() });
 				return;
 			}
 			if (

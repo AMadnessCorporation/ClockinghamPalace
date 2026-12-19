@@ -53,6 +53,7 @@ const characterTypes: readonly CharacterType[] = [
 	"stranger",
 	"henchman",
 	"boss-monster",
+	"drifter",
 ];
 
 function isObject(value: unknown): value is Record<string, unknown> {

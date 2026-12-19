@@ -318,6 +318,7 @@ const characterTypes: readonly CharacterType[] = [
 	"stranger",
 	"henchman",
 	"boss-monster",
+	"drifter",
 ];
 
 function isCharacterToken(value: unknown): value is CharacterToken {
