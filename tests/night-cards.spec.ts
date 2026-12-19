@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
 	type Browser,
 	type BrowserContext,
@@ -345,6 +347,35 @@ async function seededTable(
 	}
 }
 
+function packAbilities(): string[] {
+	const dir = join(root, "packs", "issues-arising", "characters");
+	return readdirSync(dir)
+		.filter((file) => file.endsWith(".json"))
+		.map((file) => {
+			const character = JSON.parse(
+				readFileSync(join(dir, file), "utf8"),
+			) as { ability?: unknown };
+			return typeof character.ability === "string" ? character.ability : "";
+		})
+		.filter((ability) => ability.length > 0);
+}
+
+function squash(text: string): string {
+	return text.replace(/\s+/g, " ").trim();
+}
+
+async function expectNoAbilities(
+	locator: Locator,
+	label: string,
+): Promise<void> {
+	const text = squash(await locator.innerText());
+	for (const ability of packAbilities()) {
+		expect(text, `${label} must not show ability: ${ability}`).not.toContain(
+			squash(ability),
+		);
+	}
+}
+
 test.describe("M1c.2 composing and sending night cards", () => {
 	test.beforeAll(() => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
@@ -365,7 +396,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			const st = await joinStorytellerPage(browser, host);
 			context = st.context;
 			const page = st.page;
-			await placeToken(page, 1, "clairvoyant");
+			await placeToken(page, 1, "detective");
 			await placeToken(page, 2, "devil");
 			await placeToken(page, 3, "toxin-mixer");
 			await placeToken(page, 4, "spook");
@@ -388,19 +419,15 @@ test.describe("M1c.2 composing and sending night cards", () => {
 
 			const reminder = card.getByTestId("night-reminder");
 			await expect(reminder).toBeVisible();
-			await expect(reminder).toContainText(
-				"Each night, choose 2 players: you learn if either is a Boss Monster.",
-			);
-			await expect(reminder).toContainText(
-				"There is a good player that registers as a Boss Monster to you.",
-			);
+			await expect(reminder).toContainText("Henchman");
+			await expect(reminder).toContainText("Wrong");
 			expect(await computedColor(reminder)).toContain("240, 180, 90");
 			const keywords = reminder.getByTestId("night-reminder-keyword");
-			expect(await keywords.count()).toBeGreaterThanOrEqual(2);
+			expect(await keywords.count()).toBeGreaterThanOrEqual(1);
 			const keywordTexts = (await keywords.allInnerTexts()).map((text) =>
 				text.trim(),
 			);
-			expect(keywordTexts).toContain("Boss Monster");
+			expect(keywordTexts).toContain("Henchman");
 			const reminderColor = await computedColor(reminder);
 			for (const keyword of await keywords.all()) {
 				const style = await keyword.evaluate((element) => {
@@ -412,6 +439,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 					await keyword.innerText(),
 				).toBe(true);
 			}
+			await expectNoAbilities(card, "storyteller night card");
 			await expect(card.getByTestId("night-card-warning")).toHaveCount(0);
 
 			const icons = card.getByTestId("night-icon");
@@ -485,6 +513,71 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			const reopened = await openNightCard(page, 1);
 			await reopened.getByTestId("night-card-close").click();
 			await expect(page.getByTestId("night-card")).toHaveCount(0);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("the gold reminder line shows only the pack's reminders, never ability text; it includes global reminders, is omitted when none apply, and stays off the sent card and history", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+				["Teo", 3],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "alcoholic");
+			await placeToken(page, 2, "spook");
+			await placeToken(page, 3, "clairvoyant");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			await wakeSeat(page, 2);
+			await wakeSeat(page, 3);
+
+			const globalCard = await openNightCard(page, 1);
+			const globalReminder = globalCard.getByTestId("night-reminder");
+			await expect(globalReminder).toBeVisible();
+			await expect(globalReminder).toContainText("Is The Alcoholic");
+			await expect(globalReminder).not.toContainText("You do not know");
+			await expectNoAbilities(globalCard, "global reminder card");
+			await closeNightCardIfOpen(page);
+
+			const noReminderCard = await openNightCard(page, 2);
+			await expect(noReminderCard.getByTestId("night-reminder")).toHaveCount(0);
+			await expectNoAbilities(noReminderCard, "no-reminder card");
+			await closeNightCardIfOpen(page);
+
+			const reminderCard = await openNightCard(page, 3);
+			await expect(reminderCard.getByTestId("night-reminder")).toContainText(
+				"Red Herring",
+			);
+			await expectNoAbilities(reminderCard, "reminder card");
+			await iconButton(reminderCard, "yes").click();
+			await reminderCard.getByTestId("night-card-send").click();
+			await expect(page.getByTestId("night-card")).toHaveCount(0);
+			await expect(
+				seatLocator(page, 3).getByTestId("card-waiting"),
+			).toBeVisible();
+
+			const sentCard = await openNightCard(page, 3);
+			await expect(sentCard.getByTestId("night-reminder")).toContainText(
+				"Red Herring",
+			);
+			await expect(sentCard.getByTestId("night-card-sent-entry")).toHaveCount(1);
+			await expectNoAbilities(sentCard, "sent storyteller card and history");
 			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await context?.close();
