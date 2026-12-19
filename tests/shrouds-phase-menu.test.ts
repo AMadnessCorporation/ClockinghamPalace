@@ -631,14 +631,14 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 			ok: false,
 			code: "NAME_TAKEN",
 		});
+		const beforeCloseStoryteller = viewOf(table, stToken);
 		const beforeClosePlayer = viewOf(table, playerToken);
-		const beforeCloseSt = viewOf(table, stToken);
 		table.close();
 
 		const reopened = createTable({ dataDir });
 		try {
+			expect(viewOf(reopened, stToken)).toEqual(beforeCloseStoryteller);
 			expect(viewOf(reopened, playerToken)).toEqual(beforeClosePlayer);
-			expect(viewOf(reopened, stToken)).toEqual(beforeCloseSt);
 		} finally {
 			reopened.close();
 		}
