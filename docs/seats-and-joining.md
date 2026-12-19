@@ -14,6 +14,15 @@ The client is a React + TypeScript app built with Vite and Zustand. It mirrors t
 8. **Co-storytellers:** a storyteller can promote any participant (with confirmation), and co-storytellers can step down to a seat or spectator.
 9. **No friends system:** there is no friend list, friend requests or friend-only access; people join a table through its link.
 
+## Board background and day/night colours
+
+- **Layers:** the board area behind the seats has two stacked layers, day and night, both always present. Each layer's background comes from a theme value per phase so a later chunk can put an image there without changing the code.
+- **Defaults:** day = `radial-gradient(ellipse at 50% 50%, #f4ecdb 0%, #e9dfc9 45%, #d6c7a6 100%)`; night = `radial-gradient(ellipse at 50% 50%, #241838 0%, #160f22 55%, #0d0816 100%)`.
+- **Fade:** changing phase fades the two layers' opacity over 1 s with an ease-in-out curve. With `prefers-reduced-motion` the switch is instant. Joining, reloading or reconnecting shows the current phase immediately with no fade.
+- **Phase mapping:** setup and the day phase use day; night uses night; game over and the grimoire reveal keep the phase the game ended in. Storytellers, players and spectators all see the same phase, and the phone layout uses the same layers.
+- **Oval table:** day fill #ddd0b3 and outline #c9b993; night keeps fill #181126 and outline rgba(58, 44, 82, 0.5).
+- **On-board day colours:** text and marks drawn directly on the board use day colours with at least 4.5:1 contrast against #f4ecdb: centre phase heading #2a1f3d, sub-lines #5a4a75, empty reminder "+" slots and custom-note dashed outlines #73638c, and clock-face markings #2a1f3d fill with #5a4a75 ring. (The suggested #7a6a95 measures 4.13:1 against #f4ecdb, so #73638c is used instead.) Side panels, tiles, tokens and their rings, the amber talking border and the white selection outlines keep their colours in both phases; panels, cards and menus floating over the board stay dark.
+
 ## Board layout
 
 - **Ellipse:** seats sit on an ellipse. Each seat pairs a rounded-square tile on the outer radius with a circular character token (~3/4 tile width) overlapping the inner quarter.
