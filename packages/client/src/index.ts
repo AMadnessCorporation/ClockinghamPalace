@@ -2751,7 +2751,8 @@ function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			const perpY = ux;
 			chips.forEach((chip, index) => {
 				const extra =
-					(phone ? 26 : 32) + index * (phone ? 16 : 27);
+					(phone ? 26 : tile * 0.3 + 36) +
+					index * (phone ? 16 : 27);
 				const spread =
 					(index - (chips.length - 1) / 2) * (phone ? 16 : 27);
 				const tx = ux * extra + perpX * spread;
