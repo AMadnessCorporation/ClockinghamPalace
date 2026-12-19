@@ -33,6 +33,17 @@ const STORYTELLER_COMMANDS = [
 	"undo",
 ] as const;
 
+const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
+	"seat.add": {},
+	"seat.remove": { seatNumber: 1 },
+	"character.assign": {
+		seatNumber: 1,
+		character: TOKEN_A,
+		shownCharacter: TOKEN_B,
+	},
+	undo: { seq: 0 },
+};
+
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -219,8 +230,21 @@ describe("M1a.2 command list", () => {
 			dataDir,
 		});
 
+		const storytellerCommands = listCommands()
+			.filter((command) => command.role === "storyteller")
+			.map((command) => command.type);
+		expect(storytellerCommands).toEqual(
+			expect.arrayContaining([...STORYTELLER_COMMANDS]),
+		);
+
 		for (const role of ["player", "spectator"] as const) {
-			for (const type of STORYTELLER_COMMANDS) {
+			for (const type of storytellerCommands) {
+				const payload = SAMPLE_STORYTELLER_PAYLOADS[type];
+				if (!payload) {
+					throw new Error(
+						`Add a sample payload for storyteller command ${type}`,
+					);
+				}
 				const token =
 					role === "player" ? playerToken : spectatorToken;
 				const beforePublic = table.publicState();
@@ -228,12 +252,7 @@ describe("M1a.2 command list", () => {
 				const beforeEvents = storedEvents(dataDir);
 				const result = table.command(token, {
 					type,
-					payload: {
-						seatNumber: 1,
-						character: TOKEN_A,
-						shownCharacter: TOKEN_B,
-						seq: 0,
-					},
+					payload,
 					clientMessageId: `${role}-${type}`,
 				});
 				expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
