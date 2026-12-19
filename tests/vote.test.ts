@@ -22,6 +22,8 @@ type NominationView = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
 	noNominator: boolean;
+	secret?: boolean;
+	exile?: boolean;
 	majority: number;
 	locked: boolean;
 	sweepSeat?: number;
@@ -2260,15 +2262,20 @@ describe("M1d.4 secret vote and exile mode", () => {
 			yesCount: 5,
 			exile: true,
 		});
-		expect(finished.votes?.[1]).toEqual({
+		expect(finished.votes?.[5]).toEqual({
 			raised: true,
 			counted: true,
 			count: 1,
 		});
-		expect(finished.votes?.[2]).toEqual({
+		expect(finished.votes?.[1]).toEqual({
 			raised: true,
 			counted: true,
 			count: 2,
+		});
+		expect(finished.votes?.[2]).toEqual({
+			raised: true,
+			counted: true,
+			count: 3,
 		});
 		for (const token of [
 			stToken,
