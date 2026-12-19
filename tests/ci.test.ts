@@ -9,6 +9,7 @@ interface WorkflowStep {
 	name?: string;
 	run?: string;
 	uses?: string;
+	env?: Record<string, string>;
 }
 
 interface WorkflowJob {
@@ -16,6 +17,7 @@ interface WorkflowJob {
 	if?: string;
 	container?: string | { image?: string };
 	strategy?: { matrix?: { os?: string[] } };
+	env?: Record<string, string>;
 	steps?: WorkflowStep[];
 }
 
@@ -66,6 +68,23 @@ describe("CI workflow", () => {
 		expect(runs).toMatch(/playwright|test:e2e/);
 		expect(runs).toContain("check-tests-changed");
 		expect(runs).toContain("name-scan");
+	});
+
+	it("passes OFFICIAL_ROLES_URL to the test job from repository configuration", () => {
+		const wf = loadWorkflow();
+		const job = wf.jobs?.test;
+		const envs = [job?.env, ...(job?.steps ?? []).map((s) => s.env)];
+		const value = envs
+			.filter(
+				(env): env is Record<string, string> =>
+					Boolean(env && "OFFICIAL_ROLES_URL" in env),
+			)
+			.map((env) => env.OFFICIAL_ROLES_URL)[0];
+
+		expect(value).toBeDefined();
+		expect(value).toMatch(
+			/\$\{\{\s*(vars|secrets)\.OFFICIAL_ROLES_URL\s*\}\}/,
+		);
 	});
 
 	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
