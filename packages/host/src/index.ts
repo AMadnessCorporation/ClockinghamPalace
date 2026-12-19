@@ -13,6 +13,7 @@ import {
 	type ProjectedTableView,
 	projectTableView,
 	type SeatAssignment,
+	type SeatNotice,
 	type SeatReminder,
 } from "@clockingham/palace-engine";
 import { openEventStore, type StoredEvent } from "./event-store.js";
@@ -121,6 +122,7 @@ export type PublicTableState = {
 	storytellerName: string | null;
 	seatCount: number;
 	locked?: boolean;
+	seatingLocked: boolean;
 	participants: PublicParticipant[];
 };
 
@@ -172,7 +174,9 @@ type SeatError = {
 		| "INVALID_PHASE"
 		| "INVALID_SHROUD"
 		| "INVALID_ALIGNMENT"
-		| "INVALID_SLOT";
+		| "INVALID_SLOT"
+		| "INVALID_SEATING"
+		| "SEATING_LOCKED";
 	message: string;
 };
 
@@ -229,8 +233,11 @@ export type CommandType =
 	| "seat.unseat"
 	| "seat.kick"
 	| "seat.empty"
+	| "distribute"
+	| "seating.set"
 	| "undo"
-	| "seat.claim";
+	| "seat.claim"
+	| "character.acknowledge";
 
 export type CommandDescriptor = {
 	type: CommandType;
@@ -255,8 +262,11 @@ const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.unseat", role: "storyteller" },
 	{ type: "seat.kick", role: "storyteller" },
 	{ type: "seat.empty", role: "storyteller" },
+	{ type: "distribute", role: "storyteller" },
+	{ type: "seating.set", role: "storyteller" },
 	{ type: "undo", role: "storyteller" },
 	{ type: "seat.claim", role: "player" },
+	{ type: "character.acknowledge", role: "player" },
 ];
 
 export function listCommands(): CommandDescriptor[] {
@@ -292,6 +302,8 @@ export type CommandResult =
 				| "INVALID_SHROUD"
 				| "INVALID_ALIGNMENT"
 				| "INVALID_SLOT"
+				| "INVALID_SEATING"
+				| "SEATING_LOCKED"
 				| "NOTHING_TO_UNDO"
 				| "UNDO_CONFLICT";
 			message: string;
@@ -356,6 +368,8 @@ const storytellerActionTypes = new Set([
 	"seat.unseat",
 	"seat.kick",
 	"seat.empty",
+	"distribute",
+	"seating.set",
 ]);
 
 function describeStorytellerAction(
@@ -413,6 +427,14 @@ function describeStorytellerAction(
 	}
 	if (type === "seat.empty") {
 		return `${actorName} emptied seat ${String(payload.seatNumber)}`;
+	}
+	if (type === "distribute") {
+		return `${actorName} distributed characters`;
+	}
+	if (type === "seating.set") {
+		return payload.locked === true
+			? `${actorName} locked seating`
+			: `${actorName} unlocked seating`;
 	}
 	return `${actorName} acted`;
 }
@@ -544,6 +566,10 @@ export function createTable(options: TableOptions = {}): Table {
 	let actualShrouds = new Map<number, boolean>();
 	let publishedShrouds = new Map<number, boolean>();
 	let seatAlignments = new Map<number, Alignment>();
+	let distributed = false;
+	let seatingLocked = false;
+	let seatAcknowledgements = new Map<number, boolean>();
+	let seatNotices = new Map<number, SeatNotice>();
 	let bag: CharacterToken[] = [];
 	let bluffs: Array<CharacterToken | null> = [null, null, null];
 	let kickedUntil = new Map<string, number>();
@@ -588,6 +614,10 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextActualShrouds = new Map<number, boolean>();
 		let nextPublishedShrouds = new Map<number, boolean>();
 		let nextAlignments = new Map<number, Alignment>();
+		let nextDistributed = false;
+		let nextSeatingLocked = false;
+		let nextAcknowledgements = new Map<number, boolean>();
+		let nextNotices = new Map<number, SeatNotice>();
 		const nextBag: CharacterToken[] = [];
 		const nextBluffs: Array<CharacterToken | null> = [null, null, null];
 		const nextKicked = new Map<string, number>();
@@ -648,6 +678,8 @@ export function createTable(options: TableOptions = {}): Table {
 			swapMap(nextActualShrouds);
 			swapMap(nextPublishedShrouds);
 			swapMap(nextAlignments);
+			swapMap(nextAcknowledgements);
+			swapMap(nextNotices);
 		};
 		const permuteSeats = (rawOrder: unknown) => {
 			if (!Array.isArray(rawOrder) || rawOrder.length !== nextSeatCount) return;
@@ -683,6 +715,8 @@ export function createTable(options: TableOptions = {}): Table {
 			nextActualShrouds = permuteMap(nextActualShrouds);
 			nextPublishedShrouds = permuteMap(nextPublishedShrouds);
 			nextAlignments = permuteMap(nextAlignments);
+			nextAcknowledgements = permuteMap(nextAcknowledgements);
+			nextNotices = permuteMap(nextNotices);
 		};
 		for (const participant of participants) participant.seatNumber = null;
 		const reverted = revertedSeqs();
@@ -774,6 +808,8 @@ export function createTable(options: TableOptions = {}): Table {
 				nextActualShrouds = shiftMap(nextActualShrouds);
 				nextPublishedShrouds = shiftMap(nextPublishedShrouds);
 				nextAlignments = shiftMap(nextAlignments);
+				nextAcknowledgements = shiftMap(nextAcknowledgements);
+				nextNotices = shiftMap(nextNotices);
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
 				const participant = participants.find(
@@ -783,7 +819,17 @@ export function createTable(options: TableOptions = {}): Table {
 					participant &&
 					typeof event.payload.seatNumber === "number"
 				) {
-					participant.seatNumber = event.payload.seatNumber;
+					const previousSeat = participant.seatNumber;
+					const nextSeat = event.payload.seatNumber;
+					if (previousSeat !== nextSeat) {
+						if (previousSeat !== null) {
+							nextAcknowledgements.delete(previousSeat);
+							nextNotices.delete(previousSeat);
+						}
+						nextAcknowledgements.delete(nextSeat);
+						nextNotices.delete(nextSeat);
+						participant.seatNumber = nextSeat;
+					}
 				}
 			} else if (event.type === "character.assign") {
 				const seatNumber = Number(event.payload.seatNumber);
@@ -791,6 +837,7 @@ export function createTable(options: TableOptions = {}): Table {
 				const shown = event.payload.shownToken as CharacterToken | null;
 				if (!official) {
 					nextSeatTokens.delete(seatNumber);
+					nextNotices.delete(seatNumber);
 				} else {
 					const officialToken: CharacterToken = {
 						id: official.id,
@@ -806,6 +853,14 @@ export function createTable(options: TableOptions = {}): Table {
 							? { officialToken, shownToken }
 							: { officialToken },
 					);
+					if (event.payload.notify === true) {
+						nextNotices.set(seatNumber, {
+							kind: "character",
+							character: shownToken ?? officialToken,
+						});
+					} else {
+						nextNotices.delete(seatNumber);
+					}
 				}
 			} else if (event.type === "bag.add") {
 				const character = event.payload.character;
@@ -918,10 +973,33 @@ export function createTable(options: TableOptions = {}): Table {
 			} else if (event.type === "alignment.set") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const alignment = event.payload.alignment;
-				if (alignment === "good" || alignment === "evil") {
-					nextAlignments.set(seatNumber, alignment);
+				const nextAlignment =
+					alignment === "good" || alignment === "evil" ? alignment : null;
+				if (nextAlignment) {
+					nextAlignments.set(seatNumber, nextAlignment);
 				} else {
 					nextAlignments.delete(seatNumber);
+				}
+				if (event.payload.notify === true) {
+					nextNotices.set(seatNumber, {
+						kind: "alignment",
+						alignment: nextAlignment,
+					});
+				} else {
+					nextNotices.delete(seatNumber);
+				}
+			} else if (event.type === "distribute") {
+				nextDistributed = true;
+				nextSeatingLocked = true;
+				nextAcknowledgements = new Map();
+				nextNotices = new Map();
+			} else if (event.type === "seating.set") {
+				nextSeatingLocked = event.payload.locked === true;
+			} else if (event.type === "character.acknowledge") {
+				const seatNumber = Number(event.payload.seatNumber);
+				if (Number.isInteger(seatNumber)) {
+					nextAcknowledgements.set(seatNumber, true);
+					nextNotices.delete(seatNumber);
 				}
 			} else if (event.type === "seat.unseat") {
 				const seatNumber = Number(event.payload.seatNumber);
@@ -930,6 +1008,8 @@ export function createTable(options: TableOptions = {}): Table {
 						participant.seatNumber = null;
 					}
 				}
+				nextAcknowledgements.delete(seatNumber);
+				nextNotices.delete(seatNumber);
 			} else if (event.type === "seat.empty") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -942,6 +1022,8 @@ export function createTable(options: TableOptions = {}): Table {
 				nextActualShrouds.delete(seatNumber);
 				nextPublishedShrouds.delete(seatNumber);
 				nextAlignments.delete(seatNumber);
+				nextAcknowledgements.delete(seatNumber);
+				nextNotices.delete(seatNumber);
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
 				const targetSeatId =
@@ -966,6 +1048,8 @@ export function createTable(options: TableOptions = {}): Table {
 						nextKicked.set(key, event.timestamp);
 					}
 				}
+				nextAcknowledgements.delete(seatNumber);
+				nextNotices.delete(seatNumber);
 			}
 		}
 		seatCount = nextSeatCount;
@@ -976,6 +1060,10 @@ export function createTable(options: TableOptions = {}): Table {
 		actualShrouds = nextActualShrouds;
 		publishedShrouds = nextPublishedShrouds;
 		seatAlignments = nextAlignments;
+		distributed = nextDistributed;
+		seatingLocked = nextSeatingLocked;
+		seatAcknowledgements = nextAcknowledgements;
+		seatNotices = nextNotices;
 		bag = nextBag;
 		bluffs = nextBluffs;
 		kickedUntil = nextKicked;
@@ -1174,6 +1262,21 @@ export function createTable(options: TableOptions = {}): Table {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		distribute: (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"seating.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
+		"character.acknowledge": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		undo: (
 			participant: Participant,
 			payload: Record<string, unknown>,
@@ -1191,6 +1294,13 @@ export function createTable(options: TableOptions = {}): Table {
 					ok: false,
 					code: "INVALID_SEAT",
 					message: "That seat does not exist.",
+				};
+			}
+			if (seatingLocked) {
+				return {
+					ok: false,
+					code: "SEATING_LOCKED",
+					message: "Seating is locked.",
 				};
 			}
 			const taken = participants.some(
@@ -1296,6 +1406,7 @@ export function createTable(options: TableOptions = {}): Table {
 				| CharacterToken
 				| null
 				| undefined;
+			const notify = payload.notify === true;
 			if (officialToken === null) {
 				recordEvent(
 					"character.assign",
@@ -1306,6 +1417,7 @@ export function createTable(options: TableOptions = {}): Table {
 							seatNumber,
 							officialToken: null,
 							shownToken: null,
+							notify,
 						},
 						clientMessageId,
 					),
@@ -1348,6 +1460,7 @@ export function createTable(options: TableOptions = {}): Table {
 						seatNumber,
 						officialToken: official,
 						shownToken: shown ?? null,
+						notify,
 					},
 					clientMessageId,
 				),
@@ -1748,6 +1861,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Alignment must be good, evil or cleared.",
 				};
 			}
+			const notify = payload.notify === true;
 			recordEvent(
 				"alignment.set",
 				withClientMessageId(
@@ -1756,6 +1870,7 @@ export function createTable(options: TableOptions = {}): Table {
 						actorName: participant.name,
 						seatNumber,
 						alignment,
+						notify,
 					},
 					clientMessageId,
 				),
@@ -1859,6 +1974,69 @@ export function createTable(options: TableOptions = {}): Table {
 					clientMessageId,
 				),
 				["storyteller"],
+			);
+			return { ok: true };
+		},
+		distribute: (participant, _payload, clientMessageId) => {
+			recordEvent(
+				"distribute",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"seating.set": (participant, payload, clientMessageId) => {
+			if (typeof payload.locked !== "boolean") {
+				return {
+					ok: false,
+					code: "INVALID_SEATING",
+					message: "Seating lock must be true or false.",
+				};
+			}
+			recordEvent(
+				"seating.set",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						locked: payload.locked,
+					},
+					clientMessageId,
+				),
+				["all"],
+			);
+			return { ok: true };
+		},
+		"character.acknowledge": (participant, _payload, clientMessageId) => {
+			const seatNumber = participant.seatNumber;
+			if (
+				!distributed ||
+				seatNumber === null ||
+				!seatTokens.has(seatNumber)
+			) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "There is nothing to acknowledge.",
+				};
+			}
+			recordEvent(
+				"character.acknowledge",
+				withClientMessageId(
+					{
+						actorSeatId: participant.seatId,
+						actorName: participant.name,
+						seatNumber,
+					},
+					clientMessageId,
+				),
+				["storyteller", participant.seatId],
 			);
 			return { ok: true };
 		},
@@ -2179,6 +2357,27 @@ export function createTable(options: TableOptions = {}): Table {
 						clientMessageId,
 					);
 					break;
+				case "distribute":
+					result = commandHandlers.distribute(
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "seating.set":
+					result = commandHandlers["seating.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
+				case "character.acknowledge":
+					result = commandHandlers["character.acknowledge"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "undo":
 					result = commandHandlers.undo(
 						auth.participant,
@@ -2271,6 +2470,10 @@ export function createTable(options: TableOptions = {}): Table {
 				seatShrouds,
 				seatAlignments,
 				setup: { bag, bluffs },
+				distributed,
+				seatingLocked,
+				seatAcknowledgements,
+				seatNotices,
 			};
 			return projectTableView(state, {
 				role: session.role,
@@ -2287,6 +2490,7 @@ export function createTable(options: TableOptions = {}): Table {
 					participants.find((p) => p.role === "storyteller")?.name ?? null,
 				seatCount,
 				locked,
+				seatingLocked,
 				participants: participants
 					.filter((p) => p.role !== "spectator")
 					.map((p) => ({
