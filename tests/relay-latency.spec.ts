@@ -1,17 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { expect, type Page, test, webkit } from "@playwright/test";
+import {
+	type Browser,
+	chromium,
+	expect,
+	type Page,
+	test,
+	webkit,
+} from "@playwright/test";
 import { root, startHost } from "./helpers/host.js";
 
-test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-			"--mute-audio",
-		],
-	},
-});
+const chromiumLaunchArgs = [
+	"--use-fake-device-for-media-stream",
+	"--use-fake-ui-for-media-stream",
+	"--autoplay-policy=no-user-gesture-required",
+	"--mute-audio",
+];
+
+async function launchChromium(): Promise<Browser> {
+	return chromium.launch({ args: chromiumLaunchArgs });
+}
 
 type PeerDiagnostics = {
 	peerId: string;
@@ -461,11 +468,10 @@ test.describe("relay latency", () => {
 		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
 	});
 
-	test("capture with a fake mic sends one 20 ms Opus frame at a time using AudioWorklet with no bursts", async ({
-		browser,
-	}) => {
+	test("capture with a fake mic sends one 20 ms Opus frame at a time using AudioWorklet with no bursts", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({ name: "Relay Opus Capture Hall", seats: 6 });
+		const browser = await launchChromium();
 		const contextA = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
@@ -517,18 +523,18 @@ test.describe("relay latency", () => {
 		} finally {
 			await contextA.close();
 			await contextB.close();
+			await browser.close();
 			await host.stop();
 		}
 	});
 
-	test("capture with a fake mic sends one 20 ms PCM16 frame at a time when WebCodecs is unavailable, with no bursts", async ({
-		browser,
-	}) => {
+	test("capture with a fake mic sends one 20 ms PCM16 frame at a time when WebCodecs is unavailable, with no bursts", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({
 			name: "Relay PCM16 Capture Hall",
 			seats: 6,
 		});
+		const browser = await launchChromium();
 		const contextA = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
@@ -587,18 +593,18 @@ test.describe("relay latency", () => {
 		} finally {
 			await contextA.close();
 			await contextB.close();
+			await browser.close();
 			await host.stop();
 		}
 	});
 
-	test("capture falls back to ScriptProcessor where AudioWorklet is missing and still relays non-silent audio", async ({
-		browser,
-	}) => {
+	test("capture falls back to ScriptProcessor where AudioWorklet is missing and still relays non-silent audio", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({
 			name: "Relay ScriptProcessor Fallback Hall",
 			seats: 6,
 		});
+		const browser = await launchChromium();
 		const contextA = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
@@ -654,15 +660,15 @@ test.describe("relay latency", () => {
 		} finally {
 			await contextA.close();
 			await contextB.close();
+			await browser.close();
 			await host.stop();
 		}
 	});
 
-	test("after a simulated 500 ms network stall the playback buffer returns under 150 ms within two seconds and ?debug shows buffer and dropped frames", async ({
-		browser,
-	}) => {
+	test("after a simulated 500 ms network stall the playback buffer returns under 150 ms within two seconds and ?debug shows buffer and dropped frames", async () => {
 		test.setTimeout(60_000);
 		const host = await startHost({ name: "Relay Stall Hall", seats: 6 });
+		const browser = await launchChromium();
 		const contextA = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
@@ -782,14 +788,14 @@ test.describe("relay latency", () => {
 		} finally {
 			await contextA.close();
 			await contextB.close();
+			await browser.close();
 			await host.stop();
 		}
 	});
 
-	test("creates the audio context with latencyHint interactive", async ({
-		browser,
-	}) => {
+	test("creates the audio context with latencyHint interactive", async () => {
 		const host = await startHost({ name: "Relay Latency Hint Hall", seats: 6 });
+		const browser = await launchChromium();
 		const context = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
@@ -820,13 +826,12 @@ test.describe("relay latency", () => {
 			expect(options?.latencyHint).toBe("interactive");
 		} finally {
 			await context.close();
+			await browser.close();
 			await host.stop();
 		}
 	});
 
-	test("relayed audio still arrives non-silent in Chromium and WebKit", async ({
-		browser,
-	}) => {
+	test("relayed audio still arrives non-silent in Chromium and WebKit", async () => {
 		test.setTimeout(60_000);
 		const host = await startHost({
 			name: "Relay Chromium WebKit Hall",
@@ -838,13 +843,14 @@ test.describe("relay latency", () => {
 				"Nora,Bram",
 			],
 		});
+		const chromiumBrowser = await launchChromium();
 		const webkitNoraBrowser = await webkit.launch();
 		const webkitBramBrowser = await webkit.launch();
-		const chromiumInes = await browser.newContext({
+		const chromiumInes = await chromiumBrowser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
 		});
-		const chromiumTeo = await browser.newContext({
+		const chromiumTeo = await chromiumBrowser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],
 		});
@@ -934,6 +940,7 @@ test.describe("relay latency", () => {
 			await webkitBram.close();
 			await webkitNoraBrowser.close();
 			await webkitBramBrowser.close();
+			await chromiumBrowser.close();
 			await host.stop();
 		}
 	});
