@@ -1,0 +1,6 @@
+{
+  "macos-arm64": "clockingham-palace_macos-arm64.dmg",
+  "macos-x64": "clockingham-palace_macos-x64.dmg",
+  "windows-x64": "clockingham-palace_windows-x64.exe",
+  "linux-x64": "clockingham-palace_linux-x64.AppImage"
+}

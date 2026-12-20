@@ -28,6 +28,10 @@ Manual (`workflow_dispatch`) workflow that regenerates all screenshot baselines 
 
 Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/`.exe` installers with Tauri and attaches them to a GitHub Release. Windows builds sign via the free SignPath Foundation open-source program; macOS builds ship unsigned.
 
+### `.github/workflows/pages.yml`
+
+Publishes the static `site/` download page to GitHub Pages on pushes to `main` (and by hand). It runs `node scripts/check-download-page.mjs` to serve `site/` locally and fail if the page does not answer 200 or has no download button, then uploads `site` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. The workflow asks only for `pages: write` and `id-token: write` (plus read access to contents).
+
 ## Enforcement scripts
 
 - **`scripts/check-tests-changed.mjs`:** runs on pull requests and fails if any file under `packages/` changed without changes under `tests/` or `*.test.*` / `*.spec.*`, unless the PR has the `no-test` label.
