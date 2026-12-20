@@ -12,7 +12,6 @@ on:
       - "scripts/desktop/collect-release.mjs"
       - "scripts/desktop/latest-json.mjs"
       - "scripts/desktop/release-config.mjs"
-      - "scripts/desktop/make-icon.mjs"
   workflow_dispatch:
 
 permissions:
@@ -64,7 +63,6 @@ jobs:
       - run: npm run build
       - run: node scripts/desktop/prepare.mjs
       - run: node scripts/desktop/release-config.mjs --base desktop/src-tauri/tauri.conf.json --release desktop/tauri.release.conf.json --out desktop/src-tauri/target/tauri.release.conf.json
-      - run: node scripts/desktop/make-icon.mjs --png desktop/src-tauri/icons/icon.png --out desktop/src-tauri/icons/icon.ico
       - name: Ad-hoc sign host and tunnel
         if: runner.os == 'macOS'
         run: |
