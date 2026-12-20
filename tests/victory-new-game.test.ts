@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createTable,
 	listCommands,
@@ -60,6 +60,7 @@ type TestView = {
 	participants: ProjectedParticipant[];
 	seats: ProjectedSeat[];
 	victory?: VictoryView;
+	resultShown?: boolean;
 	timer?: {
 		title?: string;
 		durationMs: number;
@@ -86,6 +87,7 @@ type ReplayArchive = {
 const tempDirs: string[] = [];
 
 afterEach(() => {
+	vi.useRealTimers();
 	for (const dir of tempDirs.splice(0)) {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -583,6 +585,7 @@ describe("M1e.3 new game", () => {
 		expect(viewOf(table, stToken)?.timer).toBeTruthy();
 		expect(viewOf(table, inesToken)?.nightCards).toHaveLength(1);
 		expect(viewOf(table, stToken)?.victory).toBeTruthy();
+		expect(viewOf(table, stToken)?.resultShown).toBe(true);
 
 		expect(send(table, stToken, "game.new", {})).toMatchObject({ ok: true });
 		const newGameId = table.gameId;
@@ -686,6 +689,36 @@ describe("M1e.3 new game", () => {
 		}
 	});
 
+	it("refuses New game until the win result has been shown and clears the result when a new game starts", () => {
+		const dataDir = tempDir("clockingham-newgame-");
+		const { table, stToken, inesToken } = setup({ dataDir });
+		const gameIdBefore = table.gameId;
+		expect(viewOf(table, stToken)?.resultShown).toBeUndefined();
+		expect(
+			send(table, stToken, "game.new", {}),
+		).toMatchObject({ ok: false });
+		expect(table.gameId).toBe(gameIdBefore);
+
+		expect(
+			send(table, stToken, "victory.show", { winner: "good" }),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken)?.resultShown).toBe(true);
+		expect(viewOf(table, inesToken)?.resultShown).toBeUndefined();
+
+		// Dismissing the banner does not take the result back.
+		expect(send(table, stToken, "victory.hide", {})).toMatchObject({
+			ok: true,
+		});
+		expect(viewOf(table, stToken)?.resultShown).toBe(true);
+		expect(send(table, stToken, "game.new", {})).toMatchObject({ ok: true });
+		expect(table.gameId).not.toBe(gameIdBefore);
+		expect(viewOf(table, stToken)?.resultShown).toBeUndefined();
+		expect(
+			send(table, stToken, "game.new", {}),
+		).toMatchObject({ ok: false });
+		table.close();
+	});
+
 	it("optionally picks the script and pack, rejecting unknown packs without changing the game", () => {
 		const packDir = tempDir("clockingham-pack-");
 		writeTestPack(packDir, { good: "Good Wins", evil: "Evil Wins" });
@@ -693,6 +726,9 @@ describe("M1e.3 new game", () => {
 		const { table, stToken, inesToken } = setup({ dataDir, packDir });
 		const gameIdBefore = table.gameId;
 		const participantsBefore = viewOf(table, inesToken)?.participants;
+		expect(
+			send(table, stToken, "victory.show", { winner: "good" }),
+		).toMatchObject({ ok: true });
 
 		expect(
 			send(table, stToken, "game.new", {

@@ -356,6 +356,8 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await expect(st.page.getByTestId("game-result-button")).toHaveText(
 				"Game result",
 			);
+			// New game only appears after the storyteller has shown the win result.
+			await expect(st.page.getByTestId("new-game-button")).toHaveCount(0);
 			const playerCommandMark = sentMessagesOfType(
 				ines.capture,
 				"command",
@@ -417,12 +419,14 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				expect(bannerBox.width).toBeGreaterThanOrEqual(boardBox.width * 0.9);
 			}
 
+			await expect(st.page.getByTestId("new-game-button")).toBeVisible();
 			// Dismiss from the banner for every screen.
 			await expect(st.page.getByTestId("victory-dismiss")).toBeVisible();
 			await st.page.getByTestId("victory-dismiss").click();
 			for (const page of [st.page, ines.page, spectator.page]) {
 				await expect(page.getByTestId("victory-banner")).toHaveCount(0);
 			}
+			await expect(st.page.getByTestId("new-game-button")).toBeVisible();
 
 			// Game result button -> Evil Wins: red banner on every screen.
 			await showResult(st.page, "button", "evil");
@@ -639,6 +643,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			]);
 
 			// Every reset surface is clear on every screen.
+			await expect(st.page.getByTestId("new-game-button")).toHaveCount(0);
 			await expect(st.page.getByTestId("token-official")).toHaveCount(0);
 			await expect(st.page.getByTestId("reminder-count-badge")).toHaveCount(0);
 			await expect(st.page.getByTestId("shroud")).toHaveCount(0);

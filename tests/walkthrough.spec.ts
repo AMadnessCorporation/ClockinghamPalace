@@ -1609,8 +1609,8 @@ test.describe("M1e.4 full walkthrough", () => {
 						).toContainText(seat.name);
 					}
 				}
-				await expect(rae.getByTestId("new-game-button")).toBeVisible();
-				await expect(quinn.getByTestId("new-game-button")).toBeVisible();
+				await expect(rae.getByTestId("new-game-button")).toHaveCount(0);
+				await expect(quinn.getByTestId("new-game-button")).toHaveCount(0);
 			});
 
 			checkLeakChecks(captures, meta.viewers);

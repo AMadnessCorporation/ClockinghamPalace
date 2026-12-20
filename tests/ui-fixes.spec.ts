@@ -523,11 +523,11 @@ test.describe("M1i.1 UI fixes", () => {
 				"reveal-grimoire",
 				"undo-button",
 				"game-result-button",
-				"new-game-button",
 				"open-users",
 			]) {
 				await expect(page.getByTestId(id)).toBeHidden();
 			}
+			await expect(page.getByTestId("new-game-button")).toHaveCount(0);
 			await expect(page.locator('[data-action="add-seat"]')).toBeHidden();
 			await expect(page.locator('[data-action="remove-seat"]')).toBeHidden();
 			await expect(page.locator('[data-action="copy-link"]')).toBeHidden();
@@ -541,11 +541,11 @@ test.describe("M1i.1 UI fixes", () => {
 				"reveal-grimoire",
 				"undo-button",
 				"game-result-button",
-				"new-game-button",
 				"open-users",
 			]) {
 				await expect(menu.getByTestId(id), id).toBeVisible();
 			}
+			await expect(menu.getByTestId("new-game-button")).toHaveCount(0);
 			await expect(menu.locator('[data-action="add-seat"]')).toBeVisible();
 			await expect(menu.locator('[data-action="remove-seat"]')).toBeVisible();
 			await expect(menu.locator('[data-action="copy-link"]')).toBeVisible();
