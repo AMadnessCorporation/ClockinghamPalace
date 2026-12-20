@@ -32,9 +32,3 @@ h1 {
 [hidden] {
 	display: none;
 }
-.screenshot {
-	border: 1px dashed #888;
-	padding: 1.5rem;
-	margin: 1rem 0;
-	color: #555;
-}
