@@ -1,0 +1,160 @@
+import { sendCommand } from "./commands.js";
+import { el } from "./dom.js";
+import { renderJoinedView } from "./render-bus.js";
+import { app } from "./state.js";
+import type {
+	RevealView,
+	TokenRole,
+	VictoryView,
+} from "./types.js";
+
+export function renderVictoryBanner(
+	victory: VictoryView,
+	role: TokenRole,
+): HTMLElement {
+	const banner = el("section", "victory-banner");
+	banner.dataset.testid = "victory-banner";
+	banner.dataset.winner = victory.winner;
+	banner.setAttribute("role", "status");
+	const title = el("h2", "victory-title", victory.title);
+	title.dataset.testid = "victory-title";
+	banner.append(title);
+	if (role === "storyteller") {
+		const dismiss = el("button", "victory-dismiss", "Dismiss");
+		dismiss.type = "button";
+		dismiss.dataset.testid = "victory-dismiss";
+		dismiss.addEventListener("click", () => {
+			sendCommand("victory.hide", {});
+		});
+		banner.append(dismiss);
+	}
+	return banner;
+}
+
+export function renderGameResultPanel(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor game-result-panel");
+	dialog.dataset.testid = "game-result-panel";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Game result");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Game result"));
+	dialog.append(header);
+	const actions = el("div", "game-result-actions");
+	for (const [winner, label] of [
+		["good", "Good Wins"],
+		["evil", "Evil Wins"],
+	] as const) {
+		const button = el("button", "secondary", label);
+		button.type = "button";
+		button.dataset.testid =
+			winner === "good" ? "victory-good" : "victory-evil";
+		button.addEventListener("click", () => {
+			sendCommand("victory.show", { winner });
+			app.victoryPanelOpen = false;
+			renderJoinedView();
+		});
+		actions.append(button);
+	}
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export function renderNewGameDialog(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor new-game-dialog");
+	dialog.dataset.testid = "new-game-dialog";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "New game");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "New game"));
+	dialog.append(header);
+	const field = el("label", "timer-field");
+	field.append(el("span", undefined, "Script and pack"));
+	const select = document.createElement("select");
+	select.dataset.testid = "new-game-pack";
+	const option = document.createElement("option");
+	option.value = "issues-arising";
+	option.textContent = "Issues Arising";
+	select.append(option);
+	field.append(select);
+	dialog.append(field);
+	const actions = el("div", "timer-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-new-game";
+	cancel.addEventListener("click", () => {
+		app.newGameDialogOpen = false;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Start new game");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-new-game";
+	confirm.addEventListener("click", () => {
+		sendCommand("game.new", { packId: select.value });
+		app.newGameDialogOpen = false;
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export function renderRevealPanel(
+	reveal: RevealView,
+	seatCount: number,
+): HTMLElement {
+	const shown = reveal.revealedSeats.length;
+	const shownLabel = `${shown} seat${shown === 1 ? "" : "s"} shown`;
+	const supporting =
+		reveal.phase === "countdown"
+			? "Get ready — the grimoire will be revealed clockwise."
+			: reveal.phase === "complete"
+				? `${shownLabel}.`
+				: `${shownLabel}. Click a hidden seat to reveal it.`;
+	const panel = el("section", "reveal-panel");
+	panel.dataset.testid = "reveal-panel";
+	panel.dataset.phase = reveal.phase;
+	panel.setAttribute("role", "status");
+	panel.setAttribute("aria-live", "polite");
+	panel.dataset.shownSeats = String(shown);
+	panel.dataset.seatCount = String(seatCount);
+	panel.append(
+		el("h2", "reveal-title", `Grimoire reveal · ${reveal.phase}`),
+		el("p", "reveal-subtitle", supporting),
+	);
+	const actions = el("div", "reveal-actions");
+	const action = (
+		label: string,
+		testid: string,
+		command: string,
+	): HTMLButtonElement => {
+		const button = el("button", "reveal-action", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.addEventListener("click", () => sendCommand(command, {}));
+		return button;
+	};
+	if (reveal.phase === "revealing") {
+		actions.append(
+			action("Halt", "reveal-halt", "reveal.halt"),
+			action("Reveal all", "reveal-all", "reveal.all"),
+		);
+	} else if (reveal.phase === "halted") {
+		actions.append(
+			action("Resume clockwise", "reveal-resume", "reveal.resume"),
+			action("Reveal all", "reveal-all", "reveal.all"),
+		);
+	}
+	if (actions.childElementCount > 0) panel.append(actions);
+	panel.append(
+		el(
+			"p",
+			"reveal-footnote",
+			"Before the first seat, G or Esc cancels the countdown and nothing is shown.",
+		),
+	);
+	return panel;
+}
