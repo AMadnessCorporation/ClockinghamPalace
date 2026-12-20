@@ -582,94 +582,105 @@ function layoutDesktopReminders(
 			cy - data.tokenCenter.y,
 		);
 		const maxT = Math.max(20, tokenDist - 70);
-		const placeItem = (
+		const halfAlong = (item: Item): number =>
+			Math.abs(data.u.x) * (item.w / 2) +
+			Math.abs(data.u.y) * (item.h / 2);
+		// Places the item at the first free spot from t up to limit; null if none.
+		const placeFrom = (
 			item: Item,
-			t: number,
+			from: number,
+			limit: number,
 			laneOffset: number,
-		): LayoutBox => {
-			const px =
-				data.tokenCenter.x +
-				data.u.x * t +
-				data.p.x * laneOffset;
-			const py =
-				data.tokenCenter.y +
-				data.u.y * t +
-				data.p.y * laneOffset;
-			const rect = {
-				x: px - item.w / 2,
-				y: py - item.h / 2,
-				w: item.w,
-				h: item.h,
-			};
-			const tx = px - data.parentOrigin.x;
-			const ty = py - data.parentOrigin.y;
-			item.el.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
-			return rect;
+		): number | null => {
+			for (let t = from; t <= limit; t += 2) {
+				const px =
+					data.tokenCenter.x +
+					data.u.x * t +
+					data.p.x * laneOffset;
+				const py =
+					data.tokenCenter.y +
+					data.u.y * t +
+					data.p.y * laneOffset;
+				const rect = {
+					x: px - item.w / 2,
+					y: py - item.h / 2,
+					w: item.w,
+					h: item.h,
+				};
+				if (collides(rect)) continue;
+				const tx = px - data.parentOrigin.x;
+				const ty = py - data.parentOrigin.y;
+				item.el.style.transform =
+					`translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+				placed.push(rect);
+				return t;
+			}
+			return null;
 		};
 		const laneOffsetFor = (laneIndex: number): number => {
 			if (laneIndex === 0) return 0;
 			const magnitude = Math.ceil(laneIndex / 2) * laneStep;
 			return (laneIndex % 2 === 1 ? 1 : -1) * magnitude;
 		};
-		let itemIndex = 0;
+		let firstRowEnd = data.tokenSupport + 5;
 		let lastChipT: number | null = null;
-		for (let pass = 0; pass < 2 && itemIndex < items.length; pass += 1) {
-			const limit = pass === 0 ? maxT : tokenDist - 8;
-			const maxLanes = pass === 0 ? 6 : 14;
-			for (
-				let laneIndex = 0;
-				laneIndex < maxLanes && itemIndex < items.length;
-				laneIndex += 1
-			) {
-				const laneOffset = laneOffsetFor(laneIndex);
-				let cursor = data.tokenSupport + 5;
-				while (itemIndex < items.length) {
-					const item = items[itemIndex];
-					const hu =
-						Math.abs(data.u.x) * (item.w / 2) +
-						Math.abs(data.u.y) * (item.h / 2);
-					// The add slot ends the line: keep it past the last reminder,
-					// allowing for the part of the add button offset along the line.
-					const controlsMinT =
-						item.isControls && lastChipT !== null
-							? lastChipT +
-								2 +
-								controlsAddInset * Math.max(0, data.u.x)
-							: 0;
-					let t = Math.max(
-						cursor + hu,
-						data.tokenSupport + 5 + hu,
-						controlsMinT,
-					);
-					let didPlace = false;
-					while (t <= limit) {
-						const rect = {
-							x:
-								data.tokenCenter.x +
-								data.u.x * t +
-								data.p.x * laneOffset -
-								item.w / 2,
-							y:
-								data.tokenCenter.y +
-								data.u.y * t +
-								data.p.y * laneOffset -
-								item.h / 2,
-							w: item.w,
-							h: item.h,
-						};
-						if (!collides(rect)) {
-							placeItem(item, t, laneOffset);
-							placed.push(rect);
-							cursor = t + hu + 4;
-							if (!item.isControls) lastChipT = t;
-							itemIndex += 1;
-							didPlace = true;
-							break;
+		let farthestChipT = 0;
+		const placeInLanes = (list: Item[]): void => {
+			let itemIndex = 0;
+			for (let pass = 0; pass < 2 && itemIndex < list.length; pass += 1) {
+				const limit = pass === 0 ? maxT : tokenDist - 8;
+				const maxLanes = pass === 0 ? 6 : 14;
+				for (
+					let laneIndex = 0;
+					laneIndex < maxLanes && itemIndex < list.length;
+					laneIndex += 1
+				) {
+					const laneOffset = laneOffsetFor(laneIndex);
+					let cursor = data.tokenSupport + 5;
+					while (itemIndex < list.length) {
+						const item = list[itemIndex];
+						const hu = halfAlong(item);
+						// The add slot ends the line: keep it past the last reminder,
+						// allowing for the part of the add button offset along the line.
+						const controlsMinT =
+							item.isControls && lastChipT !== null
+								? lastChipT +
+									2 +
+									controlsAddInset * Math.max(0, data.u.x)
+								: 0;
+						const t = placeFrom(
+							item,
+							Math.max(
+								cursor + hu,
+								data.tokenSupport + 5 + hu,
+								controlsMinT,
+							),
+							limit,
+							laneOffset,
+						);
+						if (t === null) break;
+						cursor = t + hu + 4;
+						if (laneIndex === 0) firstRowEnd = cursor;
+						if (!item.isControls) {
+							lastChipT = t;
+							farthestChipT = Math.max(farthestChipT, t);
 						}
-						t += 2;
+						itemIndex += 1;
 					}
-					if (!didPlace) break;
 				}
+			}
+		};
+		const addSlot = items.find((item) => item.isControls);
+		placeInLanes(items.filter((item) => !item.isControls));
+		if (addSlot) {
+			// The add slot ends the first row, past every reminder even when that
+			// row is full; a taken spot falls back to the lanes below.
+			const t = Math.max(
+				firstRowEnd + halfAlong(addSlot),
+				farthestChipT + 2 + controlsAddInset * Math.max(0, data.u.x),
+			);
+			if (placeFrom(addSlot, t, Math.max(t, maxT), 0) === null) {
+				placeInLanes([addSlot]);
 			}
 		}
 	}
