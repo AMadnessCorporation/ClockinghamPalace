@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { patchBrowserNewContexts } from "./helpers/fake-mic.js";
 import { root, startHost } from "./helpers/host.js";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
@@ -13,6 +14,10 @@ test.use({
 			"--autoplay-policy=no-user-gesture-required",
 		],
 	},
+});
+
+test.beforeEach(async ({ browser }) => {
+	patchBrowserNewContexts(browser);
 });
 
 type PeerAudioStats = {
