@@ -1,5 +1,5 @@
 import { sendTextFrame } from "./commands.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type {
@@ -7,6 +7,19 @@ import type {
 	PublicTableState,
 	TextView,
 } from "./types.js";
+
+export function openTextThread(name: string): void {
+	app.activeTextTab = name;
+	app.textTabChosen = true;
+	app.textDraft = "";
+	app.focusTextInput = true;
+	if (isPhoneViewport()) {
+		app.sheetOpen = true;
+		app.voiceTab = "text";
+		app.sidebarHidden = false;
+	}
+	renderJoinedView();
+}
 
 export function syncIncomingText(nextText: TextView | undefined): void {
 	if (!app.current || !nextText) return;

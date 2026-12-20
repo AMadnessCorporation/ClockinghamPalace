@@ -195,6 +195,11 @@ export function createText(ctx: TextContext) {
 				for (const neighbour of adjacent) tabs.push(neighbour.name);
 			}
 			const seen = new Set<string>();
+			for (const p of state.participants) {
+				if (p.role !== "storyteller" || seen.has(p.name)) continue;
+				seen.add(p.name);
+				tabs.push(p.name);
+			}
 			for (const event of state.eventLog) {
 				if (
 					event.type !== "text.message" ||
@@ -215,8 +220,7 @@ export function createText(ctx: TextContext) {
 			for (const event of state.eventLog) {
 				if (
 					event.type !== "text.message" ||
-					event.payload.kind !== "thread" ||
-					event.payload.storytellerSeatId !== participant.seatId
+					event.payload.kind !== "thread"
 				) {
 					continue;
 				}
@@ -283,20 +287,16 @@ export function createText(ctx: TextContext) {
 				}
 				continue;
 			}
-			if (
-				participant.seatId === payload.playerSeatId
-			) {
-				messages.push({
-					...base,
-					tab: String(payload.storytellerName ?? ""),
-					to,
-				});
-			} else if (
-				participant.seatId === payload.storytellerSeatId
-			) {
+			if (participant.role === "storyteller") {
 				messages.push({
 					...base,
 					tab: String(payload.playerName ?? ""),
+					to,
+				});
+			} else if (participant.seatId === payload.playerSeatId) {
+				messages.push({
+					...base,
+					tab: String(payload.storytellerName ?? ""),
 					to,
 				});
 			}
