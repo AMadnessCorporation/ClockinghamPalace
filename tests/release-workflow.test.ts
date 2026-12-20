@@ -242,12 +242,24 @@ describe("release workflow", () => {
 			bundle?: {
 				active?: unknown;
 				createUpdaterArtifacts?: unknown;
+				icon?: unknown;
 				macOS?: { signingIdentity?: string };
 			};
 		};
 		expect(config.bundle?.active).toBe(true);
 		expect(config.bundle?.createUpdaterArtifacts).toBe(true);
+		expect(config.bundle?.icon).toEqual(["icons/icon.png"]);
 		expect(config.bundle?.macOS?.signingIdentity).toBe("-");
+	});
+
+	it("enables the Windows job-object API the desktop sidecar lifecycle uses", () => {
+		const cargo = readFileSync(
+			resolve(root, "desktop/src-tauri/Cargo.toml"),
+			"utf8",
+		);
+		expect(cargo).toMatch(
+			/windows-sys\s*=\s*\{[^}]*Win32_System_JobObjects[^}]*Win32_Security|windows-sys\s*=\s*\{[^}]*Win32_Security[^}]*Win32_System_JobObjects/,
+		);
 	});
 
 	it("uploads the updater manifest with all platforms and publishes only on tags", () => {

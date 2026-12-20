@@ -289,8 +289,14 @@ describe("release-config script", () => {
 			createUpdaterArtifacts: true,
 			macOS: { signingIdentity: "-" },
 		});
+		const pubkey = config.plugins?.updater?.pubkey ?? "";
 		expect(typeof config.plugins?.updater?.pubkey).toBe("string");
-		expect((config.plugins?.updater?.pubkey ?? "").length).toBeGreaterThan(0);
+		const box = Buffer.from(pubkey, "base64").toString("utf8");
+		const lines = box.trim().split(/\r?\n/);
+		expect(lines[0]).toMatch(/^untrusted comment: minisign public key: [0-9A-F]{16}$/);
+		const binary = Buffer.from(lines[1] ?? "", "base64");
+		expect(binary.length).toBe(42);
+		expect(binary.subarray(0, 2).toString("utf8")).toBe("Ed");
 	});
 
 	it("does not override the app's own updater configuration", () => {
