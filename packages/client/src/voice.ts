@@ -45,9 +45,11 @@ export function spawnEnvelopeAnimation(
 	const count = reduced
 		? 1
 		: Math.max(1, Math.min(6, 1 + Math.floor(clamped / 30)));
+	const minFont = Math.max(24, start.width * 0.25);
+	const maxFont = Math.max(minFont, start.width * 0.9);
 	const fontSize = reduced
-		? 10
-		: Math.max(12, Math.min(34, 12 + clamped * 0.12));
+		? minFont
+		: minFont + (maxFont - minFont) * Math.min(1, clamped / 180);
 	const duration = reduced
 		? 250
 		: Math.max(700, Math.min(1600, 700 + clamped * 6));
