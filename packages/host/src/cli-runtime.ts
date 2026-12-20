@@ -45,10 +45,14 @@ export function publicTableState() {
 }
 
 export function tableViewFor(token: string) {
-	const view = state.table.viewFor(token);
-	if (!view) return null;
 	const session = state.table.verifySession(token);
 	if (session) state.conversations.rememberParticipant(session);
+	const view = state.table.viewFor(token, {
+		grimoireAccess: session
+			? state.conversations.grimoireAccessFor(session)
+			: false,
+	});
+	if (!view) return null;
 	const enriched: EnrichedTableView = {
 		...view,
 		rooms: PACK_ROOMS,

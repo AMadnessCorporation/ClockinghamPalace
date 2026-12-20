@@ -1,4 +1,4 @@
-import type { CharacterToken, ProjectedTableView } from "@clockingham/palace-engine";
+import type { CharacterToken, ProjectedTableView, RevealState } from "@clockingham/palace-engine";
 import type { TokenRole } from "./auth.js";
 
 export type { TokenRole } from "./auth.js";
@@ -312,6 +312,7 @@ export type CommandResult =
 export type Table = {
 	tableId: string;
 	gameId: string;
+	revealPhase?: RevealState["phase"] | null;
 	name: string;
 	scriptName: string;
 	hostToken: string;
@@ -331,7 +332,10 @@ export type Table = {
 	pendingUndo: (token: string) => PendingUndoResult;
 	undo: (token: string, expectedSeq: number) => UndoResult;
 	verifySession: (token: string) => Session | null;
-	viewFor: (token: string) => ProjectedTableView | null;
+	viewFor: (
+		token: string,
+		options?: { grimoireAccess?: boolean },
+	) => ProjectedTableView | null;
 	textFor: (token: string) => TextView | null;
 	sendText: (token: string, request: SendTextRequest) => SendTextResult;
 	publicState: () => PublicTableState;

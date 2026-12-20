@@ -25,12 +25,13 @@ type ChatConversation = {
 };
 type ChatRequest = {
 	id: string;
+	kind: "chat" | "grimoire";
 	from: string;
 	to: string;
 	fromName: string;
 	toName: string;
-	expiresAt: number;
-	timer: NodeJS.Timeout;
+	expiresAt?: number;
+	timer?: NodeJS.Timeout;
 };
 type ChatMemberView = { name: string; role: TokenRole; seatNumber: number | null };
 type ChatConversationView = {
@@ -41,9 +42,10 @@ type ChatConversationView = {
 };
 type ChatRequestView = {
 	id: string;
+	kind?: "chat" | "grimoire";
 	direction: "incoming" | "outgoing";
 	name: string;
-	expiresAt: number;
+	expiresAt?: number;
 };
 export type EnrichedTableView = ProjectedTableView & {
 	conversations: ChatConversationView[];
@@ -68,6 +70,7 @@ export function createConversations({
 	const knownParticipants = new Map<string, ChatParticipant>();
 	const conversations = new Map<string, ChatConversation>();
 	let chatRequests: ChatRequest[] = [];
+	const grimoireGrants = new Map<string, string>();
 	let chatSeq = 0;
 	const nextChatId = (prefix: string): string => {
 		chatSeq += 1;
@@ -160,24 +163,55 @@ export function createConversations({
 					: {}),
 			})),
 		requests: session
-			? chatRequests
-					.filter(
-						(request) =>
-							request.from === session.seatId ||
-							request.to === session.seatId,
-					)
-					.map((request) => ({
-						id: request.id,
-						direction:
+			? chatRequests.flatMap((request): ChatRequestView[] => {
+					if (request.kind === "grimoire") {
+						if (
+							session.role === "spectator" &&
 							request.from === session.seatId
-								? ("outgoing" as const)
-								: ("incoming" as const),
-						name:
-							request.from === session.seatId
-								? request.toName
-								: request.fromName,
-						expiresAt: request.expiresAt,
-					}))
+						) {
+							return [
+								{
+									id: request.id,
+									kind: "grimoire",
+									direction: "outgoing",
+									name: "Storytellers",
+								},
+							];
+						}
+						if (session.role === "storyteller") {
+							return [
+								{
+									id: request.id,
+									kind: "grimoire",
+									direction: "incoming",
+									name: request.fromName,
+								},
+							];
+						}
+						return [];
+					}
+					if (
+						request.from !== session.seatId &&
+						request.to !== session.seatId
+					) {
+						return [];
+					}
+					return [
+						{
+							id: request.id,
+							kind: "chat",
+							direction:
+								request.from === session.seatId
+									? ("outgoing" as const)
+									: ("incoming" as const),
+							name:
+								request.from === session.seatId
+									? request.toName
+									: request.fromName,
+							expiresAt: request.expiresAt,
+						},
+					];
+				})
 			: [],
 	});
 
@@ -228,7 +262,9 @@ export function createConversations({
 	): void {
 		const removed = chatRequests.filter(predicate);
 		if (removed.length === 0) return;
-		for (const request of removed) clearTimeout(request.timer);
+		for (const request of removed) {
+			if (request.timer) clearTimeout(request.timer);
+		}
 		chatRequests = chatRequests.filter(
 			(request) => !removed.includes(request),
 		);
@@ -280,12 +316,34 @@ export function createConversations({
 		timer.unref?.();
 		chatRequests.push({
 			id,
+			kind: "chat",
 			from: fromSeatId,
 			to: toSeatId,
 			fromName: from.name,
 			toName: to.name,
 			expiresAt,
 			timer,
+		});
+	}
+
+	function createGrimoireRequest(fromSeatId: string): void {
+		const from = knownParticipants.get(fromSeatId);
+		if (!from || from.role !== "spectator") return;
+		if (
+			chatRequests.some(
+				(request) =>
+					request.kind === "grimoire" && request.from === fromSeatId,
+			)
+		) {
+			return;
+		}
+		chatRequests.push({
+			id: nextChatId("req"),
+			kind: "grimoire",
+			from: fromSeatId,
+			to: "",
+			fromName: from.name,
+			toName: "",
 		});
 	}
 
@@ -360,9 +418,19 @@ export function createConversations({
 	}
 
 	function clearChatState(): void {
-		for (const request of chatRequests) clearTimeout(request.timer);
+		for (const request of chatRequests) {
+			if (request.timer) clearTimeout(request.timer);
+		}
 		chatRequests = [];
 		conversations.clear();
+	}
+
+	function grimoireAccessFor(session: Session): boolean {
+		if (session.role !== "spectator") return false;
+		const table = getTable();
+		const phase = table.revealPhase ?? null;
+		if (phase !== null && phase !== "countdown") return false;
+		return grimoireGrants.get(session.seatId) === table.gameId;
 	}
 
 	function handleChatMessage(
@@ -372,6 +440,11 @@ export function createConversations({
 		const participant = knownParticipants.get(seatId);
 		if (!participant) return false;
 		const action = typeof record.action === "string" ? record.action : "";
+		if (action === "request-grimoire") {
+			if (participant.role !== "spectator") return false;
+			createGrimoireRequest(seatId);
+			return true;
+		}
 		if (participant.role === "spectator") {
 			if (action === "listen" && typeof record.conversationId === "string") {
 				return listenToConversation(seatId, record.conversationId);
@@ -392,6 +465,15 @@ export function createConversations({
 				(candidate) => candidate.id === requestId,
 			);
 			if (!request) return false;
+			if (request.kind === "grimoire") {
+				if (participant.role !== "storyteller") return false;
+				if (action === "cancel") return false;
+				removeRequestsWhere((candidate) => candidate.id === request.id);
+				if (action === "accept") {
+					grimoireGrants.set(request.from, getTable().gameId);
+				}
+				return true;
+			}
 			if (action === "cancel") {
 				if (request.from !== seatId) return false;
 				removeRequestsWhere((candidate) => candidate.id === request.id);
@@ -423,6 +505,7 @@ export function createConversations({
 		cleanupChatForSeat,
 		pruneMissingParticipants,
 		clearChatState,
+		grimoireAccessFor,
 		handleChatMessage,
 	};
 }

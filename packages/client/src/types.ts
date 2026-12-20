@@ -112,9 +112,10 @@ export type ChatConversationView = {
 
 export type ChatRequestView = {
 	id: string;
+	kind?: "chat" | "grimoire";
 	direction: "incoming" | "outgoing";
 	name: string;
-	expiresAt: number;
+	expiresAt?: number;
 };
 
 export type TextMessageView = {
@@ -229,6 +230,7 @@ export type PublicTableState = {
 	gameStarted?: boolean;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	grimoireReadOnly?: boolean;
 	distributed?: boolean;
 	seatingLocked?: boolean;
 	notice?: SeatNotice;

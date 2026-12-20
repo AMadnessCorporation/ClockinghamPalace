@@ -108,39 +108,47 @@ export function updateRequestCountdowns(): void {
 export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 	const nodes: HTMLElement[] = [];
 	for (const request of state.requests ?? []) {
+		const isGrimoire = request.kind === "grimoire";
 		const card = el("div", "request-card");
 		card.dataset.testid = "request-card";
+		card.dataset.kind = request.kind ?? "chat";
 		card.dataset.direction = request.direction;
 		card.dataset.name = request.name;
 		card.append(
 			el(
 				"strong",
 				undefined,
-				request.direction === "incoming"
-					? `${request.name} wants to talk`
-					: `Asked ${request.name}`,
+				isGrimoire
+					? request.direction === "incoming"
+						? `${request.name} wants the grimoire`
+						: `Asked ${request.name}`
+					: request.direction === "incoming"
+						? `${request.name} wants to talk`
+						: `Asked ${request.name}`,
 			),
 		);
-		const meta = el("div", "request-meta");
-		const countdown = el(
-			"span",
-			"request-countdown",
-			`${requestCountdownSeconds(request.expiresAt)}s`,
-		);
-		countdown.dataset.testid = "request-countdown";
-		countdown.dataset.expiresAt = String(request.expiresAt);
-		meta.append(countdown);
-		card.append(meta);
-		const progress = el("div", "request-progress");
-		progress.dataset.testid = "request-progress";
-		progress.style.width = `${Math.max(
-			0,
-			Math.min(
-				100,
-				((request.expiresAt - Date.now()) / 10_000) * 100,
-			),
-		)}%`;
-		card.append(progress);
+		if (!isGrimoire) {
+			const meta = el("div", "request-meta");
+			const countdown = el(
+				"span",
+				"request-countdown",
+				`${requestCountdownSeconds(request.expiresAt ?? 0)}s`,
+			);
+			countdown.dataset.testid = "request-countdown";
+			countdown.dataset.expiresAt = String(request.expiresAt ?? 0);
+			meta.append(countdown);
+			card.append(meta);
+			const progress = el("div", "request-progress");
+			progress.dataset.testid = "request-progress";
+			progress.style.width = `${Math.max(
+				0,
+				Math.min(
+					100,
+					(((request.expiresAt ?? 0) - Date.now()) / 10_000) * 100,
+				),
+			)}%`;
+			card.append(progress);
+		}
 		const actions = el("div", "request-actions");
 		if (request.direction === "incoming") {
 			const accept = el("button", "primary", "Accept");
@@ -156,7 +164,7 @@ export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 				sendChat("decline", { requestId: request.id });
 			});
 			actions.append(accept, decline);
-		} else {
+		} else if (!isGrimoire) {
 			const cancel = el("button", "secondary", "Cancel");
 			cancel.type = "button";
 			cancel.dataset.testid = "request-cancel";
@@ -165,7 +173,7 @@ export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 			});
 			actions.append(cancel);
 		}
-		card.append(actions);
+		if (actions.childNodes.length > 0) card.append(actions);
 		nodes.push(card);
 	}
 	return nodes;

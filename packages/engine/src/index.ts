@@ -41,6 +41,7 @@ export type Viewer = {
 	role: ViewerRole;
 	seatId?: string;
 	seatNumber?: number | null;
+	grimoireAccess?: boolean;
 };
 
 export type TableParticipantState = {
@@ -354,6 +355,7 @@ export type ProjectedTableView = {
 	setup?: SetupState;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	grimoireReadOnly?: true;
 	notice?: SeatNotice;
 	nightType: "first" | "other";
 	youAreAwake?: true;
@@ -432,7 +434,7 @@ export function projectTableView(
 	const hideOwnCharacter =
 		reveal !== undefined && reveal.phase !== "countdown";
 	const grimoireOpen =
-		state.grimoireAccess === "yes" &&
+		(state.grimoireAccess === "yes" || viewer.grimoireAccess === true) &&
 		!(reveal !== undefined && reveal.phase !== "countdown");
 	const privilegedVotes =
 		viewer.role === "storyteller" ||
@@ -563,6 +565,9 @@ export function projectTableView(
 		nightType: (state.nightNumber ?? 0) >= 2 ? "other" : "first",
 		...(viewer.role === "storyteller"
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
+			: {}),
+		...(viewer.role === "spectator" && grimoireOpen
+			? { grimoireReadOnly: true as const }
 			: {}),
 		...(state.timer ? { timer: { ...state.timer } } : {}),
 		...(state.victory ? { victory: { ...state.victory } } : {}),

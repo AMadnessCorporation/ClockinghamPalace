@@ -60,7 +60,7 @@ The engineer removed the "Scroll for every type, then Drifters" hint on purpose.
 
 Picture: `users-overlay.png`
 
-Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
+Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button (spectators in a game who have not been granted access also see a "Request grimoire" button next to it), the host connection and its latency in ms, whether the table is locked, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
 
 ## Player in a private conversation
 

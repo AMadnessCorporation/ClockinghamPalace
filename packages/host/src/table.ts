@@ -306,6 +306,9 @@ export function createTable(options: TableOptions = {}): Table {
 		get gameId() {
 			return state.gameId;
 		},
+		get revealPhase() {
+			return state.reveal?.phase ?? null;
+		},
 		name: state.name,
 		get scriptName() {
 			return state.scriptName;
