@@ -205,6 +205,7 @@ export function handleKeymapAction(
 		}
 		case "victory": {
 			if (app.current.role !== "storyteller") return;
+			if (!app.current.state.reveal) return;
 			event.preventDefault();
 			app.victoryPanelOpen = !app.victoryPanelOpen;
 			app.newGameDialogOpen = false;
@@ -232,6 +233,7 @@ export function handleKeymapAction(
 			return;
 		case "reveal-grimoire": {
 			if (app.current.role !== "storyteller") return;
+			if (app.current.state.gameStarted !== true) return;
 			event.preventDefault();
 			const reveal = app.current.state.reveal;
 			if (reveal?.phase === "countdown") {

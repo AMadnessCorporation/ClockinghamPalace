@@ -69,6 +69,20 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		);
 		return menu;
 	}
+	if (!gameStarted) {
+		menu.append(
+			item("Kick", "menu-kick", false, () => {
+				act("seat.kick", { seatNumber });
+			}),
+			item("Empty seat", "menu-empty-seat", false, () => {
+				act("seat.empty", { seatNumber });
+			}),
+			item("Unseat", "menu-unseat", false, () => {
+				act("seat.unseat", { seatNumber });
+			}),
+		);
+		return menu;
+	}
 	if (pointingCharacter && !app.current?.state.pointing) {
 		menu.append(
 			item(

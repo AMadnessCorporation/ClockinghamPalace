@@ -121,6 +121,7 @@ export function renderTopbar(
 				revealButton.type = "button";
 				revealButton.dataset.testid = "reveal-grimoire";
 				revealButton.addEventListener("click", () => {
+					if (app.current?.state.gameStarted !== true) return;
 					const reveal = app.current?.state.reveal;
 					if (reveal?.phase === "countdown") {
 						sendCommand("reveal.cancel", {});
@@ -214,6 +215,7 @@ export function renderTopbar(
 			gameResult.type = "button";
 			gameResult.dataset.testid = "game-result-button";
 			gameResult.addEventListener("click", () => {
+				if (!app.current?.state.reveal) return;
 				app.victoryPanelOpen = !app.victoryPanelOpen;
 				app.newGameDialogOpen = false;
 				renderJoinedView();
