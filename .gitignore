@@ -4,3 +4,6 @@ data/
 test-results/
 playwright-report/
 .env
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/
+desktop/src-tauri/gen/

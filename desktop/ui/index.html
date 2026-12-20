@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Clockingham Palace</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<main>
+			<header>
+				<h1>Clockingham Palace</h1>
+				<p class="status" data-testid="table-status">No table running</p>
+			</header>
+
+			<section class="card">
+				<p class="table-name" data-testid="table-name"></p>
+				<div class="actions">
+					<button data-testid="start-table" class="primary" type="button">
+						Start table
+					</button>
+					<button data-testid="stop-table" type="button">Stop table</button>
+				</div>
+			</section>
+
+			<section class="card">
+				<div class="link-row" data-testid="join-row" hidden>
+					<span class="label">Join link</span>
+					<code data-testid="join-link"></code>
+					<button
+						data-testid="copy-join"
+						type="button"
+						aria-label="Copy Join link"
+					>
+						Copy
+					</button>
+				</div>
+				<div class="link-row" data-testid="storyteller-row" hidden>
+					<span class="label">Storyteller link</span>
+					<code data-testid="storyteller-link"></code>
+					<button
+						data-testid="copy-storyteller"
+						type="button"
+						aria-label="Copy Storyteller link"
+					>
+						Copy
+					</button>
+				</div>
+			</section>
+
+			<section class="card">
+				<div class="tunnels" data-testid="tunnel-status">No tunnel</div>
+			</section>
+
+			<section class="card">
+				<details data-testid="log-panel">
+					<summary>Host log</summary>
+					<pre data-testid="log-output"></pre>
+				</details>
+			</section>
+
+			<p class="error" data-testid="error" hidden></p>
+		</main>
+
+		<dialog data-testid="close-dialog" aria-label="Close window">
+			<h2>A table is running</h2>
+			<p>A table is running. Closing the window will stop the table and its tunnels.</p>
+			<div class="actions">
+				<button data-testid="cancel-close" type="button">Cancel</button>
+				<button data-testid="quit-app" class="primary" type="button">Quit</button>
+			</div>
+		</dialog>
+
+		<script type="module" src="main.js"></script>
+	</body>
+</html>
