@@ -206,9 +206,18 @@ export function renderNightOrder(
 			fixedStep("demon-info", "Demon info"),
 		);
 	}
+	const seatedIds = new Set(
+		(state.seats ?? []).map((seat) => seat.character?.id),
+	);
 	const roles = app.referenceCharacters
 		.filter((character) => {
 			const number = character.night?.[selected];
+			if (
+				character.type === "drifter" &&
+				!seatedIds.has(character.id)
+			) {
+				return false;
+			}
 			return typeof number === "number" && number > 0;
 		})
 		.sort((a, b) => {

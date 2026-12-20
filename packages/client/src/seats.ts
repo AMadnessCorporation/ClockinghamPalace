@@ -269,22 +269,39 @@ export function renderSeatElements(
 						: undefined,
 				);
 			}
+			const ownCharacter = seatData?.character ?? seatData?.shownCharacter;
 			if (
 				isMine &&
 				me.role === "player" &&
-				seatData?.shownCharacter &&
+				ownCharacter &&
 				!revealInProgress
 			) {
 				tile.append(
 					seatTokenElement(
 						"token-own",
-						seatData.shownCharacter,
+						ownCharacter,
 						undefined,
 						`token-own-${seatNumber}`,
 					),
 				);
 			}
-			if (me.role === "player" && !isMine) {
+			const publicCharacter =
+				me.role !== "storyteller" &&
+				!isMine &&
+				!revealInProgress
+					? seatData?.character
+					: undefined;
+			if (publicCharacter) {
+				tile.append(
+					seatTokenElement(
+						"token-character",
+						publicCharacter,
+						undefined,
+						`token-character-${seatNumber}`,
+					),
+				);
+			}
+			if (me.role === "player" && !isMine && !publicCharacter) {
 				const guessedId = guessedCharacterForSeat(
 					state,
 					me,
