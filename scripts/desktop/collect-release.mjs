@@ -60,7 +60,7 @@ const specs = [
 		match: isMac
 			? (name) => name.endsWith(".dmg")
 			: platform.startsWith("windows-")
-				? (name) => /^.+_x64-setup\.exe$/.test(name)
+				? (name) => name.endsWith("-setup.exe")
 				: (name) => name.endsWith(".AppImage"),
 		out: installerName,
 		kind: isMac
@@ -88,37 +88,19 @@ if (isMac) {
 		},
 	);
 } else if (platform.startsWith("windows-")) {
-	const base = `clockingham-palace_${platform}-setup.nsis.zip`;
-	specs.push(
-		{
-			dir: "nsis",
-			match: (name) => name.endsWith("-setup.nsis.zip"),
-			out: base,
-			kind: "updater nsis bundle",
-		},
-		{
-			dir: "nsis",
-			match: (name) => name.endsWith("-setup.nsis.zip.sig"),
-			out: `${base}.sig`,
-			kind: "updater nsis signature",
-		},
-	);
+	specs.push({
+		dir: "nsis",
+		match: (name) => name.endsWith("-setup.exe.sig"),
+		out: `${installerName}.sig`,
+		kind: "updater nsis signature",
+	});
 } else {
-	const base = `clockingham-palace_${platform}.AppImage.tar.gz`;
-	specs.push(
-		{
-			dir: "appimage",
-			match: (name) => name.endsWith(".AppImage.tar.gz"),
-			out: base,
-			kind: "updater appimage bundle",
-		},
-		{
-			dir: "appimage",
-			match: (name) => name.endsWith(".AppImage.tar.gz.sig"),
-			out: `${base}.sig`,
-			kind: "updater appimage signature",
-		},
-	);
+	specs.push({
+		dir: "appimage",
+		match: (name) => name.endsWith(".AppImage.sig"),
+		out: `${installerName}.sig`,
+		kind: "updater appimage signature",
+	});
 }
 
 const copies = specs.map((spec) => ({

@@ -18,25 +18,21 @@ jobs:
           - platform: macos-arm64
             os: macos-15
             target: aarch64-apple-darwin
-            updater: darwin-aarch64
             asset: clockingham-palace_macos-arm64.dmg
             bundles: dmg
           - platform: macos-x64
             os: macos-15-intel
             target: x86_64-apple-darwin
-            updater: darwin-x86_64
             asset: clockingham-palace_macos-x64.dmg
             bundles: dmg
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
-            updater: windows-x86_64
             asset: clockingham-palace_windows-x64.exe
             bundles: nsis
           - platform: linux-x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            updater: linux-x86_64
             asset: clockingham-palace_linux-x64.AppImage
             bundles: appimage
     runs-on: ${{ matrix.os }}

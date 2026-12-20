@@ -12,8 +12,8 @@ function parseArgs(argv) {
 const updaterFiles = {
 	"darwin-aarch64": "clockingham-palace_macos-arm64.app.tar.gz",
 	"darwin-x86_64": "clockingham-palace_macos-x64.app.tar.gz",
-	"windows-x86_64": "clockingham-palace_windows-x64-setup.nsis.zip",
-	"linux-x86_64": "clockingham-palace_linux-x64.AppImage.tar.gz",
+	"windows-x86_64": "clockingham-palace_windows-x64.exe",
+	"linux-x86_64": "clockingham-palace_linux-x64.AppImage",
 };
 
 const args = parseArgs(process.argv.slice(2));
