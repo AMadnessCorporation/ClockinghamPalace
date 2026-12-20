@@ -225,6 +225,9 @@ function setup(dataDir: string) {
 			},
 		}),
 	).toMatchObject({ ok: true });
+	expect(send(table, st.token, "phase.set", { phase: "night" })).toMatchObject({
+		ok: true,
+	});
 
 	return { table, st, players: seated, spectator: sora };
 }

@@ -309,6 +309,15 @@ async function commsPeerConnected(page: Page): Promise<boolean> {
 	});
 }
 
+async function startGameAndReveal(
+	host: RunningHost,
+	token: string,
+): Promise<void> {
+	await wsCommand(host, token, "phase.set", { phase: "night" });
+	await wsCommand(host, token, "phase.set", { phase: "day" });
+	await wsCommand(host, token, "reveal.start", { countdownSeconds: 300 });
+}
+
 async function showResult(
 	page: Page,
 	mode: "w" | "button",
@@ -380,6 +389,12 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				sentMessagesOfType(spectator.capture, "command").length,
 			).toBe(spectatorCommandMark);
 
+			// Victory is refused before a grimoire reveal has started.
+			await st.page.keyboard.press("w");
+			await st.page.waitForTimeout(150);
+			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
+			await startGameAndReveal(host, authTokenOf(st.capture));
+
 			// W opens the result chooser; Esc closes it.
 			await st.page.keyboard.press("w");
 			const panel = st.page.getByTestId("game-result-panel");
@@ -389,6 +404,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await st.page.keyboard.press("Escape");
 			await expect(panel).toHaveCount(0);
 			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
+			await startGameAndReveal(host, authTokenOf(st.capture));
 
 			// W -> Good Wins: full-board blue banner on every screen.
 			await showResult(st.page, "w", "good");
@@ -549,6 +565,9 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await expect(ines.page.getByTestId("player-night-card")).toBeVisible();
 			await expect(ines.page.getByTestId("timer-display")).toBeVisible();
 			await expect(seatLocator(ines.page, 2).getByTestId("shroud")).toBeVisible();
+			await wsCommand(host, raeToken, "reveal.start", {
+				countdownSeconds: 300,
+			});
 
 			await showResult(st.page, "w", "good");
 			for (const page of [st.page, ines.page, teo.page]) {
@@ -801,6 +820,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 					seatLocator(page, 3).getByTestId("reminder-count-badge"),
 				).toBeVisible();
 				await expect(seatLocator(page, 5).getByTestId("shroud")).toBeVisible();
+				await startGameAndReveal(host, raeToken);
 
 				await showResult(page, "w", "evil");
 				await expect(page.getByTestId("victory-banner")).toHaveAttribute(

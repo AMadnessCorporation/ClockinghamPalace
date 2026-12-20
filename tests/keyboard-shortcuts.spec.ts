@@ -7,7 +7,11 @@ import {
 } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 test.use({
 	launchOptions: {
@@ -392,6 +396,7 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 				mic: false,
 			});
 			playerContext = player.context;
+			await ensureGameStarted(st.page);
 
 			await clickSeatTile(st.page, 1);
 			await expect(st.page.getByTestId("seat-menu")).toBeVisible();

@@ -10,7 +10,11 @@ import {
 } from "@playwright/test";
 import { DESKTOP, PHONE } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	assignCharacterOnBoard,
+	clickSeatTile,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type CapturedTraffic = {
 	wsFrames: string[];
@@ -271,17 +275,7 @@ async function placeToken(
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	const menu = await openSeatMenu(page, seatNumber);
-	await menu.getByTestId("menu-change-character").click();
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${characterId}"]`,
-		)
-		.click();
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
 function packAbilities(): string[] {

@@ -11,7 +11,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile } from "./helpers/ui.js";
+import { clickSeatTile, ensureGameStarted } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -320,6 +320,7 @@ function editorOf(page: Page): Locator {
 }
 
 async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
+	await ensureGameStarted(page);
 	await clickSeatTile(page, seatNumber);
 	const menu = page.getByTestId("seat-menu");
 	await expect(menu).toBeVisible();

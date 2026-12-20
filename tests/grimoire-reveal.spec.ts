@@ -7,7 +7,11 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	assignCharacterOnBoard,
+	clickSeatTile,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type CapturedTraffic = {
 	wsFrames: string[];
@@ -158,20 +162,7 @@ async function placeToken(
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	await clickSeatTile(page, seatNumber);
-	const menu = page.getByTestId("seat-menu");
-	await expect(menu).toBeVisible();
-	await expect(menu).toHaveAttribute("data-seat", String(seatNumber));
-	await menu.getByTestId("menu-change-character").click();
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${characterId}"]`,
-		)
-		.click();
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
 async function startScenarioHost(): Promise<{
@@ -359,6 +350,11 @@ test.describe("M1e.2 grimoire reveal", () => {
 			await placeToken(st.page, 1, "clairvoyant");
 			await placeToken(st.page, 2, "devil");
 			await placeToken(st.page, 3, "alcoholic");
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 
 			await expect(
 				ines.page.getByTestId("reveal-grimoire"),
@@ -478,6 +474,11 @@ test.describe("M1e.2 grimoire reveal", () => {
 			const marks = watchers.map(
 				(watcher) => watcher.capture.wsFrames.length,
 			);
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 
 			await st.page.keyboard.press("g");
 			const panel = st.page.getByTestId("reveal-panel");
@@ -591,6 +592,11 @@ test.describe("M1e.2 grimoire reveal", () => {
 				await placeToken(st.page, token.seat, token.id);
 			}
 			const mark = ines.capture.wsFrames.length;
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 
 			await st.page.keyboard.press("g");
 			const panel = st.page.getByTestId("reveal-panel");
@@ -751,6 +757,11 @@ test.describe("M1e.2 grimoire reveal", () => {
 			await expect(
 				seatLocator(player.page, 3).getByTestId("token-reveal"),
 			).toHaveCount(0);
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 
 			await st.page.keyboard.press("g");
 			const panel = st.page.getByTestId("reveal-panel");
@@ -917,6 +928,11 @@ test.describe("M1e.2 grimoire reveal", () => {
 				context = st.context;
 				const page = st.page;
 				await expect(page.getByTestId("seat")).toHaveCount(7);
+				await page.keyboard.press("n");
+				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"night",
+				);
 
 				// Halt as soon as the countdown ends so the state is deterministic.
 				await page.evaluate(() => {

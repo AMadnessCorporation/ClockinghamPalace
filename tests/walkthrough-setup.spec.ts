@@ -7,7 +7,11 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type Token = {
 	id: string;
@@ -213,6 +217,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			).toBeVisible();
 
 			// Wrongly place a character on Gus, then correct it with Undo.
+			await ensureGameStarted(page);
 			await clickSeatTile(page, 7);
 			const menu = page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();

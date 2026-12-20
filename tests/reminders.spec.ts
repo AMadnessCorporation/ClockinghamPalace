@@ -11,7 +11,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile } from "./helpers/ui.js";
+import { assignCharacterOnBoard, clickSeatTile } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -324,9 +324,7 @@ async function placeToken(
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	const editor = await openEditor(page, seatNumber);
-	await pickCharacter(editor, characterId);
-	await closeEditor(page);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
 async function openReminderPicker(

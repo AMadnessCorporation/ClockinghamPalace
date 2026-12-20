@@ -260,6 +260,15 @@ function send(
 	return table.command(token, { type, payload, clientMessageId });
 }
 
+function startGameWithReveal(table: Table, stToken: string): void {
+	expect(send(table, stToken, "phase.set", { phase: "night" })).toMatchObject({
+		ok: true,
+	});
+	expect(
+		send(table, stToken, "reveal.start", { countdownSeconds: 300 }),
+	).toMatchObject({ ok: true });
+}
+
 describe("M1e.3 victory reveal", () => {
 	it("registers victory and new game commands as storyteller-only and rejects players and spectators", () => {
 		const dataDir = tempDir("clockingham-victory-");
@@ -300,6 +309,7 @@ describe("M1e.3 victory reveal", () => {
 		for (const token of [stToken, inesToken, teoToken, spectatorToken]) {
 			expect(viewOf(table, token)?.victory).toBeUndefined();
 		}
+		startGameWithReveal(table, stToken);
 
 		const eventsBefore = storedEvents(dataDir);
 		for (const bad of [
@@ -398,6 +408,7 @@ describe("M1e.3 victory reveal", () => {
 		const { table, stToken, inesToken } = setup({ packDir });
 		expect(table.packId).toBe("custom-pack");
 		expect(table.manifestHash).toMatch(/^[0-9a-f]{64}$/);
+		startGameWithReveal(table, stToken);
 
 		expect(send(table, stToken, "victory.show", { winner: "good" })).toMatchObject({
 			ok: true,
@@ -443,7 +454,7 @@ describe("M1e.3 victory reveal", () => {
 		seedPack.close();
 	});
 
-	it("is independent of other table state so it can show before, during or after the grimoire reveal", () => {
+	it("stays independent of other table state while or after the grimoire reveal is showing", () => {
 		const dataDir = tempDir("clockingham-victory-");
 		const { table, stToken, inesToken } = setup({ dataDir });
 		expect(
@@ -471,6 +482,9 @@ describe("M1e.3 victory reveal", () => {
 			status: "running",
 		});
 		expect(viewOf(table, inesToken)?.nightCards).toHaveLength(1);
+		expect(
+			send(table, stToken, "reveal.start", { countdownSeconds: 300 }),
+		).toMatchObject({ ok: true });
 
 		expect(send(table, stToken, "victory.show", { winner: "good" })).toMatchObject({
 			ok: true,
@@ -571,6 +585,9 @@ describe("M1e.3 new game", () => {
 				recipientNames: ["Ines"],
 				message: [{ kind: "icon", icon: "good" }],
 			}),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, stToken, "reveal.start", { countdownSeconds: 300 }),
 		).toMatchObject({ ok: true });
 		expect(send(table, stToken, "victory.show", { winner: "good" })).toMatchObject({
 			ok: true,

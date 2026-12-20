@@ -7,7 +7,11 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type CapturedTraffic = {
 	sent: string[];
@@ -605,6 +609,7 @@ test.describe("M1b.3 distribution", () => {
 			await st.page.keyboard.press("Escape");
 			await expect(setupScreen(st.page)).toHaveCount(0);
 			await expect(st.page.getByTestId("board")).toBeVisible();
+			await ensureGameStarted(st.page);
 
 			const changeCharacter = async (
 				seatNumber: number,

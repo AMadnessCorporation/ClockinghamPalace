@@ -6,6 +6,145 @@ export function seatLocator(page: Page, seatNumber: number): Locator {
 	);
 }
 
+export async function ensureGameStarted(page: Page): Promise<void> {
+	const indicator = page.getByTestId("phase-indicator");
+	if (!(await indicator.isVisible().catch(() => false))) return;
+	const label = await indicator.innerText().catch(() => "");
+	if (!/setup/i.test(label)) return;
+	await page.keyboard.press("n");
+	await expect(indicator).toHaveAttribute("data-phase", "night");
+	const dawn = page.getByTestId("dawn-button");
+	if (await dawn.isVisible().catch(() => false)) {
+		await dawn.click();
+		await expect(indicator).toHaveAttribute("data-phase", "day");
+	}
+}
+
+export async function assignCharacterOnBoard(
+	page: Page,
+	seatNumber: number,
+	characterId: string | null,
+	shownCharacterId?: string | null,
+): Promise<void> {
+	await page.evaluate(
+		async ({ seatNumber, characterId, shownCharacterId }) => {
+			let token: string | null = null;
+			let tableId: string | null = null;
+			for (let i = 0; i < window.localStorage.length; i += 1) {
+				const key = window.localStorage.key(i);
+				if (!key?.startsWith("clockingham:")) continue;
+				const raw = window.localStorage.getItem(key);
+				if (!raw) continue;
+				try {
+					const parsed = JSON.parse(raw) as {
+						token?: unknown;
+						tableId?: unknown;
+					};
+					if (
+						typeof parsed.token === "string" &&
+						typeof parsed.tableId === "string"
+					) {
+						token = parsed.token;
+						tableId = parsed.tableId;
+					}
+				} catch {
+					// Ignore non-JSON values.
+				}
+			}
+			if (!token || !tableId) throw new Error("No stored storyteller session");
+			const headers = {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			};
+			const base = `/api/tables/${encodeURIComponent(tableId)}`;
+			const resolveToken = async (id: string | null | undefined) => {
+				if (!id) return undefined;
+				const response = await fetch(`${base}/characters`, { headers });
+				if (!response.ok) throw new Error("Could not load pack characters");
+				const body = (await response.json()) as {
+					characters?: Array<{ id: string; name: string; type: string }>;
+				};
+				const found = (body.characters ?? []).find(
+					(character) => character.id === id,
+				);
+				if (!found) throw new Error(`Unknown character ${id}`);
+				return { id: found.id, name: found.name, type: found.type };
+			};
+			const official =
+				characterId === null ? null : await resolveToken(characterId);
+			const shown = await resolveToken(shownCharacterId);
+			const response = await fetch(`${base}/seats/character`, {
+				method: "POST",
+				headers,
+				body: JSON.stringify({
+					seatNumber,
+					character: official,
+					...(shown ? { shownCharacter: shown } : {}),
+				}),
+			});
+			if (!response.ok) {
+				throw new Error(
+					`Could not assign character: ${await response.text()}`,
+				);
+			}
+		},
+		{ seatNumber, characterId, shownCharacterId },
+	);
+}
+
+export async function assignShownCharacterOnBoard(
+	page: Page,
+	seatNumber: number,
+	shownCharacterId: string,
+): Promise<void> {
+	const officialId = await page.evaluate(async (seatNumber) => {
+		let token: string | null = null;
+		let tableId: string | null = null;
+		for (let i = 0; i < window.localStorage.length; i += 1) {
+			const key = window.localStorage.key(i);
+			if (!key?.startsWith("clockingham:")) continue;
+			const raw = window.localStorage.getItem(key);
+			if (!raw) continue;
+			try {
+				const parsed = JSON.parse(raw) as {
+					token?: unknown;
+					tableId?: unknown;
+				};
+				if (
+					typeof parsed.token === "string" &&
+					typeof parsed.tableId === "string"
+				) {
+					token = parsed.token;
+					tableId = parsed.tableId;
+				}
+			} catch {
+				// Ignore non-JSON values.
+			}
+		}
+		if (!token || !tableId) throw new Error("No stored storyteller session");
+		const response = await fetch(
+			`/api/tables/${encodeURIComponent(tableId)}/session`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+		);
+		if (!response.ok) throw new Error("Could not load session");
+		const body = (await response.json()) as {
+			table?: {
+				seats?: Array<{
+					seatNumber: number;
+					character?: { id: string };
+				}>;
+			};
+		};
+		const seat = body.table?.seats?.find(
+			(candidate) => candidate.seatNumber === seatNumber,
+		);
+		const id = seat?.character?.id;
+		if (!id) throw new Error(`Seat ${seatNumber} has no official character`);
+		return id;
+	}, seatNumber);
+	await assignCharacterOnBoard(page, seatNumber, officialId, shownCharacterId);
+}
+
 type Box = { x: number; y: number; width: number; height: number };
 
 export async function clickSeatTile(
