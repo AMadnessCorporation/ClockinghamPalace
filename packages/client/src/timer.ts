@@ -64,6 +64,7 @@ export function updateTimerDisplays(): void {
 
 export function renderTimerDisplay(timer: TimerView): HTMLElement {
 	const display = el("div", "timer-display");
+	display.id = "timer-display";
 	display.dataset.testid = "timer-display";
 	if (timer.title) {
 		display.append(el("span", "timer-title", timer.title));
@@ -82,8 +83,10 @@ export function renderTimerDisplay(timer: TimerView): HTMLElement {
 export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	const dialogState = app.timerDialog;
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-timer-dialog";
 	if (!dialogState) return overlay;
 	const dialog = el("section", "token-editor timer-dialog");
+	dialog.id = "timer-dialog";
 	dialog.dataset.testid = "timer-dialog";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", "Timer");
@@ -98,8 +101,10 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	minutesInput.min = "0";
 	minutesInput.max = "60";
 	minutesInput.step = "any";
+	minutesInput.id = "timer-minutes";
 	minutesInput.dataset.testid = "timer-minutes";
 	minutesInput.value = dialogState.minutes;
+	minutesInput.setAttribute("value", dialogState.minutes);
 	minutesInput.addEventListener("input", () => {
 		if (app.timerDialog) app.timerDialog.minutes = minutesInput.value;
 	});
@@ -110,8 +115,10 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	titleLabel.append(el("span", undefined, "Title"));
 	const titleInput = document.createElement("input");
 	titleInput.type = "text";
+	titleInput.id = "timer-title";
 	titleInput.dataset.testid = "timer-title";
 	titleInput.value = dialogState.title;
+	titleInput.setAttribute("value", dialogState.title);
 	titleInput.addEventListener("input", () => {
 		if (app.timerDialog) app.timerDialog.title = titleInput.value;
 	});
@@ -121,6 +128,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	const soundLabel = el("label", "timer-check");
 	const soundInput = document.createElement("input");
 	soundInput.type = "checkbox";
+	soundInput.id = "timer-sound";
 	soundInput.dataset.testid = "timer-sound";
 	soundInput.checked = dialogState.sound;
 	soundInput.addEventListener("change", () => {
@@ -132,6 +140,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	const pauseLabel = el("label", "timer-check");
 	const pauseInput = document.createElement("input");
 	pauseInput.type = "checkbox";
+	pauseInput.id = "timer-pause-during-nominations";
 	pauseInput.dataset.testid = "timer-pause-during-nominations";
 	pauseInput.checked = dialogState.pauseDuringNominations;
 	pauseInput.addEventListener("change", () => {
@@ -148,6 +157,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	const actions = el("div", "timer-actions");
 	const start = el("button", "primary", "Start timer");
 	start.type = "button";
+	start.id = "start-timer";
 	start.dataset.testid = "start-timer";
 	start.addEventListener("click", () => {
 		if (!app.timerDialog) return;
@@ -169,6 +179,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	if (state.timer) {
 		const cancel = el("button", "secondary", "Cancel timer");
 		cancel.type = "button";
+		cancel.id = "cancel-timer";
 		cancel.dataset.testid = "cancel-timer";
 		cancel.addEventListener("click", () => {
 			sendCommand("timer.cancel", {});

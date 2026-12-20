@@ -18,11 +18,14 @@ export function renderGrimoireCopyOverlay(
 		"div",
 		editor ? "grimoire-copy-overlay" : "grimoire-copy-overlay player",
 	);
+	overlay.id = "grimoire-copy-overlay";
 	overlay.dataset.testid = "grimoire-copy-overlay";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "The Grimoire");
 	const panel = el("section", "grimoire-copy");
+	panel.id = "grimoire-copy";
 	const title = el("h2", "grimoire-copy-title", "The Grimoire");
+	title.id = "grimoire-copy-title";
 	title.dataset.testid = "grimoire-copy-title";
 	panel.append(title);
 	let subtitle = "Changes here never touch the real grimoire.";
@@ -43,14 +46,19 @@ export function renderGrimoireCopyOverlay(
 		const storyteller = app.current?.state.storytellerName ?? "the storyteller";
 		subtitle = `Sent by ${storyteller}, night ${playerInfo?.nightNumber ?? 1}. Read only.`;
 	}
-	panel.append(el("p", "grimoire-copy-subtitle", subtitle));
+	const subtitleEl = el("p", "grimoire-copy-subtitle", subtitle);
+	subtitleEl.id = "grimoire-copy-subtitle";
+	panel.append(subtitleEl);
 
 	const board = el("div", "grimoire-copy-board");
+	board.id = "grimoire-copy-board";
 	board.dataset.testid = "grimoire-copy-board";
 	const arena = el("div", "grimoire-copy-arena");
+	arena.id = "grimoire-copy-arena";
 	const totalSeats = Math.max(1, snapshot.seats.length);
 	for (const [seatIndex, seat] of snapshot.seats.entries()) {
 		const seatEl = el("div", "grimoire-copy-seat");
+		seatEl.id = `grimoire-copy-seat-${seat.seatNumber}`;
 		seatEl.dataset.testid = "grimoire-copy-seat";
 		seatEl.dataset.seat = String(seat.seatNumber);
 		const angle = -Math.PI / 2 + (2 * Math.PI * seatIndex) / totalSeats;
@@ -76,6 +84,7 @@ export function renderGrimoireCopyOverlay(
 					.join(" "),
 				seat.character.name,
 			);
+			token.id = `grimoire-copy-token-${seat.seatNumber}`;
 			token.dataset.testid = "grimoire-copy-token";
 			token.dataset.characterId = seat.character.id;
 			if (token instanceof HTMLButtonElement) {
@@ -90,12 +99,14 @@ export function renderGrimoireCopyOverlay(
 				"Empty",
 			);
 			empty.type = "button";
+			empty.id = `grimoire-copy-empty-${seat.seatNumber}`;
 			empty.addEventListener("click", openPicker);
 			seatEl.append(empty);
 		}
 		if (seat.reminders.length > 0) {
 			const reminders = el("div", "grimoire-copy-reminders");
-			for (const reminder of seat.reminders) {
+			reminders.id = `grimoire-copy-reminders-${seat.seatNumber}`;
+			for (const [reminderIndex, reminder] of seat.reminders.entries()) {
 				const chip = el(
 					"span",
 					reminder.kind === "custom"
@@ -103,6 +114,7 @@ export function renderGrimoireCopyOverlay(
 						: "grimoire-copy-reminder",
 					reminder.text,
 				);
+				chip.id = `grimoire-copy-reminder-${seat.seatNumber}-${reminderIndex}-${encodeURIComponent(reminder.text)}`;
 				chip.dataset.testid = "grimoire-copy-reminder";
 				chip.dataset.reminderText = reminder.text;
 				reminders.append(chip);
@@ -114,9 +126,13 @@ export function renderGrimoireCopyOverlay(
 
 	if (snapshot.bluffs.length > 0) {
 		const bluffs = el("div", "grimoire-bluffs");
+		bluffs.id = "grimoire-bluffs";
 		bluffs.dataset.testid = "grimoire-bluffs";
-		bluffs.append(el("h3", "grimoire-bluffs-title", "Bluffs"));
+		const bluffsTitle = el("h3", "grimoire-bluffs-title", "Bluffs");
+		bluffsTitle.id = "grimoire-bluffs-title";
+		bluffs.append(bluffsTitle);
 		const list = el("div", "grimoire-bluff-list");
+		list.id = "grimoire-bluff-list";
 		for (const [index, bluff] of snapshot.bluffs.entries()) {
 			const editing =
 				editor?.picker?.kind === "bluff" && editor.picker.index === index;
@@ -131,6 +147,7 @@ export function renderGrimoireCopyOverlay(
 					.join(" "),
 				bluff.name,
 			);
+			node.id = `grimoire-copy-bluff-${index}-${encodeURIComponent(bluff.id)}`;
 			node.dataset.testid = "grimoire-copy-bluff";
 			node.dataset.characterId = bluff.id;
 			if (node instanceof HTMLButtonElement) {
@@ -151,14 +168,18 @@ export function renderGrimoireCopyOverlay(
 
 	if (editor?.picker) {
 		const target = editor.picker;
+		const pickerKey =
+			target.kind === "seat" ? `seat-${target.seatIndex}` : `bluff-${target.index}`;
 		const closePicker = () => {
 			editor.picker = null;
 			renderJoinedView();
 		};
 		const picker = el("div", "grimoire-copy-picker");
+		picker.id = `grimoire-copy-picker-${pickerKey}`;
 		picker.dataset.testid = "grimoire-copy-picker";
 		picker.append(el("h3", undefined, "Choose character"));
 		const options = el("div", "grimoire-copy-options");
+		options.id = `grimoire-copy-options-${pickerKey}`;
 		for (const character of app.packCharacters) {
 			const option = el(
 				"button",
@@ -166,6 +187,7 @@ export function renderGrimoireCopyOverlay(
 				character.name,
 			);
 			option.type = "button";
+			option.id = `grimoire-copy-character-option-${pickerKey}-${encodeURIComponent(character.id)}`;
 			option.dataset.testid = "grimoire-copy-character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => {
@@ -206,6 +228,7 @@ export function renderGrimoireCopyOverlay(
 			"Cancel",
 		);
 		cancel.type = "button";
+		cancel.id = `grimoire-copy-picker-cancel-${pickerKey}`;
 		cancel.dataset.testid = "grimoire-copy-picker-cancel";
 		cancel.addEventListener("click", () => {
 			if (target.kind === "seat") {
@@ -228,6 +251,7 @@ export function renderGrimoireCopyOverlay(
 						"div",
 						"grimoire-copy-existing-reminders",
 					);
+					existing.id = `grimoire-copy-existing-reminders-${pickerKey}`;
 					for (const [reminderIndex, reminder] of seat.reminders.entries()) {
 						const remove = el(
 							"button",
@@ -235,6 +259,7 @@ export function renderGrimoireCopyOverlay(
 							`× ${reminder.text}`,
 						);
 						remove.type = "button";
+						remove.id = `grimoire-copy-reminder-remove-${pickerKey}-${reminderIndex}-${encodeURIComponent(reminder.text)}`;
 						remove.dataset.testid = "grimoire-copy-reminder-remove";
 						remove.dataset.reminderText = reminder.text;
 						remove.addEventListener("click", () => {
@@ -249,6 +274,7 @@ export function renderGrimoireCopyOverlay(
 					"div",
 					"grimoire-copy-reminder-options",
 				);
+				reminderOptions.id = `grimoire-copy-reminder-options-${pickerKey}`;
 				const inPlay = new Set(
 					editor.snapshot.seats
 						.map((copySeat) => copySeat.character?.id)
@@ -270,6 +296,7 @@ export function renderGrimoireCopyOverlay(
 						text,
 					);
 					option.type = "button";
+					option.id = `grimoire-copy-reminder-option-${pickerKey}-${encodeURIComponent(key)}`;
 					option.dataset.testid = "grimoire-copy-reminder-option";
 					option.dataset.reminderText = text;
 					option.addEventListener("click", () => {
@@ -298,9 +325,11 @@ export function renderGrimoireCopyOverlay(
 	}
 
 	const footer = el("div", "grimoire-copy-footer");
+	footer.id = "grimoire-copy-footer";
 	if (editor) {
 		const save = el("button", "primary grimoire-copy-save", "Save");
 		save.type = "button";
+		save.id = "grimoire-copy-save";
 		save.dataset.testid = "grimoire-copy-save";
 		save.addEventListener("click", () => {
 			if (!app.nightCardDialog || !app.grimoireCopyEditor) return;
@@ -313,6 +342,7 @@ export function renderGrimoireCopyOverlay(
 		});
 		const cancel = el("button", "secondary grimoire-copy-cancel", "Cancel");
 		cancel.type = "button";
+		cancel.id = "grimoire-copy-cancel";
 		cancel.dataset.testid = "grimoire-copy-cancel";
 		cancel.addEventListener("click", () => {
 			app.grimoireCopyEditor = null;
@@ -322,6 +352,7 @@ export function renderGrimoireCopyOverlay(
 	} else {
 		const close = el("button", "secondary grimoire-copy-close", "Close");
 		close.type = "button";
+		close.id = "grimoire-copy-close";
 		close.dataset.testid = "grimoire-copy-close";
 		close.addEventListener("click", () => {
 			app.playerGrimoireCopy = null;

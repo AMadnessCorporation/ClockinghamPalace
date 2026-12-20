@@ -8,8 +8,7 @@ import type { PublicTableState, SeatNotice } from "./types.js";
 export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
 	const menu = el("div", "seat-menu");
 	menu.dataset.testid = "seat-menu";
-	menu.dataset.persist = `seat-menu:${seatNumber}`;
-	menu.dataset.scrollKey = `seat-menu:${seatNumber}`;
+	menu.id = `seat-menu-${seatNumber}`;
 	menu.dataset.seat = String(seatNumber);
 	menu.setAttribute("role", "menu");
 	const close = () => {
@@ -23,6 +22,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 	): HTMLButtonElement => {
 		const button = el("button", "seat-menu-item", label);
 		button.type = "button";
+		button.id = `seat-menu-${seatNumber}-${testid}`;
 		button.dataset.testid = testid;
 		button.setAttribute("role", "menuitem");
 		button.disabled = disabled;
@@ -59,7 +59,13 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		if (target) {
 			menu.append(
 				item("Request private chat", "menu-request-chat", false, () => {
-					sendChat("request", { toName: target.name });
+					const latestName =
+						app.current?.state.participants.find(
+							(participant) =>
+								participant.role === "player" &&
+								participant.seatNumber === seatNumber,
+						)?.name ?? target.name;
+					sendChat("request", { toName: latestName });
 					close();
 					renderJoinedView();
 				}),
@@ -169,7 +175,11 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 					});
 				}),
 		item("Unseat", "menu-unseat", false, () => {
-			if (gameStarted) {
+			const latest = app.current?.state;
+			const started =
+				latest?.gameStarted === true ||
+				(latest?.phase ?? "day") === "night";
+			if (started) {
 				close();
 				app.unseatConfirmSeat = seatNumber;
 				renderJoinedView();
@@ -199,11 +209,11 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 export function storytellerMenuElement(name: string): HTMLElement {
 	const menu = el("div", "seat-menu");
 	menu.dataset.testid = "storyteller-menu";
-	menu.dataset.persist = `storyteller-menu:${name}`;
-	menu.dataset.scrollKey = `storyteller-menu:${name}`;
+	menu.id = `storyteller-menu-${encodeURIComponent(name)}`;
 	menu.setAttribute("role", "menu");
 	const request = el("button", "seat-menu-item", "Request private chat");
 	request.type = "button";
+	request.id = `storyteller-menu-${encodeURIComponent(name)}-menu-request-chat`;
 	request.dataset.testid = "menu-request-chat";
 	request.setAttribute("role", "menuitem");
 	request.addEventListener("click", (event) => {
@@ -218,16 +228,21 @@ export function storytellerMenuElement(name: string): HTMLElement {
 
 export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = `overlay-alignment-picker-${seatNumber}`;
 	const picker = el("section", "token-editor alignment-picker");
+	picker.id = `alignment-picker-${seatNumber}`;
 	picker.dataset.testid = "alignment-picker";
 	picker.dataset.seat = String(seatNumber);
 	picker.setAttribute("role", "dialog");
 	picker.setAttribute("aria-label", `Alignment for seat ${seatNumber}`);
 	const header = el("div", "token-editor-header");
+	header.id = `alignment-picker-header-${seatNumber}`;
 	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
 	picker.append(header);
 	const notify =
-		app.current?.state.distributed === true ? notifyToggle() : null;
+		app.current?.state.distributed === true
+			? notifyToggle(`alignment-notify-player-${seatNumber}`)
+			: null;
 	if (notify) picker.append(notify.label);
 	const option = (
 		label: string,
@@ -236,12 +251,18 @@ export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 	): HTMLButtonElement => {
 		const button = el("button", "token-slot", label);
 		button.type = "button";
+		button.id = `alignment-${seatNumber}-${testid}`;
 		button.dataset.testid = testid;
 		button.addEventListener("click", () => {
+			const box = document.getElementById(
+				`alignment-notify-player-${seatNumber}`,
+			);
 			sendCommand("alignment.set", {
 				seatNumber,
 				alignment,
-				...(notify ? { notify: notify.input.checked } : {}),
+				...(box instanceof HTMLInputElement
+					? { notify: box.checked }
+					: {}),
 			});
 			app.alignmentPickerSeat = null;
 			renderJoinedView();
@@ -259,7 +280,9 @@ export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 
 export function renderChangeNotice(notice: SeatNotice): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-change-notice";
 	const dialog = el("section", "token-editor change-notice");
+	dialog.id = "change-notice";
 	dialog.dataset.testid = "change-notice";
 	dialog.setAttribute("role", "dialog");
 	const text =
@@ -268,9 +291,12 @@ export function renderChangeNotice(notice: SeatNotice): HTMLElement {
 			: notice.alignment === null
 				? "The storyteller cleared your alignment."
 				: `The storyteller changed your alignment to ${notice.alignment === "good" ? "Good" : "Evil"}.`;
-	dialog.append(el("p", undefined, text));
+	const textLine = el("p", undefined, text);
+	textLine.id = "change-notice-text";
+	dialog.append(textLine);
 	const dismiss = el("button", "primary", "Got it");
 	dismiss.type = "button";
+	dismiss.id = "dismiss-notice";
 	dismiss.dataset.testid = "dismiss-notice";
 	dismiss.addEventListener("click", () =>
 		sendCommand("character.acknowledge", {}),
@@ -282,16 +308,21 @@ export function renderChangeNotice(notice: SeatNotice): HTMLElement {
 
 export function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = `overlay-unseat-confirm-${seatNumber}`;
 	const dialog = el("section", "token-editor unseat-confirm");
+	dialog.id = `unseat-confirm-${seatNumber}`;
 	dialog.dataset.testid = "unseat-confirm";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", `Unseat seat ${seatNumber}`);
 	const header = el("div", "token-editor-header");
+	header.id = `unseat-confirm-header-${seatNumber}`;
 	header.append(el("h2", undefined, `Unseat seat ${seatNumber}?`));
 	dialog.append(header);
 	const actions = el("div", "unseat-actions");
+	actions.id = `unseat-confirm-actions-${seatNumber}`;
 	const cancel = el("button", "secondary", "Cancel");
 	cancel.type = "button";
+	cancel.id = `cancel-unseat-${seatNumber}`;
 	cancel.dataset.testid = "cancel-unseat";
 	cancel.addEventListener("click", () => {
 		app.unseatConfirmSeat = null;
@@ -299,6 +330,7 @@ export function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	});
 	const confirm = el("button", "primary", "Unseat");
 	confirm.type = "button";
+	confirm.id = `confirm-unseat-${seatNumber}`;
 	confirm.dataset.testid = "confirm-unseat";
 	confirm.addEventListener("click", () => {
 		app.unseatConfirmSeat = null;
@@ -393,18 +425,25 @@ export function renderUndoConfirm(action: {
 	description: string;
 }): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-undo-confirm";
 	const dialog = el("section", "token-editor undo-confirm");
+	dialog.id = "undo-confirm";
 	dialog.dataset.testid = "undo-confirm";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", "Undo last action");
 	const header = el("div", "token-editor-header");
+	header.id = "undo-confirm-header";
 	header.append(
 		el("h2", undefined, `Undo last action by ${action.actorName}?`),
 	);
-	dialog.append(header, el("p", "muted", action.description));
+	const description = el("p", "muted", action.description);
+	description.id = "undo-confirm-description";
+	dialog.append(header, description);
 	const actions = el("div", "unseat-actions");
+	actions.id = "undo-confirm-actions";
 	const cancel = el("button", "secondary", "Cancel");
 	cancel.type = "button";
+	cancel.id = "cancel-undo";
 	cancel.dataset.testid = "cancel-undo";
 	cancel.addEventListener("click", () => {
 		app.undoAction = null;
@@ -412,6 +451,7 @@ export function renderUndoConfirm(action: {
 	});
 	const confirm = el("button", "primary", "Undo");
 	confirm.type = "button";
+	confirm.id = "confirm-undo";
 	confirm.dataset.testid = "confirm-undo";
 	confirm.addEventListener("click", () => confirmUndo());
 	actions.append(cancel, confirm);

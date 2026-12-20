@@ -74,7 +74,7 @@ export function renderTextPanel(
 ): HTMLElement {
 	const panel = el("section", "text-section text-panel");
 	panel.dataset.testid = "text-panel";
-	panel.dataset.persist = "text-panel";
+	panel.id = "text-panel";
 	const panelTitle = el("h3", "text-title text-panel-title", "Text");
 	panel.append(panelTitle);
 	const textState = state.text;
@@ -93,6 +93,7 @@ export function renderTextPanel(
 	for (const name of tabs) {
 		const tab = el("button", "text-tab", name);
 		tab.type = "button";
+		tab.id = `text-tab-${encodeURIComponent(name)}`;
 		tab.dataset.testid = "text-tab";
 		tab.dataset.tab = name;
 		if (name === active) tab.dataset.current = "true";
@@ -114,8 +115,7 @@ export function renderTextPanel(
 	panel.append(tabRow);
 
 	const list = el("div", "text-messages");
-	list.dataset.persist = `text-messages:${active ?? ""}`;
-	list.dataset.scrollKey = `text:${active ?? ""}`;
+	list.id = `text-messages-${encodeURIComponent(active ?? "")}`;
 	const now = Date.now();
 	for (const message of textState?.messages ?? []) {
 		if (message.tab !== active) continue;
@@ -127,6 +127,7 @@ export function renderTextPanel(
 			faded = age >= 30_000;
 		}
 		const row = el("div", "text-message");
+		row.id = `text-message-${encodeURIComponent(message.id)}`;
 		row.dataset.testid = "text-message";
 		if (message.from === me.name) row.classList.add("own");
 		if (playerFades) {
@@ -174,6 +175,7 @@ export function renderTextPanel(
 		const recipient =
 			active === "Public" || active === "Spectators" ? null : active;
 		const composer = el("div", "whisper-composer");
+		composer.id = "whisper-composer";
 		composer.dataset.testid = "whisper-composer";
 		if (recipient !== null) composer.dataset.recipient = recipient;
 		const labelText =
@@ -184,13 +186,16 @@ export function renderTextPanel(
 					: `Whisper to ${recipient}`;
 		const label = el("label", undefined, labelText);
 		const input = el("input", "whisper-input");
+		input.id = "text-input";
 		input.type = "text";
 		input.dataset.testid = "text-input";
 		input.placeholder = recipient ? `Message ${recipient}` : `Message ${active}`;
 		input.setAttribute("aria-label", labelText);
 		input.value = app.textDraft;
+		input.setAttribute("value", app.textDraft);
 		input.maxLength = 300;
 		const counter = el("span", "text-character-count");
+		counter.id = "text-character-count";
 		counter.dataset.testid = "text-character-count";
 		const updateCounter = () => {
 			const length = input.value.length;
@@ -204,6 +209,7 @@ export function renderTextPanel(
 		});
 		const send = el("button", "primary text-send", "Send");
 		send.type = "button";
+		send.id = "text-send";
 		send.dataset.testid = "text-send";
 		const submit = () => {
 			const value = input.value;

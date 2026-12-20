@@ -1,3 +1,4 @@
+import { Idiomorph } from "idiomorph";
 import { layoutSeats, renderBoard } from "./board.js";
 import {
 	renderAlignmentPicker,
@@ -19,6 +20,7 @@ import {
 	el,
 	focusSelectorFor,
 	positionPopupMenu,
+	syncElementListeners,
 } from "./dom.js";
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
 import { renderLeaveConfirm } from "./join.js";
@@ -65,92 +67,56 @@ import {
 	renderVoicePanel,
 } from "./voice.js";
 
-function persistKey(node: Node): string | null {
-	if (!(node instanceof HTMLElement)) return null;
-	return node.dataset.persist ?? null;
-}
-
-function patchChildren(oldParent: HTMLElement, newParent: HTMLElement): void {
-	const oldChildren = Array.from(oldParent.childNodes);
-	const newChildren = Array.from(newParent.childNodes);
-	const oldByKey = new Map<string, HTMLElement>();
-	for (const child of oldChildren) {
-		const key = persistKey(child);
-		if (key && child instanceof HTMLElement) oldByKey.set(key, child);
-	}
-	const kept = new Set<Node>();
-	const desired: Node[] = [];
-	for (const newChild of newChildren) {
-		const key = persistKey(newChild);
-		const oldMatch = key ? oldByKey.get(key) : undefined;
-		if (oldMatch && newChild instanceof HTMLElement) {
-			kept.add(oldMatch);
-			patchPersisted(oldMatch, newChild);
-			desired.push(oldMatch);
-		} else {
-			desired.push(newChild);
-		}
-	}
-	for (const child of oldChildren) {
-		if (!kept.has(child) && child.parentNode === oldParent) {
-			oldParent.removeChild(child);
-		}
-	}
-	let anchor: Node | null = null;
-	for (let index = desired.length - 1; index >= 0; index -= 1) {
-		const node = desired[index];
-		if (kept.has(node)) {
-			anchor = node;
-		} else {
-			oldParent.insertBefore(node, anchor);
-			anchor = node;
-		}
-	}
-}
-
-function patchPersisted(oldEl: HTMLElement, newEl: HTMLElement): HTMLElement {
-	if (
-		oldEl.tagName === newEl.tagName &&
-		oldEl.className === newEl.className &&
-		oldEl.innerHTML === newEl.innerHTML
-	) {
-		return oldEl;
-	}
-	if (oldEl.className !== newEl.className) oldEl.className = newEl.className;
-	for (const attr of Array.from(newEl.attributes)) {
-		if (oldEl.getAttribute(attr.name) !== attr.value) {
-			oldEl.setAttribute(attr.name, attr.value);
-		}
-	}
-	patchChildren(oldEl, newEl);
-	return oldEl;
-}
-
 function mountTableView(view: HTMLElement): HTMLElement {
-	const existing = new Set<Node>();
-	const positions = new Map<string, number>();
-	for (const scroller of table.querySelectorAll<HTMLElement>(
-		"[data-scroll-key]",
-	)) {
-		existing.add(scroller);
-		const key = scroller.dataset.scrollKey;
-		if (key) positions.set(key, scroller.scrollTop);
+	const oldView = table.querySelector<HTMLElement>("#table-view");
+	if (!oldView) {
+		table.replaceChildren(view);
+		return view;
 	}
-	const oldView = table.querySelector<HTMLElement>(
-		":scope > [data-persist='table-view']",
-	);
-	const mountedView = oldView ? patchPersisted(oldView, view) : view;
-	if (!oldView) table.replaceChildren(view);
-	for (const scroller of table.querySelectorAll<HTMLElement>(
-		"[data-scroll-key]",
-	)) {
-		if (existing.has(scroller)) continue;
-		const saved = scroller.dataset.scrollKey
-			? positions.get(scroller.dataset.scrollKey)
-			: undefined;
-		if (saved) scroller.scrollTop = saved;
+	const added: Array<{ live: Node; original: Node }> = [];
+	const morphed = new WeakSet<Node>();
+	const pendingBefore: Node[] = [];
+	const pairs = new Map<Element, Element>();
+	Idiomorph.morph(oldView, view, {
+		morphStyle: "outerHTML",
+		callbacks: {
+			beforeNodeAdded(node) {
+				pendingBefore.push(node);
+				return true;
+			},
+			afterNodeAdded(node) {
+				const original = pendingBefore.pop();
+				if (original) added.push({ live: node, original });
+			},
+			beforeNodeMorphed(node, newNode) {
+				morphed.add(node);
+				if (node instanceof Element && newNode instanceof Element) {
+					pairs.set(newNode, node);
+				}
+				return true;
+			},
+			beforeAttributeUpdated(attribute, element) {
+				if (
+					attribute === "value" &&
+					element === document.activeElement &&
+					(element instanceof HTMLInputElement ||
+						element instanceof HTMLTextAreaElement)
+				) {
+					return false;
+				}
+				return true;
+			},
+		},
+	});
+	for (const { live, original } of added) {
+		if (!morphed.has(live) && live.isConnected) {
+			live.parentNode?.replaceChild(original, live);
+		}
 	}
-	return mountedView;
+	for (const [fresh, live] of pairs) {
+		if (live.isConnected) syncElementListeners(fresh, live);
+	}
+	return oldView;
 }
 
 export function renderJoinedViewInner(): void {
@@ -223,7 +189,7 @@ export function renderJoinedViewInner(): void {
 	app.boardObserver = null;
 	const setupOpen = me.role === "storyteller" && app.setupStep !== null;
 	const view = el("div", "table-view");
-	view.dataset.persist = "table-view";
+	view.id = "table-view";
 	if (app.sidebarHidden) view.classList.add("sidebar-hidden");
 	if (app.sheetOpen) view.classList.add("sheet-open");
 	if (app.sheetOpen && app.voiceTab === "text") view.classList.add("sheet-text");
@@ -244,6 +210,7 @@ export function renderJoinedViewInner(): void {
 
 		const restore = el("button", "restore-panel", "›");
 		restore.type = "button";
+		restore.id = "restore-left-panel";
 		restore.dataset.action = "show-panel";
 		restore.setAttribute("aria-label", "Show panel");
 		restore.addEventListener("click", () => {
@@ -254,6 +221,7 @@ export function renderJoinedViewInner(): void {
 
 		const restoreRight = el("button", "restore-right-panel", "‹");
 		restoreRight.type = "button";
+		restoreRight.id = "restore-right-panel";
 		restoreRight.dataset.action = "show-panel";
 		restoreRight.setAttribute("aria-label", "Show panel");
 		restoreRight.addEventListener("click", () => {
@@ -449,12 +417,14 @@ export function renderJoinedViewInner(): void {
 			"vote-typing-warning",
 			"Space is typing, not voting. Leave the text box to raise or lower your hand.",
 		);
+		warning.id = "vote-typing-warning";
 		warning.dataset.testid = "vote-typing-warning";
 		warning.setAttribute("role", "alert");
 		view.append(warning);
 	}
 
 	const tabs = el("nav", "bottom-tabs");
+	tabs.id = "bottom-tabs";
 	tabs.dataset.testid = "bottom-tabs";
 	const tabDefs: Array<[string, boolean]> = [
 		["Board", !app.sheetOpen && !app.rightPanelOpen],
@@ -472,6 +442,7 @@ export function renderJoinedViewInner(): void {
 	for (const [label, active] of tabDefs) {
 		const tab = el("button", active ? "bottom-tab active" : "bottom-tab", label);
 		tab.type = "button";
+		tab.id = `bottom-tab-${encodeURIComponent(label)}`;
 		tab.dataset.tab = label;
 		tab.addEventListener("click", () => {
 			if (label === "Board") {
@@ -540,6 +511,10 @@ export function renderJoinedViewInner(): void {
 		}
 	}
 	const mountedView = mountTableView(view);
+	const liveBoard = mountedView.querySelector<HTMLElement>("#board") ?? board;
+	const liveSeats = Array.from(
+		liveBoard.querySelectorAll<HTMLElement>('[data-testid="seat"]'),
+	);
 	const currentTextTab = table.querySelector<HTMLElement>(
 		'[data-testid="text-panel"] [data-testid="text-tab"][data-current="true"]',
 	);
@@ -555,21 +530,33 @@ export function renderJoinedViewInner(): void {
 				(stripRect.width - tabRect.width) / 2,
 		);
 	}
-	layoutSeats(board, seatElements);
-	if (seatMenu && seatMenuAnchor) {
+	layoutSeats(liveBoard, liveSeats);
+	if (seatMenu && app.seatMenuSeat !== null) {
 		const liveSeatMenu =
-			mountedView.querySelector<HTMLElement>('[data-testid="seat-menu"]') ??
-			seatMenu;
-		positionPopupMenu(liveSeatMenu, seatMenuAnchor);
+			mountedView.querySelector<HTMLElement>(
+				`#seat-menu-${app.seatMenuSeat}`,
+			) ?? seatMenu;
+		const liveAnchor =
+			liveBoard.querySelector<HTMLElement>(
+				`[data-testid="seat"][data-seat="${app.seatMenuSeat}"]`,
+			) ?? seatMenuAnchor ?? seatMenu;
+		positionPopupMenu(liveSeatMenu, liveAnchor);
 	}
-	if (storytellerMenu && storytellerAnchor) {
+	if (storytellerMenu && storytellerAnchor && app.storytellerMenuName) {
 		const liveStorytellerMenu =
-			mountedView.querySelector<HTMLElement>('[data-testid="storyteller-menu"]') ??
-			storytellerMenu;
-		positionPopupMenu(liveStorytellerMenu, storytellerAnchor);
+			mountedView.querySelector<HTMLElement>(
+				`#storyteller-menu-${encodeURIComponent(app.storytellerMenuName)}`,
+			) ?? storytellerMenu;
+		const liveAnchor =
+			mountedView.querySelector<HTMLElement>(
+				`#storyteller-tile-${encodeURIComponent(app.storytellerMenuName)}`,
+			) ?? storytellerAnchor;
+		positionPopupMenu(liveStorytellerMenu, liveAnchor);
 	}
-	app.boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
-	app.boardObserver.observe(board);
+	app.boardObserver = new ResizeObserver(() =>
+		layoutSeats(liveBoard, liveSeats),
+	);
+	app.boardObserver.observe(liveBoard);
 	if (focusSelector) {
 		let next = table.querySelector<HTMLElement>(focusSelector);
 		if (!next && focusSelector === '[data-action="hide-panel"]') {
@@ -577,7 +564,11 @@ export function renderJoinedViewInner(): void {
 		} else if (!next && focusSelector === '[data-action="show-panel"]') {
 			next = table.querySelector<HTMLElement>('[data-action="hide-panel"]');
 		}
-		if (next && !(next instanceof HTMLButtonElement && next.disabled)) {
+		if (
+			next &&
+			document.activeElement !== next &&
+			!(next instanceof HTMLButtonElement && next.disabled)
+		) {
 			next.focus({ preventScroll: true });
 		}
 	}
@@ -588,7 +579,7 @@ export function renderJoinedViewInner(): void {
 		const field = table.querySelector<HTMLInputElement>(
 			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
 		);
-		field?.focus();
+		if (field && document.activeElement !== field) field.focus();
 		app.focusTextInput = false;
 	}
 }

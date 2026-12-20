@@ -26,11 +26,13 @@ export function seatTokenElement(
 	testid: string,
 	character: CharacterToken,
 	onClick?: (event: MouseEvent) => void,
+	id?: string,
 ): HTMLElement {
 	const token = el(
 		"div",
 		`seat-token has-character team-${character.type}`,
 	);
+	if (id) token.id = id;
 	token.dataset.testid = testid;
 	token.dataset.characterId = character.id;
 	token.append(el("span", "seat-character", character.name));
@@ -43,14 +45,102 @@ export function seatTokenElement(
 
 export function appendStorytellerTokens(
 	tile: HTMLElement,
+	seatNumber: number,
 	seatData: ProjectedSeat | undefined,
 	reveal?: { active: boolean; revealed: boolean },
 ): void {
 	if (!seatData?.character) return;
 	if (reveal?.active) return;
-	const official = seatTokenElement("token-official", seatData.character);
+	const official = seatTokenElement(
+		"token-official",
+		seatData.character,
+		undefined,
+		`token-official-${seatNumber}`,
+	);
 	official.classList.add("clickable");
 	tile.append(official);
+}
+
+function handlePlayerTileClick(seatNumber: number): void {
+	const latest = app.current?.state;
+	if (!latest) return;
+	const meNow = latest.participants.find(
+		(participant) =>
+			participant.name === app.current?.name &&
+			participant.role === app.current?.role,
+	);
+	const mySeat = meNow?.seatNumber ?? null;
+	const occupant = latest.participants.find(
+		(participant) =>
+			participant.role === "player" && participant.seatNumber === seatNumber,
+	);
+	if (!occupant) return;
+	if (mySeat === seatNumber) {
+		if (latest.nomination) {
+			const ownVote = latest.nomination.votes?.[seatNumber];
+			const seatData = latest.seats?.find(
+				(seat) => seat.seatNumber === seatNumber,
+			);
+			const blocked =
+				(seatData?.ghostVoteUsed === true &&
+					latest.nomination.exile !== true) ||
+				latest.nomination.ineligibleSeats?.includes(seatNumber) === true;
+			if (
+				(!latest.nomination.locked || ownVote) &&
+				ownVote?.counted !== true &&
+				latest.nomination.complete !== true &&
+				!blocked
+			) {
+				sendCommand("nomination.hand", {
+					raised: !(ownVote?.raised ?? false),
+				});
+			}
+			return;
+		}
+		if ((latest.nightCards?.length ?? 0) > 0) {
+			app.playerNightPanelOpen = true;
+			renderJoinedView();
+			return;
+		}
+		sendCommand("nomination.hand", {
+			raised: latest.raisedHands?.includes(seatNumber) !== true,
+		});
+		return;
+	}
+	const pointing = latest.pointing;
+	if (
+		pointing &&
+		mySeat !== null &&
+		pointing.eligibleSeats.includes(mySeat) &&
+		!pointingFrozen(pointing)
+	) {
+		const mine = pointing.points.find(
+			(point) => point.seatNumber === mySeat,
+		);
+		if (mine && mine.targetSeat === seatNumber) {
+			sendCommand("pointing.withdraw", {});
+		} else {
+			sendCommand("pointing.point", { targetSeat: seatNumber });
+		}
+		return;
+	}
+	if (app.playerNightPickMode && app.playerNightPanelOpen) {
+		const index = app.playerNightResponse.findIndex(
+			(chip) => chip.kind === "player" && chip.name === occupant.name,
+		);
+		if (index >= 0) app.playerNightResponse.splice(index, 1);
+		else {
+			app.playerNightResponse.push({
+				kind: "player",
+				name: occupant.name,
+			});
+		}
+		renderJoinedView();
+		return;
+	}
+	app.storytellerMenuName = null;
+	app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
+	renderJoinedView();
 }
 
 export function renderSeatElements(
@@ -87,6 +177,7 @@ export function renderSeatElements(
 			outsideHand ||
 			Boolean(voteState && !voteState.counted && voteState.raised);
 		const seat = el("div", "seat");
+		seat.id = `seat-${seatNumber}`;
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
 		seat.dataset.occupied = occupant ? "true" : "false";
@@ -127,6 +218,7 @@ export function renderSeatElements(
 						occupant.room !== "square",
 				},
 			);
+			tile.id = `seat-tile-${seatNumber}`;
 			tile.dataset.testid = "seat-tile";
 			if (tile instanceof HTMLButtonElement) {
 				tile.setAttribute(
@@ -139,7 +231,13 @@ export function renderSeatElements(
 				);
 				tile.addEventListener("click", () => {
 					app.storytellerMenuName = null;
-					if (revealInProgress && !revealed) {
+					const currentReveal = app.current?.state.reveal;
+					const currentRevealInProgress =
+						currentReveal !== undefined &&
+						currentReveal.phase !== "countdown";
+					const currentRevealed =
+						currentReveal?.revealedSeats.includes(seatNumber) === true;
+					if (currentRevealInProgress && !currentRevealed) {
 						app.seatMenuSeat = null;
 						sendCommand("reveal.seat", { seatNumber });
 						return;
@@ -149,87 +247,22 @@ export function renderSeatElements(
 						app.seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
-			} else if (me.role === "player" && occupant.name !== me.name) {
-				tile.addEventListener("click", () => {
-					if (
-						pointing &&
-						me.seatNumber !== null &&
-						pointing.eligibleSeats.includes(me.seatNumber) &&
-						!pointingFrozen(pointing)
-					) {
-						const mine = pointing.points.find(
-							(point) => point.seatNumber === me.seatNumber,
-						);
-						if (mine && mine.targetSeat === seatNumber) {
-							sendCommand("pointing.withdraw", {});
-						} else {
-							sendCommand("pointing.point", { targetSeat: seatNumber });
-						}
-						return;
-					}
-					if (app.playerNightPickMode && app.playerNightPanelOpen) {
-						const index = app.playerNightResponse.findIndex(
-							(chip) =>
-								chip.kind === "player" && chip.name === occupant.name,
-						);
-						if (index >= 0) {
-							app.playerNightResponse.splice(index, 1);
-						} else {
-							app.playerNightResponse.push({
-								kind: "player",
-								name: occupant.name,
-							});
-						}
-						renderJoinedView();
-						return;
-					}
-					app.storytellerMenuName = null;
-					app.seatMenuSeat =
-						app.seatMenuSeat === seatNumber ? null : seatNumber;
-					renderJoinedView();
-				});
-			} else if (me.role === "player" && occupant.name === me.name) {
-				tile.addEventListener("click", () => {
-					if (state.nomination) {
-						const ownVote = state.nomination.votes?.[seatNumber];
-						const blocked =
-							(seatData?.ghostVoteUsed === true &&
-								state.nomination.exile !== true) ||
-							state.nomination.ineligibleSeats?.includes(
-								seatNumber,
-							) === true;
-						if (
-							(!state.nomination.locked || ownVote) &&
-							ownVote?.counted !== true &&
-							state.nomination.complete !== true &&
-							!blocked
-						) {
-							sendCommand("nomination.hand", {
-								raised: !(ownVote?.raised ?? false),
-							});
-						}
-						return;
-					}
-					if ((state.nightCards?.length ?? 0) > 0) {
-						app.playerNightPanelOpen = true;
-						renderJoinedView();
-						return;
-					}
-					sendCommand("nomination.hand", {
-						raised:
-							state.raisedHands?.includes(seatNumber) !== true,
-					});
-				});
+			} else if (me.role === "player") {
+				tile.addEventListener("click", () =>
+					handlePlayerTileClick(seatNumber),
+				);
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			if (state.dayHighest?.nomineeSeat === seatNumber) {
 				const badge = el("span", "on-block-badge", "On the block");
+				badge.id = `on-block-badge-${seatNumber}`;
 				badge.dataset.testid = "on-block-badge";
 				tile.append(badge);
 			}
 			if (me.role === "storyteller") {
 				appendStorytellerTokens(
 					tile,
+					seatNumber,
 					seatData,
 					revealInProgress
 						? { active: true, revealed }
@@ -242,7 +275,14 @@ export function renderSeatElements(
 				seatData?.shownCharacter &&
 				!revealInProgress
 			) {
-				tile.append(seatTokenElement("token-own", seatData.shownCharacter));
+				tile.append(
+					seatTokenElement(
+						"token-own",
+						seatData.shownCharacter,
+						undefined,
+						`token-own-${seatNumber}`,
+					),
+				);
 			}
 			if (me.role === "player" && !isMine) {
 				const guessedId = guessedCharacterForSeat(
@@ -261,6 +301,7 @@ export function renderSeatElements(
 						? "seat-token clickable guess-token has-guess"
 						: "seat-token clickable guess-token",
 				);
+				guessToken.id = `guess-token-${seatNumber}`;
 				guessToken.dataset.testid = "guess-token";
 				guessToken.setAttribute("role", "button");
 				guessToken.setAttribute(
@@ -275,11 +316,19 @@ export function renderSeatElements(
 					);
 				}
 				guessToken.addEventListener("click", (event) => {
+					const latest = app.current?.state;
+					const meNow = latest?.participants.find(
+						(participant) =>
+							participant.name === app.current?.name &&
+							participant.role === app.current?.role,
+					);
+					const mySeat = meNow?.seatNumber ?? null;
+					const latestPointing = latest?.pointing;
 					const pointingOwn =
-						pointing &&
-						me.seatNumber !== null &&
-						pointing.eligibleSeats.includes(me.seatNumber) &&
-						!pointingFrozen(pointing);
+						latestPointing &&
+						mySeat !== null &&
+						latestPointing.eligibleSeats.includes(mySeat) &&
+						!pointingFrozen(latestPointing);
 					if (
 						pointingOwn ||
 						(app.playerNightPickMode && app.playerNightPanelOpen)
@@ -296,6 +345,7 @@ export function renderSeatElements(
 				tile.append(guessToken);
 			}
 			const nameplate = el("div", "seat-nameplate");
+			nameplate.id = `seat-nameplate-${seatNumber}`;
 			nameplate.dataset.testid = "seat-nameplate";
 			nameplate.append(el("span", "seat-name", occupant.name));
 			if (occupant.pronouns) {
@@ -332,6 +382,7 @@ export function renderSeatElements(
 						icon.setAttribute("role", "button");
 						icon.tabIndex = 0;
 					}
+					icon.id = `${testid}-${seatNumber}`;
 					icon.dataset.testid = testid;
 					icon.setAttribute("aria-label", label);
 					icon.addEventListener("click", (event) => {
@@ -346,7 +397,13 @@ export function renderSeatElements(
 					"Chat",
 					"chat-bubble",
 					() => {
-						sendChat("request", { toName: occupant.name });
+						const latestName =
+							app.current?.state.participants.find(
+								(participant) =>
+									participant.role === "player" &&
+									participant.seatNumber === seatNumber,
+							)?.name ?? occupant.name;
+						sendChat("request", { toName: latestName });
 						app.chatIconsOpen = false;
 						renderJoinedView();
 					},
@@ -363,8 +420,14 @@ export function renderSeatElements(
 						"Whisper",
 						"whisper-envelope",
 						() => {
+							const latestName =
+								app.current?.state.participants.find(
+									(participant) =>
+										participant.role === "player" &&
+										participant.seatNumber === seatNumber,
+								)?.name ?? occupant.name;
 							app.chatIconsOpen = false;
-							app.activeTextTab = occupant.name;
+							app.activeTextTab = latestName;
 							app.textTabChosen = true;
 							app.textDraft = "";
 							app.focusTextInput = true;
@@ -383,12 +446,14 @@ export function renderSeatElements(
 				(state.phase === "night" && seatData?.cardWaiting === true)
 			) {
 				const eye = el("span", "awake-eye", "👁");
+				eye.id = `awake-eye-${seatNumber}`;
 				if (me.role !== "storyteller") {
 					eye.dataset.testid = "awake-eye";
 					eye.setAttribute("aria-label", "Awake");
 					tile.append(eye);
 				} else {
 					const eyeButton = el("span", "awake-eye-hit");
+					eyeButton.id = `awake-eye-hit-${seatNumber}`;
 					eyeButton.dataset.testid = "awake-eye";
 					eyeButton.setAttribute("role", "button");
 					eyeButton.tabIndex = 0;
@@ -397,9 +462,15 @@ export function renderSeatElements(
 						event.stopPropagation();
 						event.preventDefault();
 						app.seatMenuSeat = null;
+						const latestName =
+							app.current?.state.participants.find(
+								(participant) =>
+									participant.role === "player" &&
+									participant.seatNumber === seatNumber,
+							)?.name ?? occupant.name;
 						app.nightCardDialog = {
 							seatNumber,
-							recipients: [{ name: occupant.name, seatNumber }],
+							recipients: [{ name: latestName, seatNumber }],
 							message: [],
 							pickerOpen: false,
 							characterPickerOpen: false,
@@ -438,6 +509,7 @@ export function renderSeatElements(
 					];
 			if (showClaimButton) {
 				const tile = el("button", "seat-tile empty");
+				tile.id = `seat-tile-${seatNumber}`;
 				tile.dataset.testid = "seat-tile";
 				tile.dataset.action = "claim";
 				tile.dataset.seat = String(seatNumber);
@@ -455,6 +527,7 @@ export function renderSeatElements(
 				seat.append(tile);
 			} else if (me.role === "storyteller") {
 				const tile = el("button", "seat-tile empty");
+				tile.id = `seat-tile-${seatNumber}`;
 				tile.dataset.testid = "seat-tile";
 				tile.type = "button";
 				tile.setAttribute(
@@ -467,6 +540,7 @@ export function renderSeatElements(
 				);
 				appendStorytellerTokens(
 					tile,
+					seatNumber,
 					seatData,
 					revealInProgress
 						? { active: true, revealed }
@@ -475,7 +549,13 @@ export function renderSeatElements(
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
 					app.storytellerMenuName = null;
-					if (revealInProgress && !revealed) {
+					const currentReveal = app.current?.state.reveal;
+					const currentRevealInProgress =
+						currentReveal !== undefined &&
+						currentReveal.phase !== "countdown";
+					const currentRevealed =
+						currentReveal?.revealedSeats.includes(seatNumber) === true;
+					if (currentRevealInProgress && !currentRevealed) {
 						app.seatMenuSeat = null;
 						sendCommand("reveal.seat", { seatNumber });
 						return;
@@ -488,6 +568,7 @@ export function renderSeatElements(
 				seat.append(tile);
 			} else {
 				const tile = el("div", "seat-tile empty");
+				tile.id = `seat-tile-${seatNumber}`;
 				tile.dataset.testid = "seat-tile";
 				for (const node of content) tile.append(node);
 				seat.append(tile);
@@ -499,6 +580,7 @@ export function renderSeatElements(
 			);
 			if (point) {
 				const hand = el("span", "pointing-hand");
+				hand.id = `pointing-hand-${seatNumber}`;
 				hand.dataset.testid = "pointing-hand";
 				hand.dataset.targetSeat = String(point.targetSeat);
 				hand.style.transform = `rotate(${pointingAngle(seatNumber, point.targetSeat, state.seatCount)}deg)`;
@@ -529,6 +611,7 @@ export function renderSeatElements(
 				seat.append(hand);
 			} else if (pointing.eligibleSeats.includes(seatNumber)) {
 				const mark = el("span", "pointing-x", "X");
+				mark.id = `pointing-x-${seatNumber}`;
 				mark.dataset.testid = "pointing-x";
 				mark.setAttribute("aria-label", "Has not pointed");
 				seat.append(mark);
@@ -541,29 +624,38 @@ export function renderSeatElements(
 						seatTokenElement(
 							"token-reveal",
 							seatData.revealedCharacter,
+							undefined,
+							`token-reveal-${seatNumber}`,
 						),
 					);
 				}
 			} else if (occupant) {
 				const faceDown = el("div", "seat-token token-face-down");
+				faceDown.id = `token-face-down-${seatNumber}`;
 				faceDown.dataset.testid = "token-face-down";
 				seat.append(faceDown);
 			}
 		}
 		if (seatData?.shrouded) {
 			const shroud = el("div", "shroud");
+			shroud.id = `shroud-${seatNumber}`;
 			shroud.dataset.testid = "shroud";
 			shroud.setAttribute("aria-hidden", "true");
 			seat.append(shroud);
 		}
 		if (seatData?.ghostVoteUsed === true) {
 			const ghostToken = el("span", "ghost-vote-token");
+			ghostToken.id = `ghost-vote-token-${seatNumber}`;
 			ghostToken.dataset.testid = "ghost-vote-token";
 			ghostToken.setAttribute("aria-label", "Ghost vote used");
 			seat.append(ghostToken);
 		}
 		if (voteState && (voteState.counted || voteState.raised)) {
+			const existingBadge = document.querySelector<HTMLElement>(
+				`[data-testid="seat"][data-seat="${seatNumber}"] .seat-vote`,
+			);
 			const badge = el("span", "seat-vote");
+			badge.id = `seat-vote-${seatNumber}`;
 			if (voteState.counted && voteState.raised) {
 				badge.classList.add("seat-vote-count");
 				badge.dataset.testid = "seat-vote-count";
@@ -581,7 +673,7 @@ export function renderSeatElements(
 				voteState.counted === true && consumeVoteLockPulse(seatNumber);
 			seat.append(badge);
 			if (shouldPulse && !reducedMotion) {
-				badge.animate(
+				(existingBadge ?? badge).animate(
 					[
 						{ transform: "scale(1)" },
 						{ transform: "scale(1.35)" },
@@ -598,12 +690,14 @@ export function renderSeatElements(
 		}
 		if (me.role === "storyteller" && seatData?.cardWaiting === true) {
 			const waiting = el("div", "card-waiting", "✉");
+			waiting.id = `card-waiting-${seatNumber}`;
 			waiting.dataset.testid = "card-waiting";
 			waiting.setAttribute("aria-label", "Night card waiting");
 			seat.append(waiting);
 		}
 		if (me.role === "storyteller" && seatData?.cardReplied === true) {
 			const replied = el("div", "card-replied", "👍");
+			replied.id = `card-replied-${seatNumber}`;
 			replied.dataset.testid = "card-replied";
 			replied.setAttribute("aria-label", "Night card replied");
 			seat.append(replied);

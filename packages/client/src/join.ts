@@ -340,7 +340,9 @@ export function renderJoinScreen(
 
 export function renderLeaveConfirm(): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-leave-confirm";
 	const dialog = el("section", "token-editor leave-confirm");
+	dialog.id = "leave-confirm";
 	dialog.dataset.testid = "leave-confirm";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", "Leave session");

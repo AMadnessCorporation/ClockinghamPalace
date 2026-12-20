@@ -104,18 +104,19 @@ export function ensureReferenceLoaded(): void {
 export function renderCharacterReference(state: PublicTableState): HTMLElement {
 	const reference = el("section", "character-reference");
 	reference.dataset.testid = "character-reference";
-	reference.dataset.persist = "character-reference";
+	reference.id = "character-reference";
 	const header = el("div", "character-reference-header");
-	header.append(
-		el("h2", "character-reference-title", state.scriptName),
-	);
+	header.id = "character-reference-header";
+	const title = el("h2", "character-reference-title", state.scriptName);
+	title.id = "character-reference-title";
+	header.append(title);
 	reference.append(header);
 	const list = el("div", "character-reference-list");
 	list.dataset.testid = "character-reference-list";
-	list.dataset.persist = "character-reference-list";
-	list.dataset.scrollKey = "characters";
+	list.id = "character-reference-list";
 	for (const [type, headingText] of characterGroups) {
 		const group = el("section", "reference-group");
+		group.id = `reference-group-${type}`;
 		group.dataset.testid = "reference-group";
 		group.dataset.type = type;
 		group.append(el("h3", "reference-group-heading", headingText));
@@ -123,6 +124,7 @@ export function renderCharacterReference(state: PublicTableState): HTMLElement {
 			(candidate) => candidate.type === type,
 		)) {
 			const entry = el("article", "reference-character");
+			entry.id = `reference-character-${encodeURIComponent(character.id)}`;
 			entry.dataset.testid = "reference-character";
 			entry.dataset.characterId = character.id;
 			const icon = el(
@@ -152,12 +154,16 @@ export function renderNightOrder(
 ): HTMLElement {
 	const reference = el("section", "night-order");
 	reference.dataset.testid = "night-order";
+	reference.id = "night-order";
 	const selected =
 		app.nightOrderTab ?? (state.nightType === "other" ? "other" : "first");
-	reference.dataset.persist = "night-order";
 	const header = el("div", "night-order-header");
-	header.append(el("h2", "night-order-title", "Night order"));
+	header.id = "night-order-header";
+	const title = el("h2", "night-order-title", "Night order");
+	title.id = "night-order-title";
+	header.append(title);
 	const tabs = el("div", "night-order-tabs");
+	tabs.id = "night-order-tabs";
 	const tab = (label: string, value: "first" | "other", testid: string) => {
 		const button = el(
 			"button",
@@ -165,6 +171,7 @@ export function renderNightOrder(
 			label,
 		);
 		button.type = "button";
+		button.id = testid;
 		button.dataset.testid = testid;
 		button.setAttribute("aria-pressed", String(selected === value));
 		button.addEventListener("click", () => {
@@ -184,10 +191,10 @@ export function renderNightOrder(
 	// Spectators see the plain list, same as players without guesses or holders.
 
 	const steps = el("div", "night-order-steps");
-	steps.dataset.persist = "night-order-steps";
-	steps.dataset.scrollKey = "night-order";
+	steps.id = "night-order-steps";
 	const fixedStep = (stepId: string, label: string) => {
 		const step = el("div", "night-order-step fixed", label);
+		step.id = `night-order-step-${stepId}`;
 		step.dataset.testid = "night-order-step";
 		step.dataset.stepId = stepId;
 		return step;
@@ -211,9 +218,12 @@ export function renderNightOrder(
 		});
 	for (const character of roles) {
 		const step = el("div", "night-order-step");
+		step.id = `night-order-step-${encodeURIComponent(character.id)}`;
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
-		step.append(el("span", "night-order-role", character.name));
+		const roleName = el("span", "night-order-role", character.name);
+		roleName.id = `night-order-role-${encodeURIComponent(character.id)}`;
+		step.append(roleName);
 		const instruction = character.instructions?.[selected];
 		if (
 			me.role === "storyteller" &&
@@ -221,6 +231,7 @@ export function renderNightOrder(
 			instruction.length > 0
 		) {
 			const note = el("p", "night-order-instruction", instruction);
+			note.id = `night-order-instruction-${encodeURIComponent(character.id)}`;
 			note.dataset.testid = "night-order-instruction";
 			step.append(note);
 		}
@@ -231,8 +242,11 @@ export function renderNightOrder(
 				tableGuesses = {};
 				app.playerNightGuesses[guessKey] = tableGuesses;
 			}
-			for (const guess of tableGuesses[character.id] ?? []) {
+			for (const [guessIndex, guess] of (
+				tableGuesses[character.id] ?? []
+			).entries()) {
 				const item = el("span", "night-order-guess", guess);
+				item.id = `night-order-guess-${encodeURIComponent(character.id)}-${guessIndex}-${encodeURIComponent(guess)}`;
 				item.dataset.testid = "night-order-guess";
 				step.append(item);
 			}
@@ -270,6 +284,7 @@ export function renderNightOrder(
 						: (occupant?.name ?? `Seat ${seat.seatNumber}`),
 				);
 				holder.type = "button";
+				holder.id = `night-order-holder-${encodeURIComponent(character.id)}-${seat.seatNumber}`;
 				holder.dataset.testid = "night-order-holder";
 				holder.dataset.seat = String(seat.seatNumber);
 				holder.addEventListener("click", () =>
@@ -281,6 +296,7 @@ export function renderNightOrder(
 			}
 			if (complete) {
 				const mark = el("span", "night-order-complete", "✓");
+				mark.id = `night-order-complete-${encodeURIComponent(character.id)}`;
 				mark.dataset.testid = "night-order-complete";
 				step.append(mark);
 			}
@@ -298,38 +314,43 @@ export function renderRightPanel(
 ): HTMLElement {
 	const panel = el("aside", "right-panel");
 	panel.dataset.testid = "right-panel";
-	panel.dataset.persist = "right-panel";
+	panel.id = "right-panel";
 	if (me.role === "player" && me.seatNumber !== null) {
 		const ownSeat = state.seats?.find(
 			(seat) => seat.seatNumber === me.seatNumber,
 		);
 		if (ownSeat?.shownCharacter) {
 			const card = el("section", "your-character");
+			card.id = "your-character";
 			card.dataset.testid = "your-character";
-			card.append(
-				el("h2", undefined, "Your character"),
-				el("strong", "your-character-name", ownSeat.shownCharacter.name),
-			);
+			const ownTitle = el("h2", undefined, "Your character");
+			ownTitle.id = "your-character-title";
+			const ownName = el("strong", "your-character-name", ownSeat.shownCharacter.name);
+			ownName.id = "your-character-name";
+			card.append(ownTitle, ownName);
 			if (ownSeat.alignment) {
-				card.append(
-					el(
-						"span",
-						`your-character-alignment team-${ownSeat.shownCharacter.type}`,
-						ownSeat.alignment === "good" ? "Good" : "Evil",
-					),
+				const alignment = el(
+					"span",
+					`your-character-alignment team-${ownSeat.shownCharacter.type}`,
+					ownSeat.alignment === "good" ? "Good" : "Evil",
 				);
+				alignment.id = "your-character-alignment";
+				card.append(alignment);
 			}
 			panel.append(card);
 		}
 	}
 	const header = el("div", "right-panel-header");
+	header.id = "right-panel-header";
 	const tabs = el("div", "right-panel-tabs");
+	tabs.id = "right-panel-tabs";
 	const tabButton = (label: string, tab: "characters" | "night-order") => {
 		const button = el(
 			"button",
 			app.rightPanelTab === tab ? "right-tab active" : "right-tab",
 		);
 		button.type = "button";
+		button.id = `right-tab-${tab}`;
 		button.dataset.tab = tab;
 		button.append(
 			el("span", undefined, label),
@@ -350,6 +371,7 @@ export function renderRightPanel(
 	);
 	const hide = el("button", "icon-button", "›");
 	hide.type = "button";
+	hide.id = "right-panel-hide";
 	hide.dataset.action = "hide-panel";
 	hide.setAttribute("aria-label", "Hide panel");
 	hide.addEventListener("click", () => {

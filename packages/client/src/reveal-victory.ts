@@ -13,6 +13,7 @@ export function renderVictoryBanner(
 	role: TokenRole,
 ): HTMLElement {
 	const banner = el("section", "victory-banner");
+	banner.id = "victory-banner";
 	banner.dataset.testid = "victory-banner";
 	banner.dataset.winner = victory.winner;
 	banner.setAttribute("role", "status");
@@ -33,7 +34,9 @@ export function renderVictoryBanner(
 
 export function renderGameResultPanel(): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-game-result";
 	const dialog = el("section", "token-editor game-result-panel");
+	dialog.id = "game-result-panel";
 	dialog.dataset.testid = "game-result-panel";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", "Game result");
@@ -47,6 +50,7 @@ export function renderGameResultPanel(): HTMLElement {
 	] as const) {
 		const button = el("button", "secondary", label);
 		button.type = "button";
+		button.id = `victory-${winner}`;
 		button.dataset.testid =
 			winner === "good" ? "victory-good" : "victory-evil";
 		button.addEventListener("click", () => {
@@ -63,7 +67,9 @@ export function renderGameResultPanel(): HTMLElement {
 
 export function renderNewGameDialog(): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-new-game";
 	const dialog = el("section", "token-editor new-game-dialog");
+	dialog.id = "new-game-dialog";
 	dialog.dataset.testid = "new-game-dialog";
 	dialog.setAttribute("role", "dialog");
 	dialog.setAttribute("aria-label", "New game");
@@ -73,6 +79,7 @@ export function renderNewGameDialog(): HTMLElement {
 	const field = el("label", "timer-field");
 	field.append(el("span", undefined, "Script and pack"));
 	const select = document.createElement("select");
+	select.id = "new-game-pack";
 	select.dataset.testid = "new-game-pack";
 	const option = document.createElement("option");
 	option.value = "issues-arising";
@@ -83,6 +90,7 @@ export function renderNewGameDialog(): HTMLElement {
 	const actions = el("div", "timer-actions");
 	const cancel = el("button", "secondary", "Cancel");
 	cancel.type = "button";
+	cancel.id = "cancel-new-game";
 	cancel.dataset.testid = "cancel-new-game";
 	cancel.addEventListener("click", () => {
 		app.newGameDialogOpen = false;
@@ -90,6 +98,7 @@ export function renderNewGameDialog(): HTMLElement {
 	});
 	const confirm = el("button", "primary", "Start new game");
 	confirm.type = "button";
+	confirm.id = "confirm-new-game";
 	confirm.dataset.testid = "confirm-new-game";
 	confirm.addEventListener("click", () => {
 		sendCommand("game.new", { packId: select.value });
@@ -115,6 +124,7 @@ export function renderRevealPanel(
 				? `${shownLabel}.`
 				: `${shownLabel}. Click a hidden seat to reveal it.`;
 	const panel = el("section", "reveal-panel");
+	panel.id = "reveal-panel";
 	panel.dataset.testid = "reveal-panel";
 	panel.dataset.phase = reveal.phase;
 	panel.setAttribute("role", "status");
@@ -133,6 +143,7 @@ export function renderRevealPanel(
 	): HTMLButtonElement => {
 		const button = el("button", "reveal-action", label);
 		button.type = "button";
+		button.id = `reveal-${testid}`;
 		button.dataset.testid = testid;
 		button.addEventListener("click", () => sendCommand(command, {}));
 		return button;

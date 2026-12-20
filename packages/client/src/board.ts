@@ -37,6 +37,7 @@ export function renderBoard(
 	app.boardFadeAllowed = false;
 	app.renderedBoardPhase = boardPhase;
 	const board = el("main", "board");
+	board.id = "board";
 	board.dataset.testid = "board";
 	board.dataset.phase = boardPhase;
 	const boardTheme = BOARD_THEME[boardPhase];
@@ -50,13 +51,17 @@ export function renderBoard(
 	board.style.setProperty("--board-onboard-clock-ring", dayOnBoard.clockRing);
 	for (const layerPhase of ["day", "night"] as const) {
 		const layer = el("div", "board-layer");
+		layer.id = `board-layer-${layerPhase}`;
 		layer.dataset.testid = `board-layer-${layerPhase}`;
 		layer.style.background = BOARD_THEME[layerPhase].background;
 		const active = layerPhase === boardPhase;
 		layer.style.opacity = active ? "1" : "0";
 		board.append(layer);
 		if (fadeBoard) {
-			layer.animate(
+			const liveLayer = document.querySelector<HTMLElement>(
+				`#board-layer-${layerPhase}`,
+			);
+			(liveLayer ?? layer).animate(
 				[
 					{ opacity: active ? "0" : "1" },
 					{ opacity: active ? "1" : "0" },
@@ -72,6 +77,7 @@ export function renderBoard(
 		(p) => p.role === "storyteller",
 	);
 	const stRow = el("div", "storyteller-row");
+	stRow.id = "storyteller-row";
 	const storytellerTiles = new Map<string, HTMLElement>();
 	for (const st of storytellers) {
 		const stTile = createTile("div", "storyteller-tile", {
@@ -82,6 +88,7 @@ export function renderBoard(
 				speakingPeerIds,
 			),
 		});
+		stTile.id = `storyteller-tile-${encodeURIComponent(st.name)}`;
 		const square = el("div", "storyteller-square", initials(st.name));
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
@@ -103,6 +110,7 @@ export function renderBoard(
 					"Whisper",
 				);
 				envelope.type = "button";
+				envelope.id = `storyteller-whisper-envelope-${encodeURIComponent(st.name)}`;
 				envelope.dataset.testid = "whisper-envelope";
 				envelope.setAttribute("aria-label", "Whisper");
 				envelope.addEventListener("click", (event) => {
@@ -120,10 +128,12 @@ export function renderBoard(
 	board.append(stRow);
 
 	const ellipse = el("div", "ellipse");
+	ellipse.id = "board-ellipse";
 	board.append(ellipse);
 
 	if (!state.nomination?.locked && !pointing) {
 		const prompt = el("div", "center-prompt");
+		prompt.id = "center-prompt";
 		if (me.role === "player" && me.seatNumber === null) {
 			prompt.append(el("h2", undefined, "Pick a seat"));
 			prompt.append(

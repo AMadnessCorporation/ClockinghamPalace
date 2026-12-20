@@ -29,17 +29,22 @@ export function assignTokenToSeat(
 export function characterPicker<T extends { id: string; name: string; type: string }>(
 	characters: ReadonlyArray<T>,
 	onPick: (character: T) => void,
+	idPrefix: string,
 ): HTMLElement {
 	const picker = el("div", "character-picker");
+	picker.id = `${idPrefix}-character-picker`;
 	for (const [type, headingText] of characterGroups) {
 		const group = el("div", "character-group");
+		group.id = `${idPrefix}-character-group-${type}`;
 		group.append(el("h3", "character-group-heading", headingText));
 		const options = el("div", "character-options");
+		options.id = `${idPrefix}-character-options-${type}`;
 		for (const character of characters.filter(
 			(candidate) => candidate.type === type,
 		)) {
 			const option = el("button", "character-option", character.name);
 			option.type = "button";
+			option.id = `${idPrefix}-character-option-${encodeURIComponent(character.id)}`;
 			option.dataset.testid = "character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => onPick(character));
@@ -65,13 +70,17 @@ export function renderGuessPicker(
 		? guessedCharacterForSeat(state, me, occupant.name)
 		: null;
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = `overlay-guess-picker-${seatNumber}`;
 	const picker = el("section", "token-editor");
+	picker.id = `guess-picker-${seatNumber}`;
 	picker.dataset.testid = "guess-picker";
 	picker.setAttribute("role", "dialog");
 	picker.setAttribute("aria-label", "Guess character");
 	const header = el("div", "token-editor-header");
+	header.id = `guess-picker-header-${seatNumber}`;
 	const close = el("button", "token-editor-close", "Close");
 	close.type = "button";
+	close.id = `guess-picker-close-${seatNumber}`;
 	close.addEventListener("click", () => {
 		app.guessPickerSeat = null;
 		renderJoinedView();
@@ -81,20 +90,60 @@ export function renderGuessPicker(
 	if (existing && occupant) {
 		const remove = el("button", "secondary token-remove", "Remove");
 		remove.type = "button";
+		remove.id = `remove-guess-${seatNumber}`;
 		remove.dataset.testid = "remove-guess";
 		remove.addEventListener("click", () => {
-			clearGuessForSeat(state, me, occupant.name);
+			const latest = app.current?.state ?? state;
+			const latestMe =
+				latest.participants.find(
+					(participant) =>
+						participant.name === app.current?.name &&
+						participant.role === app.current?.role,
+				) ?? me;
+			const latestOccupant =
+				latest.participants.find(
+					(participant) =>
+						participant.role === "player" &&
+						participant.seatNumber === seatNumber,
+				) ?? occupant;
+			if (latestOccupant) {
+				clearGuessForSeat(latest, latestMe, latestOccupant.name);
+			}
 			app.guessPickerSeat = null;
 			renderJoinedView();
 		});
 		picker.append(remove);
 	}
 	picker.append(
-		characterPicker(app.referenceCharacters, (character) => {
-			if (occupant) setGuessForSeat(state, me, occupant.name, character.id);
-			app.guessPickerSeat = null;
-			renderJoinedView();
-		}),
+		characterPicker(
+			app.referenceCharacters,
+			(character) => {
+				const latest = app.current?.state ?? state;
+				const latestMe =
+					latest.participants.find(
+						(participant) =>
+							participant.name === app.current?.name &&
+							participant.role === app.current?.role,
+					) ?? me;
+				const latestOccupant =
+					latest.participants.find(
+						(participant) =>
+							participant.role === "player" &&
+							participant.seatNumber === seatNumber,
+					) ?? occupant;
+				if (latestOccupant) {
+					setGuessForSeat(
+						latest,
+						latestMe,
+						latestOccupant.name,
+						character.id,
+					);
+				}
+				app.guessPickerSeat = null;
+				renderJoinedView();
+			},
+			`guess-picker-${seatNumber}`,
+		),
 	);
 	overlay.append(picker);
 	return overlay;
@@ -102,16 +151,20 @@ export function renderGuessPicker(
 
 export function renderTokenEditor(seatNumber: number): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
+	overlay.id = `overlay-token-editor-${seatNumber}`;
 	const editor = el("section", "token-editor");
+	editor.id = `token-editor-${seatNumber}`;
 	editor.dataset.testid = "token-editor";
 	editor.dataset.seat = String(seatNumber);
 	editor.setAttribute("role", "dialog");
 	editor.setAttribute("aria-label", `Token editor for seat ${seatNumber}`);
 
 	const header = el("div", "token-editor-header");
+	header.id = `token-editor-header-${seatNumber}`;
 	header.append(el("h2", undefined, `Seat ${seatNumber} tokens`));
 	const close = el("button", "token-editor-close", "Close");
 	close.type = "button";
+	close.id = `close-token-editor-${seatNumber}`;
 	close.dataset.testid = "close-token-editor";
 	close.setAttribute("aria-label", "Close token editor");
 	close.addEventListener("click", () => {
@@ -122,11 +175,21 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 	editor.append(header);
 
 	const notify =
-		app.current?.state.distributed === true ? notifyToggle() : null;
+		app.current?.state.distributed === true
+			? notifyToggle(`token-editor-notify-player-${seatNumber}`)
+			: null;
 	if (notify) editor.append(notify.label);
+
+	const notifyChecked = (): boolean | null => {
+		const box = document.getElementById(
+			`token-editor-notify-player-${seatNumber}`,
+		);
+		return box instanceof HTMLInputElement ? box.checked : null;
+	};
 
 	const remove = el("button", "secondary token-remove", "Remove tokens");
 	remove.type = "button";
+	remove.id = `remove-token-${seatNumber}`;
 	remove.dataset.testid = "remove-token";
 	remove.addEventListener("click", () => {
 		sendCommand("character.assign", { seatNumber, character: null });
@@ -134,21 +197,28 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 	editor.append(remove);
 
 	editor.append(
-		characterPicker(app.packCharacters, (character) => {
-			assignTokenToSeat(
-				seatNumber,
-				character,
-				notify ? notify.input.checked : null,
-			);
-		}),
+		characterPicker(
+			app.packCharacters,
+			(character) => {
+				const latest =
+					app.packCharacters.find(
+						(candidate) => candidate.id === character.id,
+					) ?? character;
+				assignTokenToSeat(seatNumber, latest, notifyChecked());
+			},
+			`token-editor-${seatNumber}`,
+		),
 	);
 
 	const offPack = el("div", "off-pack");
+	offPack.id = `off-pack-${seatNumber}`;
 	const nameInput = document.createElement("input");
+	nameInput.id = `off-pack-name-${seatNumber}`;
 	nameInput.dataset.testid = "off-pack-name";
 	nameInput.setAttribute("aria-label", "Off-pack character name");
 	nameInput.placeholder = "Character name";
 	const typeSelect = document.createElement("select");
+	typeSelect.id = `off-pack-type-${seatNumber}`;
 	typeSelect.dataset.testid = "off-pack-type";
 	typeSelect.setAttribute("aria-label", "Off-pack character type");
 	for (const [type, label] of [
@@ -165,6 +235,7 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 	}
 	const add = el("button", "secondary off-pack-add", "Add off-pack");
 	add.type = "button";
+	add.id = `off-pack-add-${seatNumber}`;
 	add.dataset.testid = "off-pack-add";
 	add.addEventListener("click", () => {
 		const name = nameInput.value.trim();
@@ -176,7 +247,7 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 				name,
 				type: typeSelect.value,
 			},
-			notify ? notify.input.checked : null,
+			notifyChecked(),
 		);
 	});
 	offPack.append(nameInput, typeSelect, add);

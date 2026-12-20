@@ -164,15 +164,20 @@ export function grimoireSnapshotFromTable(
 export function renderNightCard(state: PublicTableState): HTMLElement {
 	const dialog = app.nightCardDialog;
 	const overlay = el("div", "night-card-overlay");
+	overlay.id = "night-card-overlay";
 	if (!dialog) return overlay;
 	const card = el("section", "night-card");
+	card.id = "night-card";
 	card.dataset.testid = "night-card";
 	card.setAttribute("role", "dialog");
 	card.setAttribute("aria-label", "Night card");
 
 	const header = el("div", "night-card-header");
+	header.id = "night-card-header";
 	const headingGroup = el("div", "night-card-heading-group");
+	headingGroup.id = "night-card-heading-group";
 	const title = el("h2", "night-card-title", "Wake");
+	title.id = "night-card-title";
 	title.dataset.testid = "night-card-title";
 	headingGroup.append(title);
 	for (const recipient of dialog.recipients) {
@@ -181,12 +186,14 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			"night-card-recipient",
 			recipient.name,
 		);
+		chip.id = `night-card-recipient-${recipient.seatNumber}`;
 		chip.dataset.testid = "night-card-recipient";
 		chip.dataset.seat = String(recipient.seatNumber);
 		headingGroup.append(chip);
 	}
 	const addRecipient = el("button", "night-card-add-recipient", "+");
 	addRecipient.type = "button";
+	addRecipient.id = "night-card-add-recipient";
 	addRecipient.dataset.testid = "night-card-add-recipient";
 	addRecipient.setAttribute("aria-label", "Add recipient");
 	addRecipient.addEventListener("click", () => {
@@ -197,6 +204,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	headingGroup.append(addRecipient);
 	const close = el("button", "night-card-close", "×");
 	close.type = "button";
+	close.id = "night-card-close";
 	close.dataset.testid = "night-card-close";
 	close.setAttribute("aria-label", "Close night card");
 	close.addEventListener("click", () => {
@@ -209,6 +217,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 
 	if (dialog.pickerOpen) {
 		const picker = el("div", "night-card-recipient-picker");
+		picker.id = "night-card-recipient-picker";
 		picker.dataset.testid = "night-card-recipient-picker";
 		const recipients = dialog.recipients;
 		const candidates = state.participants
@@ -230,12 +239,19 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				candidate.name,
 			);
 			option.type = "button";
+			option.id = `night-card-recipient-option-${candidate.seatNumber}`;
 			option.dataset.testid = "night-card-recipient-option";
 			option.dataset.seat = String(candidate.seatNumber);
 			option.addEventListener("click", () => {
 				if (!app.nightCardDialog) return;
+				const latest =
+					app.current?.state.participants.find(
+						(participant) =>
+							participant.role === "player" &&
+							participant.seatNumber === candidate.seatNumber,
+					) ?? candidate;
 				app.nightCardDialog.recipients.push({
-					name: candidate.name,
+					name: latest.name,
 					seatNumber: candidate.seatNumber,
 				});
 				app.nightCardDialog.pickerOpen = false;
@@ -259,6 +275,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	];
 	if (reminderLabels.length > 0) {
 		const reminder = el("p", "night-reminder");
+		reminder.id = "night-reminder";
 		reminder.dataset.testid = "night-reminder";
 		appendNightReminderText(reminder, reminderLabels.join(" · "));
 		card.append(reminder);
@@ -266,6 +283,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	const warning = nightReminderWarning(seatData?.reminders ?? []);
 	if (warning !== null) {
 		const line = el("p", "night-card-warning", `Warning: ${warning}`);
+		line.id = "night-card-warning";
 		line.dataset.testid = "night-card-warning";
 		card.append(line);
 	}
@@ -284,21 +302,24 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	);
 	if (sentCards.length > 0) {
 		const history = el("div", "night-card-history");
+		history.id = "night-card-history";
 		history.dataset.testid = "night-card-history";
 		const nights = [...new Set(sentCards.map((sent) => sent.nightNumber))].sort(
 			(a, b) => a - b,
 		);
 		for (const night of nights) {
 			const group = el("div", "night-card-history-group");
+			group.id = `night-card-history-group-${night}`;
 			group.dataset.testid = "night-card-history-group";
 			group.dataset.night = String(night);
-			group.append(
-				el("h3", "night-card-history-title", `Night ${night}`),
-			);
+			const groupTitle = el("h3", "night-card-history-title", `Night ${night}`);
+			groupTitle.id = `night-card-history-title-${night}`;
+			group.append(groupTitle);
 			for (const sent of sentCards.filter(
 				(candidate) => candidate.nightNumber === night,
 			)) {
 				const entry = el("div", "night-card-sent-entry");
+				entry.id = `night-card-sent-entry-${encodeURIComponent(sent.id)}`;
 				entry.dataset.testid = "night-card-sent-entry";
 				entry.dataset.cardId = sent.id;
 				const status = sent.status ?? "sent";
@@ -314,6 +335,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 					"night-card-entry-status",
 					statusLabel,
 				);
+				statusEl.id = `night-card-entry-status-${encodeURIComponent(sent.id)}`;
 				statusEl.dataset.testid = "night-card-entry-status";
 				entry.append(
 					statusEl,
@@ -323,12 +345,13 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 						sent.message.map(nightChipDisplay).join(" "),
 					),
 				);
-				for (const answer of sent.answers ?? []) {
+				for (const [answerIndex, answer] of (sent.answers ?? []).entries()) {
 					const reply = el(
 						"div",
 						"night-card-reply-entry",
 						answer.message.map(nightChipLabel).join(" "),
 					);
+					reply.id = `night-card-reply-entry-${encodeURIComponent(sent.id)}-${answerIndex}`;
 					reply.dataset.testid = "night-card-reply-entry";
 					reply.dataset.from = answer.name;
 					entry.append(reply);
@@ -341,8 +364,12 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 
 	const messageRow = el("div", "night-message-row");
-	messageRow.append(el("span", "night-message-label", "New message"));
+	messageRow.id = "night-message-row";
+	const messageLabel = el("span", "night-message-label", "New message");
+	messageLabel.id = "night-message-label";
+	messageRow.append(messageLabel);
 	const chips = el("div", "night-message-chips");
+	chips.id = "night-message-chips";
 	for (const [chipIndex, messageChip] of dialog.message.entries()) {
 		const chip = el(
 			"span",
@@ -350,14 +377,16 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				? "night-message-chip grimoire"
 				: "night-message-chip",
 		);
-		chip.dataset.testid = "night-message-chip";
 		const label = nightChipLabel(messageChip);
+		chip.id = `night-message-chip-${chipIndex}-${encodeURIComponent(label)}`;
+		chip.dataset.testid = "night-message-chip";
 		chip.dataset.chipLabel = label;
 		chip.append(el("span", "night-message-chip-label", label));
 		if (messageChip.kind === "card") {
 			for (const [valueIndex, value] of messageChip.values.entries()) {
 				if (value.kind !== "player" && value.kind !== "character") continue;
 				const suggestion = el("span", "night-card-suggestion");
+				suggestion.id = `night-card-suggestion-${chipIndex}-${valueIndex}-${encodeURIComponent(value.name)}`;
 				suggestion.dataset.testid = "night-card-suggestion";
 				suggestion.dataset.name = value.name;
 				suggestion.append(
@@ -365,6 +394,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				);
 				const remove = el("button", "night-card-suggestion-remove", "×");
 				remove.type = "button";
+				remove.id = `night-card-suggestion-remove-${chipIndex}-${valueIndex}-${encodeURIComponent(value.name)}`;
 				remove.dataset.testid = "night-card-suggestion-remove";
 				remove.setAttribute("aria-label", `Remove ${value.name}`);
 				remove.addEventListener("click", () => {
@@ -382,6 +412,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 	const clear = el("button", "night-message-clear", "Clear");
 	clear.type = "button";
+	clear.id = "night-message-clear";
 	clear.dataset.testid = "night-message-clear";
 	clear.setAttribute("aria-label", "Clear message");
 	clear.addEventListener("click", () => {
@@ -393,9 +424,11 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	card.append(messageRow);
 
 	const iconRow = el("div", "night-icon-row");
+	iconRow.id = "night-icon-row";
 	for (const icon of nightIcons) {
 		const button = el("button", "night-icon", icon.label);
 		button.type = "button";
+		button.id = `night-icon-${icon.id}`;
 		button.dataset.testid = "night-icon";
 		button.dataset.icon = icon.id;
 		button.setAttribute("aria-label", icon.label);
@@ -415,10 +448,12 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			`${official.name}: Show Grimoire`,
 		);
 		showGrimoire.type = "button";
+		showGrimoire.id = "night-show-grimoire";
 		showGrimoire.dataset.testid = "night-show-grimoire";
 		showGrimoire.addEventListener("click", () => {
+			const latest = app.current?.state ?? state;
 			app.grimoireCopyEditor = {
-				snapshot: grimoireSnapshotFromTable(state),
+				snapshot: grimoireSnapshotFromTable(latest),
 				picker: null,
 			};
 			renderJoinedView();
@@ -427,9 +462,11 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 
 	const headingRow = el("div", "night-card-heading-row");
+	headingRow.id = "night-card-heading-row";
 	for (const heading of nightHeadings) {
 		const button = el("button", "night-card-heading", heading.label);
 		button.type = "button";
+		button.id = `night-card-heading-${heading.slug}`;
 		button.dataset.testid = "night-card-heading";
 		button.dataset.heading = heading.slug;
 		button.addEventListener("click", () => {
@@ -439,10 +476,11 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				renderJoinedView();
 				return;
 			}
+			const latest = app.current?.state ?? state;
 			app.nightCardDialog.message.push({
 				kind: "card",
 				heading: heading.label,
-				values: nightHeadingValues(heading.slug, state),
+				values: nightHeadingValues(heading.slug, latest),
 			});
 			renderJoinedView();
 		});
@@ -451,6 +489,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	card.append(headingRow);
 	if (dialog.characterPickerOpen) {
 		const characterPicker = el("div", "night-card-character-picker");
+		characterPicker.id = "night-card-character-picker";
 		characterPicker.dataset.testid = "night-card-character-picker";
 		for (const character of app.packCharacters) {
 			const option = el(
@@ -459,6 +498,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				character.name,
 			);
 			option.type = "button";
+			option.id = `night-card-character-option-${encodeURIComponent(character.id)}`;
 			option.dataset.testid = "night-card-character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => {
@@ -484,8 +524,10 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 
 	const footer = el("div", "night-card-footer");
+	footer.id = "night-card-footer";
 	const send = el("button", "primary night-card-send", "Send");
 	send.type = "button";
+	send.id = "night-card-send";
 	send.dataset.testid = "night-card-send";
 	send.disabled =
 		dialog.message.length === 0 || app.pendingNightCardSendId !== null;

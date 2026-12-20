@@ -8,12 +8,14 @@ import type { PublicTableState, Reminder } from "./types.js";
 export function reminderChipElement(
 	reminder: Reminder,
 	seatNumber: number,
+	idPrefix = "reminder-chip",
 ): HTMLButtonElement {
 	const chip = el(
 		"button",
 		`reminder-chip${reminder.kind === "custom" ? " custom" : ""}`,
 	);
 	chip.type = "button";
+	chip.id = `${idPrefix}-${encodeURIComponent(reminder.id)}`;
 	chip.dataset.testid = "reminder-chip";
 	chip.dataset.reminderId = reminder.id;
 	chip.dataset.reminderKind = reminder.kind;
@@ -48,7 +50,11 @@ export function reminderChipElement(
 	chip.addEventListener("click", (event) => {
 		event.stopPropagation();
 		app.selectedReminderId = reminder.id;
-		if (!isPhoneViewport()) app.expandedReminderSeat = seatNumber;
+		const currentSeat =
+			app.current?.state.seats?.find((seat) =>
+				seat.reminders?.some((candidate) => candidate.id === reminder.id),
+			)?.seatNumber ?? seatNumber;
+		if (!isPhoneViewport()) app.expandedReminderSeat = currentSeat;
 		renderJoinedView();
 	});
 	return chip;
@@ -59,16 +65,20 @@ export function seatRemindersElement(
 	reminders: Reminder[],
 ): HTMLElement {
 	const box = el("div", "seat-reminders");
+	box.id = `seat-reminders-${seatNumber}`;
 	box.dataset.testid = "seat-reminders";
 	box.dataset.seat = String(seatNumber);
 	const stack = el("div", "reminder-stack");
+	stack.id = `reminder-stack-${seatNumber}`;
 	for (const reminder of reminders) {
 		stack.append(reminderChipElement(reminder, seatNumber));
 	}
 	box.append(stack);
 	const controls = el("div", "reminder-controls");
+	controls.id = `reminder-controls-${seatNumber}`;
 	const add = el("button", "reminder-add", "+");
 	add.type = "button";
+	add.id = `add-reminder-${seatNumber}`;
 	add.dataset.testid = "add-reminder";
 	add.setAttribute("aria-label", `Add reminder to seat ${seatNumber}`);
 	add.addEventListener("click", (event) => {
@@ -86,6 +96,7 @@ export function seatRemindersElement(
 			String(reminders.length),
 		);
 		badge.type = "button";
+		badge.id = `reminder-count-badge-${seatNumber}`;
 		badge.dataset.testid = "reminder-count-badge";
 		badge.setAttribute(
 			"aria-label",
@@ -115,6 +126,7 @@ export function renderReminderPopup(
 	reminders: Reminder[],
 ): HTMLElement {
 	const popup = el("div", "reminder-popup");
+	popup.id = `reminder-popup-${seatNumber}`;
 	popup.dataset.testid = "reminder-popup";
 	popup.dataset.seat = String(seatNumber);
 	const occupant = state.participants.find(
@@ -123,15 +135,17 @@ export function renderReminderPopup(
 			participant.seatNumber === seatNumber,
 	);
 	const label = occupant ? occupant.name : `Seat ${seatNumber}`;
-	popup.append(
-		el(
-			"div",
-			"reminder-popup-title",
-			`${label} · ${reminders.length} ${reminders.length === 1 ? "reminder" : "reminders"}`,
-		),
+	const popupTitle = el(
+		"div",
+		"reminder-popup-title",
+		`${label} · ${reminders.length} ${reminders.length === 1 ? "reminder" : "reminders"}`,
 	);
+	popupTitle.id = `reminder-popup-title-${seatNumber}`;
+	popup.append(popupTitle);
 	for (const reminder of reminders) {
-		popup.append(reminderChipElement(reminder, seatNumber));
+		popup.append(
+			reminderChipElement(reminder, seatNumber, "reminder-popup-chip"),
+		);
 	}
 	return popup;
 }
@@ -142,9 +156,11 @@ export function renderReminderActions(
 	reminderSeat: number,
 ): HTMLElement {
 	const panel = el("div", "reminder-actions");
+	panel.id = `reminder-actions-${encodeURIComponent(reminder.id)}`;
 	panel.dataset.testid = "reminder-actions";
 	panel.dataset.reminderId = reminder.id;
 	const select = document.createElement("select");
+	select.id = `reminder-move-seat-${encodeURIComponent(reminder.id)}`;
 	select.dataset.testid = "reminder-move-seat";
 	select.setAttribute("aria-label", "Move reminder to seat");
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
@@ -156,6 +172,7 @@ export function renderReminderActions(
 	select.value = String(reminderSeat);
 	const move = el("button", "primary", "Move");
 	move.type = "button";
+	move.id = `reminder-move-${encodeURIComponent(reminder.id)}`;
 	move.dataset.testid = "reminder-move";
 	move.addEventListener("click", () => {
 		sendCommand("reminder.move", {
@@ -167,6 +184,7 @@ export function renderReminderActions(
 	});
 	const remove = el("button", "secondary", "Remove");
 	remove.type = "button";
+	remove.id = `reminder-remove-${encodeURIComponent(reminder.id)}`;
 	remove.dataset.testid = "reminder-remove";
 	remove.addEventListener("click", () => {
 		sendCommand("reminder.remove", { reminderId: reminder.id });
@@ -182,16 +200,22 @@ export function renderReminderPicker(
 	seatNumber: number,
 ): HTMLElement {
 	const overlay = el("div", "reminder-picker-overlay");
+	overlay.id = `reminder-picker-overlay-${seatNumber}`;
 	const picker = el("section", "reminder-picker");
+	picker.id = `reminder-picker-${seatNumber}`;
 	picker.dataset.testid = "reminder-picker";
 	picker.dataset.seat = String(seatNumber);
 	picker.setAttribute("role", "dialog");
 	picker.setAttribute("aria-label", `Reminders for seat ${seatNumber}`);
 
 	const header = el("div", "reminder-picker-header");
-	header.append(el("h2", undefined, `Seat ${seatNumber} reminders`));
+	header.id = `reminder-picker-header-${seatNumber}`;
+	const pickerTitle = el("h2", undefined, `Seat ${seatNumber} reminders`);
+	pickerTitle.id = `reminder-picker-title-${seatNumber}`;
+	header.append(pickerTitle);
 	const close = el("button", "token-editor-close", "Close");
 	close.type = "button";
+	close.id = `close-reminder-picker-${seatNumber}`;
 	close.dataset.testid = "close-reminder-picker";
 	close.setAttribute("aria-label", "Close reminder picker");
 	close.addEventListener("click", () => {
@@ -208,6 +232,7 @@ export function renderReminderPicker(
 	}
 	const seen = new Set<string>();
 	const options = el("div", "reminder-options");
+	options.id = `reminder-options-${seatNumber}`;
 	const addOption = (
 		container: HTMLElement,
 		kind: "character" | "global",
@@ -220,6 +245,7 @@ export function renderReminderPicker(
 		seen.add(key);
 		const option = el("button", "reminder-option", text);
 		option.type = "button";
+		option.id = `reminder-option-${seatNumber}-${encodeURIComponent(key)}`;
 		option.dataset.testid = "reminder-option";
 		option.dataset.reminderKind = kind;
 		option.dataset.reminderText = text;
@@ -248,12 +274,14 @@ export function renderReminderPicker(
 			continue;
 		}
 		const group = el("div", "reminder-picker-group");
+		group.id = `reminder-picker-group-${seatNumber}-${encodeURIComponent(character.id)}`;
 		group.dataset.testid = "reminder-picker-group";
 		group.dataset.sourceCharacterId = character.id;
-		group.append(
-			el("div", "reminder-picker-group-name", character.name),
-		);
+		const groupName = el("div", "reminder-picker-group-name", character.name);
+		groupName.id = `reminder-picker-group-name-${seatNumber}-${encodeURIComponent(character.id)}`;
+		group.append(groupName);
 		const groupOptions = el("div", "reminder-picker-group-options");
+		groupOptions.id = `reminder-picker-group-options-${seatNumber}-${encodeURIComponent(character.id)}`;
 		for (const reminder of characterReminders) {
 			addOption(
 				groupOptions,
@@ -278,15 +306,19 @@ export function renderReminderPicker(
 	picker.append(options);
 
 	const custom = el("div", "reminder-custom");
+	custom.id = `reminder-custom-${seatNumber}`;
 	const input = document.createElement("input");
+	input.id = `custom-reminder-input-${seatNumber}`;
 	input.dataset.testid = "custom-reminder-input";
 	input.dataset.action = "custom-reminder-input";
 	input.maxLength = 16;
 	input.placeholder = "Custom note";
 	input.setAttribute("aria-label", "Custom reminder");
 	input.value = app.reminderDraft;
+	input.setAttribute("value", app.reminderDraft);
 	const addCustom = el("button", "primary", "Add note");
 	addCustom.type = "button";
+	addCustom.id = `add-custom-reminder-${seatNumber}`;
 	addCustom.dataset.testid = "add-custom-reminder";
 	addCustom.disabled = input.value.trim().length === 0;
 	input.addEventListener("input", () => {
