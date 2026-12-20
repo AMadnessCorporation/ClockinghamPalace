@@ -11,7 +11,6 @@
 		"other": 54
 	},
 	"instructions": {
-		"first": "No wake.",
 		"other": "Wake. Tell them which character died by execution today; mark the seat with the Died Today reminder."
 	},
 	"idHash": "fd3aaa3b66ef9ee1013c6a368843653b322b8257c43149d979e44b82acd09810"

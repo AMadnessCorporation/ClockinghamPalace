@@ -5,9 +5,5 @@
 	"ability": "If you die by execution, your team loses.",
 	"reminders": [],
 	"globalReminders": [],
-	"instructions": {
-		"first": "No wake. Remember: if this player is executed, their team loses.",
-		"other": "No night action. Remember: if this player is executed, their team loses."
-	},
 	"idHash": "8b49bda2606fd82b02065c7a4a6215fd76159579f0a46afb19af9c29139ebf1b"
 }

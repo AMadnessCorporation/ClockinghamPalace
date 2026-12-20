@@ -9,8 +9,7 @@
 		"first": 29
 	},
 	"instructions": {
-		"first": "Give the number of evil pairs.",
-		"other": "No wake."
+		"first": "Give the number of evil pairs."
 	},
 	"idHash": "f59ac0828b9a32293b348e398a0efd342b1e4377a687f3a9055ee2871dff35e4"
 }

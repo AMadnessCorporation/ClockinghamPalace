@@ -5,9 +5,5 @@
 	"ability": "Each day, after the 1st vote has been tallied, you may choose a player that voted: they die.",
 	"reminders": [],
 	"globalReminders": [],
-	"instructions": {
-		"first": "No wake. After the first vote each day, they may choose a player who voted; that player dies.",
-		"other": "No wake. After the first vote each day, ask whether they choose a voter to die."
-	},
 	"idHash": "95fb0dbb70f8505b1dedf0aa1bca75cdd192c3975a04f30de90c26a1156becc5"
 }
