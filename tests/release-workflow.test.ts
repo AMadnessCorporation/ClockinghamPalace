@@ -168,20 +168,20 @@ describe("release workflow", () => {
 		}
 		const signingText = signing.map((step) => step.run ?? "").join("\n");
 		expect(signingText).toMatch(
-			/codesign[^\n]*--sign\s+-[^\n]*dist\/desktop\/clockingham-palace/,
+			/codesign[^\n]*--sign\s+-[^\n]*desktop\/src-tauri\/binaries\/clockingham-palace/,
 		);
 		expect(signingText).toMatch(
-			/codesign[^\n]*--sign\s+-[^\n]*dist\/desktop\/cloudflared/,
+			/codesign[^\n]*--sign\s+-[^\n]*desktop\/src-tauri\/binaries\/cloudflared/,
 		);
 		expect(signingText).toMatch(/\.app/);
 
 		const job = buildJob(wf);
 		const jobSteps = job?.steps ?? [];
 		const hostBuildIndex = jobSteps.findIndex((step) =>
-			/desktop:build/.test(step.run ?? ""),
+			/desktop:build|prepare\.mjs/.test(step.run ?? ""),
 		);
 		const hostSignIndex = jobSteps.findIndex((step) =>
-			/codesign[^\n]*--sign\s+-[^\n]*dist\/desktop\/clockingham-palace/.test(
+			/codesign[^\n]*--sign\s+-[^\n]*desktop\/src-tauri\/binaries\/clockingham-palace/.test(
 				step.run ?? "",
 			),
 		);
@@ -231,10 +231,12 @@ describe("release workflow", () => {
 		expect(existsSync(releaseConfig), "release Tauri config exists").toBe(true);
 		const config = JSON.parse(readFileSync(releaseConfig, "utf8")) as {
 			bundle?: {
+				active?: unknown;
 				createUpdaterArtifacts?: unknown;
 				macOS?: { signingIdentity?: string };
 			};
 		};
+		expect(config.bundle?.active).toBe(true);
 		expect(config.bundle?.createUpdaterArtifacts).toBe(true);
 		expect(config.bundle?.macOS?.signingIdentity).toBe("-");
 	});
