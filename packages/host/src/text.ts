@@ -79,7 +79,7 @@ export function createText(ctx: TextContext) {
 				message: "Write a message to send.",
 			};
 		}
-		if (text.length > 2000) {
+		if (text.length > 300) {
 			return {
 				ok: false,
 				code: "INVALID_MESSAGE",

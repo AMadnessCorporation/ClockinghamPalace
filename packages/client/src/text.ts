@@ -186,8 +186,18 @@ export function renderTextPanel(
 		input.placeholder = recipient ? `Message ${recipient}` : `Message ${active}`;
 		input.setAttribute("aria-label", labelText);
 		input.value = app.textDraft;
+		input.maxLength = 300;
+		const counter = el("span", "text-character-count");
+		counter.dataset.testid = "text-character-count";
+		const updateCounter = () => {
+			const length = input.value.length;
+			counter.textContent = `${length}/300`;
+			counter.hidden = length < 250;
+		};
+		updateCounter();
 		input.addEventListener("input", () => {
 			app.textDraft = input.value;
+			updateCounter();
 		});
 		const send = el("button", "primary text-send", "Send");
 		send.type = "button";
@@ -211,7 +221,7 @@ export function renderTextPanel(
 			event.preventDefault();
 			submit();
 		});
-		composer.append(label, input, send);
+		composer.append(label, input, counter, send);
 		panel.append(composer);
 	}
 	return panel;

@@ -37,6 +37,8 @@ Players have two ways to talk away from the town square — **private conversati
 
 All text — public chat, neighbour whispers, storyteller messages, spectator chat and table events — routes through the host so the communication policy and per-viewer redaction apply consistently. All messages are stored in the game log so storyteller threads and the whisper stream survive reloads and host transfers.
 
+Every text message a player, spectator or storyteller sends is limited to 300 characters, with no exception: whispers, Public chat, Spectators chat and storyteller threads. The text box stops at 300 characters and shows the count as the limit nears. Custom notes keep their existing 16-character limit.
+
 ### Tabs per role
 
 Everyone uses the same collapsible text box with horizontally scrollable tabs, unread counters and incoming message highlights:
