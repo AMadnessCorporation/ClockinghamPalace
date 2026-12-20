@@ -1,0 +1,40 @@
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0 auto;
+	max-width: 46rem;
+	padding: 2rem 1rem;
+	font-family: system-ui, sans-serif;
+	line-height: 1.5;
+}
+h1 {
+	margin-top: 0;
+}
+.downloads {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+}
+.button,
+.downloads a {
+	display: inline-block;
+	padding: 0.6rem 1rem;
+	border: 1px solid #333;
+	border-radius: 0.4rem;
+	text-decoration: none;
+}
+.button {
+	background: #222;
+	color: #fff;
+}
+[hidden] {
+	display: none;
+}
+.screenshot {
+	border: 1px dashed #888;
+	padding: 1.5rem;
+	margin: 1rem 0;
+	color: #555;
+}

@@ -2,6 +2,10 @@
 
 Clockingham Palace is an open-source, self-hostable table for storyteller-run social deduction games. The host runs on your computer, and everyone else joins from a browser. The storyteller is always the engine: the software records table actions and never decides rules, deaths, effects or wins.
 
+## Install
+
+Download the desktop app for macOS (Apple Silicon and Intel), Windows or Linux from [the download page](https://amadnesscorporation.github.io/ClockinghamPalace/).
+
 ## Requirements
 
 - **Node 22.5 or newer.** The host stores data with Node's built-in SQLite support, which is available from Node 22.5.

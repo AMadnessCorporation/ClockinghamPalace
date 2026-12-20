@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Clockingham Palace</title>
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<h1>Clockingham Palace</h1>
+	<p>Download the desktop app for your computer.</p>
+
+	<div class="downloads">
+		<a class="button" id="download-button" href="https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest" hidden>Download for your computer</a>
+		<a data-installer="macos-arm64" href="https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download/clockingham-palace_macos-arm64.dmg">macOS on Apple Silicon</a>
+		<a data-installer="macos-x64" href="https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download/clockingham-palace_macos-x64.dmg">macOS on Intel</a>
+		<a data-installer="windows-x64" href="https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download/clockingham-palace_windows-x64.exe">Windows</a>
+		<a data-installer="linux-x64" href="https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download/clockingham-palace_linux-x64.AppImage">Linux</a>
+	</div>
+
+	<h2>First launch</h2>
+
+	<h3>macOS Sequoia and later</h3>
+	<ol>
+		<li>Drag the app to Applications.</li>
+		<li>Open it once.</li>
+		<li>Go to System Settings &gt; Privacy & Security &gt; Open Anyway.</li>
+	</ol>
+	<div class="screenshot" data-screenshot="screenshots/macos-open-anyway.png">
+		Screenshot pending capture: screenshots/macos-open-anyway.png
+	</div>
+
+	<h3>Windows SmartScreen</h3>
+	<ol>
+		<li>When SmartScreen appears, choose More info.</li>
+		<li>Choose Run anyway.</li>
+	</ol>
+	<div class="screenshot" data-screenshot="screenshots/windows-smartscreen.png">
+		Screenshot pending capture: screenshots/windows-smartscreen.png
+	</div>
+
+	<h3>Linux</h3>
+	<ol>
+		<li>Make the AppImage executable.</li>
+		<li>Open it.</li>
+	</ol>
+	<div class="screenshot" data-screenshot="screenshots/linux-executable.png">
+		Screenshot pending capture: screenshots/linux-executable.png
+	</div>
+
+	<script type="module" src="download.js"></script>
+</body>
+</html>
