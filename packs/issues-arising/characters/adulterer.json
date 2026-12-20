@@ -11,7 +11,6 @@
 		"other": 19
 	},
 	"instructions": {
-		"first": "No night action. If the Demon dies while 5 or more players are alive, this player becomes the Demon.",
 		"other": "Wake if the Demon died with 5 or more players alive; tell this player they are now the Demon."
 	},
 	"idHash": "c2c4b4bc87d9d214a72b6c666714df378c9d2626132e8f946e6dcd88373b11ed"

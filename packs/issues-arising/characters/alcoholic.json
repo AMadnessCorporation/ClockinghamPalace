@@ -14,9 +14,5 @@
 	},
 	"setupModifier": true,
 	"bagDisabled": true,
-	"instructions": {
-		"first": "No wake. Treat this player as believing they are a Townsfolk character; keep the Is The Alcoholic reminder on them.",
-		"other": "No night action. Keep the Is The Alcoholic reminder on them."
-	},
 	"idHash": "05b8b79eea5088487f0312ab244e3f542eb61d9545791b1a9992975767d6d227"
 }
