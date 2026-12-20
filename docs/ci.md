@@ -24,6 +24,10 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 
 Manual (`workflow_dispatch`) workflow that regenerates all screenshot baselines inside the same Playwright Linux image as the `test` job and uploads `tests/baselines` as an artifact. GitHub only dispatches workflows that exist on the default branch, so this file must be on `main` before running it on another branch.
 
+### `.github/workflows/desktop.yml`
+
+Runs on pull requests touching desktop packaging, host, client or pack files and by `workflow_dispatch`. One `ubuntu-latest` job with Node 22 runs `npm ci` and `npm run test:desktop` with `DESKTOP_SEA_TEST=1`, building the single executable host and its bundled tunnel program.
+
 ### `.github/workflows/release.yml` (added in M3)
 
 Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/`.exe` installers with Tauri and attaches them to a GitHub Release. Windows builds sign via the free SignPath Foundation open-source program; macOS builds ship unsigned.

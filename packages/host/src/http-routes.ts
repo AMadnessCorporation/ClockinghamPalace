@@ -10,6 +10,11 @@ import {
 	tableViewFor,
 	updateTokensForClaim,
 } from "./cli-runtime.js";
+import {
+	isSeaRuntime,
+	readSeaAsset,
+	seaAssetIndex,
+} from "./assets.js";
 import { state } from "./cli-state.js";
 import type { Table, TokenRole } from "./index.js";
 import { packCharacters } from "./pack.js";
@@ -574,6 +579,30 @@ export async function handler(
 		relative = "index.html";
 	} else {
 		relative = decoded.replace(/^\/+/, "");
+	}
+
+	if (isSeaRuntime()) {
+		const normalized = relative.replace(/\\/g, "/");
+		if (normalized.split("/").includes("..")) {
+			res.writeHead(403).end();
+			return;
+		}
+		if (!seaAssetIndex().client.includes(normalized)) {
+			res.writeHead(404).end();
+			return;
+		}
+		let body = readSeaAsset(`client/${normalized}`);
+		if ((tableRoute || decoded === "/") && relative === "index.html") {
+			body = Buffer.from(
+				injectTableMeta(body.toString("utf8"), state.table),
+			);
+		}
+		res.writeHead(200, {
+			"Content-Type": types[extname(relative)] ?? "application/octet-stream",
+			"Content-Length": body.length,
+		});
+		res.end(req.method === "HEAD" ? undefined : body);
+		return;
 	}
 
 	const filePath = resolve(distDir, relative);

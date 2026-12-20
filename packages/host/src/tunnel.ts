@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const MAX_OUTPUT_CHARS = 16 * 1024;
 const TRYCLOUDFLARE_URL =
@@ -175,8 +177,14 @@ function startTunnel(
 export function startQuickTunnel(
 	options: QuickTunnelOptions,
 ): Promise<TunnelHandle> {
+	const sibling = join(
+		dirname(process.execPath),
+		process.platform === "win32" ? "cloudflared.exe" : "cloudflared",
+	);
 	const command =
-		options.command ?? (process.env.CLOUDFLARED_BIN || "cloudflared");
+		options.command ??
+		(process.env.CLOUDFLARED_BIN ||
+			(existsSync(sibling) ? sibling : "cloudflared"));
 	const args = options.args ?? [
 		"tunnel",
 		"--no-autoupdate",

@@ -71,6 +71,17 @@ When the host starts, the terminal prints the local address, then `Tunnel:` and 
 
 Players join from their phones by opening the Join link in the phone browser. They enter a name, then join or claim a seat. There are also options to join without a microphone or join as a spectator. No app and no account are needed.
 
+## Desktop executable
+
+Build a single host executable that needs no Node install:
+
+```sh
+npm run build
+npm run desktop:build
+```
+
+This writes `clockingham-palace`, the tunnel program and its licence to `dist/desktop/` (or the directory given with `--out <dir>`). The executable serves the bundled client and pack, stores table data in the OS app data folder, and runs the bundled tunnel program.
+
 ## Tests
 
 Run the tests with `npm test`.

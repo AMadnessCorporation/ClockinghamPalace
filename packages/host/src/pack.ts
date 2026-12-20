@@ -2,6 +2,12 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	isSeaRuntime,
+	readSeaAsset,
+	readSeaAssetText,
+	seaAssetIndex,
+} from "./assets.js";
 import type { PackInfo } from "./state.js";
 
 export const packageName = "@clockingham/palace-host";
@@ -27,29 +33,51 @@ export type PackCharacter = {
 };
 let cachedPackCharacters: PackCharacter[] | null = null;
 
-export function packCharacters(): PackCharacter[] {
-	if (cachedPackCharacters) return cachedPackCharacters;
+type RawPackCharacter = {
+	id: string;
+	name: string;
+	team: string;
+	ability?: unknown;
+	reminders?: unknown;
+	globalReminders?: unknown;
+	reminderEffects?: unknown;
+	flags?: unknown;
+	setupModifier?: unknown;
+	bagDisabled?: unknown;
+	night?: unknown;
+	instructions?: unknown;
+};
+
+function rawPackCharacters(): RawPackCharacter[] {
+	if (isSeaRuntime()) {
+		return seaAssetIndex()
+			.pack.filter(
+				(file) =>
+					file.startsWith("characters/") && file.endsWith(".json"),
+			)
+			.sort()
+			.map(
+				(file) =>
+					JSON.parse(
+						readSeaAssetText(`pack/${file}`),
+					) as RawPackCharacter,
+			);
+	}
 	const dir = fileURLToPath(
 		new URL("../../../packs/issues-arising/characters/", import.meta.url),
 	);
-	cachedPackCharacters = readdirSync(dir)
+	return readdirSync(dir)
 		.filter((file) => file.endsWith(".json"))
 		.sort()
-		.map((file) => {
-			const raw = JSON.parse(readFileSync(join(dir, file), "utf8")) as {
-				id: string;
-				name: string;
-				team: string;
-				ability?: unknown;
-				reminders?: unknown;
-				globalReminders?: unknown;
-				reminderEffects?: unknown;
-				flags?: unknown;
-				setupModifier?: unknown;
-				bagDisabled?: unknown;
-				night?: unknown;
-				instructions?: unknown;
-			};
+		.map(
+			(file) =>
+				JSON.parse(readFileSync(join(dir, file), "utf8")) as RawPackCharacter,
+		);
+}
+
+export function packCharacters(): PackCharacter[] {
+	if (cachedPackCharacters) return cachedPackCharacters;
+	cachedPackCharacters = rawPackCharacters().map((raw) => {
 			const night =
 				typeof raw.night === "object" &&
 				raw.night !== null &&
@@ -118,6 +146,22 @@ export function packCharacters(): PackCharacter[] {
 
 export function readPackInfo(packDir: string): PackInfo {
 	const hash = createHash("sha256");
+	if (isSeaRuntime()) {
+		const files = [...seaAssetIndex().pack].sort((a, b) =>
+			a.localeCompare(b),
+		);
+		for (const file of files) {
+			hash.update(file);
+			hash.update("\0");
+			hash.update(readSeaAsset(`pack/${file}`));
+			hash.update("\0");
+		}
+		const raw = JSON.parse(readSeaAssetText("pack/pack.json")) as {
+			id?: unknown;
+			victory?: { good?: unknown; evil?: unknown };
+		};
+		return packInfoFromRaw(raw, hash.digest("hex"));
+	}
 	const walk = (dir: string): string[] => {
 		const files: string[] = [];
 		const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
@@ -145,10 +189,17 @@ export function readPackInfo(packDir: string): PackInfo {
 		id?: unknown;
 		victory?: { good?: unknown; evil?: unknown };
 	};
+	return packInfoFromRaw(raw, hash.digest("hex"));
+}
+
+function packInfoFromRaw(
+	raw: { id?: unknown; victory?: { good?: unknown; evil?: unknown } },
+	manifestHash: string,
+): PackInfo {
 	const victory = raw.victory ?? {};
 	return {
 		packId: typeof raw.id === "string" ? raw.id : defaultPackDir,
-		manifestHash: hash.digest("hex"),
+		manifestHash,
 		victory: {
 			good:
 				typeof victory.good === "string" && victory.good.trim()
