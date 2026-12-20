@@ -442,6 +442,36 @@ test.describe("phone scrolling", () => {
 				"day",
 			);
 			expect(await scrollTopOf(phone.page, menuSelector)).toBe(80);
+
+			const anchor = seatLocator(phone.page, 1).getByTestId("seat-tile");
+			const beforeAnchor = await anchor.boundingBox();
+			await phone.page.setViewportSize({ width: 1000, height: 420 });
+			await expect
+				.poll(async () => (await anchor.boundingBox())?.x ?? 0)
+				.not.toBe(beforeAnchor?.x ?? 0);
+			await assignCharacterOnBoard(phone.page, 3, "bookkeeper");
+			await expect(
+				seatLocator(phone.page, 3).getByTestId("token-official"),
+			).toBeVisible();
+			const anchorBox = await anchor.boundingBox();
+			const menuBox = await menu.boundingBox();
+			expect(anchorBox).not.toBeNull();
+			expect(menuBox).not.toBeNull();
+			if (anchorBox && menuBox) {
+				const expectedLeft = Math.max(
+					8,
+					Math.min(
+						1000 - menuBox.width - 8,
+						anchorBox.x + anchorBox.width / 2 - menuBox.width / 2,
+					),
+				);
+				let expectedTop = anchorBox.y + anchorBox.height + 6;
+				if (expectedTop + menuBox.height > 420 - 8) {
+					expectedTop = Math.max(8, anchorBox.y - menuBox.height - 6);
+				}
+				expect(Math.abs(menuBox.x - expectedLeft)).toBeLessThanOrEqual(1);
+				expect(Math.abs(menuBox.y - expectedTop)).toBeLessThanOrEqual(1);
+			}
 		} finally {
 			await context?.close();
 			await host.stop();
