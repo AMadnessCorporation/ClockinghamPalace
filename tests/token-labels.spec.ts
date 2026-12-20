@@ -624,10 +624,10 @@ test.describe("token labels", () => {
 							page.locator('[data-testid="reminder-chip"]:visible'),
 						).toHaveCount(0);
 					} else {
+						await page.mouse.move(1, 1);
 						const seats = page.getByTestId("seat");
 						for (let index = 0; index < seatCount; index += 1) {
 							const seat = seats.nth(index);
-							await seat.hover();
 							const chips = seat.locator(
 								'[data-testid="reminder-chip"]:visible',
 							);

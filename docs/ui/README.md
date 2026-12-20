@@ -18,7 +18,7 @@ How to use them:
 - Accent gold #f0b45a (storyteller actions, wake, primary buttons, raised hands), purple #b48cff (received, counted no), blue #6ea8ff (good team, you), red #ff6b7a (evil team), orange #ff8a3d (counted votes) and #ff9a6b (nominee).
 - Amber border on a tile means that player is talking, and amber is used for nothing else on tiles; your own tile has a light blue border while you are silent and switches to amber while you speak. White outlines are selection cues. Storyteller tiles are marked with a non-amber outline or name style, never a permanent amber border.
 - Touch targets at least 44 px; text contrast at least 4.5:1; on-board labels use day colours with at least 4.5:1 contrast against #f4ecdb.
-- Reminder chips show their source character: on desktop the reminder text with the character's name in smaller text beneath it; in collapsed stacks and on phones the character's two-letter initials in a small circle before the text; fanned-out stacks show full names. Global reminders name the character that added them, custom notes are unchanged, and the reminder picker groups reminders under their character's name.
+- Reminder chips show their source character: on desktop reminders are always visible as round parchment-faced tokens showing the character's two-letter initials with the reminder text beneath; in collapsed stacks and on phones the character's two-letter initials sit in a small circle before the text. Global reminders use the same rules, custom notes keep their dashed outline and italic text, and the reminder picker groups reminders under their character's name.
 
 ## Join screen
 

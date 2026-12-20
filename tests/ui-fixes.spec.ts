@@ -1794,24 +1794,18 @@ test.describe("M1i.1 UI fixes", () => {
 					"DE",
 					"LA",
 				]);
-				expect(wrongChips.map((chip) => chip.name).sort()).toEqual([
-					"Detective",
-					"Laundry Attendant",
-				]);
 				const globalChip = nonCustom.find(
 					(chip) => chip.reminderText === "Is The Alcoholic",
 				);
 				expect(globalChip?.initials).toBe("AL");
-				expect(globalChip?.name).toBe("Alcoholic");
 				const customChip = initialsInDom.find(
 					(chip) => chip.kind === "custom",
 				);
 				expect(customChip?.text).toBe("Checked 2");
 				expect(customChip?.initials).toBe("");
-				expect(customChip?.name).toBe("");
 
 				if (!phone) {
-					await seat1.hover();
+					await page.mouse.move(1, 1);
 					await expect(
 						seat1.locator('[data-testid="reminder-chip"]:visible'),
 					).toHaveCount(4);
@@ -1839,49 +1833,86 @@ test.describe("M1i.1 UI fixes", () => {
 									box.height > 0
 								);
 							};
+							const initialsStyle = initialsElement
+								? window.getComputedStyle(initialsElement)
+								: null;
+							const chipStyle = window.getComputedStyle(chip);
 							return {
 								kind: chip.getAttribute("data-reminder-kind"),
 								reminderText: chip.getAttribute("data-reminder-text"),
+								initials: (initialsElement?.textContent ?? "").trim(),
 								initialsVisible: visibleBox(initialsElement),
 								nameVisible: visibleBox(nameElement),
-								nameText: (nameElement?.textContent ?? "").trim(),
+								text: (textElement?.textContent ?? "").trim(),
+								textVisible: visibleBox(textElement),
 								textSize: textElement
 									? Number.parseFloat(
 											window.getComputedStyle(textElement).fontSize,
 										)
 									: 0,
-								nameSize: nameElement
-									? Number.parseFloat(
-											window.getComputedStyle(nameElement).fontSize,
-										)
-									: 0,
+								fontStyle: chipStyle.fontStyle,
+								textFontStyle: textElement
+									? window.getComputedStyle(textElement).fontStyle
+									: "",
+								borderStyle: chipStyle.borderStyle,
+								outlineStyle: chipStyle.outlineStyle,
+								initialsBox: rect(initialsElement),
 								textBox: rect(textElement),
-								nameBox: rect(nameElement),
+								initialsRadius: initialsStyle
+									? Number.parseFloat(initialsStyle.borderTopLeftRadius)
+									: 0,
 							};
 						}),
 					);
 					for (const chip of visible) {
+						expect(chip.textVisible, `${chip.reminderText} text`).toBe(true);
+						expect(chip.text).toBe(chip.reminderText);
+						expect(
+							chip.textSize,
+							`${chip.reminderText} reminder text size`,
+						).toBeGreaterThanOrEqual(11);
+						expect(chip.nameVisible, `${chip.reminderText} full name`).toBe(
+							false,
+						);
 						if (chip.kind !== "custom") {
-							expect(chip.nameVisible, `${chip.reminderText} full name`).toBe(
+							expect(chip.initialsVisible, `${chip.reminderText} initials`).toBe(
 								true,
 							);
-							expect(chip.nameText.length).toBeGreaterThan(0);
-							expect(chip.nameSize).toBeLessThan(chip.textSize);
-							expect(chip.nameBox?.top ?? 0).toBeGreaterThanOrEqual(
-								(chip.textBox?.bottom ?? 0) - 2,
-							);
-							expect(chip.initialsVisible).toBe(false);
+							expect(chip.initials.length).toBe(2);
+							expect(chip.initialsBox).not.toBeNull();
+							expect(chip.textBox).not.toBeNull();
+							if (chip.initialsBox && chip.textBox) {
+								expect(
+									Math.abs(chip.initialsBox.width - chip.initialsBox.height),
+									`${chip.reminderText} round token`,
+								).toBeLessThanOrEqual(2);
+								expect(chip.initialsRadius).toBeGreaterThanOrEqual(
+									chip.initialsBox.width / 2 - 1,
+								);
+								expect(
+									chip.initialsBox.y + chip.initialsBox.height,
+									`${chip.reminderText} text beneath the token`,
+								).toBeLessThanOrEqual(chip.textBox.y + 2);
+							}
 						} else {
-							expect(chip.nameVisible).toBe(false);
 							expect(chip.initialsVisible).toBe(false);
+							expect(`${chip.borderStyle} ${chip.outlineStyle}`).toContain(
+								"dashed",
+							);
+							expect(
+								chip.fontStyle === "italic" ||
+									chip.textFontStyle === "italic",
+								`${chip.reminderText} italic text`,
+							).toBe(true);
 						}
 					}
 					const visibleWrong = visible.filter(
 						(chip) => chip.reminderText === "Wrong",
 					);
-					expect(
-						visibleWrong.map((chip) => chip.nameText).sort(),
-					).toEqual(["Detective", "Laundry Attendant"]);
+					expect(visibleWrong.map((chip) => chip.initials).sort()).toEqual([
+						"DE",
+						"LA",
+					]);
 				} else {
 					await countBadge(page, 1).click();
 					const popup = page.getByTestId("reminder-popup");

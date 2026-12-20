@@ -266,6 +266,17 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		ellipse.style.top = `${cy}px`;
 	}
 
+	type SeatGeometry = {
+		seat: HTMLElement;
+		x: number;
+		y: number;
+		dx: number;
+		dy: number;
+		dist: number;
+		tokens: NodeListOf<HTMLElement>;
+	};
+	const geometries: SeatGeometry[] = [];
+
 	seats.forEach((seat, index) => {
 		const angle = (index / n) * Math.PI * 2;
 		const x = cx + rx * Math.sin(angle);
@@ -324,48 +335,295 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
+		geometries.push({ seat, x, y, dx, dy, dist, tokens });
+	});
+
+	if (!phone) {
+		layoutDesktopReminders(board, geometries, width, height, cx, cy);
+		return;
+	}
+
+	geometries.forEach(({ seat, dx, dy, dist, tokens }) => {
 		const remindersBox = seat.querySelector<HTMLElement>(".seat-reminders");
-		if (remindersBox) {
-			const ux = dx / dist;
-			const uy = dy / dist;
-			const hasToken = tokens.length > 0;
-			const stackOffset = phone
-				? tile * (hasToken ? 1.55 : 1.22)
-				: tile * (hasToken ? 1.4 : 1.05);
-			remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
-			const controls =
-				remindersBox.querySelector<HTMLElement>(".reminder-controls");
-			if (controls) {
-				if (hasToken) {
-					const controlOffset = phone
-						? -(stackOffset + tile * 0.3)
-						: tile * 0.3;
-					if (phone) {
-						controls.style.flexDirection =
-							Math.abs(dx) > Math.abs(dy) ? "column" : "row";
-					}
-					controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
-				} else {
-					controls.style.flexDirection = "";
-					controls.style.transform = "";
-				}
+		if (!remindersBox) return;
+		const ux = dx / dist;
+		const uy = dy / dist;
+		const hasToken = tokens.length > 0;
+		const stackOffset = tile * (hasToken ? 1.55 : 1.22);
+		remindersBox.style.transform = `translate(-50%, -50%) translate(${ux * stackOffset}px, ${uy * stackOffset}px)`;
+		const controls =
+			remindersBox.querySelector<HTMLElement>(".reminder-controls");
+		if (controls) {
+			if (hasToken) {
+				const controlOffset = -(stackOffset + tile * 0.3);
+				controls.style.flexDirection =
+					Math.abs(dx) > Math.abs(dy) ? "column" : "row";
+				controls.style.transform = `translate(${ux * controlOffset}px, ${uy * controlOffset}px)`;
+			} else {
+				controls.style.flexDirection = "";
+				controls.style.transform = "";
 			}
-			const chips = seat.querySelectorAll<HTMLElement>(
+		}
+		const chips = seat.querySelectorAll<HTMLElement>(
+			".reminder-stack .reminder-chip",
+		);
+		const perpX = -uy;
+		const perpY = ux;
+		chips.forEach((chip, index) => {
+			const extra = 26 + index * 16;
+			const spread = (index - (chips.length - 1) / 2) * 16;
+			const tx = ux * extra + perpX * spread;
+			const ty = uy * extra + perpY * spread;
+			chip.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+		});
+	});
+}
+
+type LayoutBox = { x: number; y: number; w: number; h: number };
+
+function layoutDesktopReminders(
+	board: HTMLElement,
+	geometries: Array<{
+		seat: HTMLElement;
+		x: number;
+		y: number;
+		dx: number;
+		dy: number;
+		dist: number;
+		tokens: NodeListOf<HTMLElement>;
+	}>,
+	width: number,
+	height: number,
+	cx: number,
+	cy: number,
+): void {
+	const boardRect = board.getBoundingClientRect();
+	const placed: LayoutBox[] = [];
+	type SeatData = {
+		seat: HTMLElement;
+		remindersBox: HTMLElement;
+		tokenRect: LayoutBox | null;
+		tokenCenter: { x: number; y: number };
+		u: { x: number; y: number };
+		p: { x: number; y: number };
+		tokenSupport: number;
+		parentOrigin: { x: number; y: number };
+	};
+	const seatData: SeatData[] = [];
+	for (const geometry of geometries) {
+		const token = geometry.seat.querySelector<HTMLElement>(
+			'[data-testid="token-official"]',
+		);
+		let tokenRect: LayoutBox | null = null;
+		if (token) {
+			const r = token.getBoundingClientRect();
+			tokenRect = {
+				x: r.left - boardRect.left,
+				y: r.top - boardRect.top,
+				w: r.width,
+				h: r.height,
+			};
+			placed.push(tokenRect);
+		}
+		const tokenCenter = tokenRect
+			? { x: tokenRect.x + tokenRect.w / 2, y: tokenRect.y + tokenRect.h / 2 }
+			: { x: geometry.x, y: geometry.y };
+		let dx = cx - tokenCenter.x;
+		let dy = cy - tokenCenter.y;
+		let len = Math.hypot(dx, dy);
+		if (!len) {
+			dx = geometry.dx;
+			dy = geometry.dy;
+			len = geometry.dist;
+		}
+		const u = { x: dx / len, y: dy / len };
+		const p = { x: -u.y, y: u.x };
+		const tokenSupport = tokenRect
+			? Math.abs(u.x) * (tokenRect.w / 2) +
+				Math.abs(u.y) * (tokenRect.h / 2)
+			: 0;
+		const remindersBox = geometry.seat.querySelector<HTMLElement>(
+			".seat-reminders",
+		);
+		if (!remindersBox) continue;
+		const parentOrigin = {
+			x: tokenCenter.x + u.x * (tokenSupport + 8),
+			y: tokenCenter.y + u.y * (tokenSupport + 8),
+		};
+		const ox = parentOrigin.x - geometry.x;
+		const oy = parentOrigin.y - geometry.y;
+		remindersBox.style.transform = `translate(-50%, -50%) translate(${ox}px, ${oy}px)`;
+		seatData.push({
+			seat: geometry.seat,
+			remindersBox,
+			tokenRect,
+			tokenCenter,
+			u,
+			p,
+			tokenSupport,
+			parentOrigin,
+		});
+	}
+
+	const collides = (rect: LayoutBox): boolean => {
+		const pad = 1;
+		if (
+			rect.x < 1 ||
+			rect.y < 1 ||
+			rect.x + rect.w > width - 1 ||
+			rect.y + rect.h > height - 1
+		) {
+			return true;
+		}
+		for (const other of placed) {
+			if (
+				rect.x < other.x + other.w + pad &&
+				rect.x + rect.w + pad > other.x &&
+				rect.y < other.y + other.h + pad &&
+				rect.y + rect.h + pad > other.y
+			) {
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const seatCount = seatData.length;
+	for (const data of seatData) {
+		const chips = Array.from(
+			data.seat.querySelectorAll<HTMLElement>(
 				".reminder-stack .reminder-chip",
+			),
+		);
+		const charDiameter = data.tokenRect
+			? Math.min(data.tokenRect.w, data.tokenRect.h)
+			: 0;
+		let factor =
+			seatCount <= 5
+				? 0.5
+				: seatCount <= 12
+					? 0.46
+					: seatCount <= 16
+						? 0.44
+						: 0.42;
+		if (chips.length > 4) factor *= 0.85;
+		const tokenDiameter = Math.max(16, charDiameter * factor);
+		for (const chip of chips) {
+			const initialsEl = chip.querySelector<HTMLElement>(
+				'[data-testid="reminder-source-initials"]',
 			);
-			const perpX = -uy;
-			const perpY = ux;
-			chips.forEach((chip, index) => {
-				const extra = hasToken
-					? (phone ? 26 : tile * 0.3 + 36) +
-						index * (phone ? 16 : 27)
-					: (phone ? 26 : 16) + index * (phone ? 16 : 27);
-				const spread =
-					(index - (chips.length - 1) / 2) * (phone ? 16 : 27);
-				const tx = ux * extra + perpX * spread;
-				const ty = uy * extra + perpY * spread;
-				chip.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+			if (!initialsEl) continue;
+			initialsEl.style.width = `${tokenDiameter}px`;
+			initialsEl.style.height = `${tokenDiameter}px`;
+			initialsEl.style.fontSize = `${Math.max(7, Math.min(12, tokenDiameter * 0.36))}px`;
+		}
+		type Item = { el: HTMLElement; w: number; h: number };
+		const items: Item[] = chips.map((el) => ({
+			el,
+			w: Math.max(1, el.offsetWidth),
+			h: Math.max(1, el.offsetHeight),
+		}));
+		const controls =
+			data.remindersBox.querySelector<HTMLElement>(".reminder-controls");
+		if (controls) {
+			items.push({
+				el: controls,
+				w: Math.max(1, controls.offsetWidth),
+				h: Math.max(1, controls.offsetHeight),
 			});
 		}
-	});
+		const maxFullPerp = items.reduce(
+			(max, item) =>
+				Math.max(
+					max,
+					Math.abs(data.p.x) * item.w + Math.abs(data.p.y) * item.h,
+				),
+			0,
+		);
+		const laneStep = maxFullPerp + 4;
+		const tokenDist = Math.hypot(
+			cx - data.tokenCenter.x,
+			cy - data.tokenCenter.y,
+		);
+		const maxT = Math.max(20, tokenDist - 70);
+		const placeItem = (
+			item: Item,
+			t: number,
+			laneOffset: number,
+		): LayoutBox => {
+			const px =
+				data.tokenCenter.x +
+				data.u.x * t +
+				data.p.x * laneOffset;
+			const py =
+				data.tokenCenter.y +
+				data.u.y * t +
+				data.p.y * laneOffset;
+			const rect = {
+				x: px - item.w / 2,
+				y: py - item.h / 2,
+				w: item.w,
+				h: item.h,
+			};
+			const tx = px - data.parentOrigin.x;
+			const ty = py - data.parentOrigin.y;
+			item.el.style.transform = `translate(-50%, -50%) translate(${tx}px, ${ty}px)`;
+			return rect;
+		};
+		const laneOffsetFor = (laneIndex: number): number => {
+			if (laneIndex === 0) return 0;
+			const magnitude = Math.ceil(laneIndex / 2) * laneStep;
+			return (laneIndex % 2 === 1 ? 1 : -1) * magnitude;
+		};
+		let itemIndex = 0;
+		for (let pass = 0; pass < 2 && itemIndex < items.length; pass += 1) {
+			const limit = pass === 0 ? maxT : tokenDist - 8;
+			const maxLanes = pass === 0 ? 6 : 14;
+			for (
+				let laneIndex = 0;
+				laneIndex < maxLanes && itemIndex < items.length;
+				laneIndex += 1
+			) {
+				const laneOffset = laneOffsetFor(laneIndex);
+				let cursor = data.tokenSupport + 5;
+				while (itemIndex < items.length) {
+					const item = items[itemIndex];
+					const hu =
+						Math.abs(data.u.x) * (item.w / 2) +
+						Math.abs(data.u.y) * (item.h / 2);
+					let t = Math.max(
+						cursor + hu,
+						data.tokenSupport + 5 + hu,
+					);
+					let didPlace = false;
+					while (t <= limit) {
+						const rect = {
+							x:
+								data.tokenCenter.x +
+								data.u.x * t +
+								data.p.x * laneOffset -
+								item.w / 2,
+							y:
+								data.tokenCenter.y +
+								data.u.y * t +
+								data.p.y * laneOffset -
+								item.h / 2,
+							w: item.w,
+							h: item.h,
+						};
+						if (!collides(rect)) {
+							placeItem(item, t, laneOffset);
+							placed.push(rect);
+							cursor = t + hu + 4;
+							itemIndex += 1;
+							didPlace = true;
+							break;
+						}
+						t += 2;
+					}
+					if (!didPlace) break;
+				}
+			}
+		}
+	}
 }
