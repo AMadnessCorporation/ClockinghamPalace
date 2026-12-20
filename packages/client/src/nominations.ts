@@ -894,6 +894,32 @@ export function renderVoteCard(
 	return card;
 }
 
+export function renderHandCard(): HTMLElement {
+	const card = el("section", "vote-card hand-card");
+	card.dataset.testid = "hand-card";
+	card.setAttribute("aria-label", "Hand");
+	const voteButton = (
+		label: string,
+		testid: string,
+		raises: boolean,
+	): HTMLButtonElement => {
+		const node = el("button", "nomination-button vote-card-button", label);
+		node.type = "button";
+		node.dataset.testid = testid;
+		node.addEventListener("click", () => {
+			sendCommand("nomination.hand", { raised: raises });
+		});
+		return node;
+	};
+	const actions = el("div", "vote-card-actions vote-card-hands");
+	actions.append(
+		voteButton("Hand up", "vote-hand-up", true),
+		voteButton("Hand down", "vote-hand-down", false),
+	);
+	card.append(actions);
+	return card;
+}
+
 export function renderNominationRequest(
 	state: PublicTableState,
 	request: NominationRequestView,

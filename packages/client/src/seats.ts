@@ -80,6 +80,12 @@ export function renderSeatElements(
 		const voteState = hideSecretVotes
 			? undefined
 			: state.nomination?.votes?.[seatNumber];
+		const outsideHand =
+			!state.nomination &&
+			state.raisedHands?.includes(seatNumber) === true;
+		const handRaised =
+			outsideHand ||
+			Boolean(voteState && !voteState.counted && voteState.raised);
 		const seat = el("div", "seat");
 		seat.dataset.testid = "seat";
 		seat.dataset.seat = String(seatNumber);
@@ -91,9 +97,7 @@ export function renderSeatElements(
 			: `Seat ${seatNumber}: empty`;
 		seat.setAttribute(
 			"aria-label",
-			voteState && !voteState.counted && voteState.raised
-				? `${seatLabel}, hand raised`
-				: seatLabel,
+			handRaised ? `${seatLabel}, hand raised` : seatLabel,
 		);
 		if (state.seatCount >= 14) seat.classList.add("dense");
 
@@ -206,8 +210,15 @@ export function renderSeatElements(
 						}
 						return;
 					}
-					app.playerNightPanelOpen = true;
-					renderJoinedView();
+					if ((state.nightCards?.length ?? 0) > 0) {
+						app.playerNightPanelOpen = true;
+						renderJoinedView();
+						return;
+					}
+					sendCommand("nomination.hand", {
+						raised:
+							state.raisedHands?.includes(seatNumber) !== true,
+					});
 				});
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
@@ -579,6 +590,11 @@ export function renderSeatElements(
 					{ duration: 260, easing: "ease-out" },
 				);
 			}
+		}
+		if (outsideHand) {
+			const badge = el("span", "seat-vote seat-vote-hand", "✋");
+			badge.dataset.testid = "seat-vote-hand";
+			seat.append(badge);
 		}
 		if (me.role === "storyteller" && seatData?.cardWaiting === true) {
 			const waiting = el("div", "card-waiting", "✉");

@@ -59,6 +59,7 @@ export type TableState = {
 	publishedShrouds: Map<number, boolean>;
 	ghostVoteUsed: Map<number, true>;
 	pendingGhostVotes: Map<number, true>;
+	raisedHands: Map<number, true>;
 	seatAlignments: Map<number, Alignment>;
 	distributed: boolean;
 	seatingLocked: boolean;

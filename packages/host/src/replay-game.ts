@@ -28,6 +28,7 @@ export function applyGameEvent(
 		}
 	} else if (event.type === "nomination.open") {
 		draft.staleNomination = false;
+		draft.raisedHands.clear();
 		const existing = draft.nomination as NominationState | null;
 		if (!existing?.locked || existing.complete === true) {
 			const nominatorSeat = Number(event.payload.nominatorSeat);
@@ -216,30 +217,37 @@ export function applyGameEvent(
 			event.type === "nomination.turn-hand")
 	) {
 		const current = draft.nomination as NominationState | null;
+		const seatNumber = Number(event.payload.seatNumber);
 		if (
-			current &&
-			(event.type === "nomination.hand"
-				? !current.locked || Boolean(current.votes)
-				: current.locked && current.votes)
+			Number.isInteger(seatNumber) &&
+			seatNumber >= 1 &&
+			seatNumber <= draft.seatCount
 		) {
-			const seatNumber = Number(event.payload.seatNumber);
-			const vote = current.votes?.[seatNumber];
-			if (
-				Number.isInteger(seatNumber) &&
-				seatNumber >= 1 &&
-				seatNumber <= draft.seatCount &&
-				(!current.locked || (vote && !vote.counted))
+			if (!current && event.type === "nomination.hand") {
+				if (event.payload.raised === true) {
+					draft.raisedHands.set(seatNumber, true);
+				} else {
+					draft.raisedHands.delete(seatNumber);
+				}
+			} else if (
+				current &&
+				(event.type === "nomination.hand"
+					? !current.locked || Boolean(current.votes)
+					: current.locked && current.votes)
 			) {
-				draft.nomination = {
-					...current,
-					votes: {
-						...(current.votes ?? {}),
-						[seatNumber]: {
-							raised: event.payload.raised === true,
-							counted: false,
+				const vote = current.votes?.[seatNumber];
+				if (!current.locked || (vote && !vote.counted)) {
+					draft.nomination = {
+						...current,
+						votes: {
+							...(current.votes ?? {}),
+							[seatNumber]: {
+								raised: event.payload.raised === true,
+								counted: false,
+							},
 						},
-					},
-				};
+					};
+				}
 			}
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.sweep") {
@@ -421,6 +429,7 @@ export function applyGameEvent(
 		draft.acknowledgements.delete(seatNumber);
 		draft.notices.delete(seatNumber);
 		draft.awakeSeats.delete(seatNumber);
+		draft.raisedHands.delete(seatNumber);
 		if (draft.lastWokenSeat === seatNumber) draft.lastWokenSeat = null;
 		draft.clearNominationAtSeat(seatNumber);
 	} else if (event.type === "participant.remove") {
@@ -441,6 +450,7 @@ export function applyGameEvent(
 			draft.acknowledgements.delete(seatNumber);
 			draft.notices.delete(seatNumber);
 			draft.awakeSeats.delete(seatNumber);
+			draft.raisedHands.delete(seatNumber);
 			if (draft.lastWokenSeat === seatNumber) draft.lastWokenSeat = null;
 			draft.clearNominationAtSeat(seatNumber);
 		}
@@ -457,6 +467,7 @@ export function applyGameEvent(
 		draft.publishedShrouds.delete(seatNumber);
 		draft.ghostVoteUsed.delete(seatNumber);
 		draft.pendingGhostVotes.delete(seatNumber);
+		draft.raisedHands.delete(seatNumber);
 		draft.alignments.delete(seatNumber);
 		draft.acknowledgements.delete(seatNumber);
 		draft.notices.delete(seatNumber);
@@ -753,6 +764,7 @@ export function applyGameEvent(
 		draft.acknowledgements.delete(seatNumber);
 		draft.notices.delete(seatNumber);
 		draft.awakeSeats.delete(seatNumber);
+		draft.raisedHands.delete(seatNumber);
 		if (draft.lastWokenSeat === seatNumber) draft.lastWokenSeat = null;
 		draft.clearNominationAtSeat(seatNumber);
 	} else {

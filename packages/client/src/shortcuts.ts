@@ -83,7 +83,22 @@ export function handleKeymapAction(
 	switch (action) {
 		case "raise-hand": {
 			const nomination = app.current.state.nomination;
-			if (!nomination) return;
+			if (!nomination) {
+				if (app.current.role !== "player") return;
+				const participant = app.current.state.participants.find(
+					(candidate) =>
+						candidate.name === app.current?.name &&
+						candidate.role === app.current?.role,
+				);
+				const seatNumber = participant?.seatNumber ?? null;
+				if (seatNumber === null) return;
+				event.preventDefault();
+				sendCommand("nomination.hand", {
+					raised:
+						app.current.state.raisedHands?.includes(seatNumber) !== true,
+				});
+				return;
+			}
 			if (app.current.role === "player") {
 				if (nomination.locked && !nomination.votes) return;
 				const participant = app.current.state.participants.find(

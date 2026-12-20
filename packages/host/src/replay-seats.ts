@@ -60,6 +60,7 @@ export function applySeatEvent(
 		draft.publishedShrouds = shiftMap(draft.publishedShrouds);
 		draft.ghostVoteUsed = shiftMap(draft.ghostVoteUsed);
 		draft.pendingGhostVotes = shiftMap(draft.pendingGhostVotes);
+		draft.raisedHands = shiftMap(draft.raisedHands);
 		draft.alignments = shiftMap(draft.alignments);
 		draft.acknowledgements = shiftMap(draft.acknowledgements);
 		draft.notices = shiftMap(draft.notices);
@@ -92,9 +93,11 @@ export function applySeatEvent(
 				if (previousSeat !== null) {
 					draft.acknowledgements.delete(previousSeat);
 					draft.notices.delete(previousSeat);
+					draft.raisedHands.delete(previousSeat);
 				}
 				draft.acknowledgements.delete(nextSeat);
 				draft.notices.delete(nextSeat);
+				draft.raisedHands.delete(nextSeat);
 				participant.seatNumber = nextSeat;
 			}
 		}
