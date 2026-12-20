@@ -1,0 +1,192 @@
+import {
+	type BrowserContext,
+	expect,
+	type Page,
+	test,
+} from "@playwright/test";
+import {
+	joinPlayer,
+	joinSpectator,
+	joinStoryteller,
+} from "./helpers/conversations.js";
+import { startHost } from "./helpers/host.js";
+import { clickSeatTile, ensureGameStarted, seatLocator } from "./helpers/ui.js";
+
+async function openNomination(
+	page: Page,
+	nominatorSeat: number,
+	nomineeSeat: number,
+) {
+	await ensureGameStarted(page);
+	await clickSeatTile(page, nominatorSeat);
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toBeVisible();
+	await menu.getByTestId("menu-nominate").click();
+	await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+	await clickSeatTile(page, nomineeSeat);
+	const panel = page.getByTestId("nomination-panel");
+	await expect(panel).toBeVisible();
+	return panel;
+}
+
+test.describe("hands outside a nomination", () => {
+	test("a player can raise and lower a hand with no nomination open, and the other players see it", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayer(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+			await ensureGameStarted(rae.page);
+			await expect(rae.page.getByTestId("nomination-clock")).toHaveCount(0);
+
+			const handAt = (page: Page, seatNumber: number) =>
+				seatLocator(page, seatNumber).getByTestId("seat-vote-hand");
+
+			// Space raises and lowers the hand, and everyone sees it on the tile.
+			await ines.page.keyboard.press("Space");
+			for (const page of [ines.page, priya.page, rae.page]) {
+				await expect(handAt(page, 1)).toBeVisible();
+			}
+			await expect(seatLocator(priya.page, 1)).toHaveAttribute(
+				"aria-label",
+				/hand raised/i,
+			);
+			await ines.page.keyboard.press("Space");
+			for (const page of [ines.page, priya.page, rae.page]) {
+				await expect(handAt(page, 1)).toHaveCount(0);
+			}
+
+			// Tapping your own tile raises and lowers it.
+			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await expect(handAt(ines.page, 1)).toBeVisible();
+			await expect(handAt(priya.page, 1)).toBeVisible();
+			await expect(handAt(rae.page, 1)).toBeVisible();
+			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await expect(handAt(priya.page, 1)).toHaveCount(0);
+
+			// Hand up and Hand down work outside a nomination too.
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect(handAt(ines.page, 1)).toBeVisible();
+			await expect(handAt(priya.page, 1)).toBeVisible();
+			await expect(handAt(rae.page, 1)).toBeVisible();
+			await ines.page.getByTestId("vote-hand-down").click();
+			await expect(handAt(ines.page, 1)).toHaveCount(0);
+			await expect(handAt(priya.page, 1)).toHaveCount(0);
+			await expect(handAt(rae.page, 1)).toHaveCount(0);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a hand raised outside a nomination is not counted in any vote tally", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayer(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+			const teo = await joinPlayer(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+			await ensureGameStarted(rae.page);
+
+			await ines.page.keyboard.press("Space");
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+
+			const panel = await openNomination(rae.page, 2, 3);
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-hand"),
+			).toHaveCount(0);
+			await panel.getByTestId("nomination-countdown").click();
+
+			// Ines never raises during the nomination; her seat is counted as
+			// lowered, not as a vote carried over from before it opened.
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-x"),
+			).toBeVisible({ timeout: 20_000 });
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-count"),
+			).toHaveCount(0);
+			await expect(rae.page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 20_000,
+			});
+			await rae.page.getByTestId("vote-mark").click();
+			await rae.page.mouse.click(5, 5);
+			await rae.page.keyboard.press("v");
+			const entries = rae.page
+				.getByTestId("nominations-panel")
+				.getByTestId("nominations-entry");
+			await expect(entries).toHaveCount(1);
+			await expect(entries.first()).toHaveAttribute("data-votes", "0");
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("when a nomination is activated, hands raised before it are cleared on every screen", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayer(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+			const teo = await joinPlayer(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			await ensureGameStarted(rae.page);
+
+			await ines.page.keyboard.press("Space");
+			await seatLocator(teo.page, 3).getByTestId("seat-tile").click();
+			const screens = [
+				rae.page,
+				ines.page,
+				priya.page,
+				teo.page,
+				sora.page,
+			];
+			for (const page of screens) {
+				await expect(
+					seatLocator(page, 1).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 3).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+			}
+
+			await openNomination(rae.page, 2, 3);
+			for (const page of screens) {
+				for (const seatNumber of [1, 3]) {
+					await expect(
+						seatLocator(page, seatNumber).getByTestId("seat-vote-hand"),
+					).toHaveCount(0);
+				}
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+});
