@@ -15,6 +15,11 @@ const tunnelStatus = byTestId("tunnel-status");
 const logOutput = byTestId("log-output");
 const errorText = byTestId("error");
 const dialog = byTestId("close-dialog");
+const turnEnabled = byTestId("turn-enabled");
+const turnKeyId = byTestId("turn-key-id");
+const turnApiToken = byTestId("turn-api-token");
+const turnSaved = byTestId("turn-saved");
+const turnError = byTestId("turn-error");
 
 let state = { running: false, info: null, log: "", error: null };
 
@@ -88,6 +93,46 @@ byTestId("quit-app").addEventListener("click", async () => {
 	await invoke("quit_app");
 });
 
+async function loadTurnSettings() {
+	try {
+		const settings = await invoke("get_turn_settings");
+		if (settings && typeof settings === "object") {
+			turnEnabled.checked = Boolean(settings.enabled);
+			turnKeyId.value = settings.keyId ?? "";
+			turnApiToken.value = settings.apiToken ?? "";
+		}
+		turnError.hidden = true;
+		turnError.textContent = "";
+	} catch {
+		turnEnabled.checked = false;
+		turnKeyId.value = "";
+		turnApiToken.value = "";
+		turnError.textContent = "Could not read TURN settings. TURN is off.";
+		turnError.hidden = false;
+	}
+}
+
+byTestId("save-turn").addEventListener("click", async () => {
+	turnSaved.hidden = true;
+	turnError.hidden = true;
+	try {
+		await invoke("save_turn_settings", {
+			settings: {
+				enabled: turnEnabled.checked,
+				keyId: turnKeyId.value,
+				apiToken: turnApiToken.value,
+			},
+		});
+		turnError.textContent = "";
+		turnSaved.hidden = false;
+	} catch (error) {
+		turnSaved.hidden = true;
+		turnError.textContent = String(error);
+		turnError.hidden = false;
+	}
+});
+
 render();
 void refresh();
+void loadTurnSettings();
 setInterval(() => void refresh(), 300);

@@ -21,6 +21,10 @@ use windows_sys::Win32::System::JobObjects::{
 };
 use tauri::{Emitter, Manager};
 
+mod settings;
+
+use settings::TurnSettings;
+
 const MAX_LOG_CHARS: usize = 32 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -146,7 +150,7 @@ impl Supervisor {
         true
     }
 
-    fn spawn(&self) -> Result<(), String> {
+    fn spawn(&self, turn_settings: &TurnSettings) -> Result<(), String> {
         if self.is_running() {
             return Ok(());
         }
@@ -163,6 +167,7 @@ impl Supervisor {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        settings::apply_host_turn(&mut command, turn_settings);
         #[cfg(unix)]
         {
             command.process_group(0);
@@ -193,12 +198,17 @@ impl Supervisor {
         }
         *self.base_url.lock().unwrap() = None;
         *self.error.lock().unwrap() = None;
-        self.spawn_reader(stdout, true);
-        self.spawn_reader(stderr, false);
+        self.spawn_reader(stdout, true, turn_settings.clone());
+        self.spawn_reader(stderr, false, turn_settings.clone());
         Ok(())
     }
 
-    fn spawn_reader<R: Read + Send + 'static>(&self, stream: Option<R>, watch_url: bool) {
+    fn spawn_reader<R: Read + Send + 'static>(
+        &self,
+        stream: Option<R>,
+        watch_url: bool,
+        turn_settings: TurnSettings,
+    ) {
         let Some(stream) = stream else {
             return;
         };
@@ -220,8 +230,9 @@ impl Supervisor {
                         *base_url.lock().unwrap() = Some(url);
                     }
                 }
+                let redacted = settings::redact_text(trimmed, &turn_settings);
                 let mut text = log.lock().unwrap();
-                text.push_str(trimmed);
+                text.push_str(&redacted);
                 text.push('\n');
                 if text.len() > MAX_LOG_CHARS {
                     let cut = text.len() - MAX_LOG_CHARS;
@@ -396,7 +407,7 @@ fn run_fake_tunnel(args: &[String]) {
 #[cfg(debug_assertions)]
 fn run_probe() {
     let supervisor = Supervisor::new();
-    if let Err(error) = supervisor.spawn() {
+    if let Err(error) = supervisor.spawn(&TurnSettings::default()) {
         eprintln!("{error}");
         std::process::exit(1);
     }
@@ -459,8 +470,89 @@ fn run_probe() {
     std::process::exit(0);
 }
 
+#[cfg(debug_assertions)]
+fn run_fake_host(args: Vec<String>, out: &str) {
+    let env_value = |key: &str| std::env::var(key).ok();
+    let record = serde_json::json!({
+        "args": &args,
+        "env": {
+            "TURN_KEY_ID": env_value("TURN_KEY_ID"),
+            "TURN_KEY_API_TOKEN": env_value("TURN_KEY_API_TOKEN"),
+            "TURN_URLS": env_value("TURN_URLS"),
+            "TURN_USERNAME": env_value("TURN_USERNAME"),
+            "TURN_CREDENTIAL": env_value("TURN_CREDENTIAL"),
+            "TURN_URL": env_value("TURN_URL"),
+        }
+    });
+    let _ = std::fs::write(out, serde_json::to_string(&record).unwrap_or_default());
+    let turn = args.iter().any(|arg| arg == "--turn");
+    println!("TURN: {}", if turn { "Cloudflare key" } else { "off" });
+    println!(
+        "leak TURN_KEY_ID={} TURN_KEY_API_TOKEN={}",
+        env_value("TURN_KEY_ID").unwrap_or_default(),
+        env_value("TURN_KEY_API_TOKEN").unwrap_or_default()
+    );
+    println!("Join link: http://127.0.0.1:1/t/fake");
+    let _ = std::io::stdout().flush();
+    let mut sink = Vec::new();
+    let _ = std::io::stdin().read_to_end(&mut sink);
+    std::process::exit(0);
+}
+
+#[cfg(debug_assertions)]
+fn run_turn_probe() {
+    let mut error: Option<String> = None;
+    if let Ok(raw) = std::env::var("CLOCKINGHAM_TURN_PROBE_SETTINGS") {
+        match serde_json::from_str::<TurnSettings>(&raw) {
+            Ok(settings) => {
+                if let Err(save_error) = settings::save_settings(&settings) {
+                    error = Some(save_error);
+                }
+            }
+            Err(_) => error = Some("Could not parse TURN settings".to_string()),
+        }
+    }
+    let loaded = settings::load_settings().unwrap_or_default();
+    let supervisor = Supervisor::new();
+    if error.is_none() {
+        if let Err(spawn_error) = supervisor.spawn(&loaded) {
+            error = Some(spawn_error);
+        }
+    }
+    if error.is_none() {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if supervisor.log_text().contains("Join link:") {
+                break;
+            }
+            if !supervisor.is_running() {
+                break;
+            }
+            if Instant::now() > deadline {
+                error = Some("Timed out waiting for the host join link".to_string());
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let exit_code = supervisor.stop();
+    let _ = settings::clear_settings();
+    let log = supervisor.log_text();
+    let mut message = serde_json::json!({
+        "exitCode": exit_code,
+        "log": log,
+    });
+    if let Some(error) = error {
+        message["error"] = serde_json::json!(error);
+    }
+    println!("{message}");
+    let _ = std::io::stdout().flush();
+    std::process::exit(0);
+}
+
 struct AppState {
     supervisor: Arc<Supervisor>,
+    turn_settings: Mutex<TurnSettings>,
 }
 
 impl AppState {
@@ -488,13 +580,52 @@ async fn desktop_state(state: tauri::State<'_, AppState>) -> Result<DesktopState
 }
 
 #[tauri::command]
-fn start_table(state: tauri::State<AppState>) -> Result<(), String> {
-    state.supervisor.spawn()
+async fn start_table(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let settings = state.turn_settings.lock().unwrap().clone();
+    let supervisor = Arc::clone(&state.supervisor);
+    tauri::async_runtime::spawn_blocking(move || supervisor.spawn(&settings))
+        .await
+        .map_err(|error| format!("Could not start host: {error}"))?
 }
 
 #[tauri::command]
 fn stop_table(state: tauri::State<AppState>) {
     state.supervisor.stop();
+}
+
+#[tauri::command]
+async fn get_turn_settings(
+    state: tauri::State<'_, AppState>,
+) -> Result<TurnSettings, String> {
+    let loaded = tauri::async_runtime::spawn_blocking(|| settings::load_settings())
+        .await
+        .map_err(|error| format!("Could not read TURN settings: {error}"))?;
+    match loaded {
+        Ok(loaded) => {
+            *state.turn_settings.lock().unwrap() = loaded.clone();
+            Ok(loaded)
+        }
+        Err(error) => {
+            *state.turn_settings.lock().unwrap() = TurnSettings::default();
+            Err(format!("Could not read TURN settings: {error}"))
+        }
+    }
+}
+
+#[tauri::command]
+async fn save_turn_settings(
+    state: tauri::State<'_, AppState>,
+    settings: TurnSettings,
+) -> Result<(), String> {
+    let to_save = settings.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        crate::settings::save_settings(&to_save)
+    })
+    .await
+    .map_err(|error| format!("Could not save TURN settings: {error}"))?;
+    saved?;
+    *state.turn_settings.lock().unwrap() = settings;
+    Ok(())
 }
 
 #[tauri::command]
@@ -506,13 +637,17 @@ fn quit_app(app: tauri::AppHandle, state: tauri::State<AppState>) {
 fn run_app() {
     let supervisor = Arc::new(Supervisor::new());
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_keyring_store::init())
         .manage(AppState {
             supervisor: Arc::clone(&supervisor),
+            turn_settings: Mutex::new(TurnSettings::default()),
         })
         .invoke_handler(tauri::generate_handler![
             desktop_state,
             start_table,
             stop_table,
+            get_turn_settings,
+            save_turn_settings,
             quit_app
         ])
         .on_window_event(|window, event| {
@@ -548,6 +683,16 @@ fn main() {
     #[cfg(debug_assertions)]
     {
         let args: Vec<String> = std::env::args().collect();
+        if let Ok(out) = std::env::var("CLOCKINGHAM_FAKE_HOST_OUT") {
+            if args.iter().any(|arg| arg == "--port") {
+                run_fake_host(args, &out);
+                return;
+            }
+        }
+        if args.iter().any(|arg| arg == "--turn-probe") {
+            run_turn_probe();
+            return;
+        }
         if args.iter().any(|arg| arg == "--probe") {
             run_probe();
             return;
