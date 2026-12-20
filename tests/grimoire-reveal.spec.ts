@@ -384,6 +384,12 @@ test.describe("M1e.2 grimoire reveal", () => {
 			await expect(ines.page.getByTestId("token-reveal")).toHaveCount(0);
 			await expect(spec.page.getByTestId("token-reveal")).toHaveCount(0);
 
+			// During a game the toolbar reveal button is Reveal grimoire.
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 			const revealButton = st.page.getByTestId("reveal-grimoire");
 			await expect(revealButton).toBeVisible();
 			await expect(revealButton).toContainText(/reveal grimoire/i);
