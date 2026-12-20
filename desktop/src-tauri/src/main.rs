@@ -236,7 +236,7 @@ impl Supervisor {
     }
 
     fn stop(&self) -> Option<i32> {
-        let (child, pid, stdin) = {
+        let (child, _pid, stdin) = {
             let mut inner = self.inner.lock().unwrap();
             (
                 inner.child.take(),
@@ -269,7 +269,7 @@ impl Supervisor {
         }
         if code.is_none() {
             #[cfg(unix)]
-            if let Some(pid) = pid {
+            if let Some(pid) = _pid {
                 unsafe {
                     libc::killpg(pid as i32, libc::SIGKILL);
                 }
