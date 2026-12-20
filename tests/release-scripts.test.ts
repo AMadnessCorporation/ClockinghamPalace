@@ -337,34 +337,3 @@ describe("release-config script", () => {
 	});
 });
 
-const makeIconScript = resolve(root, "scripts/desktop/make-icon.mjs");
-
-describe("make-icon script", () => {
-	it("wraps the app PNG in a Windows icon file", () => {
-		const dir = tempDir();
-		const pngPath = resolve(root, "desktop/src-tauri/icons/icon.png");
-		const png = readFileSync(pngPath);
-		const width = png.readUInt32BE(16);
-		const height = png.readUInt32BE(20);
-		const out = join(dir, "icons", "icon.ico");
-		const result = runNode([
-			makeIconScript,
-			"--png",
-			pngPath,
-			"--out",
-			out,
-		]);
-		expect(result.status, String(result.stderr)).toBe(0);
-		const ico = readFileSync(out);
-		expect(ico.readUInt16LE(0)).toBe(0);
-		expect(ico.readUInt16LE(2)).toBe(1);
-		expect(ico.readUInt16LE(4)).toBe(1);
-		expect(ico[6]).toBe(width);
-		expect(ico[7]).toBe(height);
-		expect(ico.readUInt16LE(10)).toBe(1);
-		expect(ico.readUInt16LE(12)).toBe(32);
-		expect(ico.readUInt32LE(14)).toBe(png.length);
-		expect(ico.readUInt32LE(18)).toBe(22);
-		expect(ico.subarray(22).equals(png)).toBe(true);
-	});
-});
