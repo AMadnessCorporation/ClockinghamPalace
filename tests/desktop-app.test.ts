@@ -85,7 +85,7 @@ async function readPid(path: string): Promise<number> {
 	return value;
 }
 
-async function startProbe(base: string): Promise<Probe> {
+async function startProbe(base: string, name?: string): Promise<Probe> {
 	const home = join(base, "home");
 	const xdg = join(base, "xdg");
 	const appdata = join(base, "appdata");
@@ -118,11 +118,15 @@ async function startProbe(base: string): Promise<Probe> {
 	env.LOCALHOST_RUN_BIN = appBinary;
 	env.CLOCKINGHAM_FAKE_TUNNEL_DIR = tunnelDir;
 
-	const child = spawn(appBinary, ["--probe"], {
-		cwd: base,
-		env,
-		stdio: ["pipe", "pipe", "pipe"],
-	});
+	const child = spawn(
+		appBinary,
+		name === undefined ? ["--probe"] : ["--probe", "--probe-name", name],
+		{
+			cwd: base,
+			env,
+			stdio: ["pipe", "pipe", "pipe"],
+		},
+	);
 	let out = "";
 	let err = "";
 	let pending = "";
@@ -281,6 +285,8 @@ describe.skipIf(!enabled)("desktop app sidecar and launch window", () => {
 		expect(rust).toMatch(/prevent_close\s*\(/);
 		expect(rust).toContain('"close-requested"');
 		expect(rust).toContain("RunEvent::Exit");
+		expect(rust).toContain("get_table_name");
+		expect(rust).toContain("set_table_name");
 	});
 
 	it("starts a table, reads the window's information from the host over 127.0.0.1, and stops cleanly", async () => {
@@ -337,6 +343,28 @@ describe.skipIf(!enabled)("desktop app sidecar and launch window", () => {
 			await waitDead([state.hostPid, probe.primaryPid, probe.backupPid]);
 		} finally {
 			if (probe.child.exitCode === null) probe.child.kill("SIGKILL");
+		}
+	}, 120_000);
+
+	it("starts the host with the table name given to the window, and keeps the default name when none is given", async () => {
+		const namedDir = mkdtempSync(join(tmpdir(), "cp-desktop-app-name-"));
+		workDirs.push(namedDir);
+		const named = await startProbe(namedDir, "Friday Table");
+		try {
+			expect(named.state.launch.tableName).toBe("Friday Table");
+		} finally {
+			await stopProbe(named);
+			if (named.child.exitCode === null) named.child.kill("SIGKILL");
+		}
+
+		const plainDir = mkdtempSync(join(tmpdir(), "cp-desktop-app-default-"));
+		workDirs.push(plainDir);
+		const plain = await startProbe(plainDir);
+		try {
+			expect(plain.state.launch.tableName).toBe("Clockingham Palace");
+		} finally {
+			await stopProbe(plain);
+			if (plain.child.exitCode === null) plain.child.kill("SIGKILL");
 		}
 	}, 120_000);
 

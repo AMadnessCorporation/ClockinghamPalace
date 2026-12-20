@@ -152,7 +152,11 @@ impl Supervisor {
         true
     }
 
-    fn spawn(&self, turn_settings: &TurnSettings) -> Result<(), String> {
+    fn spawn(
+        &self,
+        turn_settings: &TurnSettings,
+        name: Option<String>,
+    ) -> Result<(), String> {
         if self.is_running() {
             return Ok(());
         }
@@ -170,6 +174,9 @@ impl Supervisor {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         settings::apply_host_turn(&mut command, turn_settings);
+        if let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+            command.arg("--name").arg(&name);
+        }
         #[cfg(unix)]
         {
             command.process_group(0);
@@ -407,9 +414,9 @@ fn run_fake_tunnel(args: &[String]) {
 }
 
 #[cfg(debug_assertions)]
-fn run_probe() {
+fn run_probe(name: Option<String>) {
     let supervisor = Supervisor::new();
-    if let Err(error) = supervisor.spawn(&TurnSettings::default()) {
+    if let Err(error) = supervisor.spawn(&TurnSettings::default(), name) {
         eprintln!("{error}");
         std::process::exit(1);
     }
@@ -517,7 +524,7 @@ fn run_turn_probe() {
     let loaded = settings::load_settings().unwrap_or_default();
     let supervisor = Supervisor::new();
     if error.is_none() {
-        if let Err(spawn_error) = supervisor.spawn(&loaded) {
+        if let Err(spawn_error) = supervisor.spawn(&loaded, None) {
             error = Some(spawn_error);
         }
     }
@@ -586,10 +593,13 @@ async fn desktop_state(state: tauri::State<'_, AppState>) -> Result<DesktopState
 }
 
 #[tauri::command]
-async fn start_table(state: tauri::State<'_, AppState>) -> Result<(), String> {
+async fn start_table(
+    state: tauri::State<'_, AppState>,
+    name: Option<String>,
+) -> Result<(), String> {
     let settings = state.turn_settings.lock().unwrap().clone();
     let supervisor = Arc::clone(&state.supervisor);
-    tauri::async_runtime::spawn_blocking(move || supervisor.spawn(&settings))
+    tauri::async_runtime::spawn_blocking(move || supervisor.spawn(&settings, name))
         .await
         .map_err(|error| format!("Could not start host: {error}"))?
 }
@@ -597,6 +607,29 @@ async fn start_table(state: tauri::State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn stop_table(state: tauri::State<AppState>) {
     state.supervisor.stop();
+}
+
+fn table_name_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("table-name.txt"))
+}
+
+#[tauri::command]
+fn get_table_name(app: tauri::AppHandle) -> Result<String, String> {
+    match std::fs::read_to_string(table_name_path(&app)?) {
+        Ok(name) => Ok(name),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_table_name(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    std::fs::write(table_name_path(&app)?, name).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -723,6 +756,8 @@ fn run_app() {
             install_update,
             get_turn_settings,
             save_turn_settings,
+            get_table_name,
+            set_table_name,
             quit_app
         ])
         .on_window_event(|window, event| {
@@ -781,7 +816,11 @@ fn main() {
             return;
         }
         if args.iter().any(|arg| arg == "--probe") {
-            run_probe();
+            let probe_name = args
+                .windows(2)
+                .find(|pair| pair[0] == "--probe-name")
+                .map(|pair| pair[1].clone());
+            run_probe(probe_name);
             return;
         }
         if args.iter().any(|arg| arg == "--url" || arg == "-R") {

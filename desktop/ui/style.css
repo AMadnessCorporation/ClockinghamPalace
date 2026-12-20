@@ -56,6 +56,20 @@ header {
 	gap: 12px;
 }
 
+input[type="text"] {
+	min-height: 44px;
+	padding: 0 12px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: #0c0814;
+	color: var(--text);
+	font: inherit;
+}
+
+input:disabled {
+	opacity: 0.45;
+}
+
 .actions {
 	display: flex;
 	gap: 12px;
