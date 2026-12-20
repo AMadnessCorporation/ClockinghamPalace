@@ -9,5 +9,5 @@
 		"first": "No wake. They must spend a vote token to vote; if a dead player gives them one, tell them that player's alignment.",
 		"other": "No wake. Remember they must spend a vote token to vote."
 	},
-	"officialIdHash": "0d5afdf3c070bed1b01f73b8b9ee8b840ea7071feb38bce431b4d8dd6447dd78"
+	"idHash": "0d5afdf3c070bed1b01f73b8b9ee8b840ea7071feb38bce431b4d8dd6447dd78"
 }

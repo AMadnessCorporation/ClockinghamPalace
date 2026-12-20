@@ -14,5 +14,5 @@
 		"first": "No wake.",
 		"other": "Wake. Ask them to choose a player; mark that player with the Dead reminder. If they chose themself, a Minion becomes the Devil."
 	},
-	"officialIdHash": "9bd65b64aa13ed0aee217b1954e908f7279782863f8576c6751a89275148ff3f"
+	"idHash": "9bd65b64aa13ed0aee217b1954e908f7279782863f8576c6751a89275148ff3f"
 }

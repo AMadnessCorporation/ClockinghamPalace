@@ -9,5 +9,5 @@
 		"first": "No wake. Remember: with only three players alive and no execution, their team wins.",
 		"other": "No wake. If this player dies at night, you may choose another player to die instead."
 	},
-	"officialIdHash": "dd51a825d06aae5299fc74d5ff1dc90aaa44128faa72167cdf1618db84b7c543"
+	"idHash": "dd51a825d06aae5299fc74d5ff1dc90aaa44128faa72167cdf1618db84b7c543"
 }
