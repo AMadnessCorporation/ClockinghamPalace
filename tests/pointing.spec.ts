@@ -634,7 +634,7 @@ test.describe("M1e.1 pointing countdown", () => {
 					`pointing-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

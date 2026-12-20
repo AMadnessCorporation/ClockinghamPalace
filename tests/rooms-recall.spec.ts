@@ -1204,7 +1204,7 @@ test.describe("M1f.2 rooms and recall", () => {
 					`main-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(ines.capture.errors).toEqual([]);

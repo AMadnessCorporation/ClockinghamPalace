@@ -1226,7 +1226,7 @@ test.describe("M1f.1 private conversations", () => {
 					`conversation-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(ines.capture.errors).toEqual([]);
@@ -1282,7 +1282,7 @@ test.describe("M1f.1 private conversations", () => {
 					`main-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(ines.capture.errors).toEqual([]);
@@ -1340,7 +1340,7 @@ test.describe("M1f.1 private conversations", () => {
 					`phone-voice-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 						mask: [
 							ines.page.getByTestId("request-countdown"),
 							ines.page.getByTestId("request-progress"),

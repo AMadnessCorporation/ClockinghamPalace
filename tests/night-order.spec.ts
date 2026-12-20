@@ -873,7 +873,7 @@ test.describe("M1c.1 night order and waking", () => {
 					`storyteller-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);
