@@ -95,10 +95,14 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			),
 		);
 	}
+	if (app.current?.state.phase === "night") {
+		menu.append(
+			item("Wake", "menu-wake", false, () => {
+				act("seat.wake", { seatNumbers: [seatNumber] });
+			}),
+		);
+	}
 	menu.append(
-		item("Wake", "menu-wake", false, () => {
-			act("seat.wake", { seatNumbers: [seatNumber] });
-		}),
 		item("Change character", "menu-change-character", false, () => {
 			close();
 			app.editorState = { seat: seatNumber };
