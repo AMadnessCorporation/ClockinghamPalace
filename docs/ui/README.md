@@ -1,14 +1,10 @@
 # Interface screens
 
-Reference screens for the client. Each screen has a PNG in this folder (exported from the design canvas) and a note below.
+Design notes for the client, one per screen below. These notes and the other docs are the design reference.
 
-How to use them:
-
-- The PNG shows layout and feel. These notes and the other docs win wherever they disagree with a picture.
-- Build from the notes and the docs; do not try to reproduce the pictures pixel for pixel, and never copy markup from the design tool.
-- A chunk names the screens it needs. Read only those.
-- Screenshot baselines in tests come from the built app after the engineer approves them, never from these pictures.
-- The mockups show the night board background throughout. The board background is decided by this repo's day and night rules (see the background rules in `docs/seats-and-joining.md`), not by the pictures; do not compare the board background against them.
+- Build from the notes and the docs; never copy markup from the design tool.
+- Screenshot baselines in tests come from the built app after the engineer approves them.
+- The board background is decided by this repo's day and night rules (see the background rules in `docs/seats-and-joining.md`).
 
 ## Look
 
@@ -22,19 +18,13 @@ How to use them:
 
 ## Join screen
 
-Picture: `join.png`
-
 Join screen. A player opens the table link, types a display name and joins with or without a microphone, or watches as a spectator. Names are unique at the table; a taken name shows the inline error. The browser remembers name and seat for this link. Joining starts audio straight away when the mic is allowed.
 
 ## Claiming a seat
 
-Picture: `seats.png`
-
 Claiming a seat. Empty seats are clickable; a player can move until the storyteller locks seating (locking happens on Distribute). The left Voice panel already works here: town square, private conversations and rooms; the list of who is at the table is in the Users overlay (`U`). Spectators never appear on the board.
 
 ## Storyteller setup: bag and seats
-
-Picture: `setup.png`
 
 Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with one character token per seat (for example the Alcoholic; a player who believes they are the Peeping Tom is sent a `You are` Peeping Tom night card). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
 
@@ -42,15 +32,11 @@ The engineer removed the "Duplicates and characters off the script are allowed."
 
 ## Player view, day
 
-Picture: `main.png`
-
 Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Tapping another player's token opens the character picker to guess their character; the guessed character token on that seat is the only marker, visible only to this player. The board centre shows the phase and day or night number (for example `Day 2`), the nominations line when relevant, and the alive and vote counts; unseated players during setup see `Pick a seat`. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length up to almost a tile; other players see only the envelope, while storytellers and spectators read every whisper in their Whispers stream.
 
 The engineer removed the Voice panel's town-square status card (day and night versions) on purpose.
 
 ## Characters reference (right tab)
-
-Picture: `characters-reference.png`
 
 Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Townsfolk, Outsiders, Minions, Demon, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows the script's First night and Other nights order to every role: storytellers see each character's instruction under the role, true holders, in-play greying, completion marks and the current step; players see the same plain list without instructions, with only their own guessed names under the roles, never in-play, holder or current-step data. Instructions are present only for nights with an action, and a character with no action that night is left out of that night's list; players' list follows the same rule. A player guesses by tapping another player's token and choosing a character; the guessed name appears under that role (several guesses per role, visible only to that player) and on the guessed character token on that seat, visible only to that player. Tapping the token again changes or removes the guess.
 
@@ -58,13 +44,9 @@ The engineer removed the "Scroll for every type, then Drifters" hint on purpose.
 
 ## Users overlay (U)
 
-Picture: `users-overlay.png`
-
 Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button (spectators in a game who have not been granted access also see a "Request grimoire" button next to it), the host connection and its latency in ms, whether the table is locked, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
 
 ## Player in a private conversation
-
-Picture: `conversation.png`
 
 Player in a private conversation. Members hear only each other. Add a player sends a request; Backspace or Leave conversation returns to the square. A request to join shows with its countdown. Cameras keep their on/off state when moving between square, rooms and conversations.
 
@@ -72,13 +54,9 @@ The engineer removed the "you are here" label from the current conversation row 
 
 ## Player view, vote in progress
 
-Picture: `vote.png`
-
 Player view during a vote (updated). No centre panel: the clock shows who nominated whom. The short hand stays on the nominator (Ines); the long hand started at the nominee (Priya) and sweeps clockwise from her left, ending on her, so she votes last. Here it has reached you. A small card in the bottom-right corner gives the nominator, the nominee and the votes needed. Every token shows its player's state: a gold hand means raised; no mark means lowered. When the clock hand reaches a seat its choice locks: a raised hand becomes an orange badge with the running count at that moment (1 for the first yes, 2 for the second, and so on) and a lowered hand becomes a purple X. You raise or lower your hand with Space or by clicking your own token. A dead player with no white token on their shroud can still raise a hand in one vote; a white token appears once that vote is counted (at the end of the day in a secret vote).
 
 ## Storyteller vote panel before the count
-
-Picture: `vote-st.png`
 
 Storyteller vote panel before the count (new). The storyteller opens a nomination by clicking the nominator's seat, choosing Nominate, then clicking the nominee. Both appear in the panel and as clock hands. Until Countdown starts, either can be changed (Change, or drag a hand) and No nominator hides the short hand. Majority is editable. Secret vote appears only when the script has a character whose pack data sets the secret-vote flag: with it on, players see the hand sweep but no hands and no count; storytellers still see both. Countdown locks the hands; Restart clears raised hands; Close cancels. Mark (after the count) sets the execution mark.
 
@@ -87,99 +65,67 @@ The engineer removed the hint under No nominator on purpose.
 
 ## Pointing countdown
 
-Picture: `pointing.png`
-
 Pointing (updated). Started from the seat menu of a player whose character has the pointing flag ("<Character>: Choose player"), or from the toolbar. Seats that may point show an X until they point, then a hand turned toward their target. Everyone sees the same Current selection line: the seat or seats with the most fingers. The storyteller's panel adds Countdown and Close. Countdown shows 3, 2, 1, then FREEZE; then the panel reads Chosen player(s). The storyteller resolves the result by hand.
 
 The engineer removed the sentence "Everyone sees this line." from the pointing hint on purpose.
 
 ## Storyteller view, mid vote
 
-Picture: `vote-mid.png`
-
 Storyteller view, mid vote (updated). Same board as the player view: the short hand on the nominator (Ines), the long hand has swept from Priya's left to Bram. Counted seats show an orange badge with the running count when the hand reached them (Wes 1, Ines 2, Teo 3, Bram 4) or a purple X; seats not reached yet show a gold hand if raised, nothing if lowered, and can still change. The only card is the nominator, nominee and votes needed, in the bottom-right corner; the storyteller's Pause, Restart, Mark and Close sit under it. Mark unlocks when the hand reaches the nominee.
 
 ## Storyteller view, night, seat menu open
-
-Picture: `storyteller.png`
 
 Storyteller view at night with a seat menu open (updated). The seat menu: Wake (at night only; opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Resurrect, Unseat, Kick, Empty seat). Kill shows for a living player and Resurrect in the same place for a shrouded player. Outside a game only Kick, Empty seat and Unseat are shown. Nominate appears by day only. Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal (during a game only). On phones the storyteller toolbar is one row: Dawn (by night) or Night (by day) stays visible and every other action lives in the More menu.
 
 ## Storyteller night card for a woken player
 
-Picture: `night-card-st.png`
-
 Storyteller night card (new). One card per woken player for the night, shared by all storytellers. Header: Wake + recipients (+ adds another player to the same card). Gold line: the script's night reminder text with keywords highlighted. If a reminder says the player is drunk or poisoned, a red warning line appears here. Sent and Received rows keep the card's history. New message holds chips in order, with a trash button. Icon row: Got it, Yes, No, Good, Evil, Clockwise, Anticlockwise, 0 to 5, Player, Character, Custom. Card row: the default headings (Use your ability?, Make a choice, Not in play, This is the Demon, These are your Minions, You are, This player is, This character selected you); "not in play" and "this is the Demon" fill themselves from the bluffs and the grimoire, and `You are` opens a character picker to choose which character's card to send. Distribution uses the character on the latest `You are` card sent to the player, or the seat's real token; grimoire copies use real tokens. A character with the grimoire signal flag adds a "<Character>: Show Grimoire" button next to Player/Character/Custom. Token overlays: purple = sent and waiting, gold thumb = replied. Closing keeps the card; clicking the seat reopens it.
 
 ## Player woken at night
-
-Picture: `night-wake.png`
 
 Player woken at night (updated). The card shows who woke you, the Received row (here Make a choice, 2 players) and your Response, built with the same icons (Got it, Yes, No, Player, Character, Custom). With Player on, you click seats on the board; picks appear as chips with a trash button. Send closes the card; there is no separate sleep step. N reopens tonight's card. At night a storyteller chat moves you out of the square until you leave it.
 
 ## Storyteller text box, Kit thread
 
-Picture: `inbox.png`
-
 Storyteller text box, one player's thread. Storyteller threads are persistent for the whole game and private to that player and the storytellers.
 
 ## Storyteller text box, whisper stream
-
-Picture: `whispers.png`
 
 Storyteller whisper stream. Storytellers can read every neighbour whisper in one stream. Storytellers' screens keep every message permanently; on players' and spectators' screens every message turns grey after 30 seconds and is gone after 1 minute.
 
 ## Storyteller editing a grimoire copy
 
-Picture: `grimoire-copy-st.png`
-
 Storyteller editing a grimoire copy (new). Opened with "<Character>: Show Grimoire" on the night card of a player whose character has the grimoire flag (the Spook here). The copy shows every seat's character and reminders in seat order, without player names, and the bluffs in the centre (left out in small games). Edits only change the copy: click a token to pick another character, or Cancel in the picker to leave it blank. Save adds a "The Grimoire" chip to the card's message; Send sends it. The copy is a snapshot taken at Save.
 
 ## Player viewing a grimoire copy
-
-Picture: `grimoire-copy-player.png`
 
 Player viewing a grimoire copy (new). The card's Received row holds a "The Grimoire" chip; clicking it opens the same layout read-only with Close. The player can open and close it as often as they like while the card is there, e.g. to copy tokens to their own board. They answer Got it as with any card.
 
 ## Grimoire reveal, halted
 
-Picture: `reveal.png`
-
 Grimoire reveal, halted. G starts a short cancellable countdown, then seats reveal one at a time clockwise from the top seat at about one per second. During the reveal every token is face down for everyone, storytellers included, with reminders hidden. Clicking a seat turns its token over for everyone; clicked seats stay revealed and are skipped. The storyteller can halt, reveal seats by hand, resume or reveal all. The sidebar shortcuts are the same as on the night view.
 
 ## Victory reveal
-
-Picture: `victory.png`
 
 Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can only be started once a grimoire reveal has started (from its countdown onwards) or after it has finished.
 
 ## Settings, storyteller scripts tab
 
-Picture: `settings.png`
-
 Settings, Scripts and packs tab (storytellers only, V1.1). Use custom pack loads a script or pack for this table only. An imported official script with ids only resolves through the seed pack's names until a data pack is installed. Failed image links fall back to drawn tokens. The other tabs (Profile, Audio, Key bindings, Display, Table, Game) still need mockups.
 
 ## Phone, day
-
-Picture: `phone.png`
 
 Phone, day. Same table component as desktop; side panels become bottom tabs. Tap a token to open its reminders; long-press a seat for its menu. The table ring is a circle sized to the board's width and centred in the board area; only when tiles would overlap may it grow taller, up to 1.25 times its width. The spare height stays free above and below the table for bottom sheets such as the vote panel and the night card; the vote clock, centre text and reminder slots follow the same centre.
 
 ## Phone, voice panel open
 
-Picture: `phone-voice.png`
-
 Phone, Voice tab: requests with countdowns, conversations and rooms.
 
 ## Phone, whisper open
 
-Picture: `phone-text.png`
-
 Phone, whisper open. Messages gray after 30 seconds and vanish after 1 minute on players' and spectators' screens; everyone sees the envelope fly, sized by length.
 
 ## Phone, vote
-
-Picture: `phone-vote.png`
 
 Phone, vote (updated). Hand up and Hand down; your choice locks when the clock hand reaches you.
 
@@ -187,12 +133,8 @@ The engineer removed the instruction card above the vote controls on purpose.
 
 ## Phone, woken at night
 
-Picture: `phone-night.png`
-
 Phone, woken at night (updated). Bottom sheet version of the night card: Received row, Response chips, icon grid, Send.
 
 ## Phone, settings
-
-Picture: `phone-settings.png`
 
 Phone, settings: avatar (V1.1, kept for this table), name, hear the square quietly while in a room (on by default at low volume), reduce motion.
