@@ -47,7 +47,6 @@ export function revealTokenForSeatData(
 
 export function appendStorytellerTokens(
 	tile: HTMLElement,
-	seatNumber: number,
 	seatData: ProjectedSeat | undefined,
 	reveal?: { active: boolean; revealed: boolean },
 ): void {
@@ -221,7 +220,6 @@ export function renderSeatElements(
 			if (me.role === "storyteller") {
 				appendStorytellerTokens(
 					tile,
-					seatNumber,
 					seatData,
 					revealInProgress
 						? { active: true, revealed }
@@ -370,7 +368,10 @@ export function renderSeatElements(
 					);
 				}
 			}
-			if (seatData?.awake === true) {
+			if (
+				seatData?.awake === true ||
+				(state.phase === "night" && seatData?.cardWaiting === true)
+			) {
 				const eye = el("span", "awake-eye", "👁");
 				if (me.role !== "storyteller") {
 					eye.dataset.testid = "awake-eye";
@@ -456,7 +457,6 @@ export function renderSeatElements(
 				);
 				appendStorytellerTokens(
 					tile,
-					seatNumber,
 					seatData,
 					revealInProgress
 						? { active: true, revealed }
