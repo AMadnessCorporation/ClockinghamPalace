@@ -1075,4 +1075,76 @@ test.describe("tiles and seat menu", () => {
 			await host.stop();
 		}
 	});
+
+	test("whisper envelopes have a larger minimum size and grow with the message up to almost a tile", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [
+				["Teo", 2],
+				["Juno", 3],
+			]);
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const errors = [...attachErrors(st.page), ...attachErrors(ines.page)];
+
+			const measureEnvelope = async (text: string) => {
+				await ines.page.evaluate(() => {
+					if (document.activeElement instanceof HTMLElement) {
+						document.activeElement.blur();
+					}
+				});
+				await ines.page.keyboard.press("Enter");
+				const envelope = seatLocator(ines.page, 2).getByTestId(
+					"whisper-envelope",
+				);
+				await expect(envelope).toBeVisible();
+				await envelope.click();
+				const input = ines.page.getByTestId("text-input");
+				await expect(input).toBeVisible();
+				await input.fill(text);
+				await ines.page.getByTestId("text-send").click();
+				await st.page.waitForSelector('[data-testid="flying-envelope"]');
+				const sizes = await st.page
+					.locator('[data-testid="flying-envelope"]')
+					.evaluateAll((elements) =>
+						elements.map((element) =>
+							Number.parseFloat(window.getComputedStyle(element).fontSize),
+						),
+					);
+				const tileWidth = await seatLocator(st.page, 2)
+					.getByTestId("seat-tile")
+					.evaluate((element) => element.getBoundingClientRect().width);
+				await st.page.waitForFunction(
+					() =>
+						document.querySelectorAll('[data-testid="flying-envelope"]')
+							.length === 0,
+					undefined,
+					{ timeout: 8_000 },
+				);
+				return {
+					largest: Math.max(...sizes),
+					tileWidth,
+				};
+			};
+
+			const short = await measureEnvelope("hi");
+			expect(short.largest).toBeGreaterThanOrEqual(24);
+			const long = await measureEnvelope("a longer whisper ".repeat(10).trim());
+			expect(long.largest).toBeGreaterThan(short.largest);
+			expect(long.largest).toBeGreaterThanOrEqual(long.tileWidth * 0.65);
+			expect(long.largest).toBeLessThanOrEqual(long.tileWidth * 1.15);
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await host.stop();
+		}
+	});
 });
