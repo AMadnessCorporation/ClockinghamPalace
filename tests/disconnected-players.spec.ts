@@ -1186,9 +1186,10 @@ test.describe("M1j.1 disconnected players", () => {
 				shrouded: true,
 			});
 			expect(
-				(soraSession.table.seats?.find((seat) => seat.seatNumber === 1)
-					?.reminders ?? []).some((reminder) => reminder.text === "Checked"),
-			).toBe(true);
+				JSON.stringify(
+					soraSession.table.seats?.find((seat) => seat.seatNumber === 1),
+				),
+			).not.toMatch(/Checked|reminder/i);
 			expect(
 				soraSession.table.nightCards?.some((card) =>
 					JSON.stringify(card.message).includes("Night secret for seat one"),
