@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
 	createSigningKey,
-	createTable,
 	issueToken,
 	type TokenRole,
 	verifyToken,
-} from "../packages/host/src/index.js";
+} from "../packages/host/src/auth.js";
+import { createTable } from "../packages/host/src/index.js";
 
 describe("M0.3 token issue and verify", () => {
 	it("issues and verifies tokens bound to (tableId, seatId, role) for each role", () => {
