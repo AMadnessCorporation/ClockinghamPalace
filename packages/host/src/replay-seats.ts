@@ -199,7 +199,9 @@ export function applySeatEvent(
 			draft.bluffs[slot] =
 				character === null
 					? null
-					: isCharacterToken(character)
+					: isCharacterToken(character) &&
+						  (character.type === "townsfolk" ||
+								character.type === "outsider")
 						? {
 								id: character.id,
 								name: character.name,

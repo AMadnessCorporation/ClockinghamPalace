@@ -95,7 +95,10 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 				let character: CharacterToken | null;
 				if (normalized === null) {
 					character = null;
-				} else if (isCharacterToken(normalized)) {
+				} else if (
+					isCharacterToken(normalized) &&
+					(normalized.type === "townsfolk" || normalized.type === "outsider")
+				) {
 					character = {
 						id: normalized.id,
 						name: normalized.name,

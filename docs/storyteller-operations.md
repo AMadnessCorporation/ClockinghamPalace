@@ -7,7 +7,7 @@ Storytellers run the game through manual table operations. The software never ad
 - Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters).
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
 - Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived token in the bag and setting the true token at assignment.
-- Storytellers pick three Demon bluffs here or later from any characters.
+- Storytellers pick three Demon bluffs here or later from Townsfolk and Outsiders only. A table that already holds a bluff of another type has that bluff cleared.
 - Drifters pick from the Drifter list; the storyteller sets their alignment privately.
 
 ## Assigning characters

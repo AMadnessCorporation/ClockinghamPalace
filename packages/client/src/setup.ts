@@ -346,6 +346,10 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const bluffSection = el("section", "setup-bluffs");
 	bluffSection.append(el("h3", undefined, "Demon bluffs"));
 	const bluffRow = el("div", "setup-bluff-row");
+	const bluffCharacters = allowed.filter(
+		(character) =>
+			character.type === "townsfolk" || character.type === "outsider",
+	);
 	for (let slot = 0; slot < 3; slot += 1) {
 		const select = document.createElement("select");
 		select.dataset.testid = "bluff-select";
@@ -355,23 +359,17 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		empty.value = "";
 		empty.textContent = "None";
 		select.append(empty);
-		for (const character of allowed) {
+		for (const character of bluffCharacters) {
 			const option = document.createElement("option");
 			option.value = character.id;
 			option.textContent = character.name;
 			select.append(option);
 		}
 		const current = setup.bluffs[slot] ?? null;
-		if (current && !allowed.some((c) => c.id === current.id)) {
-			const option = document.createElement("option");
-			option.value = current.id;
-			option.textContent = current.name;
-			select.append(option);
-		}
 		select.value = current?.id ?? "";
 		select.addEventListener("change", () => {
 			const id = select.value;
-			const character = allowed.find((candidate) => candidate.id === id);
+			const character = bluffCharacters.find((candidate) => candidate.id === id);
 			sendCommand("bluff.set", {
 				slot,
 				character: character ? toCharacterToken(character) : null,
