@@ -3,17 +3,9 @@ import {
 	boardPhaseForState,
 } from "./board-theme.js";
 import {
-	type CommsAudioFrame,
-	type CommsDiagnostics,
-	type CommsSignal,
-	createComms,
-} from "./comms/index.js";
-import {
 	closeSocket,
-	handlePeerTunnelUpdate,
 	requestLatencyPing,
 	stopComms,
-	subscribe,
 } from "./connection.js";
 import {
 	el,
@@ -24,7 +16,8 @@ import {
 	positionPopupMenu,
 	pushToTalkEnabled,
 } from "./dom.js";
-import { debugMode, scenarioMode } from "./env.js";
+import { debugMode } from "./env.js";
+import { renderJoinScreen, startJoined } from "./join.js";
 import {
 	bindingForEvent,
 	isTypingTarget,
@@ -41,7 +34,7 @@ import {
 	stripHostToken,
 	writeStored,
 } from "./session-storage.js";
-import { loadPack } from "./setup.js";
+import { characterGroups, initials, seatedCount, seatPlayerName, slugify } from "./shared.js";
 import { app, clearTable, closeOpenPopup, table } from "./state.js";
 import type {
 	CardChip,
@@ -60,7 +53,6 @@ import type {
 	RevealView,
 	SeatNotice,
 	Session,
-	StoredSession,
 	TimerView,
 	TokenRole,
 	VictoryView,
@@ -152,32 +144,6 @@ function startDiagnosticsView(): void {
 	window.setInterval(() => void refresh(), 1000);
 }
 
-function initials(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	if (words.length === 0) return "?";
-	if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-	return (words[0][0] + words[1][0]).toUpperCase();
-}
-
-function seatedCount(state: PublicTableState): number {
-	return state.participants.filter(
-		(p) => p.role === "player" && p.seatNumber !== null,
-	).length;
-}
-
-function seatPlayerName(
-	state: PublicTableState,
-	seatNumber: number | null,
-): string {
-	if (seatNumber === null) return "No nominator";
-	const occupant = state.participants.find(
-		(participant) =>
-			participant.role === "player" &&
-			participant.seatNumber === seatNumber,
-	);
-	return occupant?.name ?? `Seat ${seatNumber}`;
-}
-
 function pointingFrozen(pointing: PointingView): boolean {
 	const countdown = pointing.countdown;
 	if (!countdown) return false;
@@ -217,12 +183,6 @@ function handleNominationSeatPick(seatNumber: number): boolean {
 	return true;
 }
 
-function seatSummary(state: PublicTableState): string {
-	const seated = seatedCount(state);
-	if (seated === 0) return `Empty table — ${state.seatCount} seats open`;
-	return `${seated} seated · ${state.seatCount - seated} seats open`;
-}
-
 function ensureReferenceLoaded(): void {
 	if (!app.current || app.referenceLoaded || app.referenceLoading) return;
 	app.referenceLoading = true;
@@ -258,306 +218,6 @@ function ensureReferenceLoaded(): void {
 			app.referenceLoading = false;
 		}
 	})();
-}
-
-function startJoined(
-	state: PublicTableState,
-	token: string,
-	name: string,
-	role: TokenRole,
-	mic: boolean,
-): void {
-	stopComms();
-	app.current = { state, token, name, role };
-	app.packCharacters = [];
-	app.setupStep = null;
-	app.editorState = null;
-	app.reminderPickerSeat = null;
-	app.expandedReminderSeat = null;
-	app.reminderPopupSeat = null;
-	app.selectedReminderId = null;
-	app.seatMenuSeat = null;
-	app.ghostVotesSeat = null;
-	app.nominationsOpen = false;
-	app.storytellerMenuName = null;
-	app.alignmentPickerSeat = null;
-	app.unseatConfirmSeat = null;
-	app.undoAction = null;
-	app.nightCardDialog = null;
-	app.grimoireCopyEditor = null;
-	app.playerGrimoireCopy = null;
-	app.pendingNightCardSendId = null;
-	app.pendingPlayerNightReplyId = null;
-	app.playerNightResponse = [];
-	app.playerNightPickMode = false;
-	app.playerNightCharacterPickerOpen = false;
-	app.playerNightCustomOpen = false;
-	app.playerNightKnownCardIds = new Set(
-		(state.nightCards ?? []).map((card) => card.id),
-	);
-	app.playerNightOpenRequested = new Set();
-	app.pendingPlayerNightOpen = new Map();
-	app.playerNightPanelOpen =
-		role === "player" &&
-		(state.nightCards ?? []).some(
-			(card) => card.nightNumber === (state.nightNumber ?? 0),
-		);
-	app.shortcutsOpen = false;
-	app.leaveConfirm = false;
-	app.chatIconsOpen = false;
-	app.victoryPanelOpen = false;
-	app.newGameDialogOpen = false;
-	app.activeTextTab = null;
-	app.textTabChosen = false;
-	app.textDraft = "";
-	app.focusTextInput = false;
-	app.textUnread = {};
-	app.seenTextMessageIds = new Set(
-		(state.text?.messages ?? []).map((message) => message.id),
-	);
-	app.conversationAddMenuOpen = false;
-	app.recallActive = false;
-	if (app.recallTimer !== null) {
-		window.clearTimeout(app.recallTimer);
-		app.recallTimer = null;
-	}
-	app.sidebarHidden = false;
-	app.sheetOpen = false;
-	app.voiceTab = "voice";
-	app.rightPanelOpen = false;
-	app.rightPanelTab = "night-order";
-	app.nightOrderTab = null;
-	app.usersOpen = false;
-	app.toolbarMoreOpen = false;
-	app.referenceCharacters = [];
-	app.referenceLoaded = false;
-	app.referenceLoading = false;
-	app.playerNightGuesses = {};
-	app.guessPickerSeat = null;
-	app.latencyMs = null;
-	app.pingSentAt = null;
-	app.copyFeedback = false;
-	if (app.copyTimer !== null) window.clearTimeout(app.copyTimer);
-	app.copyTimer = null;
-	app.notice = null;
-	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
-	app.noticeTimer = null;
-	app.mutating = false;
-	app.socketReady = false;
-	app.pendingCommandId = null;
-	app.commandQueue = [];
-	if (!scenarioMode) {
-		const transport = createComms({
-			mic,
-			sendSignal: (to: string, signal: CommsSignal) => {
-				if (app.socket?.readyState === WebSocket.OPEN) {
-					app.socket.send(JSON.stringify({ type: "comms_signal", to, signal }));
-				}
-			},
-			sendAudio: (to: string, frame: CommsAudioFrame) => {
-				if (
-					app.socket?.readyState === WebSocket.OPEN &&
-					app.socket.bufferedAmount <= 65536
-				) {
-					app.socket.send(JSON.stringify({ type: "comms_audio", to, ...frame }));
-				}
-			},
-			onUpdate: () => {
-				if (app.current && app.comms) renderJoinedView();
-			},
-			onTunnelUpdate: (tunnels) => handlePeerTunnelUpdate(tunnels),
-		});
-		if (pushToTalkEnabled()) transport.setMuted(true);
-		app.comms = transport;
-		const holder = window as unknown as {
-			__clockinghamComms?: {
-				getDiagnostics: () => Promise<CommsDiagnostics>;
-			};
-		};
-		holder.__clockinghamComms = {
-			getDiagnostics: () => transport.getDiagnostics(),
-		};
-	}
-	renderJoinedView();
-	subscribe(state.tableId, token);
-	if (role === "storyteller") void loadPack(state.tableId, token);
-}
-
-function renderJoinScreen(
-	state: PublicTableState,
-	remembered: StoredSession | null,
-	hostToken: string | null,
-): void {
-	clearTable();
-	const panel = document.createElement("div");
-	panel.className = "panel join-screen";
-	panel.dataset.testid = "join-screen";
-
-	const heading = document.createElement("h1");
-	heading.textContent = state.name;
-
-	const subtitle = document.createElement("p");
-	subtitle.className = "subtitle";
-	const parts: string[] = [];
-	if (state.storytellerName) parts.push(`Storyteller: ${state.storytellerName}`);
-	parts.push(state.scriptName);
-	parts.push(seatSummary(state));
-	subtitle.textContent = parts.join(" · ");
-
-	const form = document.createElement("form");
-	form.className = "form";
-	form.noValidate = true;
-
-	const nameLabel = document.createElement("label");
-	nameLabel.htmlFor = "display-name";
-	nameLabel.textContent = "Display name";
-	const nameInput = document.createElement("input");
-	nameInput.id = "display-name";
-	nameInput.name = "name";
-	nameInput.required = true;
-	nameInput.value = remembered?.name ?? "";
-
-	const pronounsLabel = document.createElement("label");
-	pronounsLabel.htmlFor = "pronouns";
-	pronounsLabel.textContent = "Pronouns (optional)";
-	const pronounsInput = document.createElement("input");
-	pronounsInput.id = "pronouns";
-	pronounsInput.name = "pronouns";
-	pronounsInput.value = remembered?.pronouns ?? "";
-
-	let errorElement: HTMLElement | null = null;
-	function showError(message: string): void {
-		if (!errorElement) {
-			errorElement = document.createElement("p");
-			errorElement.className = "error";
-			errorElement.setAttribute("role", "alert");
-			form.append(errorElement);
-		}
-		errorElement.textContent = message;
-	}
-
-	let joining = false;
-	const joinButtons: HTMLButtonElement[] = [];
-	function setBusy(busy: boolean): void {
-		for (const button of joinButtons) button.disabled = busy;
-	}
-
-	async function join(role: TokenRole, mic: boolean): Promise<void> {
-		if (joining) return;
-		joining = true;
-		setBusy(true);
-		if (errorElement) {
-			errorElement.remove();
-			errorElement = null;
-		}
-		const name = nameInput.value;
-		const pronouns = pronounsInput.value;
-		try {
-			const res = await fetch(
-				`/api/tables/${encodeURIComponent(state.tableId)}/join`,
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						name,
-						pronouns,
-						role,
-						hostToken: role === "storyteller" ? hostToken : undefined,
-					}),
-				},
-			);
-			const body = (await res.json()) as {
-				token?: string;
-				participant?: PublicParticipant;
-				table?: PublicTableState;
-				message?: string;
-			};
-			if (!res.ok || !body.token || !body.participant || !body.table) {
-				showError(body.message ?? "Could not join this table.");
-				return;
-			}
-			writeStored(body.table.tableId, {
-				tableId: body.table.tableId,
-				token: body.token,
-				name: body.participant.name,
-				pronouns: body.participant.pronouns ?? "",
-				mic,
-			});
-			stripHostToken();
-			startJoined(
-				body.table,
-				body.token,
-				body.participant.name,
-				body.participant.role,
-				mic,
-			);
-		} catch {
-			showError("Could not reach the host. Check the link and try again.");
-		} finally {
-			joining = false;
-			setBusy(false);
-		}
-	}
-
-	const primary = document.createElement("button");
-	primary.type = "submit";
-	primary.className = "primary";
-	primary.textContent = "Join";
-	joinButtons.push(primary);
-	form.addEventListener("submit", (event) => {
-		event.preventDefault();
-		void join("player", true);
-	});
-
-	const micNote = document.createElement("p");
-	micNote.className = "note";
-	micNote.textContent = "Turns on your microphone and starts audio";
-
-	const noMic = document.createElement("button");
-	noMic.type = "button";
-	noMic.className = "secondary";
-	noMic.textContent = "Join without microphone";
-	noMic.addEventListener("click", () => void join("player", false));
-	joinButtons.push(noMic);
-
-	const spectator = document.createElement("button");
-	spectator.type = "button";
-	spectator.className = "secondary outline";
-	spectator.textContent = "Watch as spectator";
-	spectator.addEventListener("click", () => void join("spectator", false));
-	joinButtons.push(spectator);
-
-	const secondaryRow = document.createElement("div");
-	secondaryRow.className = "secondary-row";
-	secondaryRow.append(noMic, spectator);
-
-	form.append(
-		nameLabel,
-		nameInput,
-		pronounsLabel,
-		pronounsInput,
-		primary,
-		micNote,
-		secondaryRow,
-	);
-
-	if (hostToken) {
-		const storyteller = document.createElement("button");
-		storyteller.type = "button";
-		storyteller.className = "secondary";
-		storyteller.textContent = "Join as Storyteller";
-		storyteller.addEventListener("click", () => void join("storyteller", true));
-		joinButtons.push(storyteller);
-		form.append(storyteller);
-	}
-
-	const footer = document.createElement("p");
-	footer.className = "note";
-	footer.textContent =
-		"After joining you pick a seat. This browser remembers your name and seat for this link.";
-
-	panel.append(heading, subtitle, form, footer);
-	table.append(panel);
 }
 
 function nextClientMessageId(): string {
@@ -651,15 +311,6 @@ function assignTokenToSeat(
 			...notifyPayload,
 		});
 	}
-}
-
-function slugify(name: string): string {
-	return (
-		name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, "-")
-			.replace(/^-+|-+$/g, "") || "off-pack"
-	);
 }
 
 function sendRoom(room: string): void {
@@ -2271,14 +1922,6 @@ function renderUndoConfirm(action: {
 	overlay.append(dialog);
 	return overlay;
 }
-
-const characterGroups: ReadonlyArray<[string, string]> = [
-	["innocent", "Innocents"],
-	["stranger", "Strangers"],
-	["henchman", "Henchmen"],
-	["boss-monster", "Boss Monsters"],
-	["drifter", "Drifters"],
-];
 
 function characterPicker<T extends { id: string; name: string; type: string }>(
 	characters: ReadonlyArray<T>,
