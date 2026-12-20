@@ -43,11 +43,6 @@ export function renderTopbar(
 
 	const right = el("div", "topbar-right");
 	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
-	if (state.joinUrl && !phoneStoryteller) {
-		const joinLinkDisplay = el("span", "join-link", joinLink);
-		joinLinkDisplay.dataset.testid = "join-link";
-		right.append(joinLinkDisplay);
-	}
 	if (!phoneStoryteller) {
 		const seated = seatedCount(state);
 		right.append(
