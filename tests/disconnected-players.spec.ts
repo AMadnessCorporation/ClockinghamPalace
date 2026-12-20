@@ -322,6 +322,13 @@ async function expectSocketRejected(
 	});
 }
 
+async function acknowledgeCharacter(page: Page): Promise<void> {
+	const reveal = page.getByTestId("character-reveal");
+	await expect(reveal).toBeVisible({ timeout: 5000 });
+	await page.getByTestId("acknowledge-character").click();
+	await expect(reveal).toHaveCount(0);
+}
+
 async function readTokenFromPage(
 	page: Page,
 	tableId: string,
@@ -741,6 +748,7 @@ test.describe("M1j.1 disconnected players", () => {
 				publish: true,
 			});
 			await stSocket.command("distribute");
+			await acknowledgeCharacter(ines.page);
 			await stSocket.command("phase.set", { phase: "night" });
 			await stSocket.command("seat.wake", { seatNumbers: [1] });
 			await stSocket.command("night-card.send", {
@@ -1043,6 +1051,8 @@ test.describe("M1j.1 disconnected players", () => {
 				publish: true,
 			});
 			await stSocket.command("distribute");
+			await acknowledgeCharacter(ines.page);
+			await acknowledgeCharacter(teo.page);
 			await stSocket.command("phase.set", { phase: "night" });
 			await stSocket.command("seat.wake", { seatNumbers: [1] });
 			await stSocket.command("night-card.send", {
@@ -1099,6 +1109,7 @@ test.describe("M1j.1 disconnected players", () => {
 			await expect(seat2Teo).toHaveAttribute("data-occupied", "true");
 			await expect(seat2Teo).toContainText("Teo");
 			await expect(seat2Teo.getByTestId("token-own")).toHaveText("Cook");
+			await acknowledgeCharacter(teo.page);
 
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 			await expect(
@@ -1244,6 +1255,7 @@ test.describe("M1j.1 disconnected players", () => {
 				shownCharacter: { id: "altruist", name: "Altruist", type: "innocent" },
 			});
 			await stSocket.command("distribute");
+			await acknowledgeCharacter(ines.page);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
 			).toHaveText("Altruist");
