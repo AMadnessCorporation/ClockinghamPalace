@@ -165,13 +165,18 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			remove.disabled = state.seatCount <= 5;
 			remove.setAttribute("aria-label", `Remove seat ${seatNumber}`);
 			remove.addEventListener("click", () =>
-				sendCommand("seat.remove", { seatNumber }),
+				sendCommand("seat.remove", {}),
 			);
 			row.append(up, down, remove);
 			list.append(row);
 		}
 		editor.append(list);
 		screen.append(editor);
+		if (app.notice) {
+			const toast = el("div", "notice", app.notice);
+			toast.setAttribute("role", "alert");
+			screen.append(toast);
+		}
 		return screen;
 	}
 
