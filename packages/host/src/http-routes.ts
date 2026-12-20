@@ -378,9 +378,7 @@ export async function handler(
 							type,
 							ability,
 							...(night ? { night } : {}),
-							...(session.role === "storyteller" && instructions
-								? { instructions }
-								: {}),
+							...(instructions ? { instructions } : {}),
 						}),
 					),
 				});

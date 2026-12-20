@@ -225,11 +225,7 @@ export function renderNightOrder(
 		roleName.id = `night-order-role-${encodeURIComponent(character.id)}`;
 		step.append(roleName);
 		const instruction = character.instructions?.[selected];
-		if (
-			me.role === "storyteller" &&
-			typeof instruction === "string" &&
-			instruction.length > 0
-		) {
+		if (typeof instruction === "string" && instruction.length > 0) {
 			const note = el("p", "night-order-instruction", instruction);
 			note.id = `night-order-instruction-${encodeURIComponent(character.id)}`;
 			note.dataset.testid = "night-order-instruction";
