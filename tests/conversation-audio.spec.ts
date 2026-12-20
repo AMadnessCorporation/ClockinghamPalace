@@ -985,6 +985,8 @@ test.describe("M1f.5 conversation audio", () => {
 					await expect(
 						pageTeo.getByTestId("conversation-overlay"),
 					).toBeVisible();
+					await pageInes.waitForTimeout(300);
+					await resetHeardAll(pages);
 					// Teo stays in the conversation alone until they leave, so
 					// Ines hears only the square and Teo hears nobody.
 					await expectHears(pageInes, [junoTone]);
