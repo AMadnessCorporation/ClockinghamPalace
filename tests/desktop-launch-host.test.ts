@@ -97,6 +97,47 @@ describe.skipIf(!posixOnly)("launch window information from the host", () => {
 		}
 	}, 60_000);
 
+	it("starts and reports the backup tunnel when localhost.run prints a multi-label address", async () => {
+		const backupUrl = "https://bb297afce5dbfe.app.lhr.life";
+		const host = await startHostProcess(
+			[
+				"--port",
+				"0",
+				"--name",
+				"Launch Table",
+				"--tunnel",
+				"--tunnel-bin",
+				fakeTunnel,
+				"--localhost-run-bin",
+				fakeTunnel,
+			],
+			{ env: { FAKE_TUNNEL_SSH_URL: backupUrl } },
+		);
+		try {
+			await host.waitFor(/Backup tunnel: /, 45_000);
+			const text = host.output();
+			const base = baseUrlFrom(text);
+			const primary = text.match(/Tunnel: (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
+			const backup = text.match(/Backup tunnel: (\S+)/)?.[1];
+			const tableId = text.match(/Join link: \S+\/t\/([^\s]+)/)?.[1];
+			const hostToken = text.match(/Host link: \S+hostToken=([^\s]+)/)?.[1];
+			expect(primary).toBeTruthy();
+			expect(backup).toBe(backupUrl);
+			expect(tableId).toBeTruthy();
+			expect(hostToken).toBeTruthy();
+
+			const launch = await (await fetch(`${base}/api/launch`)).json();
+			expect(launch).toEqual({
+				tableName: "Launch Table",
+				joinUrl: `${primary}/t/${tableId}`,
+				storytellerUrl: `${primary}/t/${tableId}?hostToken=${hostToken}`,
+				tunnel: { primary, backup: backupUrl },
+			});
+		} finally {
+			await host.stop();
+		}
+	}, 60_000);
+
 	it("reports the backup tunnel as missing when it cannot start", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "cp-launch-host-"));
 		tempDirs.push(dir);

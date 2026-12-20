@@ -111,7 +111,8 @@ if (process.env.FAKE_TUNNEL_HANG === "1") {
 			writeFileSync(join(pidDir, `${port}.pid`), String(process.pid));
 		}
 		if (sshMode) {
-			process.stderr.write(`Tunnel URL: ${tunnelUrl}\n`);
+			const override = process.env.FAKE_TUNNEL_SSH_URL;
+			process.stderr.write(`Tunnel URL: ${override ?? tunnelUrl}\n`);
 		} else {
 			// Emit realistic cloudflared preamble with doc URLs before the tunnel URL.
 			process.stderr.write(
