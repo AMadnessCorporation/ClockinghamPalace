@@ -505,12 +505,13 @@ test.describe("M1a.4 reminders", () => {
 					await countBadge(page, 1).click();
 					await expect(popup).toBeVisible();
 				} else {
-					await expect(
-						seat1.locator('[data-testid="reminder-chip"]:visible'),
-					).toHaveCount(0);
-					await seat1.hover();
+					// Desktop reminders are always visible; no hover is needed.
+					await page.mouse.move(1, 1);
 					const chips = seat1.getByTestId("reminder-chip");
 					await expect(chips).toHaveCount(3);
+					await expect(
+						seat1.locator('[data-testid="reminder-chip"]:visible'),
+					).toHaveCount(3);
 					for (const text of [
 						"Red Herring",
 						"Is The Alcoholic",
