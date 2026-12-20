@@ -5,19 +5,44 @@ import {
 import {
 	type CommsAudioFrame,
 	type CommsDiagnostics,
-	type CommsIceServer,
 	type CommsSignal,
-	type CommsTunnelAddresses,
 	createComms,
-	parseTunnelAddresses,
 } from "./comms/index.js";
+import {
+	closeSocket,
+	handlePeerTunnelUpdate,
+	requestLatencyPing,
+	stopComms,
+	subscribe,
+} from "./connection.js";
+import {
+	el,
+	firstVisibleTextField,
+	focusSelectorFor,
+	isPhoneViewport,
+	notifyToggle,
+	positionPopupMenu,
+	pushToTalkEnabled,
+} from "./dom.js";
+import { debugMode, scenarioMode } from "./env.js";
 import {
 	bindingForEvent,
 	isTypingTarget,
 	KEY_BINDINGS,
 	type KeymapAction,
 } from "./keymap.js";
-import { app, clearTable, closeOpenPopup, resetForNewGame, table } from "./state.js";
+import { showNotice } from "./notices.js";
+import { registerRenderers, renderJoinedView } from "./render-bus.js";
+import {
+	readHashToken,
+	readStored,
+	storageKeyFor,
+	stripHashToken,
+	stripHostToken,
+	writeStored,
+} from "./session-storage.js";
+import { loadPack } from "./setup.js";
+import { app, clearTable, closeOpenPopup, table } from "./state.js";
 import type {
 	CardChip,
 	CharacterToken,
@@ -36,21 +61,12 @@ import type {
 	SeatNotice,
 	Session,
 	StoredSession,
-	TextView,
 	TimerView,
 	TokenRole,
 	VictoryView,
 } from "./types.js";
 
 export const packageName = "@clockingham/palace-client";
-
-const scenarioMode =
-	new URLSearchParams(window.location.search).get("scenario") === "1";
-const debugMode = new URLSearchParams(window.location.search).has("debug");
-
-if (scenarioMode) {
-	document.documentElement.classList.add("scenario-mode");
-}
 
 function startDiagnosticsView(): void {
 	if (!debugMode) return;
@@ -136,65 +152,6 @@ function startDiagnosticsView(): void {
 	window.setInterval(() => void refresh(), 1000);
 }
 
-function readHashToken(): string | null {
-	const raw = window.location.hash.replace(/^#/, "");
-	if (!raw) return null;
-	const token = new URLSearchParams(raw).get("token");
-	return token ? token : null;
-}
-
-function storageKeyFor(tableId: string): string {
-	return `clockingham:${tableId}`;
-}
-
-function readStored(tableId: string): StoredSession | null {
-	if (scenarioMode) return null;
-	try {
-		const raw = window.localStorage.getItem(storageKeyFor(tableId));
-		if (!raw) return null;
-		const parsed: unknown = JSON.parse(raw);
-		if (typeof parsed !== "object" || parsed === null) return null;
-		const value = parsed as Record<string, unknown>;
-		if (
-			typeof value.tableId !== "string" ||
-			typeof value.token !== "string"
-		) {
-			return null;
-		}
-		return {
-			tableId: value.tableId,
-			token: value.token,
-			name: typeof value.name === "string" ? value.name : "",
-			pronouns: typeof value.pronouns === "string" ? value.pronouns : "",
-			mic: typeof value.mic === "boolean" ? value.mic : false,
-		};
-	} catch {
-		return null;
-	}
-}
-
-function writeStored(tableId: string, value: StoredSession): void {
-	if (scenarioMode) return;
-	try {
-		window.localStorage.setItem(storageKeyFor(tableId), JSON.stringify(value));
-	} catch {
-		// Storage may be unavailable; the session still works until refresh.
-	}
-}
-
-function stripHostToken(): void {
-	const url = new URL(window.location.href);
-	if (!url.searchParams.has("hostToken")) return;
-	url.searchParams.delete("hostToken");
-	window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-}
-
-function stripHashToken(): void {
-	const url = new URL(window.location.href);
-	if (!url.hash) return;
-	window.history.replaceState(null, "", url.pathname + url.search);
-}
-
 function initials(name: string): string {
 	const words = name.trim().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return "?";
@@ -266,55 +223,6 @@ function seatSummary(state: PublicTableState): string {
 	return `${seated} seated · ${state.seatCount - seated} seats open`;
 }
 
-function pushToTalkEnabled(): boolean {
-	try {
-		return window.localStorage.getItem("clockingham:push-to-talk") === "true";
-	} catch {
-		return false;
-	}
-}
-
-function hearSquareQuietlyEnabled(): boolean {
-	try {
-		return (
-			window.localStorage.getItem("clockingham:hear-square-quietly") !==
-			"false"
-		);
-	} catch {
-		return true;
-	}
-}
-
-function isPhoneViewport(): boolean {
-	return window.innerWidth <= 768;
-}
-
-async function loadPack(tableId: string, token: string): Promise<void> {
-	try {
-		const res = await fetch(
-			`/api/tables/${encodeURIComponent(tableId)}/characters`,
-			{ headers: { Authorization: `Bearer ${token}` } },
-		);
-		if (!res.ok) return;
-		const body = (await res.json()) as { characters?: CharacterToken[] };
-		if (app.current?.role !== "storyteller") return;
-		app.packCharacters = Array.isArray(body.characters) ? body.characters : [];
-		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
-		if (
-			app.editorState ||
-			app.reminderPickerSeat !== null ||
-			app.setupStep !== null ||
-			app.nightCardDialog !== null ||
-			app.seatMenuSeat !== null ||
-			(app.current?.state.nomination !== undefined &&
-				app.current.state.nomination.locked !== true)
-		)
-			renderJoinedView();
-	} catch {
-		// Pack is only needed for the storyteller picker.
-	}
-}
-
 function ensureReferenceLoaded(): void {
 	if (!app.current || app.referenceLoaded || app.referenceLoading) return;
 	app.referenceLoading = true;
@@ -350,427 +258,6 @@ function ensureReferenceLoaded(): void {
 			app.referenceLoading = false;
 		}
 	})();
-}
-
-function stopComms(): void {
-	const previous = app.comms;
-	app.comms = null;
-	if (!previous) return;
-	previous.stop();
-	const holder = window as unknown as {
-		__clockinghamComms?: { getDiagnostics: () => Promise<CommsDiagnostics> };
-	};
-	delete holder.__clockinghamComms;
-}
-
-function closeSocket(): void {
-	if (app.reconnectTimer !== null) {
-		window.clearTimeout(app.reconnectTimer);
-		app.reconnectTimer = null;
-	}
-	app.socketReady = false;
-	const previous = app.socket;
-	app.socket = null;
-	if (previous) {
-		previous.onopen = null;
-		previous.onmessage = null;
-		previous.onclose = null;
-		previous.onerror = null;
-		previous.close();
-	}
-}
-
-function wsUrlForBase(base: string, tableId: string): string | null {
-	let url: URL;
-	try {
-		url = new URL(base);
-	} catch {
-		return null;
-	}
-	let protocol: string;
-	if (url.protocol === "https:") {
-		protocol = "wss:";
-	} else if (
-		url.protocol === "http:" &&
-		(url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
-		url.port
-	) {
-		protocol = "ws:";
-	} else {
-		return null;
-	}
-	return `${protocol}//${url.host}/api/tables/${encodeURIComponent(tableId)}/ws`;
-}
-
-function localWsUrl(tableId: string): string {
-	const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-	return `${protocol}//${window.location.host}/api/tables/${encodeURIComponent(tableId)}/ws`;
-}
-
-function updateTunnelCandidates(tunnels: CommsTunnelAddresses): string[] {
-	const previous = app.tunnelCandidates;
-	const next = [tunnels.cloudflare, tunnels.localhostRun].filter(
-		(candidate, index, list): candidate is string =>
-			Boolean(candidate) && list.indexOf(candidate) === index,
-	);
-	const changed =
-		next.length !== previous.length ||
-		next.some((candidate, index) => candidate !== previous[index]);
-	app.tunnelCandidates = next;
-	if (changed) {
-		const currentOrigin = app.currentBase ?? window.location.origin;
-		const nextIndex = next.findIndex((candidate) => candidate !== currentOrigin);
-		app.candidateCursor = Math.max(nextIndex, 0);
-	}
-	return previous;
-}
-
-function pickCandidate(): string | undefined {
-	if (app.tunnelCandidates.length === 0) return undefined;
-	for (let offset = 0; offset < app.tunnelCandidates.length; offset += 1) {
-		const index = (app.candidateCursor + offset) % app.tunnelCandidates.length;
-		const candidate = app.tunnelCandidates[index];
-		if (candidate !== app.currentBase || app.tunnelCandidates.length === 1) {
-			app.candidateCursor = (index + 1) % app.tunnelCandidates.length;
-			return candidate;
-		}
-	}
-	return app.tunnelCandidates[0];
-}
-
-function reconnectIfSocketNotOpen(): void {
-	if (!app.current) return;
-	if (app.socket && app.socket.readyState === WebSocket.OPEN) return;
-	app.reconnectImmediately?.();
-}
-
-function requestLatencyPing(): void {
-	if (!app.socket || app.socket.readyState !== WebSocket.OPEN) return;
-	app.pingSentAt = Date.now();
-	app.socket.send(JSON.stringify({ type: "ping" }));
-}
-
-function handleSocketTunnelUpdate(tunnels: CommsTunnelAddresses): void {
-	updateTunnelCandidates(tunnels);
-	app.comms?.broadcastTunnelUpdate(tunnels);
-	reconnectIfSocketNotOpen();
-}
-
-function handlePeerTunnelUpdate(tunnels: CommsTunnelAddresses): void {
-	const previous = updateTunnelCandidates(tunnels);
-	if (!app.current) return;
-	const socketOpen = app.socket?.readyState === WebSocket.OPEN;
-	if (
-		!socketOpen &&
-		!app.redirecting &&
-		previous.includes(window.location.origin)
-	) {
-		app.redirecting = true;
-		const url = `${tunnels.cloudflare}/t/${encodeURIComponent(app.current.state.tableId)}#token=${encodeURIComponent(app.current.token)}`;
-		window.location.replace(url);
-		return;
-	}
-	reconnectIfSocketNotOpen();
-}
-
-function subscribe(tableId: string, token: string): void {
-	closeSocket();
-	app.tunnelCandidates = [];
-	app.candidateCursor = 0;
-	app.currentBase = null;
-	const connect = (base?: string) => {
-		const tunnelUrl = base ? wsUrlForBase(base, tableId) : null;
-		app.currentBase = tunnelUrl ? (base ?? null) : null;
-		const ws = new WebSocket(tunnelUrl ?? localWsUrl(tableId));
-		app.socket = ws;
-		ws.onopen = () => {
-			if (app.socket !== ws) return;
-			ws.send(JSON.stringify({ type: "auth", token }));
-		};
-		ws.onmessage = (event) => {
-			if (app.socket !== ws || !app.current) return;
-			try {
-				const message = JSON.parse(String(event.data)) as {
-					type?: string;
-					view?: PublicTableState;
-					tunnels?: unknown;
-					peerId?: string;
-					iceServers?: CommsIceServer[];
-					peers?: string[];
-					from?: string;
-					to?: string;
-					size?: unknown;
-					signal?: unknown;
-					allowedPeers?: string[];
-					sendPeers?: string[];
-					quietPeers?: string[];
-					codec?: unknown;
-					sampleRate?: unknown;
-					data?: unknown;
-					clientMessageId?: string;
-					code?: string;
-					message?: string;
-					token?: string;
-					participant?: { role?: TokenRole };
-				};
-				if (message.type === "ack" || message.type === "reject") {
-					if (
-						message.type === "ack" &&
-						typeof message.token === "string" &&
-						app.current
-					) {
-						app.current.token = message.token;
-						if (message.participant?.role) {
-							app.current.role = message.participant.role;
-						}
-						const stored = readStored(app.current.state.tableId);
-						writeStored(app.current.state.tableId, {
-							tableId: app.current.state.tableId,
-							token: message.token,
-							name: app.current.name,
-							pronouns: stored?.pronouns ?? "",
-							mic: stored?.mic ?? false,
-						});
-					}
-					let nightCardAcked = false;
-					let playerNightReplyAcked = false;
-					if (
-						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === app.pendingCommandId
-					) {
-						app.pendingCommandId = null;
-						app.mutating = false;
-					}
-					if (
-						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === app.pendingNightCardSendId
-					) {
-						app.pendingNightCardSendId = null;
-						if (message.type === "ack") {
-							app.nightCardDialog = null;
-							nightCardAcked = true;
-						}
-					}
-					if (typeof message.clientMessageId === "string") {
-						const openCards = app.pendingPlayerNightOpen.get(
-							message.clientMessageId,
-						);
-						if (openCards) {
-							app.pendingPlayerNightOpen.delete(message.clientMessageId);
-							if (message.type === "reject") {
-								for (const cardId of openCards) {
-									app.playerNightOpenRequested.delete(cardId);
-								}
-							}
-						}
-					}
-					if (
-						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === app.pendingPlayerNightReplyId
-					) {
-						app.pendingPlayerNightReplyId = null;
-						if (message.type === "ack") {
-							app.playerNightPanelOpen = false;
-							app.playerNightResponse = [];
-							app.playerNightPickMode = false;
-							app.playerNightCharacterPickerOpen = false;
-							app.playerNightCustomOpen = false;
-							playerNightReplyAcked = true;
-						}
-					}
-					if (message.type === "reject") {
-						showNotice(
-							typeof message.message === "string" && message.message
-								? message.message
-								: "That action could not be completed.",
-						);
-					} else if (app.notice || nightCardAcked || playerNightReplyAcked) {
-						if (app.notice) clearNotice();
-						renderJoinedView();
-					}
-					return;
-				}
-				if (message.type === "new_game") {
-					resetForNewGame();
-					if (app.current?.role === "storyteller") {
-						void loadPack(app.current.state.tableId, app.current.token);
-					}
-					return;
-				}
-				if (message.type === "welcome") {
-					const tunnels = parseTunnelAddresses(message.tunnels);
-					if (tunnels) updateTunnelCandidates(tunnels);
-					app.socketReady = true;
-					for (const frame of app.commandQueue.splice(0)) ws.send(frame);
-					ws.send(
-						JSON.stringify({
-							type: "preferences",
-							hearSquareQuietly: hearSquareQuietlyEnabled(),
-						}),
-					);
-					app.pingSentAt = Date.now();
-					ws.send(JSON.stringify({ type: "ping" }));
-				}
-				if (message.type === "recall") {
-					app.recallActive = true;
-					if (app.recallTimer !== null) window.clearTimeout(app.recallTimer);
-					app.recallTimer = window.setTimeout(() => {
-						app.recallTimer = null;
-						app.recallActive = false;
-						if (app.current) renderJoinedView();
-					}, 4000);
-					renderJoinedView();
-					return;
-				}
-				if (message.type === "pong") {
-					if (app.pingSentAt !== null) {
-						app.latencyMs = Math.max(0, Math.round(Date.now() - app.pingSentAt));
-						app.pingSentAt = null;
-						if (app.current && app.usersOpen) {
-							const connection = table.querySelector<HTMLElement>(
-								".users-connection",
-							);
-							if (connection) {
-								connection.replaceChildren(
-									el("span", "connection-dot"),
-									`Connected · ${app.latencyMs} ms`,
-								);
-							}
-						}
-					}
-					return;
-				}
-				if (
-					message.type === "envelope" &&
-					typeof message.from === "string" &&
-					typeof message.to === "string" &&
-					typeof message.size === "number"
-				) {
-					spawnEnvelopeAnimation(message.from, message.to, message.size);
-					return;
-				}
-				if (message.type === "tunnel_update") {
-					const tunnels = parseTunnelAddresses(message.tunnels);
-					if (tunnels) handleSocketTunnelUpdate(tunnels);
-					return;
-				}
-				if (
-					message.type === "comms_welcome" &&
-					app.comms &&
-					typeof message.peerId === "string"
-				) {
-					app.comms.handleWelcome({
-						peerId: message.peerId,
-						iceServers: message.iceServers ?? [],
-						peers: message.peers ?? [],
-					});
-					return;
-				}
-				if (message.type === "comms_peers" && app.comms) {
-					app.comms.handlePeers(message.peers ?? []);
-					return;
-				}
-				if (message.type === "comms_policy" && app.comms) {
-					app.comms.handlePolicy(
-						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
-						Array.isArray(message.sendPeers) ? message.sendPeers : undefined,
-						Array.isArray(message.quietPeers) ? message.quietPeers : undefined,
-					);
-					return;
-				}
-				if (
-					message.type === "comms_signal" &&
-					app.comms &&
-					typeof message.from === "string"
-				) {
-					app.comms.handleSignal(message.from, message.signal);
-					return;
-				}
-				if (
-					message.type === "comms_audio" &&
-					app.comms &&
-					typeof message.from === "string"
-				) {
-					app.comms.handleAudio(message.from, {
-						codec: message.codec,
-						sampleRate: message.sampleRate,
-						data: message.data,
-					});
-					return;
-				}
-				if (
-					(message.type === "welcome" || message.type === "event") &&
-					message.view?.tableId === app.current.state.tableId
-				) {
-					app.reconnectAttempt = 0;
-					if (JSON.stringify(app.current.state) !== JSON.stringify(message.view)) {
-						app.boardFadeAllowed = message.type === "event";
-						app.current.state = message.view;
-						syncIncomingText(message.view.text);
-						renderJoinedView();
-					}
-				}
-			} catch {
-				// Ignore a malformed frame; the next event resyncs.
-			}
-		};
-		ws.onclose = (event) => {
-			if (app.socket !== ws) return;
-			app.socket = null;
-			app.socketReady = false;
-			if (app.pendingCommandId !== null) {
-				app.pendingCommandId = null;
-				app.mutating = false;
-			}
-			app.pendingNightCardSendId = null;
-			app.pendingPlayerNightReplyId = null;
-			for (const cardIds of app.pendingPlayerNightOpen.values()) {
-				for (const cardId of cardIds) {
-					app.playerNightOpenRequested.delete(cardId);
-				}
-			}
-			app.pendingPlayerNightOpen = new Map();
-			if (!app.current || app.current.state.tableId !== tableId) return;
-			if (event.code === 4401) {
-				const leaving = app.current;
-				app.current = null;
-				app.reconnectImmediately = null;
-				stopComms();
-				renderJoinScreen(leaving.state, readStored(tableId), null);
-				return;
-			}
-			if (navigator.onLine === false) {
-				window.addEventListener(
-					"online",
-					() => {
-						if (
-							app.current?.state.tableId === tableId &&
-							(!app.socket || app.socket.readyState !== WebSocket.OPEN)
-						) {
-							app.reconnectAttempt = 0;
-							connect(pickCandidate());
-						}
-					},
-					{ once: true },
-				);
-				return;
-			}
-			const delay =
-				Math.min(5000, 250 * 2 ** Math.min(app.reconnectAttempt, 5)) +
-				Math.random() * 250;
-			app.reconnectAttempt += 1;
-			app.reconnectTimer = window.setTimeout(() => {
-				app.reconnectTimer = null;
-				if (app.current?.state.tableId === tableId) connect(pickCandidate());
-			}, delay);
-		};
-	};
-	app.reconnectImmediately = () => {
-		closeSocket();
-		if (!app.current || app.current.state.tableId !== tableId) return;
-		connect(pickCandidate());
-	};
-	connect();
 }
 
 function startJoined(
@@ -1073,23 +560,6 @@ function renderJoinScreen(
 	table.append(panel);
 }
 
-function showNotice(message: string): void {
-	app.notice = message;
-	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
-	app.noticeTimer = window.setTimeout(() => {
-		app.noticeTimer = null;
-		app.notice = null;
-		if (app.current) renderJoinedView();
-	}, 4000);
-	renderJoinedView();
-}
-
-function clearNotice(): void {
-	app.notice = null;
-	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
-	app.noticeTimer = null;
-}
-
 function nextClientMessageId(): string {
 	app.commandCounter += 1;
 	return `${Date.now().toString(36)}-${app.commandCounter}-${Math.random()
@@ -1183,15 +653,6 @@ function assignTokenToSeat(
 	}
 }
 
-function notifyToggle(): { label: HTMLLabelElement; input: HTMLInputElement } {
-	const label = el("label", "notify-player-toggle");
-	const input = document.createElement("input");
-	input.type = "checkbox";
-	input.dataset.testid = "notify-player";
-	label.append(input, document.createTextNode(" Notify player"));
-	return { label, input };
-}
-
 function slugify(name: string): string {
 	return (
 		name
@@ -1199,17 +660,6 @@ function slugify(name: string): string {
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/^-+|-+$/g, "") || "off-pack"
 	);
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	className?: string,
-	text?: string,
-): HTMLElementTagNameMap[K] {
-	const node = document.createElement(tag);
-	if (className) node.className = className;
-	if (text !== undefined) node.textContent = text;
-	return node;
 }
 
 function sendRoom(room: string): void {
@@ -1235,18 +685,6 @@ function sendTextFrame(payload: Record<string, unknown>): void {
 		app.socket.send(frame);
 	} else {
 		app.commandQueue.push(frame);
-	}
-}
-
-function syncIncomingText(nextText: TextView | undefined): void {
-	if (!app.current || !nextText) return;
-	for (const message of nextText.messages) {
-		if (app.seenTextMessageIds.has(message.id)) continue;
-		app.seenTextMessageIds.add(message.id);
-		if (message.from === app.current.name) continue;
-		if (message.tab !== app.activeTextTab) {
-			app.textUnread[message.tab] = (app.textUnread[message.tab] ?? 0) + 1;
-		}
 	}
 }
 
@@ -1282,79 +720,6 @@ function updateTextFades(): void {
 			continue;
 		}
 		row.dataset.faded = age >= 60_000 ? "true" : "false";
-	}
-}
-
-function spawnEnvelopeAnimation(
-	from: string,
-	to: string,
-	size: number,
-): void {
-	if (!app.current) return;
-	const seatOf = (name: string): number | null =>
-		app.current?.state.participants.find(
-			(participant) =>
-				participant.role === "player" &&
-				participant.name === name &&
-				participant.seatNumber !== null,
-		)?.seatNumber ?? null;
-	const fromSeat = seatOf(from);
-	const toSeat = seatOf(to);
-	if (fromSeat === null || toSeat === null) return;
-	const fromTile = document.querySelector<HTMLElement>(
-		`[data-testid="seat"][data-seat="${fromSeat}"] [data-testid="seat-tile"]`,
-	);
-	const toTile = document.querySelector<HTMLElement>(
-		`[data-testid="seat"][data-seat="${toSeat}"] [data-testid="seat-tile"]`,
-	);
-	if (!fromTile || !toTile) return;
-	const start = fromTile.getBoundingClientRect();
-	const end = toTile.getBoundingClientRect();
-	const startX = start.left + start.width / 2;
-	const startY = start.top + start.height / 2;
-	const dx = end.left + end.width / 2 - startX;
-	const dy = end.top + end.height / 2 - startY;
-	const reduced =
-		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-	const clamped = Math.max(0, Math.min(size, 180));
-	const count = reduced
-		? 1
-		: Math.max(1, Math.min(6, 1 + Math.floor(clamped / 30)));
-	const fontSize = reduced
-		? 10
-		: Math.max(12, Math.min(34, 12 + clamped * 0.12));
-	const duration = reduced
-		? 250
-		: Math.max(700, Math.min(1600, 700 + clamped * 6));
-	for (let index = 0; index < count; index += 1) {
-		const node = el("span", "flying-envelope", "✉");
-		node.dataset.testid = "flying-envelope";
-		node.setAttribute("aria-hidden", "true");
-		node.style.left = `${startX}px`;
-		node.style.top = `${startY}px`;
-		node.style.fontSize = `${Math.max(8, fontSize - (index % 2) * 2)}px`;
-		document.body.append(node);
-		const delay = reduced ? 0 : index * 70;
-		const offset = (index - (count - 1) / 2) * 8;
-		if (typeof node.animate === "function") {
-			const animation = node.animate(
-				[
-					{
-						transform:
-							"translate(-50%, -50%) translate(0, 0) scale(0.75)",
-						opacity: 0.9,
-					},
-					{
-						transform: `translate(-50%, -50%) translate(${dx}px, ${dy + offset}px) scale(1)`,
-						opacity: 0,
-					},
-				],
-				{ duration, delay, easing: "ease-in-out", fill: "both" },
-			);
-			animation.onfinish = () => node.remove();
-			animation.oncancel = () => node.remove();
-		}
-		window.setTimeout(() => node.remove(), duration + delay + 80);
 	}
 }
 
@@ -5043,19 +4408,6 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	return overlay;
 }
 
-function focusSelectorFor(node: Element | null): string | null {
-	if (!(node instanceof HTMLElement) || !table.contains(node)) return null;
-	const action = node.dataset.action;
-	if (action) {
-		const seat = node.dataset.seat;
-		return seat
-			? `[data-action="${action}"][data-seat="${seat}"]`
-			: `[data-action="${action}"]`;
-	}
-	if (node.dataset.tab) return `[data-tab="${node.dataset.tab}"]`;
-	return null;
-}
-
 function formatTimerRemaining(ms: number): string {
 	const total = Math.ceil(Math.max(0, ms) / 1000);
 	const minutes = Math.floor(total / 60);
@@ -5261,25 +4613,6 @@ function renderRecallIndicator(): HTMLElement {
 	indicator.dataset.testid = "recall-indicator";
 	indicator.setAttribute("role", "status");
 	return indicator;
-}
-
-function positionPopupMenu(menu: HTMLElement, anchor: HTMLElement): void {
-	const rect = anchor.getBoundingClientRect();
-	const width = menu.offsetWidth;
-	const height = menu.offsetHeight;
-	const left = Math.max(
-		8,
-		Math.min(
-			window.innerWidth - width - 8,
-			rect.left + rect.width / 2 - width / 2,
-		),
-	);
-	let top = rect.bottom + 6;
-	if (top + height > window.innerHeight - 8) {
-		top = Math.max(8, rect.top - height - 6);
-	}
-	menu.style.left = `${left}px`;
-	menu.style.top = `${top}px`;
 }
 
 function attachHandDrag(
@@ -7330,17 +6663,6 @@ function renderJoinedViewInner(): void {
 	}
 }
 
-function renderJoinedView(): void {
-	if (!app.current || app.renderingJoinedView) return;
-	app.renderingJoinedView = true;
-	try {
-		renderJoinedViewInner();
-	} finally {
-		app.lastTypingFocus = isTypingTarget(document.activeElement);
-		app.renderingJoinedView = false;
-	}
-}
-
 function keyLabel(code: string): string {
 	if (code.startsWith("Key")) return code.slice(3);
 	if (code.startsWith("Digit")) return code.slice(5);
@@ -7414,27 +6736,6 @@ function leaveSession(): void {
 		state,
 		null,
 		new URLSearchParams(window.location.search).get("hostToken"),
-	);
-}
-
-function firstVisibleTextField(): HTMLElement | null {
-	const fields = [...document.querySelectorAll<HTMLElement>(
-		'input, textarea, [contenteditable]:not([contenteditable="false"])',
-	)].filter(
-		(field) =>
-			!(
-				(field instanceof HTMLInputElement && field.disabled) ||
-				(field instanceof HTMLTextAreaElement && field.disabled) ||
-				(field instanceof HTMLInputElement && field.type === "hidden") ||
-				field.getClientRects().length === 0
-			),
-	);
-	return (
-		fields.find(
-			(field) => field.closest('[data-testid="text-panel"]') === null,
-		) ??
-		fields[0] ??
-		null
 	);
 }
 
@@ -7870,5 +7171,7 @@ async function boot(): Promise<void> {
 
 	renderJoinScreen(state, stored, hostToken);
 }
+
+registerRenderers(renderJoinedViewInner, renderJoinScreen);
 
 void boot();
