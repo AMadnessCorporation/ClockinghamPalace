@@ -57,14 +57,20 @@ type JoinedPage = {
 	capture: CapturedTraffic;
 };
 
+export type DeviceOptions = {
+	hasTouch?: boolean;
+	isMobile?: boolean;
+};
+
 export async function joinPlayer(
 	browser: Browser,
 	host: RunningHost,
 	name: string,
 	seatNumber: number,
 	viewport = DESKTOP,
+	device: DeviceOptions = {},
 ): Promise<JoinedPage> {
-	const context = await browser.newContext({ viewport });
+	const context = await browser.newContext({ viewport, ...device });
 	const page = await context.newPage();
 	const capture = attachCapture(page);
 	await page.goto(host.joinUrl);
@@ -85,8 +91,9 @@ export async function joinStoryteller(
 	host: RunningHost,
 	name = "Rae",
 	viewport = DESKTOP,
+	device: DeviceOptions = {},
 ): Promise<JoinedPage> {
-	const context = await browser.newContext({ viewport });
+	const context = await browser.newContext({ viewport, ...device });
 	const page = await context.newPage();
 	const capture = attachCapture(page);
 	await page.goto(host.hostUrl);
@@ -104,8 +111,9 @@ export async function joinSpectator(
 	host: RunningHost,
 	name: string,
 	viewport = DESKTOP,
+	device: DeviceOptions = {},
 ): Promise<JoinedPage> {
-	const context = await browser.newContext({ viewport });
+	const context = await browser.newContext({ viewport, ...device });
 	const page = await context.newPage();
 	const capture = attachCapture(page);
 	await page.goto(host.joinUrl);
