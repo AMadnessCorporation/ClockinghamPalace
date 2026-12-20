@@ -695,14 +695,19 @@ test.describe("M1f.2 rooms and recall", () => {
 			for (const page of [ines.page, teo.page]) {
 				const overlay = page.getByTestId("conversation-overlay");
 				await expect(overlay).toBeVisible();
-				const translucent = await overlay.evaluate((element) => {
-					const style = window.getComputedStyle(element);
-					const match = style.backgroundColor.match(/rgba?\(([^)]+)\)/);
-					if (!match) return false;
-					const parts = (match[1] ?? "").split(",");
-					return parts.length > 3 && Number(parts[3]) < 1;
-				});
-				expect(translucent, "room overlay should be translucent").toBe(true);
+				await expect
+					.poll(
+						() =>
+							overlay.evaluate((element) => {
+								const style = window.getComputedStyle(element);
+								const match = style.backgroundColor.match(/rgba?\(([^)]+)\)/);
+								if (!match) return false;
+								const parts = (match[1] ?? "").split(",");
+								return parts.length > 3 && Number(parts[3]) < 1;
+							}),
+						{ message: "room overlay should be translucent" },
+					)
+					.toBe(true);
 				const boardBox = await page.getByTestId("board").boundingBox();
 				const overlayBox = await overlay.boundingBox();
 				expect(boardBox).not.toBeNull();

@@ -185,9 +185,9 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 
 				// Sidebar can be hidden and restored
 				if (seatCount === 12) {
-					await page.getByRole("button", { name: /hide.*panel/i }).click();
+					await page.locator("#voice-hide-panel").click();
 					await expect(page.getByTestId("voice-panel")).toBeHidden();
-					await page.getByRole("button", { name: /show.*panel/i }).click();
+					await page.locator("#restore-left-panel").click();
 					await expect(page.getByTestId("voice-panel")).toBeVisible();
 				}
 			} finally {
