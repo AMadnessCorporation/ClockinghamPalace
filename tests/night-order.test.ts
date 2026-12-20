@@ -239,7 +239,7 @@ describe("M1c.1 seed pack night order data", () => {
 		}
 	});
 
-	it("ships a first-night and other-nights instruction for all 27 characters", () => {
+	it("ships an instruction only for the nights each character has an action", () => {
 		const characters = readdirSync(packCharactersDir)
 			.filter((file) => file.endsWith(".json"))
 			.sort()
@@ -250,26 +250,40 @@ describe("M1c.1 seed pack night order data", () => {
 					) as {
 						id: string;
 						ability?: string;
+						night?: { first?: number; other?: number };
 						instructions?: { first?: unknown; other?: unknown };
 					},
 			);
 		expect(characters).toHaveLength(27);
 		for (const character of characters) {
-			const first = character.instructions?.first;
-			const other = character.instructions?.other;
-			expect(typeof first, `${character.id} first instruction`).toBe("string");
-			expect(typeof other, `${character.id} other instruction`).toBe("string");
-			expect(
-				(first as string).trim().length,
-				`${character.id} first instruction length`,
-			).toBeGreaterThan(3);
-			expect(
-				(other as string).trim().length,
-				`${character.id} other instruction length`,
-			).toBeGreaterThan(3);
-			expect(first, `${character.id} instruction repeats ability`).not.toBe(
-				character.ability,
-			);
+			for (const night of ["first", "other"] as const) {
+				const instruction = character.instructions?.[night];
+				const number = character.night?.[night];
+				const hasAction = typeof number === "number" && number > 0;
+				if (!hasAction) {
+					expect(
+						instruction,
+						`${character.id} ${night} instruction with no action`,
+					).toBeUndefined();
+					continue;
+				}
+				expect(
+					typeof instruction,
+					`${character.id} ${night} instruction`,
+				).toBe("string");
+				expect(
+					(instruction as string).trim().length,
+					`${character.id} ${night} instruction length`,
+				).toBeGreaterThan(3);
+				expect(
+					instruction,
+					`${character.id} ${night} instruction repeats ability`,
+				).not.toBe(character.ability);
+				expect(
+					instruction,
+					`${character.id} ${night} instruction says no action`,
+				).not.toMatch(/^No (?:wake|night action)\b/i);
+			}
 		}
 		const cook = characters.find((character) => character.id === "cook");
 		expect(String(cook?.instructions?.first)).toMatch(

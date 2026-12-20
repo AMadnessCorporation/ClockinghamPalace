@@ -147,6 +147,7 @@ type PackCharacter = {
 	team: string;
 	ability: string;
 	night?: { first?: number; other?: number };
+	instructions?: { first?: string; other?: string };
 };
 
 function readPackCharacters(): Array<PackCharacter & { team: string }> {
@@ -165,8 +166,8 @@ function readPackCharacters(): Array<PackCharacter & { team: string }> {
 function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 	return readPackCharacters()
 		.filter((character) => {
-			const value = character.night?.[type];
-			return typeof value === "number" && value > 0;
+			const instruction = character.instructions?.[type];
+			return typeof instruction === "string" && instruction.trim().length > 0;
 		})
 		.sort((a, b) => {
 			const diff = (a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);

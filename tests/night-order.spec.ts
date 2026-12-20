@@ -46,14 +46,56 @@ function readPack(): PackCharacter[] {
 function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 	return readPack()
 		.filter((character) => {
-			const value = character.night?.[type];
-			return typeof value === "number" && value > 0;
+			const instruction = character.instructions?.[type];
+			return typeof instruction === "string" && instruction.trim().length > 0;
 		})
 		.sort((a, b) => {
 			const diff =
 				(a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
+}
+
+async function openNightOrder(page: Page): Promise<Locator> {
+	await page.keyboard.press("o");
+	const nightOrder = page
+		.getByTestId("right-panel")
+		.getByTestId("night-order");
+	await expect(nightOrder).toBeVisible();
+	await expect(
+		nightOrder
+			.locator('[data-testid="night-order-step"][data-character-id]')
+			.first(),
+	).toBeVisible();
+	return nightOrder;
+}
+
+async function selectNightOrderTab(
+	nightOrder: Locator,
+	night: "first" | "other",
+): Promise<void> {
+	await nightOrder.getByTestId(`night-order-tab-${night}`).click();
+	await expect(
+		nightOrder.getByTestId(`night-order-tab-${night}`),
+	).toHaveAttribute("aria-pressed", "true");
+}
+
+async function nightOrderIds(nightOrder: Locator): Promise<string[]> {
+	return nightOrder
+		.locator('[data-testid="night-order-step"][data-character-id]')
+		.evaluateAll((elements) =>
+			elements.map(
+				(element) => element.getAttribute("data-character-id") ?? "",
+			),
+		);
+}
+
+async function listedNightOrderIds(
+	nightOrder: Locator,
+	night: "first" | "other",
+): Promise<string[]> {
+	await selectNightOrderTab(nightOrder, night);
+	return nightOrderIds(nightOrder);
 }
 
 type CapturedTraffic = {
@@ -918,6 +960,291 @@ test.describe("M1c.1 night order and waking", () => {
 			expect(st.capture.errors).toEqual([]);
 			expect(player.capture.errors).toEqual([]);
 			expect(spec.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a character with no first-night action is absent from the first-night Night order and present in the other-nights list", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			await placeToken(st.page, 1, "friar");
+			for (const page of [st.page, player.page]) {
+				const nightOrder = await openNightOrder(page);
+				await selectNightOrderTab(nightOrder, "first");
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id="friar"]',
+					),
+				).toHaveCount(0);
+				await selectNightOrderTab(nightOrder, "other");
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id="friar"]',
+					),
+				).toHaveCount(1);
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a character with an action only on the first night is present on the first night and absent from the other nights", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			await placeToken(st.page, 1, "cook");
+			for (const page of [st.page, player.page]) {
+				const nightOrder = await openNightOrder(page);
+				await selectNightOrderTab(nightOrder, "first");
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id="cook"]',
+					),
+				).toHaveCount(1);
+				await selectNightOrderTab(nightOrder, "other");
+				await expect(
+					nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id="cook"]',
+					),
+				).toHaveCount(0);
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a character with no night action on either night, the Swordsman, never appears", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			await placeToken(st.page, 1, "swordsman");
+			for (const page of [st.page, player.page]) {
+				const nightOrder = await openNightOrder(page);
+				for (const night of ["first", "other"] as const) {
+					await selectNightOrderTab(nightOrder, night);
+					await expect(
+						nightOrder.locator(
+							'[data-testid="night-order-step"][data-character-id="swordsman"]',
+						),
+					).toHaveCount(0);
+				}
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("every character in the pack is listed on a night if and only if it has an instruction for that night", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			const pack = readPack();
+			for (const night of ["first", "other"] as const) {
+				const expected = expectedNightOrder(night).map(
+					(character) => character.id,
+				);
+				for (const entry of [st, player]) {
+					const nightOrder = await openNightOrder(entry.page);
+					expect(
+						await listedNightOrderIds(nightOrder, night),
+						`${entry === st ? "storyteller" : "player"} ${night} list`,
+					).toEqual(expected);
+					for (const character of pack) {
+						const instruction = character.instructions?.[night];
+						const hasInstruction =
+							typeof instruction === "string" &&
+							instruction.trim().length > 0;
+						await expect(
+							nightOrder.locator(
+								`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
+							),
+							`${character.id} ${night}`,
+						).toHaveCount(hasInstruction ? 1 : 0);
+					}
+				}
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("the night order shows the list matching the current night", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			await st.page.keyboard.press("n");
+			await expect(
+				st.page.getByTestId("phase-indicator"),
+			).toHaveAttribute("data-phase", "night");
+			for (const entry of [st, player]) {
+				const nightOrder = await openNightOrder(entry.page);
+				await expect(
+					nightOrder.getByTestId("night-order-tab-first"),
+				).toHaveAttribute("aria-pressed", "true");
+				expect(await nightOrderIds(nightOrder)).toEqual(
+					expectedNightOrder("first").map((character) => character.id),
+				);
+			}
+			await st.page.keyboard.press("n");
+			await expect(
+				st.page.getByTestId("phase-indicator"),
+			).toHaveAttribute("data-phase", "day");
+			await st.page.keyboard.press("n");
+			await expect(
+				st.page.getByTestId("phase-indicator"),
+			).toHaveAttribute("data-phase", "night");
+			for (const entry of [st, player]) {
+				await expect
+					.poll(async () =>
+						nightOrderIds(
+							entry.page
+								.getByTestId("right-panel")
+								.getByTestId("night-order"),
+						),
+					)
+					.toEqual(
+						expectedNightOrder("other").map((character) => character.id),
+					);
+				await expect(
+					entry.page
+						.getByTestId("right-panel")
+						.getByTestId("night-order")
+						.getByTestId("night-order-tab-other"),
+				).toHaveAttribute("aria-pressed", "true");
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a player's guessed names follow the character's night list", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			for (const [name, seat] of [
+				["Juno", 2],
+				["Bram", 3],
+				["Odile", 4],
+			] as const) {
+				const token = await apiJoin(host, { name, role: "player" });
+				await apiClaim(host, token, seat);
+			}
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const nightOrder = await openNightOrder(ines.page);
+			const picker = ines.page.getByTestId("guess-picker");
+			for (const [seat, characterId] of [
+				[2, "cook"],
+				[3, "friar"],
+				[4, "swordsman"],
+			] as const) {
+				await seatLocator(ines.page, seat).getByTestId("guess-token").click();
+				await expect(picker).toBeVisible();
+				await picker
+					.locator(
+						`[data-testid="character-option"][data-character-id="${characterId}"]`,
+					)
+					.click();
+				await expect(picker).toHaveCount(0);
+			}
+			await selectNightOrderTab(nightOrder, "first");
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="cook"] [data-testid="night-order-guess"]',
+				),
+			).toHaveText(["Juno"]);
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="friar"]',
+				),
+			).toHaveCount(0);
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="swordsman"]',
+				),
+			).toHaveCount(0);
+			await expect(nightOrder.getByTestId("night-order-guess")).toHaveText([
+				"Juno",
+			]);
+			const firstText = await nightOrder.innerText();
+			expect(firstText).not.toContain("Bram");
+			expect(firstText).not.toContain("Odile");
+			await selectNightOrderTab(nightOrder, "other");
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="friar"] [data-testid="night-order-guess"]',
+				),
+			).toHaveText(["Bram"]);
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="cook"]',
+				),
+			).toHaveCount(0);
+			await expect(
+				nightOrder.locator(
+					'[data-testid="night-order-step"][data-character-id="swordsman"]',
+				),
+			).toHaveCount(0);
+			await expect(nightOrder.getByTestId("night-order-guess")).toHaveText([
+				"Bram",
+			]);
+			const otherText = await nightOrder.innerText();
+			expect(otherText).not.toContain("Juno");
+			expect(otherText).not.toContain("Odile");
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
 		} finally {
 			for (const context of contexts) await context.close();
 			await host.stop();
