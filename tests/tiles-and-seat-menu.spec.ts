@@ -15,7 +15,7 @@ import {
 	joinStoryteller,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { seatLocator } from "./helpers/ui.js";
+import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 test.use({
 	launchOptions: {
@@ -518,6 +518,118 @@ test.describe("tiles and seat menu", () => {
 			await stContext?.close();
 			await inesContext?.close();
 			await teoContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("outside a game the seat menu has only moderator actions and reveal and victory controls do nothing", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [["Teo", 2]]);
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const page = st.page;
+			const errors = [...attachErrors(page), ...attachErrors(ines.page)];
+			const commandsSent = (name: string) =>
+				st.capture.wsSent
+					.map((raw) => {
+						try {
+							return JSON.parse(raw) as Record<string, unknown>;
+						} catch {
+							return null;
+						}
+					})
+					.filter(
+						(message) => message?.type === "command" && message.command === name,
+					).length;
+
+			// Outside a game: only Kick, Empty seat and Unseat.
+			await clickSeatTile(page, 1);
+			const menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			const texts = (
+				await menu.locator(".seat-menu-item:visible").allTextContents()
+			).map((text) => text.trim());
+			expect(texts).toEqual(["Kick", "Empty seat", "Unseat"]);
+			for (const id of [
+				"menu-wake",
+				"menu-change-character",
+				"menu-change-alignment",
+				"menu-add-reminder",
+				"menu-ghost-votes",
+				"menu-message",
+				"menu-kill",
+				"menu-nominate",
+			]) {
+				await expect(menu.getByTestId(id)).toHaveCount(0);
+			}
+			await page.keyboard.press("Escape");
+			await expect(menu).toHaveCount(0);
+
+			// Outside a game: Reveal grimoire and G do nothing.
+			await page.getByTestId("reveal-grimoire").click();
+			await page.keyboard.press("g");
+			await page.waitForTimeout(200);
+			await expect(page.getByTestId("reveal-panel")).toHaveCount(0);
+			expect(commandsSent("reveal.start")).toBe(0);
+
+			// Victory cannot start before a grimoire reveal either.
+			await page.keyboard.press("w");
+			await page.waitForTimeout(150);
+			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
+			await page.getByTestId("game-result-button").click();
+			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
+
+			// During a game the seat menu is unchanged.
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(page, 1);
+			const gameMenu = page.getByTestId("seat-menu");
+			await expect(gameMenu).toBeVisible();
+			for (const id of [
+				"menu-wake",
+				"menu-change-character",
+				"menu-change-alignment",
+				"menu-add-reminder",
+				"menu-kill",
+				"menu-unseat",
+				"menu-kick",
+				"menu-empty-seat",
+			]) {
+				await expect(gameMenu.getByTestId(id)).toBeVisible();
+			}
+			await page.keyboard.press("Escape");
+
+			// During a game, but before any grimoire reveal, victory does nothing.
+			await page.keyboard.press("w");
+			await page.waitForTimeout(150);
+			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
+			await page.getByTestId("game-result-button").click();
+			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
+
+			// G starts a reveal during a game; victory is then allowed.
+			await page.keyboard.press("g");
+			await expect(page.getByTestId("reveal-panel")).toBeVisible();
+			await page.keyboard.press("w");
+			await expect(page.getByTestId("game-result-panel")).toBeVisible();
+			await expect(page.getByTestId("victory-good")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
+
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
 			await host.stop();
 		}
 	});

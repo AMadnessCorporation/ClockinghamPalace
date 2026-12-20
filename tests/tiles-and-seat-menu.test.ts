@@ -45,6 +45,92 @@ function seatView(table: Table, token: string, seatNumber: number) {
 	return view.seats.find((seat) => seat.seatNumber === seatNumber);
 }
 
+function fullView(table: Table, token: string) {
+	return table.viewFor(token) as unknown as {
+		reveal?: { phase: string };
+		victory?: { winner: string };
+	};
+}
+
+describe("game state limits", () => {
+	it("refuses a grimoire reveal before a game has started", () => {
+		vi.useFakeTimers();
+		const table = track(createTable({ name: "Thornfield", seatCount: 5 }));
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!st.ok) throw new Error("storyteller join failed");
+		const result = send(table, st.token, "reveal.start");
+		expect(result).toMatchObject({ ok: false });
+		expect(fullView(table, st.token).reveal).toBeUndefined();
+	});
+
+	it("allows a victory reveal only while a grimoire reveal is running or after it has finished", () => {
+		vi.useFakeTimers();
+		const table = track(createTable({ name: "Thornfield", seatCount: 5 }));
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!st.ok) throw new Error("storyteller join failed");
+		expect(
+			send(table, st.token, "victory.show", { winner: "good" }),
+		).toMatchObject({ ok: false });
+		expect(fullView(table, st.token).victory).toBeUndefined();
+
+		expect(send(table, st.token, "phase.set", { phase: "night" })).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, st.token, "victory.show", { winner: "good" }),
+		).toMatchObject({ ok: false });
+		expect(fullView(table, st.token).victory).toBeUndefined();
+
+		// A cancelled reveal never finished, so victory is still refused.
+		expect(
+			send(table, st.token, "reveal.start", { countdownSeconds: 30 }),
+		).toMatchObject({ ok: true });
+		expect(send(table, st.token, "reveal.cancel")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, st.token, "victory.show", { winner: "evil" }),
+		).toMatchObject({ ok: false });
+		expect(fullView(table, st.token).victory).toBeUndefined();
+
+		// While a reveal is running, victory is allowed.
+		expect(
+			send(table, st.token, "reveal.start", { countdownSeconds: 30 }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "victory.show", { winner: "good" }),
+		).toMatchObject({ ok: true });
+		expect(fullView(table, st.token).victory).toMatchObject({
+			winner: "good",
+		});
+		expect(send(table, st.token, "victory.hide")).toMatchObject({ ok: true });
+
+		// After a reveal has finished, victory is allowed too.
+		expect(send(table, st.token, "reveal.cancel")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, st.token, "reveal.start", { countdownSeconds: 1 }),
+		).toMatchObject({ ok: true });
+		vi.advanceTimersByTime(1000);
+		expect(send(table, st.token, "reveal.all")).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "victory.show", { winner: "evil" }),
+		).toMatchObject({ ok: true });
+		expect(fullView(table, st.token).victory).toMatchObject({
+			winner: "evil",
+		});
+	});
+});
+
 describe("remove seat", () => {
 	it("removes the highest-numbered empty seat, shifts occupied seats above it down and moves their game state", () => {
 		vi.useFakeTimers();
