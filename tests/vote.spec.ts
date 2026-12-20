@@ -1221,7 +1221,6 @@ test.describe("M1d.3 ghost votes, multipliers and marking", () => {
 		await menu.getByTestId("menu-change-character").click();
 		const editor = page.getByTestId("token-editor");
 		await expect(editor).toBeVisible();
-		await editor.getByTestId("slot-official").click();
 		await editor
 			.locator(
 				`[data-testid="character-option"][data-character-id="${characterId}"]`,
