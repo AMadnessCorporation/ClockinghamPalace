@@ -207,6 +207,83 @@ describe("kill and resurrect", () => {
 	});
 });
 
+describe("dawn markers", () => {
+	it("clears the open vote and its raised hands at dawn", () => {
+		vi.useFakeTimers();
+		const table = track(createTable({ name: "Thornfield", seatCount: 5 }));
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!st.ok) throw new Error("storyteller join failed");
+		const tokens: string[] = [];
+		for (const [name, seatNumber] of [
+			["Ines", 1],
+			["Teo", 2],
+			["Juno", 3],
+		] as const) {
+			const joined = table.join({ name, role: "player" });
+			if (!joined.ok) throw new Error("player join failed");
+			expect(
+				table.command(joined.token, {
+					type: "seat.claim",
+					payload: { seatNumber },
+					clientMessageId: `claim-dawn-${seatNumber}`,
+				}),
+			).toMatchObject({ ok: true });
+			tokens.push(joined.token);
+		}
+		expect(send(table, st.token, "phase.set", { phase: "night" })).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, st.token, "seat.wake", { seatNumbers: [1] }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "night-card.send", {
+				recipientNames: ["Ines"],
+				message: [{ kind: "icon", icon: "good" }],
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "nomination.speed", { seconds: 10 }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		expect(send(table, st.token, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, tokens[0], "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		const nightView = table.viewFor(st.token) as unknown as {
+			nomination?: {
+				locked: boolean;
+				votes?: Record<number, { raised: boolean }>;
+			};
+		};
+		expect(nightView.nomination?.votes?.[1]?.raised).toBe(true);
+		expect(seatView(table, st.token, 1)).toMatchObject({
+			awake: true,
+			cardWaiting: true,
+		});
+
+		expect(send(table, st.token, "phase.set", { phase: "day" })).toMatchObject({
+			ok: true,
+		});
+		const dawnView = table.viewFor(st.token) as unknown as {
+			nomination?: unknown;
+		};
+		expect(dawnView.nomination).toBeUndefined();
+		expect(seatView(table, st.token, 1)?.awake).toBeUndefined();
+	});
+});
+
 describe("remove seat", () => {
 	it("removes the highest-numbered empty seat, shifts occupied seats above it down and moves their game state", () => {
 		vi.useFakeTimers();
