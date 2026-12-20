@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 type CapturedTraffic = {
 	sent: string[];
@@ -151,10 +150,6 @@ function bluffSelect(page: Page, slot: number): Locator {
 }
 
 test.describe("M1b.1 bag builder", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("lists characters by type and adds duplicates and off-script characters without enforcing or auto-adjusting reference counts", async ({
 		browser,
 	}) => {

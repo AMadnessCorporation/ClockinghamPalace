@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -13,7 +12,7 @@ import {
 	requestStorytellerChat,
 	startConversation,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.02;
@@ -102,13 +101,91 @@ function installAudioOutputProbe(frequencies: number[]): void {
 		__audioProbe?: AudioProbeState;
 		__audioProbeContext?: AudioContext;
 	};
+	type RelayStream = {
+		sender: string;
+		end: number;
+		sampleRate: number;
+		samples: Float32Array;
+	};
+	const relayStreams: RelayStream[] = [];
 	const peaks: Record<string, number> = {};
 	const reset = () => {
 		for (const key of Object.keys(peaks)) delete peaks[key];
 		for (const frequency of frequencies) peaks[String(frequency)] = 0;
+		relayStreams.length = 0;
 	};
 	reset();
 	holder.__audioProbe = { peaks, reset };
+
+	// Identify which peer produced each relayed frame so playback buffers from
+	// different senders are never spliced into one analysis window.
+	let currentSender: string | null = null;
+	const wsProto = window.WebSocket?.prototype;
+	const wsOnMessage = wsProto
+		? Object.getOwnPropertyDescriptor(wsProto, "onmessage")
+		: undefined;
+	if (wsProto && wsOnMessage?.set && wsOnMessage.get) {
+		Object.defineProperty(wsProto, "onmessage", {
+			configurable: true,
+			enumerable: wsOnMessage.enumerable,
+			get: wsOnMessage.get,
+			set(this: WebSocket, handler: ((event: MessageEvent) => void) | null) {
+				if (typeof handler !== "function") {
+					wsOnMessage.set?.call(this, handler);
+					return;
+				}
+				wsOnMessage.set?.call(this, (event: MessageEvent) => {
+					let sender: string | null = null;
+					try {
+						const parsed = JSON.parse(String(event.data)) as {
+							type?: unknown;
+							from?: unknown;
+						};
+						if (
+							parsed.type === "comms_audio" &&
+							typeof parsed.from === "string"
+						) {
+							sender = parsed.from;
+						}
+					} catch {
+						// Ignore malformed frames.
+					}
+					const previous = currentSender;
+					if (sender !== null) currentSender = sender;
+					try {
+						handler.call(this, event);
+					} finally {
+						currentSender = previous;
+					}
+				});
+			},
+		});
+	}
+	const NativeAudioDecoder = window.AudioDecoder;
+	if (typeof NativeAudioDecoder === "function") {
+		const WrappedDecoder = function (
+			this: unknown,
+			init: AudioDecoderInit,
+		): AudioDecoder {
+			const sender = currentSender;
+			const output = init.output;
+			return new NativeAudioDecoder({
+				...init,
+				output: (audioData) => {
+					const previous = currentSender;
+					if (sender !== null) currentSender = sender;
+					try {
+						output(audioData);
+					} finally {
+						currentSender = previous;
+					}
+				},
+			});
+		} as unknown as typeof AudioDecoder;
+		WrappedDecoder.prototype = NativeAudioDecoder.prototype;
+		Object.setPrototypeOf(WrappedDecoder, NativeAudioDecoder);
+		window.AudioDecoder = WrappedDecoder;
+	}
 
 	const measureInto = (
 		samples: Float32Array,
@@ -158,27 +235,28 @@ function installAudioOutputProbe(frequencies: number[]): void {
 		}
 	>();
 
-	type RelayStream = {
-		end: number;
-		sampleRate: number;
-		samples: Float32Array;
-	};
-	const relayStreams: RelayStream[] = [];
 	const analyzeRelayFrame = (
 		ctx: AudioContext,
 		buffer: AudioBuffer,
 		startTime: number,
 		gain: number,
+		sender: string,
 	): void => {
 		const sampleRate = buffer.sampleRate;
 		const frame = buffer.getChannelData(0);
 		let stream = relayStreams.find(
 			(candidate) =>
+				candidate.sender === sender &&
 				candidate.sampleRate === sampleRate &&
 				Math.abs(candidate.end - startTime) < 0.005,
 		);
 		if (!stream) {
-			stream = { end: startTime, sampleRate, samples: new Float32Array(0) };
+			stream = {
+				sender,
+				end: startTime,
+				sampleRate,
+				samples: new Float32Array(0),
+			};
 			relayStreams.push(stream);
 		}
 		const joined = new Float32Array(stream.samples.length + frame.length);
@@ -211,6 +289,7 @@ function installAudioOutputProbe(frequencies: number[]): void {
 			const ctx = new NativeContext(...args);
 			const createBufferSource = ctx.createBufferSource.bind(ctx);
 			ctx.createBufferSource = () => {
+				const sender = currentSender ?? "";
 				const source = createBufferSource();
 				let gainNode: GainNode | null = null;
 				const originalConnect = source.connect.bind(source);
@@ -243,7 +322,7 @@ function installAudioOutputProbe(frequencies: number[]): void {
 							typeof requestedStart === "number"
 								? requestedStart
 								: ctx.currentTime;
-						analyzeRelayFrame(ctx, buffer, startTime, gain);
+						analyzeRelayFrame(ctx, buffer, startTime, gain, sender);
 					}
 					return start(...startArgs);
 				};
@@ -725,10 +804,6 @@ function framesFrom(
 }
 
 test.describe("M1f.5 conversation audio", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	for (const mode of ["direct", "relayed"] as const) {
 		test.describe(`${mode} pairs`, () => {
 			test("three players in the town square hear each other", async ({

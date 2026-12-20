@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import {
 	type BrowserContext,
@@ -709,10 +708,6 @@ function checkLeakChecks(
 }
 
 test.describe("M1e.4 full walkthrough", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the full seven-player walkthrough from docs/walkthrough.md runs in table view with two storytellers and passes every leak check", async ({
 		browser,
 	}) => {

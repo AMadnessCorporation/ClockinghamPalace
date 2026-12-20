@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 test.use({
@@ -201,10 +200,6 @@ async function expectPointingGone(pages: Page[]): Promise<void> {
 }
 
 test.describe("M1e.1 pointing countdown", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("a pointing-flag character adds <Character>: Choose player at the top of their seat menu; eligible seats show X, point with a rotated hand, change and withdraw, and everyone sees the live Current selection", async ({
 		browser,
 	}) => {

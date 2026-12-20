@@ -1,7 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 test.use({
 	launchOptions: {
@@ -167,10 +166,6 @@ async function claimSeat(page: Page, seatNumber: number): Promise<void> {
 }
 
 test.describe("M0.8b zero-config WebSocket audio relay fallback", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("host WebSocket forwards valid comms_audio frames only to target peer and drops invalid, cross-table, or oversized frames", async () => {
 		const host1 = await startHost({ name: "Relay One", seats: 6 });
 		const host2 = await startHost({ name: "Relay Two", seats: 6 });

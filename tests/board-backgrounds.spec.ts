@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type BrowserContext,
 	expect,
@@ -13,7 +12,7 @@ import {
 	joinStoryteller,
 	PHONE,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const DAY_GRADIENT =
@@ -542,10 +541,6 @@ async function showVictory(
 }
 
 test.describe("M1g.1 day and night board backgrounds", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("setup, day, night and game over map to the right board layers for every role and on phones", async ({
 		browser,
 	}) => {

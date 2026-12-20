@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -428,10 +427,6 @@ async function assertCommandTraffic(capture: CapturedTraffic) {
 }
 
 test.describe("M1a.3 character tokens", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	const variants = [
 		{ name: "desktop", width: 1440, height: 900 },
 		{ name: "phone", width: 390, height: 844 },

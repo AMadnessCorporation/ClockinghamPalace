@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import http from "node:http";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -101,10 +101,6 @@ function rawGet(baseUrl: string, rawPath: string): Promise<{ status: number; bod
 }
 
 test.describe("M0.2 host serves client", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("host CLI starts, serves the client bundle, and renders an empty table", async ({
 		page,
 	}) => {

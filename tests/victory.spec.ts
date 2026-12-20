@@ -1,13 +1,11 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
 	expect,
-	type Locator,
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
 test.use({
@@ -292,10 +290,6 @@ async function joinSpectatorPage(browser: Browser, host: RunningHost) {
 	return { context, page, capture };
 }
 
-async function computedColor(locator: Locator): Promise<string> {
-	return locator.evaluate((element) => window.getComputedStyle(element).color);
-}
-
 async function commsPeerConnected(page: Page): Promise<boolean> {
 	return page.evaluate(async () => {
 		const api = (
@@ -334,10 +328,6 @@ async function showResult(
 }
 
 test.describe("M1e.3 victory reveal and New game", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("W and the Game result button show Good Wins blue or Evil Wins red on every screen without naming the announcer, and dismiss", async ({
 		browser,
 	}) => {
@@ -406,7 +396,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				await expect(banner).toHaveAttribute("data-winner", "good");
 				const title = page.getByTestId("victory-title");
 				await expect(title).toHaveText("Good Wins");
-				expect(await computedColor(title)).toBe("rgb(110, 168, 255)");
+				await expect(title).toHaveCSS("color", "rgb(110, 168, 255)");
 				await expect(page.getByTestId("victory-announced-by")).toHaveCount(0);
 				await expect(banner).not.toContainText("Rae");
 				await expect(banner).not.toContainText("Announced by");
@@ -442,7 +432,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				await expect(banner).toHaveAttribute("data-winner", "evil");
 				const title = page.getByTestId("victory-title");
 				await expect(title).toHaveText("Evil Wins");
-				expect(await computedColor(title)).toBe("rgb(255, 107, 122)");
+				await expect(title).toHaveCSS("color", "rgb(255, 107, 122)");
 				await expect(page.getByTestId("victory-announced-by")).toHaveCount(0);
 				await expect(banner).not.toContainText("Rae");
 				await expect(banner).not.toContainText("Announced by");

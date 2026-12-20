@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -214,11 +213,11 @@ async function closeNightCardIfOpen(page: Page): Promise<void> {
 	}
 }
 
-async function computedColor(locator: Locator): Promise<string> {
+function colorOf(locator: Locator): Promise<string> {
 	return locator.evaluate((element) => window.getComputedStyle(element).color);
 }
 
-async function computedColors(locator: Locator): Promise<string> {
+function colorsOf(locator: Locator): Promise<string> {
 	return locator.evaluate((element) => {
 		const style = window.getComputedStyle(element);
 		return [
@@ -303,10 +302,6 @@ function squash(text: string): string {
 }
 
 test.describe("M1c.3 player replies and card history", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("player panel shows Received history, the reply palette and pick mode with chips, trash and Cancel; Send closes it and the reply appears under the matching entry for all storytellers with the gold replied overlay", async ({
 		browser,
 	}) => {
@@ -371,7 +366,7 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(received).toBeVisible();
 			const receivedLabel = received.getByTestId("player-night-received-label");
 			await expect(receivedLabel).toContainText("Received");
-			expect(await computedColor(receivedLabel)).toContain("180, 140, 255");
+			await expect.poll(() => colorOf(receivedLabel)).toContain("180, 140, 255");
 			await expect(
 				received
 					.getByTestId("player-night-chip")
@@ -579,7 +574,7 @@ test.describe("M1c.3 player replies and card history", () => {
 					"aria-label",
 					"Night card replied",
 				);
-				expect(await computedColors(replied), who).toContain("240, 180, 90");
+				await expect.poll(() => colorsOf(replied), who).toContain("240, 180, 90");
 				await expect(
 					seatLocator(page, 1).getByTestId("card-waiting"),
 					who,
@@ -603,7 +598,7 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(sentRow).toBeVisible();
 			const sentLabel = sentRow.getByTestId("player-night-sent-label");
 			await expect(sentLabel).toContainText("Sent");
-			expect(await computedColor(sentLabel)).toContain("255, 138, 61");
+			await expect.poll(() => colorOf(sentLabel)).toContain("255, 138, 61");
 			await expect(
 				sentRow.getByTestId("player-night-sent-entry"),
 			).toHaveAttribute("data-card-id", String(replyPayload.cardId));
@@ -894,7 +889,7 @@ test.describe("M1c.3 player replies and card history", () => {
 			for (const page of [rae.page, quinn.page]) {
 				const replied = seatLocator(page, 1).getByTestId("card-replied");
 				await expect(replied).toBeVisible();
-				expect(await computedColors(replied)).toContain("240, 180, 90");
+				await expect.poll(() => colorsOf(replied)).toContain("240, 180, 90");
 			}
 			expect(rae.capture.errors).toEqual([]);
 			expect(quinn.capture.errors).toEqual([]);

@@ -1,12 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 test.describe("M0.4 seats functional", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("two browsers claim and move seats and see each other live", async ({
 		browser,
 	}) => {

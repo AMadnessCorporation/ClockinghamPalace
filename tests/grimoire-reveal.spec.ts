@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import {
 	type Browser,
@@ -329,10 +328,6 @@ async function revealedSeatNumbers(page: Page): Promise<number[]> {
 }
 
 test.describe("M1e.2 grimoire reveal", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("G starts the countdown, G again and Esc cancel it and expose nothing, and the Reveal grimoire button starts it too", async ({
 		browser,
 	}) => {

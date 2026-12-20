@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	test,
 } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 test.use({
@@ -297,10 +296,6 @@ async function closeContext(context: BrowserContext | null): Promise<void> {
 }
 
 test.describe("M1a.7 keyboard shortcuts", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the / overlay lists every key in the table and Esc closes it", async ({
 		browser,
 	}) => {
@@ -531,6 +526,57 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 		} finally {
 			await closeContext(stContext);
 			await closeContext(playerContext);
+			await host.stop();
+		}
+	});
+
+	test("typed reminder note and focus survive a table update from another storyteller", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Keywell", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let quinnContext: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			quinnContext = await browser.newContext({
+				viewport: { width: 1440, height: 900 },
+			});
+			const quinn = await quinnContext.newPage();
+			await quinn.goto(host.hostUrl);
+			await quinn.getByLabel(/display name/i).fill("Quinn");
+			await quinn
+				.getByRole("button", { name: /join as storyteller/i })
+				.click();
+			await expect(quinn.getByTestId("join-screen")).toBeHidden();
+			await expect(quinn.getByTestId("board")).toBeVisible();
+
+			await seatLocator(st.page, 1).getByTestId("add-reminder").click();
+			const picker = st.page.getByTestId("reminder-picker");
+			await expect(picker).toBeVisible();
+			const input = picker.getByTestId("custom-reminder-input");
+			await input.focus();
+			await st.page.keyboard.press("n");
+			await expect(input).toHaveValue("n");
+
+			await quinn.keyboard.press("n");
+			await expect(quinn.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(picker).toBeVisible();
+			await expect(input).toBeFocused();
+			await expect(input).toHaveValue("n");
+			await st.page.keyboard.press("d");
+			await expect(input).toHaveValue("nd");
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await closeContext(stContext);
+			await closeContext(quinnContext);
 			await host.stop();
 		}
 	});

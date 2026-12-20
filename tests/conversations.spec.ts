@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -23,7 +22,7 @@ import {
 	requestStorytellerChat,
 	startConversation,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
@@ -297,10 +296,6 @@ function expectNoDimming(
 }
 
 test.describe("M1f.1 private conversations", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("a request shows a countdown on both sides and expires at 10 seconds", async ({
 		browser,
 	}) => {

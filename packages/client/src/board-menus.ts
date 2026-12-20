@@ -106,6 +106,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		item("Add reminder", "menu-add-reminder", false, () => {
 			close();
 			app.reminderPickerSeat = seatNumber;
+			app.reminderDraft = "";
 			app.selectedReminderId = null;
 			renderJoinedView();
 		}),

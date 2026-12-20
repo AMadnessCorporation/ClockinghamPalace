@@ -74,6 +74,7 @@ export function seatRemindersElement(
 	add.addEventListener("click", (event) => {
 		event.stopPropagation();
 		app.reminderPickerSeat = seatNumber;
+		app.reminderDraft = "";
 		app.selectedReminderId = null;
 		renderJoinedView();
 	});
@@ -195,6 +196,7 @@ export function renderReminderPicker(
 	close.setAttribute("aria-label", "Close reminder picker");
 	close.addEventListener("click", () => {
 		app.reminderPickerSeat = null;
+		app.reminderDraft = "";
 		renderJoinedView();
 	});
 	header.append(close);
@@ -232,6 +234,7 @@ export function renderReminderPicker(
 				},
 			});
 			app.reminderPickerSeat = null;
+			app.reminderDraft = "";
 			renderJoinedView();
 		});
 		container.append(option);
@@ -271,14 +274,17 @@ export function renderReminderPicker(
 	const custom = el("div", "reminder-custom");
 	const input = document.createElement("input");
 	input.dataset.testid = "custom-reminder-input";
+	input.dataset.action = "custom-reminder-input";
 	input.maxLength = 16;
 	input.placeholder = "Custom note";
 	input.setAttribute("aria-label", "Custom reminder");
+	input.value = app.reminderDraft;
 	const addCustom = el("button", "primary", "Add note");
 	addCustom.type = "button";
 	addCustom.dataset.testid = "add-custom-reminder";
-	addCustom.disabled = true;
+	addCustom.disabled = input.value.trim().length === 0;
 	input.addEventListener("input", () => {
+		app.reminderDraft = input.value;
 		addCustom.disabled = input.value.trim().length === 0;
 	});
 	addCustom.addEventListener("click", () => {
@@ -289,6 +295,7 @@ export function renderReminderPicker(
 			reminder: { kind: "custom", text },
 		});
 		app.reminderPickerSeat = null;
+		app.reminderDraft = "";
 		renderJoinedView();
 	});
 	custom.append(input, addCustom);

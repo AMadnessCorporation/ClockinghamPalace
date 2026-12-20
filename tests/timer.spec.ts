@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -6,7 +5,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 test.use({
 	launchOptions: {
@@ -137,10 +136,6 @@ async function closeContext(context: BrowserContext | null): Promise<void> {
 }
 
 test.describe("M1d.5 storyteller timer", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("Z opens the timer for storytellers, starts a shared countdown that survives reload, and cancels", async ({
 		browser,
 	}) => {

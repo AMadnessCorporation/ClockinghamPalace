@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -207,10 +206,6 @@ async function dragHandToSeat(
 }
 
 test.describe("M1d.1 opening a nomination", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the nominate flow opens the panel with both hands for storyteller and players, and Close cancels", async ({
 		browser,
 	}) => {
@@ -544,6 +539,12 @@ test.describe("M1d.1 opening a nomination", () => {
 				"1",
 			);
 
+			await expect(page.getByTestId("clock-hand-short")).not.toHaveClass(
+				/draggable/,
+			);
+			await expect(page.getByTestId("clock-hand-long")).not.toHaveClass(
+				/draggable/,
+			);
 			await dragHandToSeat(page, "short", 4);
 			await page.waitForTimeout(200);
 			await expect(page.getByTestId("clock-hand-short")).toHaveAttribute(

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type BrowserContext,
 	expect,
@@ -20,7 +19,7 @@ import {
 	requestStorytellerChat,
 	startConversation,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 async function joinApiPlayer(
@@ -208,10 +207,6 @@ async function expectNoChatLeak(
 }
 
 test.describe("M1f.3 storyteller chats", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("a player requests a storyteller, accept opens the chat, and leave returns both to the square", async ({
 		browser,
 	}) => {

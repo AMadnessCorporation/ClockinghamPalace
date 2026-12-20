@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type CharacterToken = {
@@ -336,10 +335,6 @@ async function shroudOpacity(seat: Locator): Promise<number> {
 }
 
 test.describe("M1a.5 shrouds, phase and seat menu", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	const variants = [
 		{ name: "desktop", width: 1440, height: 900, phone: false },
 		{ name: "phone", width: 390, height: 844, phone: true },

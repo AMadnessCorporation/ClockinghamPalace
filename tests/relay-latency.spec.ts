@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	chromium,
@@ -7,7 +6,7 @@ import {
 	test,
 	webkit,
 } from "@playwright/test";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 const chromiumLaunchArgs = [
 	"--use-fake-device-for-media-stream",
@@ -464,10 +463,6 @@ async function waitForRelayedAudio(
 }
 
 test.describe("relay latency", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("capture with a fake mic sends one 20 ms Opus frame at a time using AudioWorklet with no bursts", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({ name: "Relay Opus Capture Hall", seats: 6 });
@@ -503,7 +498,12 @@ test.describe("relay latency", () => {
 			await pageA.evaluate(() => {
 				(window as unknown as { __sentAudio?: SentFrame[] }).__sentAudio = [];
 			});
-			await pageA.waitForTimeout(1200);
+			await expect
+				.poll(async () => (await readCaptureSpy(pageA)).frames.length, {
+					timeout: 20_000,
+					intervals: [50],
+				})
+				.toBeGreaterThanOrEqual(60);
 			const spy = await readCaptureSpy(pageA);
 			const frames = spy.frames;
 			const stats = cadenceStats(frames);
@@ -567,7 +567,12 @@ test.describe("relay latency", () => {
 			await pageA.evaluate(() => {
 				(window as unknown as { __sentAudio?: SentFrame[] }).__sentAudio = [];
 			});
-			await pageA.waitForTimeout(1200);
+			await expect
+				.poll(async () => (await readCaptureSpy(pageA)).frames.length, {
+					timeout: 20_000,
+					intervals: [50],
+				})
+				.toBeGreaterThanOrEqual(60);
 			const spy = await readCaptureSpy(pageA);
 			const frames = spy.frames;
 			const stats = cadenceStats(frames);

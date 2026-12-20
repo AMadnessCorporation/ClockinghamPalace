@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 type SeedPlayer = {
 	name: string;
@@ -164,10 +163,6 @@ async function assertSeatGeometry(
 }
 
 test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	for (const seatCount of [5, 6, 7, 12, 20]) {
 		test(`desktop layout for ${seatCount} seats renders cleanly with visual baseline`, async ({
 			page,

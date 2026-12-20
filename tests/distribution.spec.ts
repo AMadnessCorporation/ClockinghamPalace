@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -302,10 +301,6 @@ async function openSeatEditor(page: Page): Promise<Locator> {
 }
 
 test.describe("M1b.3 distribution", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("Distribute characters locks seating, each player sees and acknowledges only their own Shown token, and leak checks pass before and after", async ({
 		browser,
 	}) => {
@@ -327,10 +322,10 @@ test.describe("M1b.3 distribution", () => {
 
 			const setup = await openSetup(st.page);
 			await officialSelect(st.page, 1).selectOption("alcoholic");
-			await shownSelect(st.page, 1).selectOption("altruist");
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-official"),
 			).toHaveAttribute("data-character-id", "alcoholic");
+			await shownSelect(st.page, 1).selectOption("altruist");
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-shown"),
 			).toHaveAttribute("data-character-id", "altruist");

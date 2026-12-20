@@ -41,6 +41,7 @@ export function startJoined(
 	app.setupStep = null;
 	app.editorState = null;
 	app.reminderPickerSeat = null;
+	app.reminderDraft = "";
 	app.expandedReminderSeat = null;
 	app.reminderPopupSeat = null;
 	app.selectedReminderId = null;

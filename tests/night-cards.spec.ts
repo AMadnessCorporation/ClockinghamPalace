@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -295,11 +294,11 @@ async function closeNightCardIfOpen(page: Page): Promise<void> {
 	}
 }
 
-async function computedColor(locator: Locator): Promise<string> {
+function colorOf(locator: Locator): Promise<string> {
 	return locator.evaluate((element) => window.getComputedStyle(element).color);
 }
 
-async function computedColors(locator: Locator): Promise<string> {
+function colorsOf(locator: Locator): Promise<string> {
 	return locator.evaluate((element) => {
 		const style = window.getComputedStyle(element);
 		return [
@@ -377,10 +376,6 @@ async function expectNoAbilities(
 }
 
 test.describe("M1c.2 composing and sending night cards", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("a woken seat opens a night card with the Wake header and +, gold reminder line with highlighted keywords, icon row, card row and Send; nothing sends until Send", async ({
 		browser,
 	}) => {
@@ -421,14 +416,14 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await expect(reminder).toBeVisible();
 			await expect(reminder).toContainText("Henchman");
 			await expect(reminder).toContainText("Wrong");
-			expect(await computedColor(reminder)).toContain("240, 180, 90");
+			await expect.poll(() => colorOf(reminder)).toContain("240, 180, 90");
 			const keywords = reminder.getByTestId("night-reminder-keyword");
 			expect(await keywords.count()).toBeGreaterThanOrEqual(1);
 			const keywordTexts = (await keywords.allInnerTexts()).map((text) =>
 				text.trim(),
 			);
 			expect(keywordTexts).toContain("Henchman");
-			const reminderColor = await computedColor(reminder);
+			const reminderColor = await colorOf(reminder);
 			for (const keyword of await keywords.all()) {
 				const style = await keyword.evaluate((element) => {
 					const computed = window.getComputedStyle(element);
@@ -697,7 +692,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 
 			const waiting = seatLocator(page, 3).getByTestId("card-waiting");
 			await expect(waiting).toBeVisible();
-			expect(await computedColors(waiting)).toContain("180, 140, 255");
+			await expect.poll(() => colorsOf(waiting)).toContain("180, 140, 255");
 			for (const seatNumber of [1, 2, 4, 5]) {
 				await expect(
 					seatLocator(page, seatNumber).getByTestId("card-waiting"),
@@ -908,7 +903,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			const poisonWarning = card.getByTestId("night-card-warning");
 			await expect(poisonWarning).toBeVisible();
 			await expect(poisonWarning).toContainText(/poison/i);
-			expect(await computedColor(poisonWarning)).toContain("255, 107, 122");
+			await expect.poll(() => colorOf(poisonWarning)).toContain("255, 107, 122");
 			await expect(card.getByTestId("night-card-send")).toBeDisabled();
 			await iconButton(card, "got-it").click();
 			const send = card.getByTestId("night-card-send");
@@ -926,7 +921,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			const drunkWarning = drunkCard.getByTestId("night-card-warning");
 			await expect(drunkWarning).toBeVisible();
 			await expect(drunkWarning).toContainText(/drunk/i);
-			expect(await computedColor(drunkWarning)).toContain("255, 107, 122");
+			await expect.poll(() => colorOf(drunkWarning)).toContain("255, 107, 122");
 			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await context?.close();
