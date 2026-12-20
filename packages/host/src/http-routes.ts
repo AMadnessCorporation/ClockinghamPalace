@@ -270,6 +270,40 @@ export async function handler(
 			return;
 		}
 
+		if (rawPath === "/api/launch") {
+			if (method !== "GET" && method !== "HEAD") {
+				res.writeHead(405).end();
+				return;
+			}
+			const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+			const proxied = [
+				"cf-connecting-ip",
+				"x-forwarded-for",
+				"x-forwarded-host",
+				"forwarded",
+			].some((name) => req.headers[name] !== undefined);
+			if ((host !== "127.0.0.1" && host !== "localhost") || proxied) {
+				sendJson(res, 404, { error: "Not found" });
+				return;
+			}
+			const base =
+				state.activeTunnel?.url ??
+				state.backupTunnel?.url ??
+				(state.tunnelEnabled ? null : state.localBase || null);
+			sendJson(res, 200, {
+				tableName: state.table.publicState().name,
+				joinUrl: base ? `${base}/t/${state.table.tableId}` : null,
+				storytellerUrl: base
+					? `${base}/t/${state.table.tableId}?hostToken=${state.table.hostToken}`
+					: null,
+				tunnel: {
+					primary: state.activeTunnel?.url ?? null,
+					backup: state.backupTunnel?.url ?? null,
+				},
+			});
+			return;
+		}
+
 		let segments: string[];
 		try {
 			segments = rawPath

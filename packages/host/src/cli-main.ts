@@ -253,3 +253,9 @@ async function shutdown() {
 }
 process.on("SIGTERM", () => void shutdown());
 process.on("SIGINT", () => void shutdown());
+if (process.env.CLOCKINGHAM_EXIT_ON_STDIN_CLOSE === "1") {
+	process.stdin.resume();
+	process.stdin.on("end", () => void shutdown());
+	process.stdin.on("close", () => void shutdown());
+	process.stdin.on("error", () => void shutdown());
+}
