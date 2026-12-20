@@ -11,6 +11,7 @@ import {
 	type CapturedTraffic,
 	DESKTOP,
 	joinSpectator,
+	joinStoryteller,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
@@ -349,6 +350,70 @@ test.describe("tiles and seat menu", () => {
 				await context?.close();
 				await host.stop();
 			}
+		}
+	});
+
+	test("the seat editor's remove button removes the highest empty seat, shifts players down and refuses when every seat is occupied", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 7 });
+		let context: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [
+				["Ines", 1],
+				["Teo", 2],
+				["Juno", 3],
+				["Bram", 5],
+				["Odile", 7],
+			]);
+			const st = await joinStoryteller(browser, host);
+			context = st.context;
+			const page = st.page;
+			const errors = attachErrors(page);
+			await page.keyboard.press("1");
+			const editor = page.getByTestId("seat-editor");
+			await expect(editor).toBeVisible();
+			const rows = editor.getByTestId("seat-editor-row");
+			await expect(rows).toHaveCount(7);
+
+			// Seats 4 and 6 are empty: Remove takes seat 6 and Odile moves from 7 to 6.
+			await rows.nth(0).getByTestId("seat-editor-remove").click();
+			await expect(rows).toHaveCount(6);
+			await expect(rows.nth(0)).toContainText("Ines");
+			await expect(rows.nth(4)).toContainText("Bram");
+			await expect(rows.nth(5)).toContainText("Odile");
+			expect(errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+
+		const fullHost = await startHost({ name: "Thornfield", seats: 6 });
+		let fullContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(fullHost, [
+				["Ines", 1],
+				["Teo", 2],
+				["Juno", 3],
+				["Bram", 4],
+				["Odile", 5],
+				["Kit", 6],
+			]);
+			const st = await joinStoryteller(browser, fullHost);
+			fullContext = st.context;
+			const page = st.page;
+			await page.keyboard.press("1");
+			const editor = page.getByTestId("seat-editor");
+			const rows = editor.getByTestId("seat-editor-row");
+			await expect(rows).toHaveCount(6);
+			await rows.nth(0).getByTestId("seat-editor-remove").click();
+			await expect(page.getByRole("alert")).toBeVisible();
+			await expect(rows).toHaveCount(6);
+			await expect(rows.nth(0)).toContainText("Ines");
+		} finally {
+			await fullContext?.close();
+			await fullHost.stop();
 		}
 	});
 });
