@@ -802,6 +802,97 @@ test.describe("M1e.2 grimoire reveal", () => {
 		}
 	});
 
+	test("Close ends the grimoire reveal during the countdown, while revealing, and after it has halted or completed", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const seeded = await seedPlayers(host, [
+				["Ines", 1],
+				["Teo", 2],
+				["Juno", 3],
+				["Bram", 4],
+				["Odile", 5],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const ines = await openPageForToken(browser, host, seeded[0].token);
+			contexts.push(ines.context);
+			for (const token of FIVE_TOKENS) {
+				await placeToken(st.page, token.seat, token.id);
+			}
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			const panel = st.page.getByTestId("reveal-panel");
+
+			// Close before it starts: cancels the countdown and exposes nothing.
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "countdown");
+			const close = panel.getByTestId("reveal-close");
+			await expect(close).toHaveText(/close/i);
+			await close.click();
+			await expect(panel).toHaveCount(0);
+			await st.page.waitForTimeout(3500);
+			await expect(panel).toHaveCount(0);
+			await expect(st.page.getByTestId("token-reveal")).toHaveCount(0);
+			await expect(ines.page.getByTestId("token-reveal")).toHaveCount(0);
+
+			// Close while it is running: stop further reveals and end the reveal.
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "revealing", {
+				timeout: 12_000,
+			});
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+			const stoppedAt = await revealedSeatNumbers(st.page);
+			await st.page.waitForTimeout(1600);
+			expect(await revealedSeatNumbers(st.page)).toEqual(stoppedAt);
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "countdown");
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+
+			// Close after it has stopped (halted).
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "revealing", {
+				timeout: 12_000,
+			});
+			await panel.getByTestId("reveal-halt").click();
+			await expect(panel).toHaveAttribute("data-phase", "halted");
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "countdown");
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+
+			// Close after it has stopped (complete).
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "revealing", {
+				timeout: 12_000,
+			});
+			await panel.getByTestId("reveal-all").click();
+			await expect(panel).toHaveAttribute("data-phase", "complete");
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+			await st.page.keyboard.press("g");
+			await expect(panel).toHaveAttribute("data-phase", "countdown");
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	const viewports = [
 		{ name: "desktop", width: 1440, height: 900 },
 		{ name: "phone", width: 390, height: 844 },
