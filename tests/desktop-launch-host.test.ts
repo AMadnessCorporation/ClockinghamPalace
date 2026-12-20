@@ -1,4 +1,3 @@
-import { execSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +8,7 @@ import {
 	posixOnly,
 	rawGet,
 	root,
+	runCommand,
 	startHostProcess,
 	waitUntil,
 } from "./helpers/desktop-host.js";
@@ -30,12 +30,8 @@ function baseUrlFrom(text: string): string {
 }
 
 describe.skipIf(!posixOnly)("launch window information from the host", () => {
-	beforeAll(() => {
-		execSync("npm run build", {
-			cwd: root,
-			stdio: "pipe",
-			timeout: 180_000,
-		});
+	beforeAll(async () => {
+		await runCommand("npm run build", [], { cwd: root, shell: true });
 	}, 200_000);
 
 	it("serves the table name, both links and both tunnels over 127.0.0.1", async () => {

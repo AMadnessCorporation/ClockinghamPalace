@@ -79,6 +79,58 @@ export async function startHostProcess(
 	return { child, output: () => text, waitFor, stop, exited };
 }
 
+export function runCommand(
+	command: string,
+	args: string[],
+	options: {
+		cwd: string;
+		env?: NodeJS.ProcessEnv;
+		shell?: boolean;
+		timeoutMs?: number;
+	},
+): Promise<void> {
+	return new Promise((resolveRun, rejectRun) => {
+		const child = spawn(command, args, {
+			cwd: options.cwd,
+			env: options.env ?? process.env,
+			shell: options.shell ?? false,
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		let output = "";
+		child.stdout?.setEncoding("utf8");
+		child.stderr?.setEncoding("utf8");
+		child.stdout?.on("data", (chunk: string) => {
+			output = (output + chunk).slice(-8000);
+		});
+		child.stderr?.on("data", (chunk: string) => {
+			output = (output + chunk).slice(-8000);
+		});
+		const timer = setTimeout(() => {
+			child.kill("SIGKILL");
+			rejectRun(
+				new Error(
+					`${command} ${args.join(" ")} timed out\n${output}`,
+				),
+			);
+		}, options.timeoutMs ?? 900_000);
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			rejectRun(error);
+		});
+		child.on("exit", (code) => {
+			clearTimeout(timer);
+			if (code === 0) resolveRun();
+			else {
+				rejectRun(
+					new Error(
+						`${command} ${args.join(" ")} exited with ${code}\n${output}`,
+					),
+				);
+			}
+		});
+	});
+}
+
 export function freePort(): Promise<number> {
 	return new Promise((resolvePort, rejectPort) => {
 		const server = createNetServer();

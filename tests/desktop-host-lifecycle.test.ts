@@ -1,4 +1,3 @@
-import { execSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -13,6 +12,7 @@ import {
 	fakeTunnel,
 	posixOnly,
 	root,
+	runCommand,
 	startHostProcess,
 	waitUntil,
 } from "./helpers/desktop-host.js";
@@ -42,12 +42,8 @@ function tunnelPids(pidDir: string): number[] {
 }
 
 describe.skipIf(!posixOnly)("host sidecar lifecycle", () => {
-	beforeAll(() => {
-		execSync("npm run build", {
-			cwd: root,
-			stdio: "pipe",
-			timeout: 180_000,
-		});
+	beforeAll(async () => {
+		await runCommand("npm run build", [], { cwd: root, shell: true });
 	}, 200_000);
 
 	async function startTable(
