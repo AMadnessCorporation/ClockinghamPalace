@@ -61,6 +61,7 @@ type TestView = {
 	seats: ProjectedSeat[];
 	victory?: VictoryView;
 	resultShown?: boolean;
+	reveal?: { phase: string; revealedSeats?: number[]; [key: string]: unknown };
 	timer?: {
 		title?: string;
 		durationMs: number;

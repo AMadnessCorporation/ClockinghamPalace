@@ -278,7 +278,7 @@ function expectNoLeak(
 				(candidate) => candidate.seatNumber === seatNumber,
 			);
 			expect(seat, `seat ${seatNumber}`).toBeDefined();
-			if (revealedSeats.includes(seatNumber)) {
+			if ((revealedSeats as readonly number[]).includes(seatNumber)) {
 				expect(
 					seat?.revealedCharacter,
 					`revealed seat ${seatNumber}`,
@@ -1046,7 +1046,7 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 				expect(Object.hasOwn(seat ?? {}, "character")).toBe(false);
 				expect(Object.hasOwn(seat ?? {}, "shownCharacter")).toBe(false);
 				expect(Object.hasOwn(seat ?? {}, "reminders")).toBe(false);
-				if (revealedSeats.includes(seatNumber)) {
+				if ((revealedSeats as readonly number[]).includes(seatNumber)) {
 					expect(seat?.revealedCharacter).toEqual(
 						EXPECTED_REVEAL[seatNumber],
 					);
