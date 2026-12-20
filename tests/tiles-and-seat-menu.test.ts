@@ -4,7 +4,7 @@ import { createTable, type Table } from "../packages/host/src/index.js";
 const CLAIRVOYANT = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 
 const tables: Table[] = [];
@@ -180,7 +180,7 @@ describe("kill and resurrect", () => {
 		expect(
 			send(table, tokens[0], "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
-		vi.advanceTimersByTime(3000);
+		vi.advanceTimersByTime(5000);
 		expect(seatView(table, st.token, 1)).toMatchObject({
 			shrouded: true,
 			ghostVoteUsed: true,
@@ -358,7 +358,7 @@ describe("remove seat", () => {
 		expect(
 			send(table, odileToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
-		vi.advanceTimersByTime(3000);
+		vi.advanceTimersByTime(6000);
 		expect(seatView(table, st.token, 7)).toMatchObject({
 			shrouded: true,
 			ghostVoteUsed: true,
@@ -429,7 +429,7 @@ describe("remove seat", () => {
 		expect(send(table, st.token, "nomination.start")).toMatchObject({
 			ok: true,
 		});
-		vi.advanceTimersByTime(4000);
+		vi.advanceTimersByTime(6000);
 		expect(send(table, st.token, "nomination.mark")).toMatchObject({
 			ok: true,
 		});

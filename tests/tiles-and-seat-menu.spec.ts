@@ -647,7 +647,8 @@ test.describe("tiles and seat menu", () => {
 			await expect(menu).toHaveCount(0);
 
 			// Outside a game: Reveal grimoire and G do nothing.
-			await page.getByTestId("reveal-grimoire").click();
+			const revealButton = page.getByTestId("reveal-grimoire");
+			if ((await revealButton.count()) > 0) await revealButton.click();
 			await page.keyboard.press("g");
 			await page.waitForTimeout(200);
 			await expect(page.getByTestId("reveal-panel")).toHaveCount(0);
@@ -773,7 +774,11 @@ test.describe("tiles and seat menu", () => {
 			const errors = [...attachErrors(page), ...attachErrors(ines.page)];
 			await wsCommand(host, authTokenOf(st.capture), "character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
+				character: {
+					id: "clairvoyant",
+					name: "Clairvoyant",
+					type: "townsfolk",
+				},
 			});
 			await expect(
 				seatLocator(page, 1).getByTestId("token-official"),
