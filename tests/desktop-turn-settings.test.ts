@@ -1,9 +1,4 @@
-import {
-	type ChildProcess,
-	execFileSync,
-	execSync,
-	spawn,
-} from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import {
 	chmodSync,
 	copyFileSync,
@@ -17,6 +12,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runCommand } from "./helpers/desktop-host.js";
 
 const root = resolve(import.meta.dirname, "..");
 const srcTauri = resolve(root, "desktop/src-tauri");
@@ -252,23 +248,22 @@ async function runTurnProbe(options: {
 }
 
 describe.skipIf(!enabled)("desktop app TURN settings", () => {
-	beforeAll(() => {
+	beforeAll(async () => {
 		if (!enabled) return;
-		execSync("npm run build", {
+		await runCommand("npm run build", [], {
 			cwd: root,
-			stdio: "pipe",
 			env: cargoEnv(),
-			timeout: 300_000,
+			shell: true,
 		});
-		execFileSync(
+		await runCommand(
 			process.execPath,
 			[join(root, "scripts/desktop/prepare.mjs")],
-			{ cwd: root, stdio: "pipe", env: cargoEnv(), timeout: 900_000 },
+			{ cwd: root, env: cargoEnv() },
 		);
-		execFileSync(
+		await runCommand(
 			cargo(),
 			["build", "--manifest-path", join(srcTauri, "Cargo.toml")],
-			{ cwd: srcTauri, stdio: "pipe", env: cargoEnv(), timeout: 900_000 },
+			{ cwd: srcTauri, env: cargoEnv() },
 		);
 		expect(existsSync(appBinary), `app binary at ${appBinary}`).toBe(true);
 	}, 1_500_000);
