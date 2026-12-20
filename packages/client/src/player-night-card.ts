@@ -15,10 +15,12 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.id = "player-night-card";
 	panel.dataset.testid = "player-night-card";
 	panel.setAttribute("role", "dialog");
-	panel.setAttribute("aria-label", "You are awake");
+	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
+	panel.setAttribute("aria-label", "You are a woke");
 	const header = el("div", "player-night-card-header");
 	header.id = "player-night-card-header";
-	const title = el("h2", "player-night-card-title", "You are awake");
+	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
+	const title = el("h2", "player-night-card-title", "You are a woke");
 	title.id = "player-night-card-title";
 	title.dataset.testid = "player-night-card-title";
 	const close = el("button", "player-night-card-close", "×");
