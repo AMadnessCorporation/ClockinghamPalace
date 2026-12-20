@@ -18,7 +18,6 @@ import { updateVoteSounds } from "./comms/vote-sound.js";
 import {
 	el,
 	focusSelectorFor,
-	isPhoneViewport,
 	positionPopupMenu,
 } from "./dom.js";
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
@@ -330,8 +329,7 @@ export function renderJoinedViewInner(): void {
 	if (
 		!state.nomination &&
 		me.role === "player" &&
-		me.seatNumber !== null &&
-		!isPhoneViewport()
+		me.seatNumber !== null
 	) {
 		view.append(renderHandCard());
 	}
