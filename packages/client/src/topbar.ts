@@ -112,22 +112,47 @@ export function renderTopbar(
 				});
 				actionTarget.append(pointingButton);
 			}
-			const revealButton = el(
-				"button",
-				"topbar-button",
-				"Reveal grimoire",
-			);
-			revealButton.type = "button";
-			revealButton.dataset.testid = "reveal-grimoire";
-			revealButton.addEventListener("click", () => {
-				const reveal = app.current?.state.reveal;
-				if (reveal?.phase === "countdown") {
-					sendCommand("reveal.cancel", {});
-				} else if (!reveal) {
-					sendCommand("reveal.start", {});
+			if (gameStarted) {
+				const revealButton = el(
+					"button",
+					"topbar-button",
+					"Reveal grimoire",
+				);
+				revealButton.type = "button";
+				revealButton.dataset.testid = "reveal-grimoire";
+				revealButton.addEventListener("click", () => {
+					const reveal = app.current?.state.reveal;
+					if (reveal?.phase === "countdown") {
+						sendCommand("reveal.cancel", {});
+					} else if (!reveal) {
+						sendCommand("reveal.start", {});
+					}
+				});
+				actionTarget.append(revealButton);
+			} else {
+				const assignButton = el(
+					"button",
+					"topbar-button",
+					"Assign roles",
+				);
+				assignButton.type = "button";
+				assignButton.dataset.testid = "assign-roles";
+				assignButton.addEventListener("click", () => {
+					app.setupStep = "characters";
+					renderJoinedView();
+				});
+				actionTarget.append(assignButton);
+				if (state.distributed === true) {
+					const finishButton = el("button", "topbar-button", "Finish");
+					finishButton.type = "button";
+					finishButton.dataset.testid = "finish-setup";
+					finishButton.addEventListener("click", () => {
+						app.setupStep = null;
+						renderJoinedView();
+					});
+					actionTarget.append(finishButton);
 				}
-			});
-			actionTarget.append(revealButton);
+			}
 			if (!phoneStoryteller && phase === "night") {
 				const dawn = el("button", "topbar-button", "Dawn");
 				dawn.type = "button";
