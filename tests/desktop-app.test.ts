@@ -285,6 +285,8 @@ describe.skipIf(!enabled)("desktop app sidecar and launch window", () => {
 		expect(rust).toMatch(/prevent_close\s*\(/);
 		expect(rust).toContain('"close-requested"');
 		expect(rust).toContain("RunEvent::Exit");
+		expect(rust).toContain("get_table_name");
+		expect(rust).toContain("set_table_name");
 	});
 
 	it("starts a table, reads the window's information from the host over 127.0.0.1, and stops cleanly", async () => {

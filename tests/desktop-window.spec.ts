@@ -105,6 +105,15 @@ async function openWindow(page: Page, initial: DesktopState): Promise<void> {
 					if (cmd === "desktop_state") {
 						return JSON.parse(JSON.stringify(mock.state));
 					}
+					if (cmd === "get_table_name") {
+						return sessionStorage.getItem("cp-test-table-name") ?? "";
+					}
+					if (cmd === "set_table_name") {
+						const name =
+							(args as { name?: string } | null | undefined)?.name ?? "";
+						sessionStorage.setItem("cp-test-table-name", name);
+						return null;
+					}
 					return null;
 				},
 			},
@@ -298,6 +307,21 @@ test("remembers the last table name typed for the next time the window opens", a
 }) => {
 	await openWindow(page, stoppedState);
 	await page.getByTestId("table-name-input").fill("Friday Table");
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				(
+					window as unknown as {
+						__desktopMock: { calls: Array<{ cmd: string; args: unknown }> };
+					}
+				).__desktopMock.calls.some(
+					(call) =>
+						call.cmd === "set_table_name" &&
+						(call.args as { name?: string } | null)?.name === "Friday Table",
+				),
+			),
+		)
+		.toBe(true);
 
 	await page.reload();
 	await expect(page.getByTestId("table-name-input")).toHaveValue(
