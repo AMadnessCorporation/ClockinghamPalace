@@ -11,7 +11,7 @@
 			"character": {
 				"id": "laundry-attendant",
 				"name": "Laundry Attendant",
-				"type": "innocent"
+				"type": "townsfolk"
 			}
 		},
 		{
@@ -20,7 +20,7 @@
 			"character": {
 				"id": "bookkeeper",
 				"name": "Bookkeeper",
-				"type": "innocent"
+				"type": "townsfolk"
 			}
 		},
 		{
@@ -29,7 +29,7 @@
 			"character": {
 				"id": "detective",
 				"name": "Detective",
-				"type": "innocent"
+				"type": "townsfolk"
 			}
 		},
 		{
@@ -38,7 +38,7 @@
 			"character": {
 				"id": "toxin-mixer",
 				"name": "Toxin Mixer",
-				"type": "henchman"
+				"type": "minion"
 			}
 		},
 		{
@@ -47,7 +47,7 @@
 			"character": {
 				"id": "devil",
 				"name": "Devil",
-				"type": "boss-monster"
+				"type": "demon"
 			}
 		}
 	]

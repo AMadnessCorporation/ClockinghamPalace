@@ -31,7 +31,7 @@ Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/
 ## Enforcement scripts
 
 - **`scripts/check-tests-changed.mjs`:** runs on pull requests and fails if any file under `packages/` changed without changes under `tests/` or `*.test.*` / `*.spec.*`, unless the PR has the `no-test` label.
-- **`scripts/name-scan.mjs`:** enforces Principle 4 (no official names anywhere). Normalizes text to lowercase words, hashes every 1–4 word run with SHA-256, and compares against `scripts/name-hashes.json` (`always` across all tracked files, commit messages and branch names; `packOnly` inside packs, fixtures and interface strings).
+- **`scripts/name-scan.mjs`:** enforces Principle 4 (no official names anywhere). Normalizes text to lowercase words, hashes every 1–4 word run with SHA-256, and compares against `scripts/name-hashes.json` (`always` across all tracked files, commit messages and branch names; `packOnly` inside packs, fixtures and interface strings). The four character type names Townsfolk, Outsiders, Minions and Demon are allowed and are not in the scan list.
 - **`scripts/hash-name.mjs <word>`:** prints the hash of a word or phrase in the same normalized form as `scripts/name-hashes.json`, so a forbidden name can be added to the list by hand.
 
 ## Visual baselines and repository settings

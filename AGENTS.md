@@ -6,7 +6,7 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 1. Open and run: hosting needs no money, API key, account or sign-up. Anything that would need one is optional and off by default.
 2. The project costs nothing to run.
 3. The storyteller is the engine. The software records table actions and never adjudicates rules, deaths, effects or wins.
-4. Use only our own names everywhere in the repo: not the game's name, its abbreviation, the name of any existing app for it, or any edition, character, role or type name from published versions. This covers code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names and commit messages. Use our words: Innocent, Stranger, Henchman, Boss Monster, and the Issues Arising character names. CI's name scan enforces this.
+4. Use only our own names everywhere in the repo: not the game's name, its abbreviation, the name of any existing app for it, or any edition, character, role or type name from published versions. This covers code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names and commit messages. Use our words: Townsfolk, Outsiders, Minions, Demon, and the Issues Arising character names. CI's name scan enforces this.
 5. No AI-generated art.
 6. Test-driven: tests first, run and seen failing, committed on their own, then code.
 

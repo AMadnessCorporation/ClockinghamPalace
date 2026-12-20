@@ -134,13 +134,14 @@ export function applySeatEvent(
 			}
 		}
 	} else if (event.type === "bag.add") {
-		const character = event.payload.character;
+		const character = normalizeCharacterToken(
+			event.payload.character as CharacterToken,
+		);
 		if (isCharacterToken(character)) {
-			const normalized = normalizeCharacterToken(character);
 			draft.bag.push({
-				id: normalized.id,
-				name: normalized.name,
-				type: normalized.type,
+				id: character.id,
+				name: character.name,
+				type: character.type,
 			});
 		}
 	} else if (event.type === "bag.draw") {
@@ -157,14 +158,15 @@ export function applySeatEvent(
 				) {
 					continue;
 				}
-				const character = item.character;
+				const character = normalizeCharacterToken(
+					item.character as CharacterToken,
+				);
 				if (isCharacterToken(character)) {
-					const normalized = normalizeCharacterToken(character);
 					draft.seatTokens.set(seatNumber, {
 						officialToken: {
-							id: normalized.id,
-							name: normalized.name,
-							type: normalized.type,
+							id: character.id,
+							name: character.name,
+							type: character.type,
 						},
 					});
 				}
@@ -189,19 +191,20 @@ export function applySeatEvent(
 	} else if (event.type === "bluff.set") {
 		const slot = Number(event.payload.slot);
 		if (Number.isInteger(slot) && slot >= 0 && slot <= 2) {
-			const character = event.payload.character;
+			const raw = event.payload.character;
+			const character =
+				raw === null
+					? null
+					: normalizeCharacterToken(raw as CharacterToken);
 			draft.bluffs[slot] =
 				character === null
 					? null
 					: isCharacterToken(character)
-						? (() => {
-								const normalized = normalizeCharacterToken(character);
-								return {
-									id: normalized.id,
-									name: normalized.name,
-									type: normalized.type,
-								};
-							})()
+						? {
+								id: character.id,
+								name: character.name,
+								type: character.type,
+							}
 						: null;
 		}
 	} else if (event.type === "reminder.add") {

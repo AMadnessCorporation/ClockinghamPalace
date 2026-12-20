@@ -12,10 +12,10 @@ V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Drif
 
 ### Issues Arising roster
 
-- **Innocent (13):** Laundry Attendant, Bookkeeper, Detective, Cook, Peeping Tom, Clairvoyant, Gravedigger, Friar, Troubled Soul, Pure Maiden, Hero, Swordsman, Councilmember
-- **Stranger (4):** Majordomo, Alcoholic, Introvert, Martyr
-- **Henchman (4):** Toxin Mixer, Spook, Adulterer, Aristocrat
-- **Boss Monster (1):** Devil
+- **Townsfolk (13):** Laundry Attendant, Bookkeeper, Detective, Cook, Peeping Tom, Clairvoyant, Gravedigger, Friar, Troubled Soul, Pure Maiden, Hero, Swordsman, Councilmember
+- **Outsiders (4):** Majordomo, Alcoholic, Introvert, Martyr
+- **Minions (4):** Toxin Mixer, Spook, Adulterer, Aristocrat
+- **Demon (1):** Devil
 - **Drifter (5):** Paper Pusher, Bandit, Cowboy, Escape Hatch, Poboy
 
 ## Character type names
@@ -24,10 +24,10 @@ Our software and seed pack use our own character type names everywhere in the UI
 
 | Our name | Team | Internal id |
 | --- | --- | --- |
-| Innocent | good | `innocent` |
-| Stranger | good | `stranger` |
-| Henchman | evil | `henchman` |
-| Boss Monster | evil | `boss-monster` |
+| Townsfolk | good | `townsfolk` |
+| Outsiders | good | `outsider` |
+| Minions | evil | `minion` |
+| Demon | evil | `demon` |
 | Drifter | either | `drifter` |
 | Regular | storyteller | `regular` (also accepts the community id for this type, matched by hash and never written in the repo) |
 | House Rule | storyteller | `house-rule` (also accepts the community id for this type, matched by hash and never written in the repo) |
@@ -55,7 +55,7 @@ my-pack/
 {
   "id": "lamplighter",
   "name": "Lamplighter",
-  "team": "innocent",
+  "team": "townsfolk",
   "ability": "Each night, choose a player: you learn if they are evil.",
   "image": "images/lamplighter.webp",
   "night": { "first": 32, "other": 41 },

@@ -8,18 +8,18 @@ Each conformance test is a scenario file specifying seating, characters, scripte
 
 | Reference behavior | What it stresses |
 | --- | --- |
-| `eyes-open-henchman` | event audiences and night observe channel toggled by the storyteller |
-| `grimoire-seeing-henchman` | grimoire copy signal to one player |
-| `believes-they-are-boss-stranger` | official vs shown token; storyteller running fake night wakes |
-| `storyteller-nominatable-stranger` | procedure changes allowing the storyteller to be nominated |
-| `nomination-chain-boss` | replacing the nomination step entirely |
-| `day-limited-boss` | counters and a public day limit |
-| `group-life-or-death-boss` | inserted public steps with simultaneous player choices |
-| `multi-boss-setup` | duplicate characters in the bag |
-| `transforming-henchman` | replacing a token and showing the player their new character |
-| `surviving-dead-boss` | player shown dead on the board who is still woken for night picks |
+| `eyes-open-minion` | event audiences and night observe channel toggled by the storyteller |
+| `grimoire-seeing-minion` | grimoire copy signal to one player |
+| `believes-they-are-demon-outsider` | official vs shown token; storyteller running fake night wakes |
+| `storyteller-nominatable-outsider` | procedure changes allowing the storyteller to be nominated |
+| `nomination-chain-demon` | replacing the nomination step entirely |
+| `day-limited-demon` | counters and a public day limit |
+| `group-life-or-death-demon` | inserted public steps with simultaneous player choices |
+| `multi-demon-setup` | duplicate characters in the bag |
+| `transforming-minion` | replacing a token and showing the player their new character |
+| `surviving-dead-demon` | player shown dead on the board who is still woken for night picks |
 | `execution-without-death` | storyteller ending a vote without a death |
-| `nomination-trigger-innocent` | storyteller executing the nominator mid-nomination and ending nominations |
+| `nomination-trigger-townsfolk` | storyteller executing the nominator mid-nomination and ending nominations |
 | `vote-weight-drifters` | triple and negative vote multipliers in the tally |
 | `dead-only-voting-drifter` | changed threshold and voting eligibility |
 | `seat-swapping-drifter` | reordering seats mid-game |
@@ -53,7 +53,7 @@ Every interaction gets a runnable scenario that opens straight into the target s
 | `hidden-vote` | players see sweep only (no hands/tally); storyteller sees everything |
 | `night-wake-info` | wake seat, send info card and pick request; only recipient sees it |
 | `grimoire-copy` | edit copy and send; player views read-only and picks; real board unchanged |
-| `eyes-open-henchman` | observer receives evil wake events while toggled on |
+| `eyes-open-minion` | observer receives evil wake events while toggled on |
 | `pointing-countdown` | live pointing, change/withdraw, countdown and freeze |
 | `grimoire-reveal` | cancelled countdown leaks nothing; clockwise reveal; halt and manual reveal |
 | `room-switch` | square to room and back; audio routing and switch time |

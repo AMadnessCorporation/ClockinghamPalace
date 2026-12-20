@@ -70,7 +70,7 @@ function describeStorytellerAction(
 		return `${actorName} shuffled the seats`;
 	}
 	if (type === "bluff.set") {
-		return `${actorName} chose a Boss Monster bluff`;
+		return `${actorName} chose a Demon bluff`;
 	}
 	if (type === "reminder.add") {
 		return `${actorName} added a reminder to seat ${String(payload.seatNumber)}`;

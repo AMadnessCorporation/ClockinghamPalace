@@ -3,10 +3,10 @@ export const packageName = "@clockingham/palace-engine";
 export type ViewerRole = "storyteller" | "player" | "spectator" | "public";
 
 export type CharacterType =
-	| "innocent"
-	| "stranger"
-	| "henchman"
-	| "boss-monster"
+	| "townsfolk"
+	| "outsider"
+	| "minion"
+	| "demon"
 	| "drifter";
 
 export type CharacterToken = {

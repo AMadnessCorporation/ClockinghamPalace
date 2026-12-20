@@ -22,7 +22,7 @@ The event log records concrete table actions (seat/token moves, reminders, kills
 Game flow is an ordered list of named steps:
 
 1. **Setup:** bag, seating, assignment, bluffs, distribution.
-2. **First night:** dusk, Henchman info, Boss Monster info, character wakes in order, dawn.
+2. **First night:** dusk, Minion info, Demon info, character wakes in order, dawn.
 3. **Day:** deaths announced, discussion, nominations (nominate, defend, vote, tally), execution, end of day.
 4. **Other nights:** dusk, character wakes in order, dawn, then back to day.
 
@@ -43,20 +43,20 @@ Hooks can edit this list by inserting steps, replacing or wrapping steps, constr
 ### Prompts, audiences and undo
 
 - **Prompts:** the engine validates only answer shape (pick count, optional "not yourself") and delivers the answer to the storyteller. The storyteller decides all information, true or false.
-- **Audiences:** every event targets an audience (storyteller, specific players, team, everyone, spectators or grimoire viewers). Hooks may add observers (such as an eyes-open Henchman toggled by the storyteller).
+- **Audiences:** every event targets an audience (storyteller, specific players, team, everyone, spectators or grimoire viewers). Hooks may add observers (such as an eyes-open Minion toggled by the storyteller).
 - **Communication policy:** one pure function computes who can whisper whom, join rooms, hear whom, see cameras, hear sounds and see metadata. It drives both text routing and media subscriptions.
-- **Game end and undo:** the storyteller declares the winner. The engine may hint when the Boss Monster is dead or two living players remain. Undo appends a revert marker to the event log and rebuilds state; random draws are logged so replays are deterministic.
+- **Game end and undo:** the storyteller declares the winner. The engine may hint when the Demon is dead or two living players remain. Undo appends a revert marker to the event log and rebuilds state; random draws are logged so replays are deterministic.
 
 ### Base rules defaults
 
 The engine uses a small set of defaults from standard play; the rest is reference for the storyteller:
 
 - **Phases:** start with night, alternating night and day (dusk to dawn).
-- **Reference type counts (Innocent / Stranger / Henchman / Boss Monster):**
+- **Reference type counts (Townsfolk / Outsiders / Minions / Demon):**
   - 5: 3/0/1/1 · 6: 3/1/1/1 · 7: 5/0/1/1 · 8: 5/1/1/1 · 9: 5/2/1/1
   - 10: 7/0/2/1 · 11: 7/1/2/1 · 12: 7/2/2/1 · 13: 9/0/3/1 · 14: 9/1/3/1 · 15: 9/2/3/1
   - Over 15 players: extra seats are Drifters. Counts are shown for reference only and never enforced.
-- **First-night evil info:** standard at 7+ players (Henchmen learn each other and the Boss Monster; Boss Monster learns Henchmen and 3 not-in-play good bluffs). Steps stay in the night order at every player count so the storyteller chooses whether to run them.
+- **First-night evil info:** standard at 7+ players (Minions learn each other and the Demon; Demon learns Minions and 3 not-in-play good bluffs). Steps stay in the night order at every player count so the storyteller chooses whether to run them.
 - **Core mechanics:** character and alignment are independent; dead players get one ghost vote; living players nominate once and can be nominated once per day; votes sweep clockwise from the nominee's left ending on the nominee; execution requires at least half of living players (rounded up) and strictly more than earlier nominees; Drifters join/leave mid-game and are exiled by half of all players (dead included).
 
 ### Required table capabilities

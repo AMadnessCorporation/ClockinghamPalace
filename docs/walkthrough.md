@@ -16,7 +16,7 @@ A seven-player game of Issues Arising that later chunks replay as one scenario. 
 
 Bluffs: Hero, Bookkeeper and Swordsman.
 
-The Aristocrat's setup gives 3 Innocents, 2 Strangers, 1 Henchman and 1 Boss Monster.
+The Aristocrat's setup gives 3 Townsfolk, 2 Outsiders, 1 Minion and 1 Demon.
 
 ## Setup
 
@@ -30,8 +30,8 @@ The Aristocrat's setup gives 3 Innocents, 2 Strangers, 1 Henchman and 1 Boss Mon
 
 Rae and Quinn split the night.
 
-1. Rae wakes Dev (seat 4) and sends `This is the Boss Monster` pointing to Ben (seat 2).
-2. Rae wakes Ben (seat 2) and sends `These are your Henchmen` pointing to Dev (seat 4) and `These characters are not in play` with the bluffs (Hero, Bookkeeper and Swordsman).
+1. Rae wakes Dev (seat 4) and sends `This is the Demon` pointing to Ben (seat 2).
+2. Rae wakes Ben (seat 2) and sends `These are your Minions` pointing to Dev (seat 4) and `These characters are not in play` with the bluffs (Hero, Bookkeeper and Swordsman).
 3. At the same time, Quinn wakes Fay (seat 6, Cook) and sends `0`, and wakes Cara (seat 3, Peeping Tom) and sends `0`.
 4. Rae wakes Ana (seat 1, Clairvoyant). Ana picks Eli (seat 5) and Gus (seat 7). Rae sends `Yes`.
 5. Everyone replies `Got it`.

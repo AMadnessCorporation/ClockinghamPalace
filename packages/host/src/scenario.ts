@@ -71,10 +71,10 @@ export type SeededScenario = {
 };
 
 const characterTypes: readonly CharacterType[] = [
-	"innocent",
-	"stranger",
-	"henchman",
-	"boss-monster",
+	"townsfolk",
+	"outsider",
+	"minion",
+	"demon",
 	"drifter",
 ];
 
@@ -130,17 +130,18 @@ function parseCharacter(raw: unknown, label: string): ScenarioCharacter {
 	if (!isNonEmptyString(raw.name)) {
 		throw new Error(`${label}.name must be a non-empty string`);
 	}
-	if (
-		typeof raw.type !== "string" ||
-		!characterTypes.includes(raw.type as CharacterType)
-	) {
+	if (typeof raw.type !== "string") {
 		throw new Error(`${label}.type is not valid`);
 	}
-	return normalizeCharacterToken({
+	const normalized = normalizeCharacterToken({
 		id: raw.id.trim(),
 		name: raw.name.trim(),
 		type: raw.type as CharacterType,
 	});
+	if (!characterTypes.includes(normalized.type)) {
+		throw new Error(`${label}.type is not valid`);
+	}
+	return normalized;
 }
 
 function parseReminder(raw: unknown, label: string): ScenarioReminder {

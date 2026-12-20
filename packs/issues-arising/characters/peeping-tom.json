@@ -1,7 +1,7 @@
 {
 	"id": "peeping-tom",
 	"name": "Peeping Tom",
-	"team": "innocent",
+	"team": "townsfolk",
 	"ability": "Each night, you learn how many of your 2 alive neighbors are evil.",
 	"reminders": [],
 	"globalReminders": [],

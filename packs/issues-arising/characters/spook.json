@@ -1,8 +1,8 @@
 {
 	"id": "spook",
 	"name": "Spook",
-	"team": "henchman",
-	"ability": "Each night, you see the Grimoire. You might register as good & as a Innocent or Stranger, even if dead.",
+	"team": "minion",
+	"ability": "Each night, you see the Grimoire. You might register as good & as a Townsfolk or Outsider, even if dead.",
 	"reminders": [],
 	"globalReminders": [],
 	"flags": [

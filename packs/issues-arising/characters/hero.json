@@ -1,8 +1,8 @@
 {
 	"id": "hero",
 	"name": "Hero",
-	"team": "innocent",
-	"ability": "Once per game, during the day, publicly choose a player: if they are the Boss Monster, they die.",
+	"team": "townsfolk",
+	"ability": "Once per game, during the day, publicly choose a player: if they are the Demon, they die.",
 	"reminders": [
 		"No Ability"
 	],

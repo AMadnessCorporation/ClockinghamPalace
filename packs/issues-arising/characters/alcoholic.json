@@ -1,8 +1,8 @@
 {
 	"id": "alcoholic",
 	"name": "Alcoholic",
-	"team": "stranger",
-	"ability": "You do not know you are the Alcoholic. You think you are a Innocent character, but you are not.",
+	"team": "outsider",
+	"ability": "You do not know you are the Alcoholic. You think you are a Townsfolk character, but you are not.",
 	"reminders": [],
 	"globalReminders": [
 		"Is The Alcoholic"

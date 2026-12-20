@@ -1,8 +1,8 @@
 {
 	"id": "clairvoyant",
 	"name": "Clairvoyant",
-	"team": "innocent",
-	"ability": "Each night, choose 2 players: you learn if either is a Boss Monster. There is a good player that registers as a Boss Monster to you.",
+	"team": "townsfolk",
+	"ability": "Each night, choose 2 players: you learn if either is a Demon. There is a good player that registers as a Demon to you.",
 	"reminders": [
 		"Red Herring"
 	],

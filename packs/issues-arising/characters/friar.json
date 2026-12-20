@@ -1,8 +1,8 @@
 {
 	"id": "friar",
 	"name": "Friar",
-	"team": "innocent",
-	"ability": "Each night*, choose a player (not yourself): they are safe from the Boss Monster tonight.",
+	"team": "townsfolk",
+	"ability": "Each night*, choose a player (not yourself): they are safe from the Demon tonight.",
 	"reminders": [
 		"Safe"
 	],

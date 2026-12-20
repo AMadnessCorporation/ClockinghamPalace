@@ -12,7 +12,7 @@
 			"character": {
 				"id": "clairvoyant",
 				"name": "Clairvoyant",
-				"type": "innocent"
+				"type": "townsfolk"
 			}
 		},
 		{
@@ -21,7 +21,7 @@
 			"character": {
 				"id": "devil",
 				"name": "Devil",
-				"type": "boss-monster"
+				"type": "demon"
 			}
 		},
 		{
@@ -30,12 +30,12 @@
 			"character": {
 				"id": "alcoholic",
 				"name": "Alcoholic",
-				"type": "stranger"
+				"type": "outsider"
 			},
 			"shownCharacter": {
 				"id": "peeping-tom",
 				"name": "Peeping Tom",
-				"type": "innocent"
+				"type": "townsfolk"
 			},
 			"reminders": [
 				{
@@ -51,7 +51,7 @@
 			"character": {
 				"id": "aristocrat",
 				"name": "Aristocrat",
-				"type": "henchman"
+				"type": "minion"
 			}
 		},
 		{
@@ -60,7 +60,7 @@
 			"character": {
 				"id": "introvert",
 				"name": "Introvert",
-				"type": "stranger"
+				"type": "outsider"
 			}
 		},
 		{
@@ -69,7 +69,7 @@
 			"character": {
 				"id": "cook",
 				"name": "Cook",
-				"type": "innocent"
+				"type": "townsfolk"
 			}
 		},
 		{
@@ -78,7 +78,7 @@
 			"character": {
 				"id": "friar",
 				"name": "Friar",
-				"type": "innocent"
+				"type": "townsfolk"
 			},
 			"reminders": [
 				{
@@ -91,24 +91,24 @@
 	],
 	"setup": {
 		"bag": [
-			{ "id": "clairvoyant", "name": "Clairvoyant", "type": "innocent" },
-			{ "id": "devil", "name": "Devil", "type": "boss-monster" },
-			{ "id": "peeping-tom", "name": "Peeping Tom", "type": "innocent" },
-			{ "id": "aristocrat", "name": "Aristocrat", "type": "henchman" },
-			{ "id": "introvert", "name": "Introvert", "type": "stranger" },
-			{ "id": "cook", "name": "Cook", "type": "innocent" },
-			{ "id": "friar", "name": "Friar", "type": "innocent" }
+			{ "id": "clairvoyant", "name": "Clairvoyant", "type": "townsfolk" },
+			{ "id": "devil", "name": "Devil", "type": "demon" },
+			{ "id": "peeping-tom", "name": "Peeping Tom", "type": "townsfolk" },
+			{ "id": "aristocrat", "name": "Aristocrat", "type": "minion" },
+			{ "id": "introvert", "name": "Introvert", "type": "outsider" },
+			{ "id": "cook", "name": "Cook", "type": "townsfolk" },
+			{ "id": "friar", "name": "Friar", "type": "townsfolk" }
 		],
 		"bluffs": [
-			{ "id": "hero", "name": "Hero", "type": "innocent" },
-			{ "id": "bookkeeper", "name": "Bookkeeper", "type": "innocent" },
-			{ "id": "swordsman", "name": "Swordsman", "type": "innocent" }
+			{ "id": "hero", "name": "Hero", "type": "townsfolk" },
+			{ "id": "bookkeeper", "name": "Bookkeeper", "type": "townsfolk" },
+			{ "id": "swordsman", "name": "Swordsman", "type": "townsfolk" }
 		],
 		"counts": {
-			"innocent": 3,
-			"stranger": 2,
-			"henchman": 1,
-			"boss-monster": 1
+			"townsfolk": 3,
+			"outsider": 2,
+			"minion": 1,
+			"demon": 1
 		},
 		"distributed": true
 	}

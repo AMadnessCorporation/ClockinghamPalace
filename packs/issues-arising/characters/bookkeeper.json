@@ -1,10 +1,10 @@
 {
 	"id": "bookkeeper",
 	"name": "Bookkeeper",
-	"team": "innocent",
-	"ability": "You start knowing that 1 of 2 players is a particular Stranger. (Or that zero are in play.)",
+	"team": "townsfolk",
+	"ability": "You start knowing that 1 of 2 players is a particular Outsider. (Or that zero are in play.)",
 	"reminders": [
-		"Stranger",
+		"Outsider",
 		"Wrong"
 	],
 	"globalReminders": [],

@@ -76,13 +76,24 @@ export function findReminder(
 }
 
 
+const legacyCharacterTypes: Record<string, CharacterType> = {
+	innocent: "townsfolk",
+	stranger: "outsider",
+	henchman: "minion",
+	"boss-monster": "demon",
+};
+
 export function normalizeCharacterToken(
 	character: CharacterToken,
 ): CharacterToken {
-	if (character.id === "altruist" || character.name === "Altruist") {
-		return { ...character, id: "peeping-tom", name: "Peeping Tom" };
+	if (typeof character !== "object" || character === null) return character;
+	let next = character;
+	if (next.id === "altruist" || next.name === "Altruist") {
+		next = { ...next, id: "peeping-tom", name: "Peeping Tom" };
 	}
-	return character;
+	const type = legacyCharacterTypes[String(next.type)];
+	if (type) next = { ...next, type };
+	return next;
 }
 
 export function normalizeSourceCharacterId(value: string): string {
@@ -129,10 +140,10 @@ export function reminderFromPayload(value: unknown): SeatReminder | null {
 }
 
 const characterTypes: readonly CharacterType[] = [
-	"innocent",
-	"stranger",
-	"henchman",
-	"boss-monster",
+	"townsfolk",
+	"outsider",
+	"minion",
+	"demon",
 	"drifter",
 ];
 
