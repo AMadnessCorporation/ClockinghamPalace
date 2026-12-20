@@ -458,9 +458,7 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(
 				seatLocator(st.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();
-			await expect(player.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
+			await expect(player.page.getByTestId("woke-banner")).toHaveCount(0);
 			await expect(
 				seatLocator(st.page, 3).getByTestId("awake-eye"),
 			).toHaveCount(0);
@@ -490,9 +488,7 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(
 				seatLocator(st.page, 3).getByTestId("awake-eye"),
 			).toBeVisible();
-			await expect(teo.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
+			await expect(teo.page.getByTestId("woke-banner")).toHaveCount(0);
 			expect((await stepInfo(toxinMixer)).complete).toBe("true");
 			expect((await stepInfo(toxinMixer)).current).toBe("true");
 			expect((await stepInfo(clairvoyant)).complete).toBe("true");
@@ -567,9 +563,7 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(
 				seatLocator(st.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();
-			await expect(player.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
+			await expect(player.page.getByTestId("woke-banner")).toHaveCount(0);
 			await expect(teo.page.getByTestId("woke-banner")).toHaveCount(0);
 			await expect(
 				teo.page.locator('[data-testid="awake-eye"]'),
@@ -584,12 +578,8 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(
 				seatLocator(st.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();
-			await expect(teo.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
-			await expect(player.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
+			await expect(teo.page.getByTestId("woke-banner")).toHaveCount(0);
+			await expect(player.page.getByTestId("woke-banner")).toHaveCount(0);
 			await expect(
 				spec.page.locator('[data-testid="awake-eye"]'),
 			).toHaveCount(0);
@@ -648,9 +638,7 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(
 				seatLocator(st.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();
-			await expect(player.page.getByTestId("woke-banner")).toHaveText(
-				"You are a woke",
-			);
+			await expect(player.page.getByTestId("woke-banner")).toHaveCount(0);
 			await expect
 				.poll(() => st.capture.wsFrames.length)
 				.toBeGreaterThan(stMark);

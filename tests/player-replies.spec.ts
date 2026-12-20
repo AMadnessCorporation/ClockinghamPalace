@@ -338,8 +338,9 @@ test.describe("M1c.3 player replies and card history", () => {
 			const panel = ines.page.getByTestId("player-night-card");
 			await expect(panel).toBeVisible();
 			await expect(panel).toHaveAttribute("role", "dialog");
+			await expect(panel).toHaveAttribute("aria-label", "You are awoke");
 			await expect(panel.getByTestId("player-night-card-title")).toHaveText(
-				"The Storyteller woke you:",
+				"You are awoke",
 			);
 			await expect(panel.getByTestId("player-night-card-close")).toBeVisible();
 			await expect
@@ -614,6 +615,10 @@ test.describe("M1c.3 player replies and card history", () => {
 			).toHaveCount(1);
 			await ines.page.getByTestId("player-night-card-close").click();
 			await expect(ines.page.getByTestId("player-night-card")).toHaveCount(0);
+			await expect(ines.page.getByTestId("woke-banner")).toHaveCount(0);
+			await expect(ines.page.getByTestId("board")).not.toContainText(
+				"You are a woke",
+			);
 			// Closing does not delete the card; clicking the player's seat reopens it.
 			await clickSeatTile(ines.page, 1);
 			await expect(ines.page.getByTestId("player-night-card")).toBeVisible();
@@ -1241,8 +1246,9 @@ test.describe("M1c.3 player replies and card history", () => {
 			const panel = ines.page.getByTestId("player-night-card");
 			await expect(panel).toBeVisible();
 			await expect(panel).toHaveAttribute("role", "dialog");
+			await expect(panel).toHaveAttribute("aria-label", "You are awoke");
 			await expect(panel.getByTestId("player-night-card-title")).toHaveText(
-				"The Storyteller woke you:",
+				"You are awoke",
 			);
 			expect(
 				await panel.evaluate(

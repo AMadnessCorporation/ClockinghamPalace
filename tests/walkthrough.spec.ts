@@ -928,9 +928,7 @@ test.describe("M1e.4 full walkthrough", () => {
 			await test.step("First night: Quinn wakes Fay and Cara and sends 0 to each", async () => {
 				await wakeViaNightOrder(quinn, "first", "cook", "Fay");
 				await expect(seatIn(quinn, 6).getByTestId("awake-eye")).toBeVisible();
-				await expect(panes.Fay?.getByTestId("woke-banner")).toHaveText(
-					"You are a woke",
-				);
+				await expect(panes.Fay?.getByTestId("woke-banner")).toHaveCount(0);
 				const fayCard = await openNightCard(quinn, 6);
 				await iconButton(fayCard, "0").click();
 				await expect(fayCard.getByTestId("night-message-chip")).toHaveAttribute(
@@ -946,9 +944,7 @@ test.describe("M1e.4 full walkthrough", () => {
 				).toBeVisible();
 
 				await wakeViaSeatMenu(quinn, 3);
-				await expect(panes.Cara?.getByTestId("woke-banner")).toHaveText(
-					"You are a woke",
-				);
+				await expect(panes.Cara?.getByTestId("woke-banner")).toHaveCount(0);
 				const caraCard = await openNightCard(quinn, 3);
 				await iconButton(caraCard, "0").click();
 				await sendOpenNightCard(quinn, caraCard);
@@ -968,9 +964,7 @@ test.describe("M1e.4 full walkthrough", () => {
 
 			await test.step("First night: Rae wakes Ana, Ana picks Eli and Gus, Rae sends Yes", async () => {
 				await wakeViaNightOrder(rae, "first", "clairvoyant", "Ana");
-				await expect(panes.Ana?.getByTestId("woke-banner")).toHaveText(
-					"You are a woke",
-				);
+				await expect(panes.Ana?.getByTestId("woke-banner")).toHaveCount(0);
 				const card = await openNightCard(rae, 1);
 				await headingButton(card, "make-a-choice").click();
 				await sendOpenNightCard(rae, card);
@@ -1205,9 +1199,7 @@ test.describe("M1e.4 full walkthrough", () => {
 					"night",
 				);
 				await wakeViaNightOrder(rae, "other", "friar", "Gus");
-				await expect(panes.Gus?.getByTestId("woke-banner")).toHaveText(
-					"You are a woke",
-				);
+				await expect(panes.Gus?.getByTestId("woke-banner")).toHaveCount(0);
 				const card = await openNightCard(rae, 7);
 				await headingButton(card, "make-a-choice").click();
 				await sendOpenNightCard(rae, card);
