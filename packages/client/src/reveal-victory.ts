@@ -148,7 +148,8 @@ export function renderRevealPanel(
 			action("Reveal all", "reveal-all", "reveal.all"),
 		);
 	}
-	if (actions.childElementCount > 0) panel.append(actions);
+	actions.append(action("Close", "reveal-close", "reveal.cancel"));
+	panel.append(actions);
 	panel.append(
 		el(
 			"p",

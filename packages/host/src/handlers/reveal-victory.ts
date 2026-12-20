@@ -47,11 +47,11 @@ export function createRevealVictoryHandlers(ctx: HandlerContext): Pick<CommandHa
 				return { ok: true };
 			},
 			"reveal.cancel": (participant, _payload, clientMessageId) => {
-				if (state.reveal?.phase !== "countdown") {
+				if (!state.reveal) {
 					return {
 						ok: false,
 						code: "INVALID_TIMER",
-						message: "There is no countdown to cancel.",
+						message: "There is no reveal to cancel.",
 					};
 				}
 				clearRevealTimer();
