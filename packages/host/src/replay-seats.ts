@@ -251,6 +251,8 @@ export function applySeatEvent(
 				draft.awakeSeats = new Map();
 				draft.lastWokenSeat = null;
 			}
+			draft.nomination = null;
+			draft.nominationRequests = [];
 			draft.phase = "day";
 			draft.publishedShrouds = new Map(draft.actualShrouds);
 		}

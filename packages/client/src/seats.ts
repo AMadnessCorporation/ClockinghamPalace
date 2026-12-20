@@ -365,7 +365,7 @@ export function renderSeatElements(
 					);
 				}
 			}
-			if (seatData?.awake === true || seatData?.cardWaiting === true) {
+			if (seatData?.awake === true) {
 				const eye = el("span", "awake-eye", "👁");
 				if (me.role !== "storyteller") {
 					eye.dataset.testid = "awake-eye";
