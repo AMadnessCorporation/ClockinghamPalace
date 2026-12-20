@@ -560,7 +560,7 @@ test.describe("M1b.2 assignment", () => {
 					"gravedigger",
 					"friar",
 					"troubled-soul",
-					"pure-maiden",
+					"unwed-youth",
 					"introvert",
 					"toxin-mixer",
 					"spook",
@@ -587,7 +587,7 @@ test.describe("M1b.2 assignment", () => {
 					"troubled-soul",
 					"devil",
 					"toxin-mixer",
-					"pure-maiden",
+					"unwed-youth",
 					"spook",
 				];
 				for (let seatNumber = 1; seatNumber <= 12; seatNumber += 1) {

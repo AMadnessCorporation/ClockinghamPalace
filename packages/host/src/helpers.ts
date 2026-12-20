@@ -91,13 +91,18 @@ export function normalizeCharacterToken(
 	if (next.id === "altruist" || next.name === "Altruist") {
 		next = { ...next, id: "peeping-tom", name: "Peeping Tom" };
 	}
+	if (next.id === "pure-maiden" || next.name === "Pure Maiden") {
+		next = { ...next, id: "unwed-youth", name: "Unwed Youth" };
+	}
 	const type = legacyCharacterTypes[String(next.type)];
 	if (type) next = { ...next, type };
 	return next;
 }
 
 export function normalizeSourceCharacterId(value: string): string {
-	return value === "altruist" ? "peeping-tom" : value;
+	if (value === "altruist") return "peeping-tom";
+	if (value === "pure-maiden") return "unwed-youth";
+	return value;
 }
 
 export const reminderKinds: readonly SeatReminder["kind"][] = [
