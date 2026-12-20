@@ -18,18 +18,21 @@ jobs:
       - id: check
         if: github.event_name == 'pull_request'
         run: |
-          desktop_only=true
-          while IFS= read -r file; do
-            case "$file" in
-              desktop/*|site/*|.github/workflows/desktop.yml|.github/workflows/pages.yml) ;;
-              *) desktop_only=false ;;
-            esac
-          done < <(git -c safe.directory=* diff --no-renames --name-only "origin/${GITHUB_BASE_REF}...HEAD")
+          desktop_only=false
+          if files=$(git -c safe.directory=* diff --no-renames --name-only "origin/${GITHUB_BASE_REF}...HEAD") && [ -n "$files" ]; then
+            desktop_only=true
+            while IFS= read -r file; do
+              case "$file" in
+                desktop/*|site/*|.github/workflows/desktop.yml|.github/workflows/pages.yml) ;;
+                *) desktop_only=false ;;
+              esac
+            done <<< "$files"
+          fi
           echo "desktop_only=$desktop_only" >> "$GITHUB_OUTPUT"
 
   test:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.desktop_only != 'true'
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.desktop_only != 'true') }}
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
