@@ -109,6 +109,64 @@ function parseMessage(raw: string): Record<string, unknown> | null {
 	}
 }
 
+let wsCommandCounter = 0;
+
+function wsCommand(
+	host: RunningHost,
+	token: string,
+	command: string,
+	payload: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+	wsCommandCounter += 1;
+	const clientMessageId = `walkthrough-${wsCommandCounter}`;
+	return new Promise((resolve, reject) => {
+		const ws = new WebSocket(
+			`${host.url.replace(/^http/, "ws")}/api/tables/${encodeURIComponent(host.tableId)}/ws`,
+		);
+		const timer = setTimeout(() => {
+			ws.close();
+			reject(new Error(`WebSocket command ${command} timed out`));
+		}, 5000);
+		ws.addEventListener("open", () => {
+			ws.send(JSON.stringify({ type: "auth", token }));
+		});
+		ws.addEventListener("message", (event) => {
+			const raw = (event as MessageEvent).data;
+			const text =
+				typeof raw === "string"
+					? raw
+					: Buffer.from(raw as ArrayBuffer).toString("utf8");
+			const message = JSON.parse(text) as Record<string, unknown>;
+			if (message.type === "welcome") {
+				ws.send(
+					JSON.stringify({
+						type: "command",
+						command,
+						payload,
+						clientMessageId,
+					}),
+				);
+				return;
+			}
+			if (
+				(message.type === "ack" || message.type === "reject") &&
+				message.clientMessageId === clientMessageId
+			) {
+				clearTimeout(timer);
+				ws.close();
+				if (message.type === "ack") resolve(message);
+				else {
+					reject(
+						new Error(
+							`WebSocket command ${command} rejected: ${String(message.code)} ${String(message.message)}`,
+						),
+					);
+				}
+			}
+		});
+	});
+}
+
 function attachTableCapture(
 	page: Page,
 	tableId: string,
@@ -372,7 +430,7 @@ async function executeSeat(
 	seatNumber: number,
 ): Promise<void> {
 	const menu = await openSeatMenuIn(frame, seatNumber);
-	await menu.getByTestId("menu-execute").click();
+	await menu.getByTestId("menu-kill").click();
 	await expect(frame.getByTestId("seat-menu")).toHaveCount(0);
 }
 
@@ -1243,7 +1301,14 @@ test.describe("M1e.4 full walkthrough", () => {
 				await expect(ben.getByTestId("player-night-card")).toBeVisible();
 				await replyWithPlayerPicks(ben, [6]);
 
-				await seatIn(rae, 6).getByTestId("token-official").click();
+				const raeToken = storytellers.find(
+					(viewer) => viewer.name === "Rae",
+				)?.token;
+				if (!raeToken) throw new Error("Missing Rae token");
+				await wsCommand(host, raeToken, "shroud.set", {
+					seatNumber: 6,
+					shrouded: true,
+				});
 				for (const frame of [rae, quinn]) {
 					await expect(
 						seatIn(frame, 6).getByTestId("shroud"),
