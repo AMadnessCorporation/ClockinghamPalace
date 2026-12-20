@@ -535,6 +535,57 @@ test.describe("M1a.7 keyboard shortcuts", () => {
 		}
 	});
 
+	test("typed reminder note and focus survive a table update from another storyteller", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Keywell", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let quinnContext: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			quinnContext = await browser.newContext({
+				viewport: { width: 1440, height: 900 },
+			});
+			const quinn = await quinnContext.newPage();
+			await quinn.goto(host.hostUrl);
+			await quinn.getByLabel(/display name/i).fill("Quinn");
+			await quinn
+				.getByRole("button", { name: /join as storyteller/i })
+				.click();
+			await expect(quinn.getByTestId("join-screen")).toBeHidden();
+			await expect(quinn.getByTestId("board")).toBeVisible();
+
+			await seatLocator(st.page, 1).getByTestId("add-reminder").click();
+			const picker = st.page.getByTestId("reminder-picker");
+			await expect(picker).toBeVisible();
+			const input = picker.getByTestId("custom-reminder-input");
+			await input.focus();
+			await st.page.keyboard.press("n");
+			await expect(input).toHaveValue("n");
+
+			await quinn.keyboard.press("n");
+			await expect(quinn.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(picker).toBeVisible();
+			await expect(input).toBeFocused();
+			await expect(input).toHaveValue("n");
+			await st.page.keyboard.press("d");
+			await expect(input).toHaveValue("nd");
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await closeContext(stContext);
+			await closeContext(quinnContext);
+			await host.stop();
+		}
+	});
+
 	test("Tab moves focus into and out of the text box, and full stop mutes", async ({
 		browser,
 	}) => {
