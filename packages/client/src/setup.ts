@@ -481,11 +481,6 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			officialText,
 			officialSelect,
 		];
-		if (seatData?.acknowledged === true) {
-			const ack = el("span", "setup-seat-ack", "Acknowledged");
-			ack.dataset.testid = "setup-seat-ack";
-			rowChildren.push(ack);
-		}
 		row.append(...rowChildren);
 		seatsList.append(row);
 	}

@@ -150,10 +150,8 @@ test.describe("one token per seat", () => {
 				setup.getByTestId("distribute-characters"),
 			).toBeDisabled();
 			await rae.page.keyboard.press("Escape");
-			const reveal = ines.page.getByTestId("character-reveal");
-			await expect(reveal).toBeVisible();
-			await expect(reveal).toContainText("Peeping Tom");
-			await reveal.getByTestId("acknowledge-character").click();
+			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
+			await expect(ines.page.getByTestId("acknowledge-character")).toHaveCount(0);
 			await expect(seatLocator(ines.page, 1).getByTestId("token-own")).toHaveText(
 				"Peeping Tom",
 			);

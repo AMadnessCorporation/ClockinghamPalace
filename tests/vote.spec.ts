@@ -628,6 +628,200 @@ test.describe("M1d.2 vote sweep", () => {
 		}
 	});
 
+	test("players can raise and lower hands before the count, and an early hand counts when the sweep reaches that seat", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+
+			await setVotingSpeed(host, rae.page, 0.25);
+			await openNomination(rae.page, 1, 2);
+			await expect(rae.page.getByTestId("clock-hand-short")).toHaveAttribute(
+				"data-seat",
+				"1",
+			);
+			for (const testid of ["vote-hand-up", "vote-hand-down"]) {
+				await expect(ines.page.getByTestId(testid)).toBeVisible();
+				await expect(ines.page.getByTestId(testid)).toBeEnabled();
+			}
+
+			// Before Countdown: Space, Hand up/down and clicking your own token raise and lower your hand.
+			await ines.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[0]?.payload,
+			).toMatchObject({ raised: true });
+			for (const page of [ines.page, rae.page, priya.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+			}
+			await expect(seatLocator(ines.page, 1)).toHaveAttribute(
+				"aria-label",
+				/hand raised/i,
+			);
+
+			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(2);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[1]?.payload,
+			).toMatchObject({ raised: false });
+			for (const page of [ines.page, rae.page, priya.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("seat-vote-hand"),
+				).toHaveCount(0);
+			}
+
+			// Raise again with Hand up before the count and leave it raised.
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(3);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[2]?.payload,
+			).toMatchObject({ raised: true });
+
+			await rae.page.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 15_000 });
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1");
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1");
+
+			// The hand locks once the sweep reaches the seat.
+			await ines.page.keyboard.press("Space");
+			await ines.page.waitForTimeout(200);
+			expect(ackedCommands(ines.capture, "nomination.hand")).toHaveLength(3);
+			await expect(ines.page.getByTestId("vote-hand-up")).toBeDisabled();
+			await expect(ines.page.getByTestId("vote-hand-down")).toBeDisabled();
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("Countdown shows a 3-2-1 countdown to everyone before the sweep starts, and hands can still move during it", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+
+			await setVotingSpeed(host, rae.page, 0.25);
+			const panel = await openNomination(rae.page, 1, 2);
+			const startedAt = Date.now();
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+
+			for (const page of [rae.page, ines.page, priya.page]) {
+				const display = page.getByTestId("nomination-countdown-display");
+				await expect(display).toBeVisible();
+				await expect(display).toHaveClass(/pointing-countdown-display/);
+				await expect(display).toHaveText(/^[123]$/);
+				await expect(display).toHaveText(/^[12]$/, { timeout: 2500 });
+			}
+
+			// Hands still move during the countdown.
+			await ines.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[0]?.payload,
+			).toMatchObject({ raised: true });
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await ines.page.keyboard.press("Space");
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(2);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[1]?.payload,
+			).toMatchObject({ raised: false });
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-hand"),
+			).toHaveCount(0);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(3);
+			expect(
+				ackedCommands(ines.capture, "nomination.hand")[2]?.payload,
+			).toMatchObject({ raised: true });
+
+			// No seat locks before the 3-second countdown ends.
+			await expect(
+				seatLocator(rae.page, 3).getByTestId("seat-vote-x"),
+			).toBeVisible({ timeout: 5_000 });
+			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(2800);
+			for (const page of [rae.page, ines.page, priya.page]) {
+				await expect(
+					page.getByTestId("nomination-countdown-display"),
+				).toHaveCount(0);
+			}
+
+			// The hand raised during the countdown counts when the sweep reaches Ines.
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1", { timeout: 10_000 });
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1");
+			await expect(
+				seatLocator(priya.page, 1).getByTestId("seat-vote-count"),
+			).toHaveText("1");
+			await expect(ines.page.getByTestId("vote-hand-up")).toBeDisabled();
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("Pause freezes the sweep, Space lets the storyteller mark or unmark the player whose turn it is, Restart clears hands and Close ends the vote", async ({
 		browser,
 	}) => {

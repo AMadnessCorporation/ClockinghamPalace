@@ -1056,8 +1056,8 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 					alignment: "good",
 				});
 				await wsCommand(host, stToken, "distribute", {});
-				await expect(page.getByTestId("character-reveal")).toBeVisible();
-				await page.getByTestId("acknowledge-character").click();
+				await expect(page.getByTestId("character-reveal")).toHaveCount(0);
+				await expect(page.getByTestId("acknowledge-character")).toHaveCount(0);
 				await expect(
 					seatLocator(page, 1).getByTestId("token-own"),
 				).toHaveText("Peeping Tom");

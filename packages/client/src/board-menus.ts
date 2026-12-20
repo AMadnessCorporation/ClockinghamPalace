@@ -3,11 +3,7 @@ import { el, isPhoneViewport, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
-import type {
-	CharacterToken,
-	PublicTableState,
-	SeatNotice,
-} from "./types.js";
+import type { PublicTableState, SeatNotice } from "./types.js";
 
 export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
 	const menu = el("div", "seat-menu");
@@ -224,27 +220,6 @@ export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 		option("Clear", "alignment-clear", null),
 	);
 	overlay.append(picker);
-	return overlay;
-}
-
-export function renderCharacterReveal(character: CharacterToken): HTMLElement {
-	const overlay = el("div", "token-editor-overlay");
-	const dialog = el("section", "token-editor character-reveal");
-	dialog.dataset.testid = "character-reveal";
-	dialog.setAttribute("role", "dialog");
-	dialog.setAttribute("aria-label", "Your character");
-	dialog.append(
-		el("h2", undefined, "Your character"),
-		el("strong", "character-reveal-name", character.name),
-	);
-	const acknowledge = el("button", "primary", "Acknowledge");
-	acknowledge.type = "button";
-	acknowledge.dataset.testid = "acknowledge-character";
-	acknowledge.addEventListener("click", () =>
-		sendCommand("character.acknowledge", {}),
-	);
-	dialog.append(acknowledge);
-	overlay.append(dialog);
 	return overlay;
 }
 

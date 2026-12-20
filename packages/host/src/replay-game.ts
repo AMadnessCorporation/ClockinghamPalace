@@ -175,8 +175,24 @@ export function applyGameEvent(
 		if (current) {
 			const votes: Record<number, VoteSeatState> = {};
 			for (let seat = 1; seat <= draft.seatCount; seat += 1) {
-				votes[seat] = { raised: false, counted: false };
+				votes[seat] = {
+					raised: current.votes?.[seat]?.raised === true,
+					counted: false,
+				};
 			}
+			const durationMs =
+				typeof event.payload.durationMs === "number" &&
+				Number.isFinite(event.payload.durationMs)
+					? event.payload.durationMs
+					: 3000;
+			const startedAt =
+				typeof event.payload.startedAt === "number"
+					? event.payload.startedAt
+					: event.timestamp;
+			const endsAt =
+				typeof event.payload.endsAt === "number"
+					? event.payload.endsAt
+					: startedAt + durationMs;
 			draft.nomination = {
 				...current,
 				...(current.ineligibleSeats
@@ -189,6 +205,7 @@ export function applyGameEvent(
 				paused: false,
 				complete: false,
 				yesCount: 0,
+				countdown: { durationMs, startedAt, endsAt },
 			};
 			draft.voteInterval = draft.votingSpeed;
 			draft.voteEpoch += 1;
@@ -199,14 +216,24 @@ export function applyGameEvent(
 			event.type === "nomination.turn-hand")
 	) {
 		const current = draft.nomination as NominationState | null;
-		if (current?.locked && current.votes) {
+		if (
+			current &&
+			(event.type === "nomination.hand"
+				? !current.locked || Boolean(current.votes)
+				: current.locked && current.votes)
+		) {
 			const seatNumber = Number(event.payload.seatNumber);
-			const vote = current.votes[seatNumber];
-			if (vote && !vote.counted) {
+			const vote = current.votes?.[seatNumber];
+			if (
+				Number.isInteger(seatNumber) &&
+				seatNumber >= 1 &&
+				seatNumber <= draft.seatCount &&
+				(!current.locked || (vote && !vote.counted))
+			) {
 				draft.nomination = {
 					...current,
 					votes: {
-						...current.votes,
+						...(current.votes ?? {}),
 						[seatNumber]: {
 							raised: event.payload.raised === true,
 							counted: false,
@@ -252,7 +279,7 @@ export function applyGameEvent(
 					}
 				}
 				const complete = seatNumber === current.nomineeSeat;
-				draft.nomination = {
+				const next = {
 					...current,
 					votes: {
 						...current.votes,
@@ -263,15 +290,19 @@ export function applyGameEvent(
 					turnSeat: complete ? null : draft.clockwise(seatNumber),
 					complete,
 				};
+				delete next.countdown;
+				draft.nomination = next;
 			}
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.pause") {
 		const current = draft.nomination as NominationState | null;
 		if (current?.locked && current.votes) {
-			draft.nomination = {
+			const next = {
 				...current,
 				paused: event.payload.paused === true,
 			};
+			if (!next.paused) delete next.countdown;
+			draft.nomination = next;
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.restart") {
 		const current = draft.nomination as NominationState | null;
@@ -282,6 +313,7 @@ export function applyGameEvent(
 			}
 			const rest = { ...current };
 			delete rest.marked;
+			delete rest.countdown;
 			draft.nomination = {
 				...rest,
 				votes,

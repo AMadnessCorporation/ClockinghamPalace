@@ -573,10 +573,13 @@ test.describe("M1e.1 pointing countdown", () => {
 					[5, "devil"],
 				]);
 				await st.page.getByTestId("distribute-characters").click();
-				for (const page of [ines.page, priya.page]) {
-					await expect(page.getByTestId("character-reveal")).toBeVisible();
-					await page.getByTestId("acknowledge-character").click();
+				for (const [page, own] of [
+					[ines.page, "Hero"],
+					[priya.page, "Clairvoyant"],
+				] as const) {
 					await expect(page.getByTestId("character-reveal")).toHaveCount(0);
+					await expect(page.getByTestId("acknowledge-character")).toHaveCount(0);
+					await expect(page.getByTestId("your-character")).toContainText(own);
 				}
 				await st.page.keyboard.press("Escape");
 				await expect(st.page.getByTestId("setup-screen")).toHaveCount(0);

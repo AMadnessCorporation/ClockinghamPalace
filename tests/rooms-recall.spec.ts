@@ -674,6 +674,112 @@ test.describe("M1f.2 rooms and recall", () => {
 		}
 	});
 
+	test("clicking a room opens the translucent conversation overlay with its members and a Leave button, with no Add player button", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const bram = await joinPlayer(browser, host, "Bram", 3);
+			contexts.push(bram.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+
+			await roomRow(ines.page, "Tavern").click();
+			await roomRow(teo.page, "Tavern").click();
+			for (const page of [ines.page, teo.page]) {
+				const overlay = page.getByTestId("conversation-overlay");
+				await expect(overlay).toBeVisible();
+				const translucent = await overlay.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					const match = style.backgroundColor.match(/rgba?\(([^)]+)\)/);
+					if (!match) return false;
+					const parts = (match[1] ?? "").split(",");
+					return parts.length > 3 && Number(parts[3]) < 1;
+				});
+				expect(translucent, "room overlay should be translucent").toBe(true);
+				const boardBox = await page.getByTestId("board").boundingBox();
+				const overlayBox = await overlay.boundingBox();
+				expect(boardBox).not.toBeNull();
+				expect(overlayBox).not.toBeNull();
+				if (boardBox && overlayBox) {
+					expect(overlayBox.width).toBeGreaterThan(boardBox.width * 0.6);
+					expect(overlayBox.height).toBeGreaterThan(boardBox.height * 0.6);
+				}
+				await expect(overlay.getByTestId("conversation-member")).toHaveCount(2);
+				for (const name of ["Ines", "Teo"]) {
+					const square = overlay.locator(
+						`[data-testid="conversation-member"][data-name="${name}"]`,
+					);
+					await expect(square).toBeVisible();
+					await expect(square).toContainText(name);
+				}
+				for (const hidden of [
+					"token-official",
+					"token-shown",
+					"reminder-chip",
+					"reminder-count-badge",
+					"shroud",
+					"reminder-stack",
+				]) {
+					await expect(overlay.locator(`[data-testid="${hidden}"]`)).toHaveCount(
+						0,
+					);
+				}
+				await expect(
+					overlay.getByTestId("conversation-add-player"),
+				).toHaveCount(0);
+				await expect(
+					overlay.getByRole("button", { name: /add player/i }),
+				).toHaveCount(0);
+				const leave = overlay.getByRole("button", { name: /^leave/i });
+				await expect(leave).toBeVisible();
+				const squares = overlay.getByTestId("conversation-member");
+				const count = await squares.count();
+				let lowestBottom = 0;
+				for (let index = 0; index < count; index += 1) {
+					const box = await squares.nth(index).boundingBox();
+					if (box) lowestBottom = Math.max(lowestBottom, box.y + box.height);
+				}
+				const leaveBox = await leave.boundingBox();
+				expect(leaveBox).not.toBeNull();
+				if (leaveBox) {
+					expect(leaveBox.y).toBeGreaterThanOrEqual(lowestBottom - 4);
+				}
+			}
+
+			// Non-members see no overlay; the room tiles dim and the spectator is not listed.
+			await expect(bram.page.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectDimmed(bram.page, 1);
+			await roomRow(sora.page, "Tavern").click();
+			await expect(sora.page.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expect(roomRow(ines.page, "Tavern")).not.toContainText("Sora");
+
+			// Leave sits under the squares and returns to the square while the room stays open.
+			await ines.page
+				.getByTestId("conversation-overlay")
+				.getByRole("button", { name: /^leave/i })
+				.click();
+			await expect(ines.page.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(ines.page);
+			await expect(roomRow(ines.page, "Tavern")).not.toContainText("Ines");
+			await expect(roomRow(teo.page, "Tavern")).not.toContainText("Ines");
+			await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible();
+
+			for (const participant of [ines, teo, bram, sora]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("dusk empties every room", async ({ browser }) => {
 		test.setTimeout(60_000);
 		const host = await startHost({ name: "Thornfield", seats: 6 });

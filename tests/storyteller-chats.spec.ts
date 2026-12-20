@@ -770,7 +770,10 @@ test.describe("M1f.3 storyteller chats", () => {
 				const menu = rae.page.getByTestId("seat-menu");
 				await expect(menu).toBeVisible();
 				await menu.getByTestId("menu-wake").click();
-				await expect(ines.page.getByTestId("woke-banner")).toBeVisible();
+				await expect(
+					seatLocator(rae.page, 1).getByTestId("awake-eye"),
+				).toBeVisible();
+				await expect(ines.page.getByTestId("woke-banner")).toHaveCount(0);
 				await ines.page.mouse.move(1, 1);
 				await ines.page.evaluate(() => document.fonts.ready);
 				await expect(ines.page).toHaveScreenshot(

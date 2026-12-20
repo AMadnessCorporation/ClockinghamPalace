@@ -242,6 +242,11 @@ export function applySeatEvent(
 			draft.phase = "night";
 			draft.gameStarted = true;
 		} else if (event.payload.phase === "day") {
+			if (draft.nomination?.countdown) {
+				const next = { ...draft.nomination };
+				delete next.countdown;
+				draft.nomination = next;
+			}
 			if (draft.phase !== "day") {
 				draft.awakeSeats = new Map();
 				draft.lastWokenSeat = null;

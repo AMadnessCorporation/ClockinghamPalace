@@ -35,6 +35,7 @@ export function createTimers(ctx: TimersContext) {
 			.filter(([, vote]) => vote.counted)
 			.map(([seat]) => Number(seat))
 			.sort((a, b) => a - b);
+		const countdownEndsAt = state.nomination.countdown?.endsAt ?? null;
 		const timingKey = JSON.stringify([
 			state.voteEpoch,
 			state.nomination.locked,
@@ -44,9 +45,16 @@ export function createTimers(ctx: TimersContext) {
 			state.nomination.turnSeat ?? null,
 			state.nomination.yesCount ?? 0,
 			countedSeats,
+			countdownEndsAt,
 		]);
 		if (state.lastVoteTimerKey !== timingKey || state.voteDueAt === null) {
 			state.voteDueAt = Date.now() + state.voteInterval * 1000;
+			if (countdownEndsAt !== null) {
+				state.voteDueAt = Math.max(
+					state.voteDueAt,
+					countdownEndsAt + state.voteInterval * 1000,
+				);
+			}
 			state.lastVoteTimerKey = timingKey;
 		}
 		clearVoteTimer();

@@ -273,12 +273,17 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						message: "There is no open nomination.",
 					};
 				}
+				const now = Date.now();
+				const durationMs = 3000;
 				recordEvent(
 					"nomination.start",
 					withClientMessageId(
 						{
 							actorSeatId: participant.seatId,
 							actorName: participant.name,
+							durationMs,
+							startedAt: now,
+							endsAt: now + durationMs,
 						},
 						clientMessageId,
 					),
@@ -351,11 +356,13 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						message: "There is no open nomination.",
 					};
 				}
-				if (!state.nomination.locked || !state.nomination.votes) {
+				const locked =
+					state.nomination.locked && Boolean(state.nomination.votes);
+				if (!locked && state.nomination.complete) {
 					return {
 						ok: false,
-						code: "VOTE_NOT_STARTED",
-						message: "The vote has not started.",
+						code: "VOTE_LOCKED",
+						message: "Your hand is locked.",
 					};
 				}
 				const seatNumber = participant.seatNumber;
@@ -391,20 +398,22 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						message: "Your ghost vote has been used.",
 					};
 				}
-				const vote = state.nomination.votes[seatNumber];
-				if (!vote) {
-					return {
-						ok: false,
-						code: "VOTE_NOT_STARTED",
-						message: "The vote has not started.",
-					};
-				}
-				if (vote.counted) {
-					return {
-						ok: false,
-						code: "VOTE_LOCKED",
-						message: "Your hand is locked.",
-					};
+				if (locked) {
+					const vote = state.nomination.votes?.[seatNumber];
+					if (!vote) {
+						return {
+							ok: false,
+							code: "VOTE_NOT_STARTED",
+							message: "The vote has not started.",
+						};
+					}
+					if (vote.counted) {
+						return {
+							ok: false,
+							code: "VOTE_LOCKED",
+							message: "Your hand is locked.",
+						};
+					}
 				}
 				recordEvent(
 					"nomination.hand",

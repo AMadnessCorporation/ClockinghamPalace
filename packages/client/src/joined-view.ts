@@ -2,7 +2,6 @@ import { layoutSeats, renderBoard } from "./board.js";
 import {
 	renderAlignmentPicker,
 	renderChangeNotice,
-	renderCharacterReveal,
 	renderUndoConfirm,
 	renderUnseatConfirm,
 	seatMenuElement,
@@ -52,6 +51,7 @@ import { renderUsersOverlay } from "./users.js";
 import {
 	renderConversationOverlay,
 	renderRecallIndicator,
+	renderRoomOverlay,
 	renderVoicePanel,
 } from "./voice.js";
 
@@ -192,10 +192,22 @@ export function renderJoinedViewInner(): void {
 				speakingPeerIds,
 			),
 		);
+	} else if (me.room && me.room !== "square") {
+		const roomOverlay = renderRoomOverlay(
+			me.room,
+			state,
+			me,
+			selfSpeaking,
+			speakingPeerIds,
+		);
+		if (roomOverlay) board.append(roomOverlay);
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
-	if (state.nomination?.locked) {
+	if (
+		state.nomination &&
+		(state.nomination.locked || me.role === "player")
+	) {
 		view.append(renderVoteCard(state, me));
 	} else if (me.role === "storyteller" && state.nomination) {
 		board.append(renderNominationPanel(state));
@@ -262,13 +274,6 @@ export function renderJoinedViewInner(): void {
 		view.append(renderUndoConfirm(app.undoAction));
 	}
 	if (me.role === "player") {
-		const ownSeat =
-			me.seatNumber !== null
-				? state.seats?.find((seat) => seat.seatNumber === me.seatNumber)
-				: undefined;
-		if (ownSeat?.shownCharacter && ownSeat.acknowledged !== true) {
-			view.append(renderCharacterReveal(ownSeat.shownCharacter));
-		}
 		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
 	if (

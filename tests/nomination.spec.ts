@@ -292,6 +292,68 @@ test.describe("M1d.1 opening a nomination", () => {
 		}
 	});
 
+	test("Close in the storyteller's nomination panel clears the clock from every screen between votes", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let priyaContext: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			priyaContext = priya.context;
+			const pages = [st.page, ines.page, priya.page];
+
+			const panel = await openNomination(st.page, 1, 2);
+			for (const page of pages) {
+				await expect(page.getByTestId("clock-hand-short")).toBeVisible();
+				await expect(page.getByTestId("clock-hand-long")).toBeVisible();
+			}
+			await panel.getByTestId("nomination-close").click();
+			await expect(st.page.getByTestId("nomination-panel")).toHaveCount(0);
+			for (const page of pages) {
+				await expect(page.getByTestId("clock-hand-short")).toHaveCount(0);
+				await expect(page.getByTestId("clock-hand-long")).toHaveCount(0);
+				await expect(page.getByTestId("nomination-clock")).toHaveCount(0);
+			}
+
+			// The next vote shows only its own clock hands.
+			const next = await openNomination(st.page, 3, 4);
+			for (const page of pages) {
+				await expect(page.getByTestId("clock-hand-short")).toHaveAttribute(
+					"data-seat",
+					"3",
+				);
+				await expect(page.getByTestId("clock-hand-long")).toHaveAttribute(
+					"data-seat",
+					"4",
+				);
+			}
+			await next.getByTestId("nomination-close").click();
+			for (const page of pages) {
+				await expect(page.getByTestId("clock-hand-short")).toHaveCount(0);
+				await expect(page.getByTestId("clock-hand-long")).toHaveCount(0);
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(priya.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await priyaContext?.close();
+			await host.stop();
+		}
+	});
+
 	test("the storyteller can change nominator and nominee in the panel and drag either hand before Countdown", async ({
 		browser,
 	}) => {

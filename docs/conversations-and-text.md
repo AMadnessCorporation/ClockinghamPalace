@@ -17,6 +17,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 - Rooms are named locations supplied by the content pack's theme (for example Tavern, Hut, Swamp).
 - Anyone can click a room to enter or leave freely with no request.
+- While in a room, the same translucent overlay a private conversation uses shows the people in that room as video squares arranged facing each other over the dimmed board, with no tokens or reminders and the amber border on whoever is speaking. There is no **Add player** button; a **Leave** button sits under the squares.
 - Unlike a private conversation, a room stays open when one person leaves; everyone else remains inside.
 
 ## Visibility and town-square recall

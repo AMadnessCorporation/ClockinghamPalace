@@ -477,12 +477,6 @@
 				white-space: nowrap;
 				margin-right: 4px;
 			}
-			.join-link {
-				max-width: min(360px, 100%);
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
 			.topbar-button {
 				flex-shrink: 0;
 				min-height: 44px;
@@ -1748,11 +1742,6 @@
 				font-weight: 600;
 				color: #efe8f7;
 			}
-			.setup-seat-ack {
-				font-size: 11px;
-				font-weight: 600;
-				color: #8fd19e;
-			}
 			.setup-seat-select {
 				grid-column: span 2;
 				min-width: 0;
@@ -3005,21 +2994,6 @@
 			.player-night-send {
 				padding: 0 18px;
 			}
-			.woke-banner {
-				position: absolute;
-				top: 12px;
-				left: 50%;
-				transform: translateX(-50%);
-				z-index: 10;
-				padding: 6px 14px;
-				border-radius: 999px;
-				background: #241a35;
-				border: 1px solid #f0b45a;
-				color: #efe8f7;
-				font-size: 12.5px;
-				font-weight: 600;
-				white-space: nowrap;
-			}
 			.users-overlay {
 				position: fixed;
 				z-index: 90;
@@ -3267,10 +3241,6 @@
 					margin-left: auto;
 					flex-wrap: nowrap;
 					justify-content: flex-end;
-				}
-				.join-link {
-					flex-basis: 100%;
-					max-width: 100%;
 				}
 				.board {
 					grid-column: 1;
@@ -3523,6 +3493,13 @@
 				transform: translate(-50%, -50%);
 				z-index: 8;
 				pointer-events: none;
+			}
+			.nomination-clock > .pointing-countdown-display {
+				position: absolute;
+				left: 50%;
+				top: 50%;
+				transform: translate(-50%, -50%);
+				z-index: 9;
 			}
 			.nomination-clock::before {
 				content: "";
