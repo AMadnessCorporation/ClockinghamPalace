@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            updater: darwin-aarch64
+            asset: clockingham-palace_macos-arm64.dmg
+            bundles: dmg
+          - platform: macos-x64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            updater: darwin-x86_64
+            asset: clockingham-palace_macos-x64.dmg
+            bundles: dmg
+          - platform: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            updater: windows-x86_64
+            asset: clockingham-palace_windows-x64.exe
+            bundles: nsis
+          - platform: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            updater: linux-x86_64
+            asset: clockingham-palace_linux-x64.AppImage
+            bundles: appimage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential curl wget file libxdo-dev libssl-dev
+      - run: npm ci
+      - run: npm run build
+      - run: npm run desktop:build
+      - name: Ad-hoc sign host and tunnel
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --sign - dist/desktop/clockingham-palace
+          codesign --force --sign - dist/desktop/cloudflared
+      - name: Build Tauri app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target ${{ matrix.target }} --config desktop/tauri.release.conf.json --bundles ${{ matrix.bundles }}
+      - name: Ad-hoc sign app bundle
+        if: runner.os == 'macOS'
+        run: |
+          for APP in src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app; do
+            codesign --force --deep --sign - "$APP"
+          done
+      - name: Collect release files
+        run: node scripts/desktop/collect-release.mjs --platform ${{ matrix.platform }} --bundle-dir src-tauri/target/${{ matrix.target }}/release/bundle --out release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: release
+
+  manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Build updater manifest
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tag="v${version}"
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
+            version="0.0.0"
+            tag="v0.0.0"
+          fi
+          node scripts/desktop/latest-json.mjs --dir release --version "$version" --tag "$tag" --repo "${{ github.repository }}" --notes "Release ${tag}" --out release/latest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updater-manifest
+          path: release/latest.json
+      - name: Publish release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" release/* --title "Release ${GITHUB_REF_NAME}" --notes "Release ${GITHUB_REF_NAME}"

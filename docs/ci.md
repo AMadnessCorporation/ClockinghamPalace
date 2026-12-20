@@ -28,9 +28,9 @@ Manual (`workflow_dispatch`) workflow that regenerates all screenshot baselines 
 
 Runs on pull requests touching desktop packaging, host, client or pack files and by `workflow_dispatch`. One `ubuntu-latest` job with Node 22 runs `npm ci` and `npm run test:desktop` with `DESKTOP_SEA_TEST=1` and `DESKTOP_APP_TEST=1`, building the single executable host, its bundled tunnel program and the Tauri launch window. A second matrix job runs the launch window desktop app tests and sidecar process cleanup tests on Ubuntu, macOS and Windows runners. Both jobs set up Rust and cache the `desktop/src-tauri` cargo workspace.
 
-### `.github/workflows/release.yml` (added in M3)
+### `.github/workflows/release.yml`
 
-Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/`.exe` installers with Tauri and attaches them to a GitHub Release. Windows builds sign via the free SignPath Foundation open-source program; macOS builds ship unsigned.
+Runs on `v*` tags and by `workflow_dispatch`. A matrix job builds `macos-arm64`, `macos-x64`, `windows-x64` and `linux-x64` on free GitHub-hosted runners with Tauri, ad-hoc signing the host, tunnel and app bundle on macOS and signing updater artifacts with the two Tauri signing key secrets. `scripts/desktop/collect-release.mjs` normalizes each platform's installer, updater bundle and `.sig` to the shared names from `desktop/installers.json`; `scripts/desktop/latest-json.mjs` then builds `latest.json` from all four artifacts. That manifest is uploaded as an artifact on every run, and only tag pushes (`github.event_name == 'push'`) publish a GitHub Release with `gh release create` and `release/*`.
 
 ### `.github/workflows/pages.yml`
 
