@@ -198,26 +198,31 @@ server.listen(portFromArgs(), "127.0.0.1", () => {
 			process.exit(1);
 			return;
 		}
+		state.activeTunnel = primary;
+		attachTunnelExit("primary", primary);
+		state.table.setTunnelsUp(true);
+		state.joinUrl = `${primary.url}/t/${state.table.tableId}`;
+		// Publish the primary link before waiting on the backup tunnel, which can be slow or fail.
+		const links = `${base}\nTunnel: ${primary.url}\nJoin link: ${state.joinUrl}\nHost link: ${hostLink}\n`;
+		process.stdout.write(
+			state.scenarioDefinition
+				? `${links}Table view: ${base}/scenario\n`
+				: links,
+		);
 		const backup = await startBackupTunnel(base);
-		if (state.stopping) {
+		// If the primary died meanwhile, tunnel replenishing owns both slots, including the backup.
+		if (state.stopping || state.activeTunnel !== primary) {
 			await Promise.allSettled([
 				primary.stop(),
 				...(backup ? [backup.stop()] : []),
 			]);
 			return;
 		}
-		state.activeTunnel = primary;
 		state.backupTunnel = backup;
-		attachTunnelExit("primary", primary);
-		if (backup) attachTunnelExit("backup", backup);
-		state.table.setTunnelsUp(true);
-		state.joinUrl = `${primary.url}/t/${state.table.tableId}`;
-		const links = backup
-			? `${base}\nTunnel: ${primary.url}\nBackup tunnel: ${backup.url}\nJoin link: ${state.joinUrl}\nHost link: ${hostLink}\n`
-			: `${base}\nTunnel: ${primary.url}\nJoin link: ${state.joinUrl}\nHost link: ${hostLink}\n`;
-		process.stdout.write(
-			state.scenarioDefinition ? `${links}Table view: ${base}/scenario\n` : links,
-		);
+		if (backup) {
+			attachTunnelExit("backup", backup);
+			process.stdout.write(`Backup tunnel: ${backup.url}\n`);
+		}
 	})();
 });
 

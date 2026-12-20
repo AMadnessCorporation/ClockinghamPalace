@@ -5,7 +5,6 @@ const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`);
 
 const tableName = byTestId("table-name");
 const tableNameInput = byTestId("table-name-input");
-const TABLE_NAME_KEY = "clockingham-table-name";
 const tableStatus = byTestId("table-status");
 const startButton = byTestId("start-table");
 const stopButton = byTestId("stop-table");
@@ -42,6 +41,8 @@ let availableUpdate = null;
 let updateErrorText = "";
 let installingUpdate = false;
 let launchChecked = false;
+// A poll can come back with no info while the table runs; keep the last links we were given.
+let shownLinks = { joinUrl: null, storytellerUrl: null };
 
 function renderUpdate() {
 	updateVersion.textContent = availableUpdate
@@ -69,12 +70,13 @@ function render() {
 	tableNameInput.disabled = running;
 	tableStatus.textContent = running ? "Table is running" : "No table running";
 
-	const joinUrl = info?.joinUrl ?? null;
-	joinRow.hidden = !running || !joinUrl;
-	joinLink.textContent = joinUrl ?? "";
-	const storytellerUrl = info?.storytellerUrl ?? null;
-	storytellerRow.hidden = !running || !storytellerUrl;
-	storytellerLink.textContent = storytellerUrl ?? "";
+	if (!running) shownLinks = { joinUrl: null, storytellerUrl: null };
+	if (info?.joinUrl) shownLinks.joinUrl = info.joinUrl;
+	if (info?.storytellerUrl) shownLinks.storytellerUrl = info.storytellerUrl;
+	joinRow.hidden = !shownLinks.joinUrl;
+	joinLink.textContent = shownLinks.joinUrl ?? "";
+	storytellerRow.hidden = !shownLinks.storytellerUrl;
+	storytellerLink.textContent = shownLinks.storytellerUrl ?? "";
 
 	if (!running) {
 		tunnelStatus.textContent = "No tunnel";
@@ -141,9 +143,13 @@ installUpdateButton.addEventListener("click", async () => {
 	}
 });
 
-tableNameInput.value = localStorage.getItem(TABLE_NAME_KEY) ?? "";
+void invoke("get_table_name")
+	.then((name) => {
+		if (typeof name === "string") tableNameInput.value = name;
+	})
+	.catch(() => {});
 tableNameInput.addEventListener("input", () => {
-	localStorage.setItem(TABLE_NAME_KEY, tableNameInput.value);
+	void invoke("set_table_name", { name: tableNameInput.value }).catch(() => {});
 });
 
 startButton.addEventListener("click", async () => {
@@ -157,12 +163,12 @@ stopButton.addEventListener("click", async () => {
 });
 
 byTestId("copy-join").addEventListener("click", () => {
-	if (state.info?.joinUrl) navigator.clipboard.writeText(state.info.joinUrl);
+	if (shownLinks.joinUrl) navigator.clipboard.writeText(shownLinks.joinUrl);
 });
 
 byTestId("copy-storyteller").addEventListener("click", () => {
-	if (state.info?.storytellerUrl)
-		navigator.clipboard.writeText(state.info.storytellerUrl);
+	if (shownLinks.storytellerUrl)
+		navigator.clipboard.writeText(shownLinks.storytellerUrl);
 });
 
 tauri.event.listen("close-requested", () => {

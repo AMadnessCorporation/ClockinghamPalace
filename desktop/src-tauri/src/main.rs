@@ -609,6 +609,29 @@ fn stop_table(state: tauri::State<AppState>) {
     state.supervisor.stop();
 }
 
+fn table_name_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("table-name.txt"))
+}
+
+#[tauri::command]
+fn get_table_name(app: tauri::AppHandle) -> Result<String, String> {
+    match std::fs::read_to_string(table_name_path(&app)?) {
+        Ok(name) => Ok(name),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn set_table_name(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    std::fs::write(table_name_path(&app)?, name).map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn get_turn_settings(
     state: tauri::State<'_, AppState>,
@@ -733,6 +756,8 @@ fn run_app() {
             install_update,
             get_turn_settings,
             save_turn_settings,
+            get_table_name,
+            set_table_name,
             quit_app
         ])
         .on_window_event(|window, event| {
