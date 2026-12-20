@@ -120,6 +120,10 @@ test.describe("spectator requests the grimoire", () => {
 				"data-phase",
 				"night",
 			);
+			await expect(sora.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 			await clickSeatTile(rae.page, 1);
 			const menu = rae.page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
@@ -193,8 +197,14 @@ test.describe("spectator requests the grimoire", () => {
 			await expect(dialog).toBeVisible();
 			await dialog.getByTestId("confirm-new-game").click();
 			await expect(dialog).toHaveCount(0);
+			// Wait for the new game's state to arrive before starting its night.
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveText(/Setup/);
 			await rae.page.keyboard.press("n");
 			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(sora.page.getByTestId("phase-indicator")).toHaveAttribute(
 				"data-phase",
 				"night",
 			);
