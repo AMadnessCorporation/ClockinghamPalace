@@ -468,6 +468,9 @@ test.describe("M1f.1 private conversations", () => {
 			await expect(Juno.getByTestId("conversation-overlay")).toHaveCount(0);
 			await expectOverlayLayout(Ines, ["Ines"]);
 			await expect(memberSquare(Ines, "Juno")).toHaveCount(0);
+			await Ines.keyboard.press("Backspace");
+			await expect(Ines.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expect(Ines.getByTestId("conversation-row")).toHaveCount(0);
 
 			// Key 2 accepts the second waiting request.
 			await requestChatFromSeatMenu(Teo, 3);
