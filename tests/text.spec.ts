@@ -240,11 +240,12 @@ function storedEventPayloads(dataDir: string): string[] {
 	}
 }
 
-async function joinPlayerWithClock(
+async function joinWithClock(
 	browser: Browser,
 	host: RunningHost,
+	role: "player" | "spectator" | "storyteller",
 	name: string,
-	seatNumber: number,
+	seatNumber?: number,
 ): Promise<{
 	context: BrowserContext;
 	page: Page;
@@ -254,13 +255,24 @@ async function joinPlayerWithClock(
 	const page = await context.newPage();
 	await page.clock.install({ time: new Date() });
 	const capture = attachCapture(page);
-	await page.goto(host.joinUrl);
+	await page.goto(role === "storyteller" ? host.hostUrl : host.joinUrl);
 	await page.getByLabel(/display name/i).fill(name);
-	await page.getByRole("button", { name: /join without microphone/i }).click();
+	await page
+		.getByRole("button", {
+			name:
+				role === "storyteller"
+					? /join as storyteller/i
+					: role === "spectator"
+						? /watch as spectator/i
+						: /join without microphone/i,
+		})
+		.click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();
-	const seat = seatLocator(page, seatNumber);
-	await seat.getByTestId("seat-tile").click();
-	await expect(seat).toHaveAttribute("data-occupied", "true");
+	if (role === "player" && seatNumber !== undefined) {
+		const seat = seatLocator(page, seatNumber);
+		await seat.getByTestId("seat-tile").click();
+		await expect(seat).toHaveAttribute("data-occupied", "true");
+	}
 	await expect(page.getByTestId("board")).toBeVisible();
 	return { context, page, capture };
 }
@@ -703,58 +715,132 @@ test.describe("M1f.4 text", () => {
 		}
 	});
 
-	test("whispers and storyteller messages fade gray after 1 minute and disappear after 2 on players' screens", async ({
+	test("every message on players' and spectators' screens turns grey after 30 seconds and disappears after 1 minute, while storyteller screens keep every message", async ({
 		browser,
 	}) => {
-		test.setTimeout(60_000);
+		test.setTimeout(90_000);
 		const host = await startHost({ name: "Thornfield", seats: 6 });
 		const contexts: BrowserContext[] = [];
 		try {
-			const ines = await joinPlayerWithClock(browser, host, "Ines", 1);
+			const ines = await joinWithClock(browser, host, "player", "Ines", 1);
 			contexts.push(ines.context);
 			const teo = await joinPlayer(browser, host, "Teo", 2);
 			contexts.push(teo.context);
-			const rae = await joinStoryteller(browser, host, "Rae");
+			const sora = await joinWithClock(browser, host, "spectator", "Sora");
+			contexts.push(sora.context);
+			const rae = await joinWithClock(browser, host, "storyteller", "Rae");
 			contexts.push(rae.context);
 
 			const whisperText = "whisper-fade-zeta-451";
 			const threadText = "thread-fade-omega-452";
+			const playerPublicText = "public-player-fade-453";
+			const storytellerPublicText = "public-storyteller-fade-454";
+			const spectatorText = "spectators-fade-455";
+
 			await whisperFromEnter(teo.page, 1, whisperText);
 			await openThreadFromSeatMenu(rae.page, 1, "Ines", threadText);
+			await selectTextTab(ines.page, "Public");
+			await sendText(ines.page, playerPublicText);
+			await selectTextTab(rae.page, "Public");
+			await sendText(rae.page, storytellerPublicText);
+			await selectTextTab(sora.page, "Spectators");
+			await sendText(sora.page, spectatorText);
+
+			const freshStyles = new Map<Locator, { color: string; opacity: string }>();
+			const rememberFresh = async (locator: Locator, label: string) => {
+				await expect(locator, label).toBeVisible();
+				await expect(locator, label).not.toHaveAttribute("data-faded", "true");
+				freshStyles.set(locator, await messageStyle(locator));
+			};
 
 			await selectTextTab(ines.page, "Teo");
-			const whisperMessage = textMessage(ines.page, whisperText);
-			await expect(whisperMessage).toBeVisible();
-			expect(await whisperMessage.getAttribute("data-faded")).not.toBe("true");
-			const whisperFresh = await messageStyle(whisperMessage);
-
+			const inesWhisper = textMessage(ines.page, whisperText);
+			await rememberFresh(inesWhisper, "player whisper");
 			await selectTextTab(ines.page, "Rae");
-			const threadMessage = textMessage(ines.page, threadText);
-			await expect(threadMessage).toBeVisible();
-			expect(await threadMessage.getAttribute("data-faded")).not.toBe("true");
+			const inesThread = textMessage(ines.page, threadText);
+			await rememberFresh(inesThread, "player thread");
+			await selectTextTab(ines.page, "Public");
+			const inesPublic = textMessage(ines.page, playerPublicText);
+			await rememberFresh(inesPublic, "player public");
 
-			await ines.page.clock.fastForward(62_000);
+			await selectTextTab(sora.page, "Public");
+			const soraPublic = textMessage(sora.page, storytellerPublicText);
+			await rememberFresh(soraPublic, "spectator public");
+			await selectTextTab(sora.page, "Spectators");
+			const soraSpectators = textMessage(sora.page, spectatorText);
+			await rememberFresh(soraSpectators, "spectator chat");
+
+			await selectTextTab(rae.page, "Public");
+			const raePublic = textMessage(rae.page, storytellerPublicText);
+			await expect(raePublic).toBeVisible();
+			await selectTextTab(rae.page, "Whispers");
+			const raeWhisper = textMessage(rae.page, whisperText);
+			await expect(raeWhisper).toBeVisible();
+			await selectTextTab(rae.page, "Ines");
+			const raeThread = textMessage(rae.page, threadText);
+			await expect(raeThread).toBeVisible();
+
+			for (const page of [ines.page, sora.page, rae.page]) {
+				await page.clock.fastForward(32_000);
+			}
+
+			const expectFaded = async (locator: Locator, label: string) => {
+				await expect(locator, label).toHaveAttribute("data-faded", "true");
+				const faded = await messageStyle(locator);
+				const fresh = freshStyles.get(locator);
+				expect(
+					faded.color !== fresh?.color ||
+						Number(faded.opacity) < Number(fresh?.opacity),
+					`${label} looks gray`,
+				).toBe(true);
+			};
 
 			await selectTextTab(ines.page, "Teo");
-			await expect(whisperMessage).toHaveAttribute("data-faded", "true");
-			const whisperFaded = await messageStyle(whisperMessage);
-			expect(
-				whisperFaded.color !== whisperFresh.color ||
-					Number(whisperFaded.opacity) < Number(whisperFresh.opacity),
-				"whisper looks gray",
-			).toBe(true);
-
+			await expectFaded(inesWhisper, "player whisper");
 			await selectTextTab(ines.page, "Rae");
-			await expect(threadMessage).toHaveAttribute("data-faded", "true");
+			await expectFaded(inesThread, "player thread");
+			await selectTextTab(ines.page, "Public");
+			await expectFaded(inesPublic, "player public");
 
-			await ines.page.clock.fastForward(60_000);
+			await selectTextTab(sora.page, "Public");
+			await expectFaded(soraPublic, "spectator public");
+			await selectTextTab(sora.page, "Spectators");
+			await expectFaded(soraSpectators, "spectator chat");
+
+			await selectTextTab(rae.page, "Public");
+			await expect(raePublic).toBeVisible();
+			expect(await raePublic.getAttribute("data-faded")).not.toBe("true");
+			await selectTextTab(rae.page, "Whispers");
+			await expect(raeWhisper).toBeVisible();
+			expect(await raeWhisper.getAttribute("data-faded")).not.toBe("true");
+			await selectTextTab(rae.page, "Ines");
+			await expect(raeThread).toBeVisible();
+			expect(await raeThread.getAttribute("data-faded")).not.toBe("true");
+
+			for (const page of [ines.page, sora.page, rae.page]) {
+				await page.clock.fastForward(35_000);
+			}
 
 			await selectTextTab(ines.page, "Teo");
-			await expect(textMessage(ines.page, whisperText)).toBeHidden();
+			await expect(textMessage(ines.page, whisperText)).toHaveCount(0);
 			await selectTextTab(ines.page, "Rae");
-			await expect(textMessage(ines.page, threadText)).toBeHidden();
+			await expect(textMessage(ines.page, threadText)).toHaveCount(0);
+			await selectTextTab(ines.page, "Public");
+			await expect(textMessage(ines.page, playerPublicText)).toHaveCount(0);
 
-			for (const participant of [ines, teo, rae]) {
+			await selectTextTab(sora.page, "Public");
+			await expect(textMessage(sora.page, storytellerPublicText)).toHaveCount(0);
+			await selectTextTab(sora.page, "Spectators");
+			await expect(textMessage(sora.page, spectatorText)).toHaveCount(0);
+
+			await selectTextTab(rae.page, "Public");
+			await expect(raePublic).toBeVisible();
+			await selectTextTab(rae.page, "Whispers");
+			await expect(raeWhisper).toBeVisible();
+			await selectTextTab(rae.page, "Ines");
+			await expect(raeThread).toBeVisible();
+
+			for (const participant of [ines, teo, sora, rae]) {
 				expect(participant.capture.errors).toEqual([]);
 			}
 		} finally {
