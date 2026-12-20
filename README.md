@@ -96,6 +96,8 @@ npm run desktop:app
 
 The launch window lets you Start table and Stop table, shows the table name, the Join link and Storyteller link with Copy buttons, the primary and backup tunnel status, and a collapsible host log. Closing the window while a table is running asks first. It needs no accounts, keys or sign-up.
 
+TURN is optional and off by default. Turn it on in the launch window under TURN settings and enter a Cloudflare TURN key ID and API token; they are kept in the OS keychain and passed to the host only while TURN is on, never written to disk in plain text or shown in logs.
+
 ## Tests
 
 Run the tests with `npm test`.
