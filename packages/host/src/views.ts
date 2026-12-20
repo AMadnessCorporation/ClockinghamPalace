@@ -1,9 +1,11 @@
 import {
+	type CharacterToken,
 	type FullTableState,
 	projectPointing,
 	projectTableView,
 	projectTimer,
 } from "@clockingham/palace-engine";
+import { packCharacters } from "./pack.js";
 import type { TableState } from "./state.js";
 import type { Session } from "./types.js";
 
@@ -69,6 +71,11 @@ export function createViews(ctx: ViewsContext) {
 				})),
 				seatTokens: state.seatTokens,
 				seatReminders: state.seatReminders,
+				characters: packCharacters().map((character) => ({
+					id: character.id,
+					name: character.name,
+					type: character.type as CharacterToken["type"],
+				})),
 				phase: state.phase,
 				gameStarted: state.gameStarted,
 				locked: state.locked,

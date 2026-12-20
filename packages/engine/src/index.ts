@@ -327,6 +327,7 @@ export type FullTableState = {
 	participants: TableParticipantState[];
 	seatTokens: Map<number, SeatAssignment>;
 	seatReminders?: Map<number, SeatReminder[]>;
+	characters?: CharacterToken[];
 	phase?: Phase;
 	gameStarted?: boolean;
 	locked?: boolean;
@@ -420,6 +421,19 @@ function revealTokenForSeat(
 	state: FullTableState,
 	seatNumber: number,
 ): CharacterToken | undefined {
+	const reminders = state.seatReminders?.get(seatNumber) ?? [];
+	for (const reminder of reminders) {
+		if (
+			reminder.kind !== "custom" &&
+			reminder.effects?.revealRule === "replace-character" &&
+			reminder.sourceCharacterId
+		) {
+			const source = state.characters?.find(
+				(character) => character.id === reminder.sourceCharacterId,
+			);
+			if (source) return source;
+		}
+	}
 	return state.seatTokens.get(seatNumber)?.officialToken;
 }
 
