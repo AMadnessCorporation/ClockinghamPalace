@@ -305,7 +305,7 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 		table.close();
 	});
 
-	it("sets three Demon bluff slots from any characters and clears a slot", () => {
+	it("offers only Townsfolk and Outsiders as Demon bluffs and rejects other types", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken, stSeatId } = setup({ dataDir });
 
@@ -316,25 +316,38 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 			send(table, stToken, "bluff.set", { slot: 1, character: BOOKKEEPER }),
 		).toMatchObject({ ok: true });
 		expect(
-			send(table, stToken, "bluff.set", { slot: 2, character: SWORDSMAN }),
+			send(table, stToken, "bluff.set", { slot: 2, character: INTROVERT }),
 		).toMatchObject({ ok: true });
 		expect(setupView(table, stToken).setup?.bluffs).toEqual([
 			HERO,
 			BOOKKEEPER,
-			SWORDSMAN,
+			INTROVERT,
 		]);
 
-		// Any character type can be chosen as a bluff, including off-script tokens.
-		expect(
-			send(table, stToken, "bluff.set", { slot: 1, character: DEVIL }),
-		).toMatchObject({ ok: true });
+		for (const [slot, character] of [
+			[1, DEVIL],
+			[1, ARISTOCRAT],
+			[1, BANDIT],
+		] as const) {
+			expect(
+				send(table, stToken, "bluff.set", { slot, character }),
+				character.type,
+			).toMatchObject({ ok: false });
+		}
+		expect(setupView(table, stToken).setup?.bluffs).toEqual([
+			HERO,
+			BOOKKEEPER,
+			INTROVERT,
+		]);
+
+		// Off-script Townsfolk are allowed too.
 		expect(
 			send(table, stToken, "bluff.set", { slot: 1, character: OFF_SCRIPT }),
 		).toMatchObject({ ok: true });
 		expect(setupView(table, stToken).setup?.bluffs).toEqual([
 			HERO,
 			OFF_SCRIPT,
-			SWORDSMAN,
+			INTROVERT,
 		]);
 
 		expect(
@@ -363,7 +376,6 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 			"bluff.set",
 			"bluff.set",
 			"bluff.set",
-			"bluff.set",
 		]);
 		expect(events[0].payload).toMatchObject({
 			actorName: "Rae",
@@ -371,13 +383,84 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 			slot: 0,
 			character: HERO,
 		});
-		expect(events[5].payload).toMatchObject({ slot: 2, character: null });
+		expect(events[4].payload).toMatchObject({ slot: 2, character: null });
 		expect(events.every((event) => event.gameId === gameId)).toBe(true);
 		expect(
 			events.every((event) =>
 				JSON.stringify(event.audience).includes("storyteller"),
 			),
 		).toBe(true);
+	});
+
+	it("clears a bluff of another type that a table already holds when rebuilt from its saved log", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+		expect(
+			send(table, stToken, "bluff.set", { slot: 0, character: HERO }),
+		).toMatchObject({ ok: true });
+		const gameId = table.gameId;
+		table.close();
+
+		const db = new DatabaseSync(join(dataDir, "table.sqlite"));
+		try {
+			const insert = db.prepare(
+				"INSERT INTO events (game_id, seq, timestamp, type, payload_json, audience_json) VALUES (?, ?, ?, ?, ?, ?)",
+			);
+			insert.run(
+				gameId,
+				1,
+				Date.now(),
+				"bluff.set",
+				JSON.stringify({
+					actorSeatId: stSeatId,
+					actorName: "Rae",
+					slot: 1,
+					character: ARISTOCRAT,
+				}),
+				JSON.stringify(["storyteller"]),
+			);
+			insert.run(
+				gameId,
+				2,
+				Date.now(),
+				"bluff.set",
+				JSON.stringify({
+					actorSeatId: stSeatId,
+					actorName: "Rae",
+					slot: 2,
+					character: BANDIT,
+				}),
+				JSON.stringify(["storyteller"]),
+			);
+		} finally {
+			db.close();
+		}
+
+		const reopened = createTable({ name: "Thornfield", seatCount: 12, dataDir });
+		try {
+			expect(setupView(reopened, stToken).setup?.bluffs).toEqual([
+				HERO,
+				null,
+				null,
+			]);
+		} finally {
+			reopened.close();
+		}
+	});
+
+	it("documents that only Townsfolk and Outsiders are offered as bluffs in the setup notes", () => {
+		const operations = readFileSync(
+			resolve(root, "docs/storyteller-operations.md"),
+			"utf8",
+		);
+		const bluffLine =
+			operations
+				.split("\n")
+				.find((line) => /bluffs/i.test(line) && /pick/i.test(line)) ?? "";
+		expect(bluffLine).toMatch(/Demon bluffs/i);
+		expect(bluffLine).toMatch(/Townsfolk/i);
+		expect(bluffLine).toMatch(/Outsiders/i);
+		expect(operations).toMatch(/bluff[^.\n]*cleared|cleared[^.\n]*bluff/i);
 	});
 
 	it("never sends bag or bluff data to players, spectators or public state", () => {
