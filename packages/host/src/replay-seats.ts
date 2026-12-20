@@ -347,6 +347,8 @@ export function applySeatEvent(
 			draft.actualShrouds.set(seatNumber, true);
 		} else {
 			draft.actualShrouds.delete(seatNumber);
+			draft.ghostVoteUsed.delete(seatNumber);
+			draft.pendingGhostVotes.delete(seatNumber);
 		}
 		if (draft.phase === "day" || event.payload.publish === true) {
 			if (shrouded) {

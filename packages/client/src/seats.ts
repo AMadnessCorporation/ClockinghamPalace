@@ -53,18 +53,9 @@ export function appendStorytellerTokens(
 ): void {
 	if (!seatData?.character) return;
 	if (reveal?.active) return;
-	tile.append(
-		seatTokenElement("token-official", seatData.character, (event) => {
-			event.stopPropagation();
-			sendCommand("shroud.set", {
-				seatNumber,
-				shrouded: !(seatData.shrouded ?? false),
-			});
-		}),
-	);
-	const preview = el("div", "shroud-preview");
-	preview.dataset.testid = "shroud-preview";
-	tile.append(preview);
+	const official = seatTokenElement("token-official", seatData.character);
+	official.classList.add("clickable");
+	tile.append(official);
 }
 
 export function renderSeatElements(

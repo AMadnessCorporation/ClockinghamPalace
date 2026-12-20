@@ -45,6 +45,9 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 					(seat) => seat.seatNumber === seatNumber,
 				)?.character?.id,
 	);
+	const seatShrouded =
+		app.current?.state.seats?.find((seat) => seat.seatNumber === seatNumber)
+			?.shrouded === true;
 	if (app.current?.role === "player") {
 		const target = app.current.state.participants.find(
 			(participant) =>
@@ -148,12 +151,21 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			}
 			renderJoinedView();
 		}),
-		item("Kill", "menu-kill", false, () => {
-			act("shroud.set", { seatNumber, shrouded: true, publish: true });
-		}),
-		item("Execute", "menu-execute", false, () => {
-			act("shroud.set", { seatNumber, shrouded: true, publish: true });
-		}),
+		seatShrouded
+			? item("Resurrect", "menu-resurrect", false, () => {
+					act("shroud.set", {
+						seatNumber,
+						shrouded: false,
+						publish: true,
+					});
+				})
+			: item("Kill", "menu-kill", false, () => {
+					act("shroud.set", {
+						seatNumber,
+						shrouded: true,
+						publish: true,
+					});
+				}),
 		item("Unseat", "menu-unseat", false, () => {
 			if (gameStarted) {
 				close();
