@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v*"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "desktop/tauri.release.conf.json"
+      - "desktop/installers.json"
+      - "scripts/desktop/collect-release.mjs"
+      - "scripts/desktop/latest-json.mjs"
   workflow_dispatch:
 
 permissions:
