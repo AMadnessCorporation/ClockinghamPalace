@@ -851,7 +851,7 @@ test.describe("seated-only audio", () => {
 				}
 			});
 
-			test("a spectator listening to a conversation hears its members, is never heard, is not listed, and stops listening when a storyteller joins", async ({
+			test("a spectator listening to a conversation hears its members, is never heard, is not listed, and keeps listening when a storyteller joins", async ({
 				browser,
 			}) => {
 				test.setTimeout(90_000);
@@ -974,8 +974,8 @@ test.describe("seated-only audio", () => {
 						expect(fromSora).toEqual([]);
 					}
 
-					// A storyteller joining turns it into a storyteller chat: the
-					// spectator sees no row and stops hearing its members.
+					// A storyteller joining turns it into a storyteller chat and the
+					// spectator keeps listening to its members and the storyteller.
 					const storytellerRow = conversationRow(pageRae, ["Ines", "Teo"]);
 					await expect(storytellerRow).toBeVisible();
 					await storytellerRow.click();
@@ -997,27 +997,37 @@ test.describe("seated-only audio", () => {
 						conversationRow(pageRae, ["Ines", "Teo"]),
 					).not.toContainText("Sora");
 					await expect(
-						conversationRow(pageSora, ["Ines", "Teo"]),
-					).toHaveCount(0);
+						conversationRow(pageSora, ["Ines", "Teo", "Rae"]),
+					).toHaveAttribute("data-listening", "true");
 					await expect
 						.poll(
 							async () => {
 								const diag = await readCommsDiagnostics(pageSora);
+								const allowed = diag.peers
+									.filter((peer) => peer.allowed === true)
+									.map((peer) => peer.peerId)
+									.sort();
 								return (
 									diag.peers.length === 3 &&
-									diag.peers.every((peer) => peer.allowed !== true)
+									allowed.length === 3 &&
+									allowed.includes(inesId) &&
+									allowed.includes(teoId) &&
+									allowed.includes(raeId)
 								);
 							},
 							{ timeout: 15_000 },
 						)
 						.toBe(true);
 					await pageInes.waitForTimeout(300);
-					(table.frames.get(pageSora) ?? []).length = 0;
 					await resetHeard(pageSora);
 					await setFakeMicTone(pageInes, true);
-					await expectNeverHeard(pageSora, 1_200);
+					await waitUntilHeard(pageSora);
 					await setFakeMicTone(pageInes, false);
-					expect(table.frames.get(pageSora)).toEqual([]);
+					await pageInes.waitForTimeout(300);
+					await resetHeard(pageSora);
+					await setFakeMicTone(pageRae, true);
+					await waitUntilHeard(pageSora);
+					await setFakeMicTone(pageRae, false);
 					expect(table.errors).toEqual([]);
 				} finally {
 					await table.close();

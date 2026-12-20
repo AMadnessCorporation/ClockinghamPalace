@@ -138,6 +138,7 @@ export function createConversations({
 				);
 				return (
 					!hasStoryteller ||
+					session?.role === "spectator" ||
 					Boolean(session && conversation.members.includes(session.seatId))
 				);
 			})
@@ -414,7 +415,6 @@ export function createConversations({
 		const conversation = conversations.get(conversationId);
 		if (!conversation) return false;
 		moveMemberToConversation(conversation, seatId);
-		conversation.listeners.clear();
 		return true;
 	}
 

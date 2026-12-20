@@ -10,7 +10,7 @@ Players have two ways to talk away from the town square — **private conversati
 - **Adding members:** anyone inside a conversation can invite additional players; each who accepts joins the same conversation.
 - **Joining an existing conversation:** a non-member requests any current member; only that member can accept or decline.
 - **Leaving and ending:** clicking **Leave conversation** or pressing `Backspace` returns the player to the town square and cancels their outgoing requests. When only one member remains, the conversation stays open and the remaining person can wait there or leave when they choose. A conversation containing only spectators ends after 5 seconds.
-- **Storytellers:** can join any conversation directly by clicking it with no request; members see them join, and a conversation that includes a storyteller is listed only to its members.
+- **Storytellers:** can join any conversation directly by clicking it with no request; members see them join, and a conversation that includes a storyteller is listed to its members and spectators.
 - **Spectators:** act as invisible ghosts. They can click any conversation or room to listen in without appearing on the board, in conversation lists or in member lists, and they cannot speak to players.
 
 ## Named rooms
@@ -22,7 +22,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 ## Visibility and town-square recall
 
-- The left **Voice** tab lists every active conversation and room with its current members (excluding spectators). Private conversations among players are visible to everyone; a storyteller chat is listed only to its members. Only members hear the audio.
+- The left **Voice** tab lists every active conversation and room with its current members (excluding spectators). Private conversations among players are visible to everyone; a storyteller chat is listed to its members and spectators. Members and listening spectators hear the audio.
 - Tiles of players currently in a room are dimmed in the town square; private conversations and storyteller chats do not dim tiles and are listed only in the Voice tab.
 - Pressing `R` (storyteller) rings a gong and displays a "return to the town square" indicator. The storyteller can ring it repeatedly, but it does not forcibly pull players out of rooms or conversations.
 
@@ -30,7 +30,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 - A storyteller chat is a private conversation that includes a storyteller, using the same request, 10-second expiry, accept, join and leave rules. Players request a storyteller from the storyteller's tile menu like any chat; storytellers get a Chat requests panel with countdowns and `1`, `2` and `3` accept through the shared keymap.
 - Accepting or starting a storyteller chat always opens a new conversation with the requester and the storyteller, and the storyteller leaves whatever conversation they were in — a player is never pulled into another player's storyteller chat. Co-storytellers can run separate chats at the same time.
-- Other players see nothing of a storyteller chat: no dimmed tile and no entry in their Voice tab. Only its members see it in the Voice tab.
+- Other players see nothing of a storyteller chat: no dimmed tile and no entry in their Voice tab. Only its members and spectators see it in the Voice tab.
 - At night the town square still hears everyone in it; a storyteller chat takes the player out of the square until they leave.
 
 ## Text chat and whispers

@@ -631,7 +631,7 @@ test.describe("M1f.3 storyteller chats", () => {
 		}
 	});
 
-	test("leak check: other players, co-storytellers and spectators receive nothing about a storyteller request or chat", async ({
+	test("leak check: other players and co-storytellers receive nothing about a storyteller request or chat, and a spectator sees only the chat", async ({
 		browser,
 	}) => {
 		test.setTimeout(60_000);
@@ -651,10 +651,10 @@ test.describe("M1f.3 storyteller chats", () => {
 			const quinn = await joinStoryteller(browser, host, "Quinn");
 			contexts.push(quinn.context);
 
-			const outsiders = [teo, juno, sora, quinn] as const;
+			const outsiders = [teo, juno, quinn] as const;
 			const boardsBefore = new Map<Page, string>();
 			const tilesBefore = new Map<Page, Array<{ seat: number } & TileStyle>>();
-			for (const outsider of outsiders) {
+			for (const outsider of [...outsiders, sora]) {
 				boardsBefore.set(
 					outsider.page,
 					await outsider.page.getByTestId("board").innerHTML(),
@@ -687,6 +687,23 @@ test.describe("M1f.3 storyteller chats", () => {
 				).not.toContainText("Ines");
 				await expectNoChatLeak(outsider.page, outsider.capture, label);
 			}
+			await expect(
+				sora.page.getByTestId("request-card"),
+				"spectator request card",
+			).toHaveCount(0);
+			await expect(
+				sora.page.getByTestId("conversation-overlay"),
+				"spectator overlay",
+			).toHaveCount(0);
+			await expect(
+				sora.page.getByTestId("conversation-row"),
+				"spectator conversation row",
+			).toHaveCount(0);
+			await expect(
+				sora.page.getByTestId("voice-panel"),
+				"spectator voice panel",
+			).not.toContainText("Ines");
+			await expectNoChatLeak(sora.page, sora.capture, "spectator before chat");
 
 			await rae.page.keyboard.press("1");
 			for (const page of [ines.page, rae.page]) {
@@ -725,9 +742,104 @@ test.describe("M1f.3 storyteller chats", () => {
 				expectNoDimming(tilesAfter);
 				await expectNoChatLeak(outsider.page, outsider.capture, label);
 			}
+			const spectatorRow = conversationRow(sora.page, ["Rae", "Ines"]);
+			await expect(spectatorRow).toBeVisible();
+			await expect(spectatorRow).not.toContainText("Sora");
+			await expect(
+				sora.page.getByTestId("voice-panel"),
+			).not.toContainText("Sora");
+			await expect(
+				sora.page.getByTestId("conversation-overlay"),
+				"spectator overlay",
+			).toHaveCount(0);
+			await expect(
+				sora.page.getByTestId("request-card"),
+				"spectator request card",
+			).toHaveCount(0);
+			expect(
+				await sora.page.getByTestId("board").innerHTML(),
+				"spectator board changed",
+			).toBe(boardsBefore.get(sora.page));
+			const soraTilesAfter = await seatTileStyles(sora.page, [1, 2, 3]);
+			expect(soraTilesAfter, "spectator tile styles").toEqual(
+				tilesBefore.get(sora.page),
+			);
+			expectNoDimming(soraTilesAfter);
+			const spectatorState = await readSessionChatState(sora.page);
+			expect(spectatorState.requests).toEqual([]);
+			const listedConversations = spectatorState.conversations as Array<{
+				members?: Array<{ name?: string }>;
+			}>;
+			expect(listedConversations).toHaveLength(1);
+			const listedMembers = (
+				listedConversations[0]?.members ?? []
+			)
+				.map((member) => member.name)
+				.sort();
+			expect(listedMembers).toEqual(["Ines", "Rae"]);
 			expectNoDimming(await seatTileStyles(ines.page, [1, 2, 3]));
 
 			for (const participant of [ines, teo, juno, sora, rae, quinn]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a seated player outside the chat still sees nothing of it", async ({
+		browser,
+	}) => {
+		test.setTimeout(45_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+
+			const boardBefore = await teo.page.getByTestId("board").innerHTML();
+			const tilesBefore = await seatTileStyles(teo.page, [1, 2]);
+
+			await requestStorytellerChat(ines.page, "Rae");
+			await expect(requestCard(rae.page, "incoming", "Ines")).toBeVisible();
+			await acceptRequest(rae.page, "Ines");
+			for (const page of [ines.page, rae.page]) {
+				await expectConversation(page, ["Rae", "Ines"]);
+			}
+
+			await expect(
+				conversationRow(sora.page, ["Rae", "Ines"]),
+			).toBeVisible();
+			await expect(teo.page.getByTestId("request-card")).toHaveCount(0);
+			await expect(
+				teo.page.getByTestId("conversation-overlay"),
+			).toHaveCount(0);
+			await expect(teo.page.getByTestId("conversation-row")).toHaveCount(0);
+			await expect(teo.page.getByTestId("voice-panel")).not.toContainText(
+				"Rae",
+			);
+			await expect(teo.page.getByTestId("voice-panel")).not.toContainText(
+				"Ines",
+			);
+			expect(await teo.page.getByTestId("board").innerHTML()).toBe(
+				boardBefore,
+			);
+			const tilesAfter = await seatTileStyles(teo.page, [1, 2]);
+			expect(tilesAfter).toEqual(tilesBefore);
+			expectNoDimming(tilesAfter);
+			await expectNoChatLeak(
+				teo.page,
+				teo.capture,
+				"seated player outside",
+			);
+			for (const participant of [ines, teo, sora, rae]) {
 				expect(participant.capture.errors).toEqual([]);
 			}
 		} finally {
