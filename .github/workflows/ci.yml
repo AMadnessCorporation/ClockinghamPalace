@@ -7,7 +7,29 @@ on:
     branches: [main]
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop_only: ${{ steps.check.outputs.desktop_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        if: github.event_name == 'pull_request'
+        run: |
+          desktop_only=true
+          while IFS= read -r file; do
+            case "$file" in
+              desktop/*|site/*|.github/workflows/desktop.yml|.github/workflows/pages.yml) ;;
+              *) desktop_only=false ;;
+            esac
+          done < <(git -c safe.directory=* diff --no-renames --name-only "origin/${GITHUB_BASE_REF}...HEAD")
+          echo "desktop_only=$desktop_only" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.desktop_only != 'true'
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
