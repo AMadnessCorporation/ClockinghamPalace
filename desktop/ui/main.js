@@ -20,13 +20,49 @@ const turnKeyId = byTestId("turn-key-id");
 const turnApiToken = byTestId("turn-api-token");
 const turnSaved = byTestId("turn-saved");
 const turnError = byTestId("turn-error");
+const checkUpdateButton = byTestId("check-update");
+const updateReason = byTestId("update-reason");
+const updateAvailable = byTestId("update-available");
+const updateVersion = byTestId("update-version");
+const updateNotes = byTestId("update-notes");
+const installUpdateButton = byTestId("install-update");
+const updateError = byTestId("update-error");
+const translocation = byTestId("translocation");
 
-let state = { running: false, info: null, log: "", error: null };
+let state = {
+	running: false,
+	info: null,
+	log: "",
+	error: null,
+	translocation: null,
+};
+let availableUpdate = null;
+let updateErrorText = "";
+let installingUpdate = false;
+let launchChecked = false;
+
+function renderUpdate() {
+	updateVersion.textContent = availableUpdate
+		? `Version ${availableUpdate.version}`
+		: "";
+	updateNotes.textContent = availableUpdate?.notes ?? "";
+	updateNotes.hidden = !availableUpdate?.notes;
+	updateAvailable.hidden = !availableUpdate;
+	updateError.hidden = !updateErrorText;
+	updateError.textContent = updateErrorText;
+	installUpdateButton.disabled =
+		!availableUpdate || state.running || installingUpdate;
+}
 
 function render() {
 	const { running, info, log, error } = state;
 	startButton.disabled = running;
 	stopButton.disabled = !running;
+	checkUpdateButton.disabled = running;
+	updateReason.hidden = !running;
+	translocation.hidden = !state.translocation;
+	translocation.textContent = state.translocation ?? "";
+	renderUpdate();
 	tableName.textContent = running && info ? info.tableName : "";
 	tableStatus.textContent = running ? "Table is running" : "No table running";
 
@@ -57,10 +93,50 @@ async function refresh() {
 	try {
 		state = await invoke("desktop_state");
 	} catch (error) {
-		state = { running: false, info: null, log: "", error: String(error) };
+		state = {
+			running: false,
+			info: null,
+			log: "",
+			error: String(error),
+			translocation: null,
+		};
 	}
 	render();
+	if (!launchChecked) {
+		launchChecked = true;
+		if (!state.running) void checkForUpdates();
+	}
 }
+
+async function checkForUpdates() {
+	if (state.running) return;
+	try {
+		const result = await invoke("check_for_update");
+		availableUpdate = result && typeof result === "object" ? result : null;
+		updateErrorText = "";
+	} catch (error) {
+		updateErrorText = String(error);
+	}
+	renderUpdate();
+}
+
+checkUpdateButton.addEventListener("click", () => {
+	void checkForUpdates();
+});
+
+installUpdateButton.addEventListener("click", async () => {
+	if (!availableUpdate || state.running || installingUpdate) return;
+	installingUpdate = true;
+	updateErrorText = "";
+	renderUpdate();
+	try {
+		await invoke("install_update");
+	} catch (error) {
+		installingUpdate = false;
+		updateErrorText = String(error);
+		renderUpdate();
+	}
+});
 
 startButton.addEventListener("click", async () => {
 	await invoke("start_table");

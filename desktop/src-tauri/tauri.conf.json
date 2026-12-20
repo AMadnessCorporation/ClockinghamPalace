@@ -21,7 +21,16 @@
   },
   "bundle": {
     "active": false,
+    "createUpdaterArtifacts": true,
     "icon": [],
     "externalBin": ["binaries/clockingham-palace", "binaries/cloudflared"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMwMUI5Q0RGMzY4OTRFM0IKUldRN1RvazIzNXdid0lNb3FHMzIvR09xNitQd3VTQnAxK1VkOFJ0TFJuci8wNE1CS09DeTdCYWIK",
+      "endpoints": [
+        "https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

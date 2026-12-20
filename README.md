@@ -98,6 +98,8 @@ The launch window lets you Start table and Stop table, shows the table name, the
 
 TURN is optional and off by default. Turn it on in the launch window under TURN settings and enter a Cloudflare TURN key ID and API token; they are kept in the OS keychain and passed to the host only while TURN is on, never written to disk in plain text or shown in logs.
 
+The launch window checks GitHub Releases for updates at launch and from Check for updates, shows the new version and notes, and installs and restarts in one click. Updates are refused while a table is running. On macOS, a copy launched from a quarantined location is detected and asks you to move Clockingham Palace to Applications before updating.
+
 ## Tests
 
 Run the tests with `npm test`.

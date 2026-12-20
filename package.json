@@ -18,6 +18,7 @@
 		"desktop:app": "node scripts/desktop/run.mjs",
 		"test:desktop": "vitest run tests/desktop-sea.test.ts tests/host-bind.test.ts tests/tunnel-download.test.ts tests/desktop-ci.test.ts tests/desktop-launch-host.test.ts tests/desktop-host-lifecycle.test.ts tests/desktop-app.test.ts tests/desktop-turn-settings.test.ts",
 		"test:desktop-process": "vitest run tests/desktop-app.test.ts tests/desktop-turn-settings.test.ts",
+		"test:desktop-macos": "node scripts/desktop/macos-smoke.mjs",
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
 		"scenario": "node scripts/scenario.mjs",

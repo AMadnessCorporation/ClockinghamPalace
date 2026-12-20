@@ -145,6 +145,17 @@ pre {
 	margin: 0;
 }
 
+.update-reason,
+.update-notes {
+	margin: 0;
+	color: var(--secondary);
+}
+
+.update-version {
+	margin: 0;
+	font-weight: 600;
+}
+
 dialog {
 	background: var(--panel);
 	color: var(--text);
