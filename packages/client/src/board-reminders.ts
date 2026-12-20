@@ -264,7 +264,13 @@ export function renderReminderPicker(
 			);
 		}
 		for (const reminder of globalReminders) {
-			addOption(groupOptions, "global", reminder, character.id);
+			addOption(
+				groupOptions,
+				"global",
+				reminder,
+				character.id,
+				character.reminderEffects?.[reminder],
+			);
 		}
 		group.append(groupOptions);
 		options.append(group);

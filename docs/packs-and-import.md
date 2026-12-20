@@ -71,7 +71,7 @@ Omitting `hooks` produces a **data-only character** that appears in the bag buil
 ## Reminders
 
 - `reminders` become available when the character is in play; `globalReminders` are available whenever the character is on the script (e.g., an `"Is the Alcoholic"` tag for a disguised seat).
-- A reminder may bind to only three software effects: a **vote multiplier** (`+3`, `-1`), **is-character** (marks the reminder as naming the seat's true character; grimoire reveal uses the true token), or **public visibility**. Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
+- A reminder may bind to software effects such as a **vote multiplier** (`+3`, `-1`), **is-character** (marks the reminder as naming the seat's true character; grimoire reveal uses the true token), **public visibility**, or a **reveal rule** (`revealRule: "replace-character"` for a non-custom reminder makes the grimoire reveal turn the seat to its source character). Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
 - **Custom reminders:** free-text notes (capped around 16 characters, dashed outline, italic text, no icon) can be placed on any seat. They never bind to state and are preserved in the log for reveals and replays. Personal boards support the same reminders without binding.
 
 ## Hook API and sandbox

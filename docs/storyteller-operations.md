@@ -60,7 +60,7 @@ Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
 - Storytellers can **halt** at any point, reveal seats in any order by clicking them, **resume** clockwise reveal (`Remaining players`), or reveal all at once. Clicking a token turns it over for everyone at the same moment, and stays available while the automatic reveal runs.
 - **Close** on the reveal card ends the reveal at any point: during the countdown (exposing nothing), while seats are revealing, or after it has halted or completed.
-- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals always use the seat's true token.
+- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals use the seat's true token, except when the seat carries a reminder with the `replace-character` reveal rule: it turns over to the reminder's source character instead (the seed pack's "Is The Alcoholic" reminder carries this rule).
 
 ## Victory reveal
 

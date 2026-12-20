@@ -10,6 +10,112 @@ export const defaultPackDir = fileURLToPath(
 	new URL("../../../packs/issues-arising", import.meta.url),
 );
 
+// shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
+export type PackCharacter = {
+	id: string;
+	name: string;
+	type: string;
+	ability: string;
+	reminders: string[];
+	globalReminders: string[];
+	reminderEffects?: Record<string, Record<string, unknown>>;
+	flags?: string[];
+	setupModifier?: boolean;
+	bagDisabled?: boolean;
+	night?: { first?: number; other?: number };
+	instructions?: { first?: string; other?: string };
+};
+let cachedPackCharacters: PackCharacter[] | null = null;
+
+export function packCharacters(): PackCharacter[] {
+	if (cachedPackCharacters) return cachedPackCharacters;
+	const dir = fileURLToPath(
+		new URL("../../../packs/issues-arising/characters/", import.meta.url),
+	);
+	cachedPackCharacters = readdirSync(dir)
+		.filter((file) => file.endsWith(".json"))
+		.sort()
+		.map((file) => {
+			const raw = JSON.parse(readFileSync(join(dir, file), "utf8")) as {
+				id: string;
+				name: string;
+				team: string;
+				ability?: unknown;
+				reminders?: unknown;
+				globalReminders?: unknown;
+				reminderEffects?: unknown;
+				flags?: unknown;
+				setupModifier?: unknown;
+				bagDisabled?: unknown;
+				night?: unknown;
+				instructions?: unknown;
+			};
+			const night =
+				typeof raw.night === "object" &&
+				raw.night !== null &&
+				!Array.isArray(raw.night)
+					? (raw.night as { first?: number; other?: number })
+					: undefined;
+			const rawInstructions =
+				typeof raw.instructions === "object" &&
+				raw.instructions !== null &&
+				!Array.isArray(raw.instructions)
+					? (raw.instructions as { first?: unknown; other?: unknown })
+					: undefined;
+			const instructions =
+				rawInstructions &&
+				(typeof rawInstructions.first === "string" ||
+					typeof rawInstructions.other === "string")
+					? {
+							...(typeof rawInstructions.first === "string"
+								? { first: rawInstructions.first }
+								: {}),
+							...(typeof rawInstructions.other === "string"
+								? { other: rawInstructions.other }
+								: {}),
+						}
+					: undefined;
+			return {
+				id: raw.id,
+				name: raw.name,
+				type: raw.team,
+				ability: typeof raw.ability === "string" ? raw.ability : "",
+				reminders: Array.isArray(raw.reminders)
+					? raw.reminders.filter(
+							(item): item is string => typeof item === "string",
+						)
+					: [],
+				globalReminders: Array.isArray(raw.globalReminders)
+					? raw.globalReminders.filter(
+							(item): item is string => typeof item === "string",
+						)
+					: [],
+				...(typeof raw.reminderEffects === "object" &&
+				raw.reminderEffects !== null &&
+				!Array.isArray(raw.reminderEffects)
+					? {
+							reminderEffects: raw.reminderEffects as Record<
+								string,
+								Record<string, unknown>
+							>,
+						}
+					: {}),
+				...(Array.isArray(raw.flags)
+					? {
+							flags: raw.flags.filter(
+								(item): item is string => typeof item === "string",
+							),
+						}
+					: {}),
+				...(raw.setupModifier === true ? { setupModifier: true } : {}),
+				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
+				...(night ? { night } : {}),
+				...(instructions ? { instructions } : {}),
+			};
+		});
+	return cachedPackCharacters;
+}
+
 export function readPackInfo(packDir: string): PackInfo {
 	const hash = createHash("sha256");
 	const walk = (dir: string): string[] => {
