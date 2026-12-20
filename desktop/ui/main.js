@@ -4,6 +4,8 @@ const invoke = tauri.core.invoke;
 const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`);
 
 const tableName = byTestId("table-name");
+const tableNameInput = byTestId("table-name-input");
+const TABLE_NAME_KEY = "clockingham-table-name";
 const tableStatus = byTestId("table-status");
 const startButton = byTestId("start-table");
 const stopButton = byTestId("stop-table");
@@ -64,6 +66,7 @@ function render() {
 	translocation.textContent = state.translocation ?? "";
 	renderUpdate();
 	tableName.textContent = running && info ? info.tableName : "";
+	tableNameInput.disabled = running;
 	tableStatus.textContent = running ? "Table is running" : "No table running";
 
 	const joinUrl = info?.joinUrl ?? null;
@@ -138,8 +141,13 @@ installUpdateButton.addEventListener("click", async () => {
 	}
 });
 
+tableNameInput.value = localStorage.getItem(TABLE_NAME_KEY) ?? "";
+tableNameInput.addEventListener("input", () => {
+	localStorage.setItem(TABLE_NAME_KEY, tableNameInput.value);
+});
+
 startButton.addEventListener("click", async () => {
-	await invoke("start_table");
+	await invoke("start_table", { name: tableNameInput.value.trim() });
 	await refresh();
 });
 
