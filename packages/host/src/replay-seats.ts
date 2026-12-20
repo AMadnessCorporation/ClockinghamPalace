@@ -347,6 +347,13 @@ export function applySeatEvent(
 		const shrouded = event.payload.shrouded === true;
 		if (shrouded) {
 			draft.actualShrouds.set(seatNumber, true);
+			if (draft.dayHighest?.nomineeSeat === seatNumber) {
+				draft.dayHighest = null;
+				draft.dayNominations = draft.dayNominations.map((entry) => ({
+					...entry,
+					marked: false,
+				}));
+			}
 		} else {
 			draft.actualShrouds.delete(seatNumber);
 			draft.ghostVoteUsed.delete(seatNumber);

@@ -314,6 +314,7 @@ export function applyGameEvent(
 			const rest = { ...current };
 			delete rest.marked;
 			delete rest.countdown;
+			delete rest.markApplied;
 			draft.nomination = {
 				...rest,
 				votes,
@@ -357,6 +358,7 @@ export function applyGameEvent(
 			draft.nomination = {
 				...current,
 				marked: uniqueIndex === entries.length - 1,
+				markApplied: true,
 			};
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.close") {

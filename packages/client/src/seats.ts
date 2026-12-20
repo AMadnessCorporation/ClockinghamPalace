@@ -213,6 +213,11 @@ export function renderSeatElements(
 				});
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
+			if (state.dayHighest?.nomineeSeat === seatNumber) {
+				const badge = el("span", "on-block-badge", "On the block");
+				badge.dataset.testid = "on-block-badge";
+				tile.append(badge);
+			}
 			if (me.role === "storyteller") {
 				appendStorytellerTokens(
 					tile,

@@ -151,6 +151,7 @@ export type NominationView = {
 	paused?: boolean;
 	complete?: boolean;
 	marked?: boolean;
+	markApplied?: boolean;
 	yesCount?: number;
 	secret?: boolean;
 	exile?: boolean;

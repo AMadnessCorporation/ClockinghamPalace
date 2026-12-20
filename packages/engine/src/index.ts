@@ -150,6 +150,7 @@ export type NominationState = {
 	paused?: boolean;
 	complete?: boolean;
 	marked?: boolean;
+	markApplied?: boolean;
 	yesCount?: number;
 	secret?: boolean;
 	exile?: boolean;
