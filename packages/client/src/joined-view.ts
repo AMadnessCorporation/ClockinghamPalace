@@ -2,7 +2,6 @@ import { layoutSeats, renderBoard } from "./board.js";
 import {
 	renderAlignmentPicker,
 	renderChangeNotice,
-	renderCharacterReveal,
 	renderUndoConfirm,
 	renderUnseatConfirm,
 	seatMenuElement,
@@ -262,13 +261,6 @@ export function renderJoinedViewInner(): void {
 		view.append(renderUndoConfirm(app.undoAction));
 	}
 	if (me.role === "player") {
-		const ownSeat =
-			me.seatNumber !== null
-				? state.seats?.find((seat) => seat.seatNumber === me.seatNumber)
-				: undefined;
-		if (ownSeat?.shownCharacter && ownSeat.acknowledged !== true) {
-			view.append(renderCharacterReveal(ownSeat.shownCharacter));
-		}
 		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
 	if (
