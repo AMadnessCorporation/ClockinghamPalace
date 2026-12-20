@@ -37,7 +37,14 @@ import {
 	type VictoryView,
 	type VoteSeatState,
 } from "@clockingham/palace-engine";
-import { openEventStore, type StoredEvent } from "./event-store.js";
+import { openEventStore } from "./event-store.js";
+import {
+	type AppliedCommand,
+	nextBytes,
+	type PackInfo,
+	type TableState,
+	type TimerHandle,
+} from "./state.js";
 
 export const packageName = "@clockingham/palace-host";
 
@@ -45,11 +52,7 @@ const defaultPackDir = fileURLToPath(
 	new URL("../../../packs/issues-arising", import.meta.url),
 );
 
-function readPackInfo(packDir: string): {
-	packId: string;
-	manifestHash: string;
-	victory: { good: string; evil: string };
-} {
+function readPackInfo(packDir: string): PackInfo {
 	const hash = createHash("sha256");
 	const walk = (dir: string): string[] => {
 		const files: string[] = [];
@@ -883,43 +886,94 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 export function createTable(options: TableOptions = {}): Table {
-	const dataDir = options.dataDir;
-	const packInfo = readPackInfo(options.packDir ?? defaultPackDir);
-	const store = openEventStore(dataDir);
-	const stored = store.loadRecord() as StoredTableRecord | null;
 	const seed = options.seed === undefined ? null : String(options.seed);
-	let seedCounter = 0;
-	const bytes = (size: number): Buffer => {
-		if (seed === null) return randomBytes(size);
-		const digest = createHash("sha256")
-			.update(`${seed}:${seedCounter}`)
-			.digest();
-		seedCounter += 1;
-		return digest.subarray(0, size);
+	const state: TableState = {
+		dataDir: options.dataDir,
+		packInfo: readPackInfo(options.packDir ?? defaultPackDir),
+		store: openEventStore(options.dataDir),
+		seed,
+		seedCounter: 0,
+		bytes: (size) => nextBytes(state, size),
+		tableId: "",
+		gameId: "",
+		signingKey: Buffer.alloc(0),
+		hostToken: "",
+		name: "",
+		scriptName: "",
+		initialSeatCount: 0,
+		baseSeatCount: 0,
+		baseParticipantSeats: null,
+		participants: [],
+		seatCount: 0,
+		seatTokens: new Map<number, SeatAssignment>(),
+		seatReminders: new Map<number, SeatReminder[]>(),
+		phase: "day",
+		gameStarted: false,
+		locked: false,
+		grimoireAccess: "ask",
+		actualShrouds: new Map<number, boolean>(),
+		publishedShrouds: new Map<number, boolean>(),
+		ghostVoteUsed: new Map<number, true>(),
+		pendingGhostVotes: new Map<number, true>(),
+		seatAlignments: new Map<number, Alignment>(),
+		distributed: false,
+		seatingLocked: false,
+		seatAcknowledgements: new Map<number, boolean>(),
+		seatNotices: new Map<number, SeatNotice>(),
+		awakeSeats: new Map<number, string>(),
+		lastWokenSeat: null,
+		nightNumber: 0,
+		nightCards: [],
+		nomination: null,
+		nominationRequests: [],
+		dayNominations: [],
+		dayHighest: null,
+		votingSpeed: 1,
+		voteInterval: 1,
+		voteTimer: null,
+		voteDueAt: null,
+		lastVoteTimerKey: null,
+		voteEpoch: 0,
+		changeListener: null,
+		syncVoteTimer: () => {},
+		bag: [],
+		bluffs: [null, null, null],
+		timer: null,
+		timerHeld: false,
+		pointing: null,
+		victory: null,
+		reveal: null,
+		revealTimer: null,
+		changeListeners: new Set<() => void>(),
+		kickedUntil: new Map<string, number>(),
+		disconnectGraceMs: options.disconnectGraceMs ?? 15_000,
+		disconnectRemoveMs: options.disconnectRemoveMs ?? 120_000,
+		connectedSeatIds: new Set<string>(),
+		disconnectedSeatIds: new Set<string>(),
+		graceTimers: new Map<string, TimerHandle>(),
+		removalTimers: new Map<string, TimerHandle>(),
+		dropWindow: [],
+		dropWindowBase: 0,
+		removalPaused: false,
+		tunnelsUp: true,
+		reminderCounter: 0,
+		eventLog: [],
+		appliedCommands: new Map<string, AppliedCommand>(),
 	};
-	let tableId: string;
-	let gameId: string;
-	let signingKey: Buffer;
-	let hostToken: string;
-	let name: string;
-	let scriptName: string;
-	let initialSeatCount: number;
-	let baseSeatCount: number;
-	let baseParticipantSeats: Map<string, number> | null;
-	let participants: Participant[];
+	const stored = state.store.loadRecord() as StoredTableRecord | null;
 	if (stored) {
-		tableId = stored.tableId;
-		gameId = stored.gameId;
-		signingKey = Buffer.from(stored.signingKey, "base64url");
-		hostToken = stored.hostToken;
-		name = stored.name;
-		scriptName = stored.scriptName;
-		initialSeatCount = stored.initialSeatCount;
-		baseSeatCount =
+		state.tableId = stored.tableId;
+		state.gameId = stored.gameId;
+		state.signingKey = Buffer.from(stored.signingKey, "base64url");
+		state.hostToken = stored.hostToken;
+		state.name = stored.name;
+		state.scriptName = stored.scriptName;
+		state.initialSeatCount = stored.initialSeatCount;
+		state.baseSeatCount =
 			typeof stored.baseSeatCount === "number"
 				? stored.baseSeatCount
-				: initialSeatCount;
-		baseParticipantSeats = stored.baseParticipantSeats
+				: state.initialSeatCount;
+		state.baseParticipantSeats = stored.baseParticipantSeats
 			? new Map(
 					Object.entries(stored.baseParticipantSeats).map(([seatId, seatNumber]) => [
 						seatId,
@@ -927,7 +981,7 @@ export function createTable(options: TableOptions = {}): Table {
 					]),
 				)
 			: null;
-		participants = stored.participants.map((p) => ({
+		state.participants = stored.participants.map((p) => ({
 			seatId: p.seatId,
 			name: p.name,
 			...(p.pronouns ? { pronouns: p.pronouns } : {}),
@@ -935,97 +989,45 @@ export function createTable(options: TableOptions = {}): Table {
 			seatNumber: null,
 		}));
 	} else {
-		tableId = bytes(9).toString("base64url");
-		gameId = bytes(9).toString("base64url");
-		signingKey = bytes(32);
-		hostToken = bytes(24).toString("base64url");
-		name = options.name ?? "Clockingham Palace";
-		scriptName = options.scriptName ?? "Issues Arising";
-		initialSeatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
+		state.tableId = state.bytes(9).toString("base64url");
+		state.gameId = state.bytes(9).toString("base64url");
+		state.signingKey = state.bytes(32);
+		state.hostToken = state.bytes(24).toString("base64url");
+		state.name = options.name ?? "Clockingham Palace";
+		state.scriptName = options.scriptName ?? "Issues Arising";
+		state.initialSeatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
 		if (
-			!Number.isInteger(initialSeatCount) ||
-			initialSeatCount < MIN_SEATS ||
-			initialSeatCount > MAX_SEATS
+			!Number.isInteger(state.initialSeatCount) ||
+			state.initialSeatCount < MIN_SEATS ||
+			state.initialSeatCount > MAX_SEATS
 		) {
 			throw new RangeError(
 				`seatCount must be an integer from ${MIN_SEATS} to ${MAX_SEATS}`,
 			);
 		}
-		baseSeatCount = initialSeatCount;
-		baseParticipantSeats = null;
-		participants = [];
+		state.baseSeatCount = state.initialSeatCount;
+		state.baseParticipantSeats = null;
+		state.participants = [];
 	}
-	let seatCount = initialSeatCount;
-	let seatTokens = new Map<number, SeatAssignment>();
-	let seatReminders = new Map<number, SeatReminder[]>();
-	let phase: Phase = "day";
-	let gameStarted = false;
-	const locked = false;
-	const grimoireAccess: "ask" | "yes" | "no" = "ask";
-	let actualShrouds = new Map<number, boolean>();
-	let publishedShrouds = new Map<number, boolean>();
-	let ghostVoteUsed = new Map<number, true>();
-	let pendingGhostVotes = new Map<number, true>();
-	let seatAlignments = new Map<number, Alignment>();
-	let distributed = false;
-	let seatingLocked = false;
-	let seatAcknowledgements = new Map<number, boolean>();
-	let seatNotices = new Map<number, SeatNotice>();
-	let awakeSeats = new Map<number, string>();
-	let lastWokenSeat: number | null = null;
-	let nightNumber = 0;
-	let nightCards: NightCardState[] = [];
-	let nomination: NominationState | null = null;
-	let nominationRequests: NominationRequestState[] = [];
-	let dayNominations: DayNominationView[] = [];
-	let dayHighest: DayHighestView | null = null;
-	let votingSpeed = 1;
-	let voteInterval = 1;
-	let voteTimer: ReturnType<typeof setTimeout> | null = null;
-	let voteDueAt: number | null = null;
-	let lastVoteTimerKey: string | null = null;
-	let voteEpoch = 0;
-	let changeListener: (() => void) | null = null;
-	let syncVoteTimer = () => {};
-	let bag: CharacterToken[] = [];
-	let bluffs: Array<CharacterToken | null> = [null, null, null];
-	let timer: TimerState | null = null;
-	let timerHeld = false;
-	let pointing: PointingState | null = null;
-	let victory: VictoryView | null = null;
-	let reveal: RevealState | null = null;
-	let revealTimer: ReturnType<typeof setTimeout> | null = null;
-	const changeListeners = new Set<() => void>();
-	let kickedUntil = new Map<string, number>();
-	const disconnectGraceMs = options.disconnectGraceMs ?? 15_000;
-	const disconnectRemoveMs = options.disconnectRemoveMs ?? 120_000;
-	const connectedSeatIds = new Set<string>();
-	const disconnectedSeatIds = new Set<string>();
-	const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	const removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	let dropWindow: Array<{ seatId: string; at: number }> = [];
-	let dropWindowBase = 0;
-	let removalPaused = false;
-	let tunnelsUp = true;
-	let reminderCounter = 0;
-	let eventLog: StoredEvent[] = store.loadEvents(gameId);
+	state.seatCount = state.initialSeatCount;
+	state.eventLog = state.store.loadEvents(state.gameId);
 
 	const saveRecord = () => {
-		store.saveRecord({
-			tableId,
-			gameId,
-			name,
-			scriptName,
-			initialSeatCount,
-			...(baseParticipantSeats !== null
+		state.store.saveRecord({
+			tableId: state.tableId,
+			gameId: state.gameId,
+			name: state.name,
+			scriptName: state.scriptName,
+			initialSeatCount: state.initialSeatCount,
+			...(state.baseParticipantSeats !== null
 				? {
-						baseSeatCount,
-						baseParticipantSeats: Object.fromEntries(baseParticipantSeats),
+						baseSeatCount: state.baseSeatCount,
+						baseParticipantSeats: Object.fromEntries(state.baseParticipantSeats),
 					}
 				: {}),
-			signingKey: signingKey.toString("base64url"),
-			hostToken,
-			participants: participants.map((p) => ({
+			signingKey: state.signingKey.toString("base64url"),
+			hostToken: state.hostToken,
+			participants: state.participants.map((p) => ({
 				seatId: p.seatId,
 				name: p.name,
 				...(p.pronouns ? { pronouns: p.pronouns } : {}),
@@ -1037,7 +1039,7 @@ export function createTable(options: TableOptions = {}): Table {
 
 	const revertedSeqs = (): Set<number> => {
 		const reverted = new Set<number>();
-		for (const event of eventLog) {
+		for (const event of state.eventLog) {
 			if (event.type !== "undo") continue;
 			const seq = event.payload.revertsSeq;
 			if (typeof seq === "number") reverted.add(seq);
@@ -1046,7 +1048,7 @@ export function createTable(options: TableOptions = {}): Table {
 	};
 
 	const rebuildFromLog = () => {
-		let nextSeatCount = baseSeatCount;
+		let nextSeatCount = state.baseSeatCount;
 		let nextSeatTokens = new Map<number, SeatAssignment>();
 		let nextSeatReminders = new Map<number, SeatReminder[]>();
 		let nextPhase: Phase = "day";
@@ -1081,8 +1083,8 @@ export function createTable(options: TableOptions = {}): Table {
 		let nextVictory: VictoryView | null = null;
 		let nextReveal: RevealState | null = null;
 		const nextKicked = new Map<string, number>();
-		reminderCounter = 0;
-		for (const event of eventLog) {
+		state.reminderCounter = 0;
+		for (const event of state.eventLog) {
 			if (event.type !== "reminder.add") continue;
 			const raw = event.payload.reminder;
 			if (
@@ -1094,7 +1096,7 @@ export function createTable(options: TableOptions = {}): Table {
 					(raw as Record<string, unknown>).id as string,
 				);
 				if (match) {
-					reminderCounter = Math.max(reminderCounter, Number(match[1]));
+					state.reminderCounter = Math.max(state.reminderCounter, Number(match[1]));
 				}
 			}
 		}
@@ -1177,7 +1179,7 @@ export function createTable(options: TableOptions = {}): Table {
 		};
 		const swapSeatContents = (a: number, b: number) => {
 			if (a === b) return;
-			for (const participant of participants) {
+			for (const participant of state.participants) {
 				if (participant.seatNumber === a) participant.seatNumber = b;
 				else if (participant.seatNumber === b) participant.seatNumber = a;
 			}
@@ -1221,7 +1223,7 @@ export function createTable(options: TableOptions = {}): Table {
 			for (let destination = 1; destination <= nextSeatCount; destination += 1) {
 				destinationOf.set(order[destination - 1], destination);
 			}
-			for (const participant of participants) {
+			for (const participant of state.participants) {
 				if (participant.seatNumber === null) continue;
 				const destination = destinationOf.get(participant.seatNumber);
 				if (destination !== undefined) participant.seatNumber = destination;
@@ -1252,13 +1254,13 @@ export function createTable(options: TableOptions = {}): Table {
 				(seat) => destinationOf.get(seat) ?? seat,
 			);
 		};
-		for (const participant of participants) {
+		for (const participant of state.participants) {
 			participant.seatNumber =
-				baseParticipantSeats?.get(participant.seatId) ?? null;
+				state.baseParticipantSeats?.get(participant.seatId) ?? null;
 		}
 		const reverted = revertedSeqs();
 		let staleNomination = false;
-		for (const event of eventLog) {
+		for (const event of state.eventLog) {
 			if (event.type === "seat.kick" && reverted.has(event.seq)) {
 				const targetSeatId =
 					typeof event.payload.targetSeatId === "string"
@@ -1270,13 +1272,13 @@ export function createTable(options: TableOptions = {}): Table {
 						: "";
 				const nameTaken =
 					targetName !== "" &&
-					participants.some(
+					state.participants.some(
 						(p) => p.name.toLowerCase() === targetName.toLowerCase(),
 					);
 				if (
 					targetSeatId &&
 					!nameTaken &&
-					!participants.some((p) => p.seatId === targetSeatId)
+					!state.participants.some((p) => p.seatId === targetSeatId)
 				) {
 					const role = event.payload.targetRole;
 					const rawIndex = event.payload.targetIndex;
@@ -1284,10 +1286,10 @@ export function createTable(options: TableOptions = {}): Table {
 						typeof rawIndex === "number" && Number.isFinite(rawIndex)
 							? Math.min(
 									Math.max(Math.trunc(rawIndex), 0),
-									participants.length,
+									state.participants.length,
 								)
-							: participants.length;
-					participants.splice(index, 0, {
+							: state.participants.length;
+					state.participants.splice(index, 0, {
 						seatId: targetSeatId,
 						name: targetName,
 						...(typeof event.payload.targetPronouns === "string"
@@ -1314,7 +1316,7 @@ export function createTable(options: TableOptions = {}): Table {
 				nextSeatCount += 1;
 			} else if (event.type === "seat.remove") {
 				const target = Number(event.payload.seatNumber);
-				for (const participant of participants) {
+				for (const participant of state.participants) {
 					if (participant.seatNumber === target) {
 						participant.seatNumber = null;
 					} else if (
@@ -1368,7 +1370,7 @@ export function createTable(options: TableOptions = {}): Table {
 				);
 				nextSeatCount -= 1;
 			} else if (event.type === "seat.claim") {
-				const participant = participants.find(
+				const participant = state.participants.find(
 					(p) => p.seatId === event.payload.actorSeatId,
 				);
 				if (
@@ -1676,7 +1678,7 @@ export function createTable(options: TableOptions = {}): Table {
 				if (!existing?.locked || existing.complete === true) {
 					const nominatorSeat = Number(event.payload.nominatorSeat);
 					const nomineeSeat = Number(event.payload.nomineeSeat);
-					const livingSeated = participants.filter(
+					const livingSeated = state.participants.filter(
 						(participant) =>
 							participant.role === "player" &&
 							participant.seatNumber !== null &&
@@ -1715,7 +1717,7 @@ export function createTable(options: TableOptions = {}): Table {
 					const next = { ...current };
 					if (event.payload.enabled) {
 						next.exile = true;
-						const allSeated = participants.filter(
+						const allSeated = state.participants.filter(
 							(participant) =>
 								participant.role === "player" &&
 								participant.seatNumber !== null,
@@ -1723,7 +1725,7 @@ export function createTable(options: TableOptions = {}): Table {
 						next.majority = Math.ceil(allSeated / 2);
 					} else {
 						delete next.exile;
-						const livingSeated = participants.filter(
+						const livingSeated = state.participants.filter(
 							(participant) =>
 								participant.role === "player" &&
 								participant.seatNumber !== null &&
@@ -1980,7 +1982,7 @@ export function createTable(options: TableOptions = {}): Table {
 						? event.payload.nominatorSeat
 						: NaN;
 				if (!Number.isInteger(nominatorSeat)) {
-					const actor = participants.find(
+					const actor = state.participants.find(
 						(participant) =>
 							participant.seatId === event.payload.actorSeatId,
 					);
@@ -2022,7 +2024,7 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			} else if (event.type === "seat.unseat") {
 				const seatNumber = Number(event.payload.seatNumber);
-				for (const participant of participants) {
+				for (const participant of state.participants) {
 					if (participant.seatNumber === seatNumber) {
 						moveSeatNightCards(participant.seatId, `seat:${seatNumber}`);
 						participant.seatNumber = null;
@@ -2045,8 +2047,8 @@ export function createTable(options: TableOptions = {}): Table {
 				if (seatNumber !== null) {
 					moveSeatNightCards(removedSeatId, `seat:${seatNumber}`);
 				}
-				const index = participants.findIndex((p) => p.seatId === removedSeatId);
-				if (index >= 0) participants.splice(index, 1);
+				const index = state.participants.findIndex((p) => p.seatId === removedSeatId);
+				if (index >= 0) state.participants.splice(index, 1);
 				if (seatNumber !== null) {
 					nextAcknowledgements.delete(seatNumber);
 					nextNotices.delete(seatNumber);
@@ -2056,7 +2058,7 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			} else if (event.type === "seat.empty") {
 				const seatNumber = Number(event.payload.seatNumber);
-				for (const participant of participants) {
+				for (const participant of state.participants) {
 					if (participant.seatNumber === seatNumber) {
 						participant.seatNumber = null;
 					}
@@ -2249,7 +2251,7 @@ export function createTable(options: TableOptions = {}): Table {
 				if (winner === "good" || winner === "evil") {
 					nextVictory = {
 						winner,
-						title: packInfo.victory[winner],
+						title: state.packInfo.victory[winner],
 						announcedBy: actorName,
 					};
 				}
@@ -2296,13 +2298,13 @@ export function createTable(options: TableOptions = {}): Table {
 									(a, b) => a - b,
 								)
 							: current.revealedSeats;
-					const phase =
+					const revealPhase =
 						event.payload.phase === "complete" ||
 						event.payload.phase === "revealing" ||
 						event.payload.phase === "halted"
 							? event.payload.phase
 							: current.phase;
-					nextReveal = { ...current, phase, revealedSeats };
+					nextReveal = { ...current, phase: revealPhase, revealedSeats };
 				}
 			} else if (event.type === "reveal.all") {
 				const current = nextReveal as RevealState | null;
@@ -2327,13 +2329,13 @@ export function createTable(options: TableOptions = {}): Table {
 									(a, b) => a - b,
 								)
 							: current.revealedSeats;
-					const phase =
+					const revealPhase =
 						event.payload.phase === "complete" ||
 						event.payload.phase === "revealing" ||
 						event.payload.phase === "halted"
 							? event.payload.phase
 							: current.phase;
-					nextReveal = { ...current, phase, revealedSeats };
+					nextReveal = { ...current, phase: revealPhase, revealedSeats };
 				}
 			} else if (event.type === "seat.kick") {
 				const seatNumber = Number(event.payload.seatNumber);
@@ -2341,13 +2343,13 @@ export function createTable(options: TableOptions = {}): Table {
 					typeof event.payload.targetSeatId === "string"
 						? event.payload.targetSeatId
 						: "";
-				const index = participants.findIndex((p) =>
+				const index = state.participants.findIndex((p) =>
 					targetSeatId
 						? p.seatId === targetSeatId
 						: p.seatNumber === seatNumber,
 				);
-				const removed = index >= 0 ? participants[index] : null;
-				if (index >= 0) participants.splice(index, 1);
+				const removed = index >= 0 ? state.participants[index] : null;
+				if (index >= 0) state.participants.splice(index, 1);
 				const targetName =
 					typeof event.payload.targetName === "string"
 						? event.payload.targetName
@@ -2366,40 +2368,40 @@ export function createTable(options: TableOptions = {}): Table {
 				clearNominationAtSeat(seatNumber);
 			}
 		}
-		seatCount = nextSeatCount;
-		seatTokens = nextSeatTokens;
-		seatReminders = nextSeatReminders;
-		phase = nextPhase;
-		gameStarted = nextGameStarted;
-		actualShrouds = nextActualShrouds;
-		publishedShrouds = nextPublishedShrouds;
-		ghostVoteUsed = nextGhostVoteUsed;
-		pendingGhostVotes = nextPendingGhostVotes;
-		seatAlignments = nextAlignments;
-		distributed = nextDistributed;
-		seatingLocked = nextSeatingLocked;
-		seatAcknowledgements = nextAcknowledgements;
-		seatNotices = nextNotices;
-		awakeSeats = nextAwakeSeats;
-		lastWokenSeat = nextLastWokenSeat;
-		nightNumber = nextNightNumber;
-		nightCards = nextNightCards;
-		nomination = nextNomination;
-		nominationRequests = nextNominationRequests;
-		dayNominations = nextDayNominations;
-		dayHighest = nextDayHighest;
-		votingSpeed = nextVotingSpeed;
-		voteInterval = nextVoteInterval;
-		voteEpoch = nextVoteEpoch;
-		bag = nextBag;
-		bluffs = nextBluffs;
-		timer = nextTimer;
-		timerHeld = nextTimerHeld;
-		pointing = nextPointing;
-		victory = nextVictory;
-		reveal = nextReveal;
-		kickedUntil = nextKicked;
-		syncVoteTimer();
+		state.seatCount = nextSeatCount;
+		state.seatTokens = nextSeatTokens;
+		state.seatReminders = nextSeatReminders;
+		state.phase = nextPhase;
+		state.gameStarted = nextGameStarted;
+		state.actualShrouds = nextActualShrouds;
+		state.publishedShrouds = nextPublishedShrouds;
+		state.ghostVoteUsed = nextGhostVoteUsed;
+		state.pendingGhostVotes = nextPendingGhostVotes;
+		state.seatAlignments = nextAlignments;
+		state.distributed = nextDistributed;
+		state.seatingLocked = nextSeatingLocked;
+		state.seatAcknowledgements = nextAcknowledgements;
+		state.seatNotices = nextNotices;
+		state.awakeSeats = nextAwakeSeats;
+		state.lastWokenSeat = nextLastWokenSeat;
+		state.nightNumber = nextNightNumber;
+		state.nightCards = nextNightCards;
+		state.nomination = nextNomination;
+		state.nominationRequests = nextNominationRequests;
+		state.dayNominations = nextDayNominations;
+		state.dayHighest = nextDayHighest;
+		state.votingSpeed = nextVotingSpeed;
+		state.voteInterval = nextVoteInterval;
+		state.voteEpoch = nextVoteEpoch;
+		state.bag = nextBag;
+		state.bluffs = nextBluffs;
+		state.timer = nextTimer;
+		state.timerHeld = nextTimerHeld;
+		state.pointing = nextPointing;
+		state.victory = nextVictory;
+		state.reveal = nextReveal;
+		state.kickedUntil = nextKicked;
+		state.syncVoteTimer();
 	};
 	rebuildFromLog();
 
@@ -2408,79 +2410,79 @@ export function createTable(options: TableOptions = {}): Table {
 		payload: Record<string, unknown>,
 		audience: unknown,
 	) => {
-		eventLog.push(store.appendEvent(gameId, type, payload, audience));
+		state.eventLog.push(state.store.appendEvent(state.gameId, type, payload, audience));
 		// shortcut: replaying the whole log per append is O(n^2); add 200-event snapshots per docs/architecture.md when logs grow.
 		rebuildFromLog();
 	};
 
 	const notifyChange = () => {
-		changeListener?.();
-		for (const listener of [...changeListeners]) listener();
+		state.changeListener?.();
+		for (const listener of [...state.changeListeners]) listener();
 	};
 
 	const clearVoteTimer = () => {
-		if (voteTimer !== null) {
-			clearTimeout(voteTimer);
-			voteTimer = null;
+		if (state.voteTimer !== null) {
+			clearTimeout(state.voteTimer);
+			state.voteTimer = null;
 		}
 	};
-	syncVoteTimer = () => {
+	state.syncVoteTimer = () => {
 		const running =
-			nomination?.locked === true &&
-			nomination.votes !== undefined &&
-			nomination.paused !== true &&
-			nomination.complete !== true &&
-			typeof nomination.turnSeat === "number";
-		if (!running || !nomination?.votes) {
+			state.nomination?.locked === true &&
+			state.nomination.votes !== undefined &&
+			state.nomination.paused !== true &&
+			state.nomination.complete !== true &&
+			typeof state.nomination.turnSeat === "number";
+		if (!running || !state.nomination?.votes) {
 			clearVoteTimer();
-			voteDueAt = null;
-			lastVoteTimerKey = null;
+			state.voteDueAt = null;
+			state.lastVoteTimerKey = null;
 			return;
 		}
-		const countedSeats = Object.entries(nomination.votes)
+		const countedSeats = Object.entries(state.nomination.votes)
 			.filter(([, vote]) => vote.counted)
 			.map(([seat]) => Number(seat))
 			.sort((a, b) => a - b);
 		const timingKey = JSON.stringify([
-			voteEpoch,
-			nomination.locked,
-			nomination.paused === true,
-			nomination.complete === true,
-			nomination.sweepSeat ?? null,
-			nomination.turnSeat ?? null,
-			nomination.yesCount ?? 0,
+			state.voteEpoch,
+			state.nomination.locked,
+			state.nomination.paused === true,
+			state.nomination.complete === true,
+			state.nomination.sweepSeat ?? null,
+			state.nomination.turnSeat ?? null,
+			state.nomination.yesCount ?? 0,
 			countedSeats,
 		]);
-		if (lastVoteTimerKey !== timingKey || voteDueAt === null) {
-			voteDueAt = Date.now() + voteInterval * 1000;
-			lastVoteTimerKey = timingKey;
+		if (state.lastVoteTimerKey !== timingKey || state.voteDueAt === null) {
+			state.voteDueAt = Date.now() + state.voteInterval * 1000;
+			state.lastVoteTimerKey = timingKey;
 		}
 		clearVoteTimer();
-		const delay = Math.max(0, voteDueAt - Date.now());
-		voteTimer = setTimeout(() => {
-			voteTimer = null;
+		const delay = Math.max(0, state.voteDueAt - Date.now());
+		state.voteTimer = setTimeout(() => {
+			state.voteTimer = null;
 			if (
-				nomination?.locked !== true ||
-				nomination.votes === undefined ||
-				nomination.paused === true ||
-				nomination.complete === true ||
-				typeof nomination.turnSeat !== "number"
+				state.nomination?.locked !== true ||
+				state.nomination.votes === undefined ||
+				state.nomination.paused === true ||
+				state.nomination.complete === true ||
+				typeof state.nomination.turnSeat !== "number"
 			) {
 				return;
 			}
-			const seatNumber = nomination.turnSeat;
-			const vote = nomination.votes[seatNumber];
+			const seatNumber = state.nomination.turnSeat;
+			const vote = state.nomination.votes[seatNumber];
 			if (!vote) return;
 			const raised = vote.raised;
 			let multiplier: number | null = null;
-			for (const reminder of seatReminders.get(seatNumber) ?? []) {
+			for (const reminder of state.seatReminders.get(seatNumber) ?? []) {
 				const value = reminder.effects?.voteMultiplier;
 				if (typeof value === "number" && Number.isFinite(value)) {
 					multiplier = (multiplier ?? 0) + value;
 				}
 			}
 			const contribution = raised ? (multiplier ?? 1) : 0;
-			const nextYesCount = (nomination.yesCount ?? 0) + contribution;
+			const nextYesCount = (state.nomination.yesCount ?? 0) + contribution;
 			recordEvent(
 				"nomination.sweep",
 				{
@@ -2494,40 +2496,40 @@ export function createTable(options: TableOptions = {}): Table {
 			notifyChange();
 		}, delay);
 	};
-	syncVoteTimer();
+	state.syncVoteTimer();
 
 	const clearPresenceTimer = (
 		map: Map<string, ReturnType<typeof setTimeout>>,
 		seatId: string,
 	) => {
-		const timer = map.get(seatId);
-		if (timer === undefined) return;
-		clearTimeout(timer);
+		const presenceTimer = map.get(seatId);
+		if (presenceTimer === undefined) return;
+		clearTimeout(presenceTimer);
 		map.delete(seatId);
 	};
 	const clearGraceTimer = (seatId: string) =>
-		clearPresenceTimer(graceTimers, seatId);
+		clearPresenceTimer(state.graceTimers, seatId);
 	const clearRemovalTimer = (seatId: string) =>
-		clearPresenceTimer(removalTimers, seatId);
+		clearPresenceTimer(state.removalTimers, seatId);
 	const pauseRemovalTimers = () => {
-		removalPaused = true;
-		for (const seatId of [...removalTimers.keys()]) clearRemovalTimer(seatId);
+		state.removalPaused = true;
+		for (const seatId of [...state.removalTimers.keys()]) clearRemovalTimer(seatId);
 	};
 	const scheduleRemovalTimer = (seatId: string) => {
-		if (removalPaused) return;
-		const participant = participants.find((p) => p.seatId === seatId);
+		if (state.removalPaused) return;
+		const participant = state.participants.find((p) => p.seatId === seatId);
 		if (!participant || participant.role === "storyteller") return;
 		clearRemovalTimer(seatId);
-		const timer = setTimeout(() => {
-			removalTimers.delete(seatId);
+		const removalTimer = setTimeout(() => {
+			state.removalTimers.delete(seatId);
 			if (
-				removalPaused ||
-				connectedSeatIds.has(seatId) ||
-				!disconnectedSeatIds.has(seatId)
+				state.removalPaused ||
+				state.connectedSeatIds.has(seatId) ||
+				!state.disconnectedSeatIds.has(seatId)
 			) {
 				return;
 			}
-			const target = participants.find((p) => p.seatId === seatId);
+			const target = state.participants.find((p) => p.seatId === seatId);
 			if (!target || target.role === "storyteller") return;
 			const payload = {
 				seatId: target.seatId,
@@ -2535,117 +2537,117 @@ export function createTable(options: TableOptions = {}): Table {
 				role: target.role,
 				seatNumber: target.seatNumber,
 			};
-			connectedSeatIds.delete(seatId);
-			disconnectedSeatIds.delete(seatId);
+			state.connectedSeatIds.delete(seatId);
+			state.disconnectedSeatIds.delete(seatId);
 			clearGraceTimer(seatId);
 			recordEvent("participant.remove", payload, ["all"]);
 			saveRecord();
 			notifyChange();
-		}, disconnectRemoveMs);
-		removalTimers.set(seatId, timer);
+		}, state.disconnectRemoveMs);
+		state.removalTimers.set(seatId, removalTimer);
 	};
 	const maybeResumeRemovalTimers = () => {
-		if (!removalPaused || !tunnelsUp) return;
-		if (connectedSeatIds.size * 2 < participants.length) return;
-		removalPaused = false;
-		for (const seatId of [...disconnectedSeatIds]) scheduleRemovalTimer(seatId);
+		if (!state.removalPaused || !state.tunnelsUp) return;
+		if (state.connectedSeatIds.size * 2 < state.participants.length) return;
+		state.removalPaused = false;
+		for (const seatId of [...state.disconnectedSeatIds]) scheduleRemovalTimer(seatId);
 	};
 	const setParticipantConnected = (seatId: string, connected: boolean) => {
-		if (!participants.some((p) => p.seatId === seatId)) return;
+		if (!state.participants.some((p) => p.seatId === seatId)) return;
 		if (connected) {
-			if (connectedSeatIds.has(seatId)) return;
-			connectedSeatIds.add(seatId);
+			if (state.connectedSeatIds.has(seatId)) return;
+			state.connectedSeatIds.add(seatId);
 			clearGraceTimer(seatId);
 			clearRemovalTimer(seatId);
-			dropWindow = dropWindow.filter((drop) => drop.seatId !== seatId);
-			const wasDisconnected = disconnectedSeatIds.delete(seatId);
+			state.dropWindow = state.dropWindow.filter((drop) => drop.seatId !== seatId);
+			const wasDisconnected = state.disconnectedSeatIds.delete(seatId);
 			if (wasDisconnected) notifyChange();
 			maybeResumeRemovalTimers();
 			return;
 		}
-		if (!connectedSeatIds.has(seatId)) return;
+		if (!state.connectedSeatIds.has(seatId)) return;
 		const now = Date.now();
-		dropWindow = dropWindow.filter(
-			(drop) => now - drop.at <= disconnectGraceMs,
+		state.dropWindow = state.dropWindow.filter(
+			(drop) => now - drop.at <= state.disconnectGraceMs,
 		);
-		if (dropWindow.length === 0) dropWindowBase = connectedSeatIds.size;
-		connectedSeatIds.delete(seatId);
-		dropWindow.push({ seatId, at: now });
-		if (dropWindow.length > dropWindowBase / 2) pauseRemovalTimers();
+		if (state.dropWindow.length === 0) state.dropWindowBase = state.connectedSeatIds.size;
+		state.connectedSeatIds.delete(seatId);
+		state.dropWindow.push({ seatId, at: now });
+		if (state.dropWindow.length > state.dropWindowBase / 2) pauseRemovalTimers();
 		clearRemovalTimer(seatId);
 		clearGraceTimer(seatId);
-		const timer = setTimeout(() => {
-			graceTimers.delete(seatId);
-			if (connectedSeatIds.has(seatId)) return;
-			const participant = participants.find((p) => p.seatId === seatId);
-			if (!participant || disconnectedSeatIds.has(seatId)) return;
-			disconnectedSeatIds.add(seatId);
+		const graceTimer = setTimeout(() => {
+			state.graceTimers.delete(seatId);
+			if (state.connectedSeatIds.has(seatId)) return;
+			const participant = state.participants.find((p) => p.seatId === seatId);
+			if (!participant || state.disconnectedSeatIds.has(seatId)) return;
+			state.disconnectedSeatIds.add(seatId);
 			notifyChange();
 			scheduleRemovalTimer(seatId);
-		}, disconnectGraceMs);
-		graceTimers.set(seatId, timer);
+		}, state.disconnectGraceMs);
+		state.graceTimers.set(seatId, graceTimer);
 	};
 
 	const clearRevealTimer = () => {
-		if (revealTimer === null) return;
-		clearTimeout(revealTimer);
-		revealTimer = null;
+		if (state.revealTimer === null) return;
+		clearTimeout(state.revealTimer);
+		state.revealTimer = null;
 	};
 
 	const scheduleRevealTimer = (ms: number, callback: () => void) => {
 		clearRevealTimer();
-		revealTimer = setTimeout(() => {
-			revealTimer = null;
+		state.revealTimer = setTimeout(() => {
+			state.revealTimer = null;
 			callback();
 		}, ms);
 	};
 
 	const eligibleRevealSeats = (): number[] => {
 		const seats: number[] = [];
-		for (let seatNumber = 1; seatNumber <= seatCount; seatNumber += 1) {
-			if (seatTokens.has(seatNumber)) seats.push(seatNumber);
+		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
+			if (state.seatTokens.has(seatNumber)) seats.push(seatNumber);
 		}
 		return seats;
 	};
 
 	const stepReveal = () => {
 		clearRevealTimer();
-		if (reveal?.phase !== "revealing") return;
+		if (state.reveal?.phase !== "revealing") return;
 		const eligible = eligibleRevealSeats();
 		const next = eligible.find(
-			(seatNumber) => !reveal?.revealedSeats.includes(seatNumber),
+			(seatNumber) => !state.reveal?.revealedSeats.includes(seatNumber),
 		);
 		if (next === undefined) {
 			recordEvent("reveal.tick", { phase: "complete" }, ["all"]);
 			notifyChange();
 			return;
 		}
-		const revealedSeats = [...reveal.revealedSeats, next];
-		const phase =
+		const revealedSeats = [...state.reveal.revealedSeats, next];
+		const revealPhase =
 			revealedSeats.length >= eligible.length ? "complete" : "revealing";
-		recordEvent("reveal.tick", { seatNumber: next, phase }, ["all"]);
+		recordEvent("reveal.tick", { seatNumber: next, phase: revealPhase }, ["all"]);
 		notifyChange();
-		if (reveal && reveal.phase === "revealing") {
+		if (state.reveal && state.reveal.phase === "revealing") {
 			scheduleRevealTimer(1000, stepReveal);
 		}
 	};
 
 	const finishRevealCountdown = () => {
 		clearRevealTimer();
-		if (reveal?.phase !== "countdown") return;
-		if (timer) {
+		if (state.reveal?.phase !== "countdown") return;
+		if (state.timer) {
 			recordEvent(
 				"timer.cancel",
 				{ cancelledBy: "grimoire-reveal" },
 				["all"],
 			);
 		}
-		if (reveal?.phase !== "countdown") return;
+		if (state.reveal?.phase !== "countdown") return;
 		recordEvent("reveal.tick", { phase: "revealing" }, ["all"]);
 		stepReveal();
 	};
 
-	const initialReveal = reveal as RevealState | null;
+	const initialReveal = state.reveal as RevealState | null;
 	if (initialReveal?.phase === "countdown") {
 		scheduleRevealTimer(
 			Math.max(0, initialReveal.endsAt - Date.now()),
@@ -2657,8 +2659,8 @@ export function createTable(options: TableOptions = {}): Table {
 
 	const findLatestAction = (): PendingUndoAction | null => {
 		const reverted = revertedSeqs();
-		for (let index = eventLog.length - 1; index >= 0; index -= 1) {
-			const event = eventLog[index];
+		for (let index = state.eventLog.length - 1; index >= 0; index -= 1) {
+			const event = state.eventLog[index];
 			if (
 				!storytellerActionTypes.has(event.type) ||
 				reverted.has(event.seq)
@@ -2689,15 +2691,15 @@ export function createTable(options: TableOptions = {}): Table {
 	};
 
 	const findParticipant = (seatId: string, role: TokenRole) =>
-		participants.find((p) => p.seatId === seatId && p.role === role);
+		state.participants.find((p) => p.seatId === seatId && p.role === role);
 
 	const verifySession = (token: string): Session | null => {
 		if (typeof token !== "string" || !token) return null;
-		const payload = verifyToken(token, signingKey, tableId);
+		const payload = verifyToken(token, state.signingKey, state.tableId);
 		if (!payload) return null;
 		const participant = findParticipant(payload.seatId, payload.role);
 		if (!participant) return null;
-		return { ...participant, tableId };
+		return { ...participant, tableId: state.tableId };
 	};
 
 	const authorize = (token: string, role?: TokenRole) => {
@@ -2716,7 +2718,7 @@ export function createTable(options: TableOptions = {}): Table {
 				message: "You cannot do that.",
 			};
 		}
-		const participant = participants.find(
+		const participant = state.participants.find(
 			(p) => p.seatId === session.seatId && p.role === session.role,
 		);
 		if (!participant) {
@@ -2739,22 +2741,22 @@ export function createTable(options: TableOptions = {}): Table {
 		typeof value === "number" &&
 		Number.isInteger(value) &&
 		value >= 1 &&
-		value <= seatCount;
+		value <= state.seatCount;
 
 	const seatHasGameState = (seatNumber: number): boolean =>
-		seatTokens.has(seatNumber) ||
-		(seatReminders.get(seatNumber)?.length ?? 0) > 0 ||
-		actualShrouds.has(seatNumber) ||
-		publishedShrouds.has(seatNumber) ||
-		ghostVoteUsed.has(seatNumber) ||
-		pendingGhostVotes.has(seatNumber) ||
-		seatAlignments.has(seatNumber) ||
-		nightCards.some((card) =>
+		state.seatTokens.has(seatNumber) ||
+		(state.seatReminders.get(seatNumber)?.length ?? 0) > 0 ||
+		state.actualShrouds.has(seatNumber) ||
+		state.publishedShrouds.has(seatNumber) ||
+		state.ghostVoteUsed.has(seatNumber) ||
+		state.pendingGhostVotes.has(seatNumber) ||
+		state.seatAlignments.has(seatNumber) ||
+		state.nightCards.some((card) =>
 			card.recipientPlayerIds.includes(`seat:${seatNumber}`),
 		);
 
 	const occupiedPlayerSeats = (): number[] =>
-		participants
+		state.participants
 			.filter(
 				(participant) =>
 					participant.role === "player" &&
@@ -2783,14 +2785,14 @@ export function createTable(options: TableOptions = {}): Table {
 
 	const pointingFrozen = (): boolean =>
 		Boolean(
-			pointing?.countdown &&
-				Date.now() >= pointing.countdown.endsAt,
+			state.pointing?.countdown &&
+				Date.now() >= state.pointing.countdown.endsAt,
 		);
 
 	const findReminder = (
 		reminderId: string,
 	): { seatNumber: number; reminder: SeatReminder } | null => {
-		for (const [seatNumber, reminders] of seatReminders) {
+		for (const [seatNumber, reminders] of state.seatReminders) {
 			const reminder = reminders.find(
 				(candidate) => candidate.id === reminderId,
 			);
@@ -3121,7 +3123,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -3129,7 +3131,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That seat does not exist.",
 				};
 			}
-			const seatEmpty = !participants.some(
+			const seatEmpty = !state.participants.some(
 				(p) => p.seatNumber === seatNumber,
 			);
 			const hasGameState = seatHasGameState(seatNumber);
@@ -3144,7 +3146,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const seatlessPlayer =
 				participant.role === "player" && participant.seatNumber === null;
 			if (
-				seatingLocked &&
+				state.seatingLocked &&
 				!((seatlessPlayer || wasSpectator) && seatEmpty && hasGameState)
 			) {
 				return {
@@ -3153,7 +3155,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Seating is locked.",
 				};
 			}
-			const taken = participants.some(
+			const taken = state.participants.some(
 				(p) =>
 					p.role === "player" &&
 					p.seatNumber === seatNumber &&
@@ -3182,15 +3184,15 @@ export function createTable(options: TableOptions = {}): Table {
 			if (wasSpectator) {
 				saveRecord();
 				const token = issueToken(
-					{ tableId, seatId: participant.seatId, role: participant.role },
-					signingKey,
+					{ tableId: state.tableId, seatId: participant.seatId, role: participant.role },
+					state.signingKey,
 				);
 				return { ok: true, participant, token };
 			}
 			return { ok: true, participant };
 		},
 		"seat.add": (participant, clientMessageId) => {
-			if (seatCount >= MAX_SEATS) {
+			if (state.seatCount >= MAX_SEATS) {
 				return {
 					ok: false,
 					code: "MAX_SEATS",
@@ -3208,21 +3210,21 @@ export function createTable(options: TableOptions = {}): Table {
 				),
 				["storyteller"],
 			);
-			return { ok: true, seatCount };
+			return { ok: true, seatCount: state.seatCount };
 		},
 		"seat.remove": (participant, payload, clientMessageId) => {
-			if (seatCount <= MIN_SEATS) {
+			if (state.seatCount <= MIN_SEATS) {
 				return {
 					ok: false,
 					code: "MIN_SEATS",
 					message: `A table needs at least ${MIN_SEATS} seats.`,
 				};
 			}
-			const target = (payload.seatNumber as number | undefined) ?? seatCount;
+			const target = (payload.seatNumber as number | undefined) ?? state.seatCount;
 			if (
 				!Number.isInteger(target) ||
 				target < 1 ||
-				target > seatCount
+				target > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -3242,14 +3244,14 @@ export function createTable(options: TableOptions = {}): Table {
 				),
 				["storyteller"],
 			);
-			return { ok: true, seatCount };
+			return { ok: true, seatCount: state.seatCount };
 		},
 		"character.assign": (participant, payload, clientMessageId) => {
 			const seatNumber = payload.seatNumber as number;
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -3356,17 +3358,17 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"bag.draw": (participant, _payload, clientMessageId) => {
-			const occupiedSeats = participants
+			const occupiedSeats = state.participants
 				.filter((p) => p.role === "player" && p.seatNumber !== null)
 				.map((p) => p.seatNumber as number)
 				.sort((a, b) => a - b);
-			const shuffled = bag.map((token) => ({
+			const shuffled = state.bag.map((token) => ({
 				id: token.id,
 				name: token.name,
 				type: token.type,
 			}));
 			for (let i = shuffled.length - 1; i > 0; i -= 1) {
-				const j = bytes(4).readUInt32BE(0) % (i + 1);
+				const j = state.bytes(4).readUInt32BE(0) % (i + 1);
 				const current = shuffled[i];
 				shuffled[i] = shuffled[j];
 				shuffled[j] = current;
@@ -3398,10 +3400,10 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount ||
+				seatNumber > state.seatCount ||
 				(direction !== "up" && direction !== "down") ||
 				(direction === "up" && seatNumber === 1) ||
-				(direction === "down" && seatNumber === seatCount)
+				(direction === "down" && seatNumber === state.seatCount)
 			) {
 				return {
 					ok: false,
@@ -3425,9 +3427,9 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"seat.shuffle": (participant, _payload, clientMessageId) => {
-			const order = Array.from({ length: seatCount }, (_, index) => index + 1);
+			const order = Array.from({ length: state.seatCount }, (_, index) => index + 1);
 			for (let i = order.length - 1; i > 0; i -= 1) {
-				const j = bytes(4).readUInt32BE(0) % (i + 1);
+				const j = state.bytes(4).readUInt32BE(0) % (i + 1);
 				const current = order[i];
 				order[i] = order[j];
 				order[j] = current;
@@ -3493,7 +3495,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -3540,9 +3542,9 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 			}
 			const effects = input.effects;
-			reminderCounter += 1;
+			state.reminderCounter += 1;
 			const reminder: SeatReminder = {
-				id: `rem-${reminderCounter}`,
+				id: `rem-${state.reminderCounter}`,
 				kind: kind as SeatReminder["kind"],
 				text: trimmed,
 				...(typeof input.sourceCharacterId === "string" &&
@@ -3585,7 +3587,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -3661,7 +3663,7 @@ export function createTable(options: TableOptions = {}): Table {
 		"seat.wake": (participant, payload, clientMessageId) => {
 			const raw = payload.seatNumbers;
 			const seated = new Set(
-				participants
+				state.participants
 					.filter((p) => p.role === "player" && p.seatNumber !== null)
 					.map((p) => p.seatNumber as number),
 			);
@@ -3673,7 +3675,7 @@ export function createTable(options: TableOptions = {}): Table {
 						typeof value === "number" &&
 						Number.isInteger(value) &&
 						value >= 1 &&
-						value <= seatCount &&
+						value <= state.seatCount &&
 						seated.has(value),
 				)
 			) {
@@ -3743,7 +3745,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const durationMs = durationSeconds * 1000;
 			const startedAt = now;
 			const plannedEnd = now + durationMs;
-			const paused = timerHeld && pauseDuringNominations;
+			const paused = state.timerHeld && pauseDuringNominations;
 			const endsAt = paused ? null : plannedEnd;
 			recordEvent(
 				"timer.start",
@@ -3780,7 +3782,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.start": (participant, payload, clientMessageId) => {
-			if (reveal) {
+			if (state.reveal) {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3823,7 +3825,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.cancel": (participant, _payload, clientMessageId) => {
-			if (reveal?.phase !== "countdown") {
+			if (state.reveal?.phase !== "countdown") {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3845,7 +3847,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.halt": (participant, _payload, clientMessageId) => {
-			if (reveal?.phase !== "revealing") {
+			if (state.reveal?.phase !== "revealing") {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3867,7 +3869,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.resume": (participant, _payload, clientMessageId) => {
-			if (reveal?.phase !== "halted") {
+			if (state.reveal?.phase !== "halted") {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3889,7 +3891,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.seat": (participant, payload, clientMessageId) => {
-			if (reveal?.phase !== "revealing" && reveal?.phase !== "halted") {
+			if (state.reveal?.phase !== "revealing" && state.reveal?.phase !== "halted") {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3904,7 +3906,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That seat does not exist.",
 				};
 			}
-			if (!reveal.revealedSeats.includes(seatNumber)) {
+			if (!state.reveal.revealedSeats.includes(seatNumber)) {
 				recordEvent(
 					"reveal.seat",
 					withClientMessageId(
@@ -3921,7 +3923,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"reveal.all": (participant, _payload, clientMessageId) => {
-			if (reveal?.phase !== "revealing" && reveal?.phase !== "halted") {
+			if (state.reveal?.phase !== "revealing" && state.reveal?.phase !== "halted") {
 				return {
 					ok: false,
 					code: "INVALID_TIMER",
@@ -3947,7 +3949,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Array.isArray(rawNames) ||
 				rawNames.length === 0 ||
-				!rawNames.every((name) => typeof name === "string")
+				!rawNames.every((entry) => typeof entry === "string")
 			) {
 				return {
 					ok: false,
@@ -3956,12 +3958,12 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 			}
 			const recipients: Participant[] = [];
-			for (const name of rawNames as string[]) {
-				const recipient = participants.find(
+			for (const recipientName of rawNames as string[]) {
+				const recipient = state.participants.find(
 					(p) =>
 						p.role === "player" &&
 						p.seatNumber !== null &&
-						p.name === name,
+						p.name === recipientName,
 				);
 				if (!recipient) {
 					return {
@@ -4008,7 +4010,7 @@ export function createTable(options: TableOptions = {}): Table {
 						actorName: participant.name,
 						recipientPlayerIds,
 						message: rawMessage,
-						nightNumber,
+						nightNumber: state.nightNumber,
 						...(answerShape.shape
 							? { answerShape: answerShape.shape }
 							: {}),
@@ -4031,7 +4033,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const newlyOpened: string[] = [];
 			for (const rawId of rawIds) {
 				const cardId = typeof rawId === "string" ? rawId : "";
-				const card = nightCards.find((candidate) => candidate.id === cardId);
+				const card = state.nightCards.find((candidate) => candidate.id === cardId);
 				if (!card?.recipientPlayerIds.includes(participant.seatId)) {
 					return {
 						ok: false,
@@ -4064,7 +4066,7 @@ export function createTable(options: TableOptions = {}): Table {
 		"night-card.reply": (participant, payload, clientMessageId) => {
 			const cardId =
 				typeof payload.cardId === "string" ? payload.cardId : "";
-			const card = nightCards.find((candidate) => candidate.id === cardId);
+			const card = state.nightCards.find((candidate) => candidate.id === cardId);
 			if (!card?.recipientPlayerIds.includes(participant.seatId)) {
 				return {
 					ok: false,
@@ -4075,7 +4077,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const rawMessage = payload.message;
 			const replyIcons = new Set(["got-it", "yes", "no"]);
 			const seatedPlayerNames = new Set(
-				participants
+				state.participants
 					.filter((p) => p.role === "player" && p.seatNumber !== null)
 					.map((p) => p.name),
 			);
@@ -4163,7 +4165,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -4200,7 +4202,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -4242,7 +4244,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -4269,7 +4271,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -4277,10 +4279,10 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That seat does not exist.",
 				};
 			}
-			const targetIndex = participants.findIndex(
+			const targetIndex = state.participants.findIndex(
 				(p) => p.seatNumber === seatNumber,
 			);
-			const target = targetIndex >= 0 ? participants[targetIndex] : null;
+			const target = targetIndex >= 0 ? state.participants[targetIndex] : null;
 			if (!target) {
 				return {
 					ok: false,
@@ -4314,7 +4316,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (
 				!Number.isInteger(seatNumber) ||
 				seatNumber < 1 ||
-				seatNumber > seatCount
+				seatNumber > state.seatCount
 			) {
 				return {
 					ok: false,
@@ -4375,9 +4377,9 @@ export function createTable(options: TableOptions = {}): Table {
 		"character.acknowledge": (participant, _payload, clientMessageId) => {
 			const seatNumber = participant.seatNumber;
 			if (
-				!distributed ||
+				!state.distributed ||
 				seatNumber === null ||
-				!seatTokens.has(seatNumber)
+				!state.seatTokens.has(seatNumber)
 			) {
 				return {
 					ok: false,
@@ -4400,14 +4402,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.open": (participant, payload, clientMessageId) => {
-			if (reveal && reveal.phase !== "countdown") {
+			if (state.reveal && state.reveal.phase !== "countdown") {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
 					message: "The grimoire is being revealed.",
 				};
 			}
-			if (nomination?.locked && nomination.complete !== true) {
+			if (state.nomination?.locked && state.nomination.complete !== true) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4439,14 +4441,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.nominator": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4476,14 +4478,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.nominee": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4513,14 +4515,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.no-nominator": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4549,14 +4551,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.majority": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4590,14 +4592,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.secret": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4626,14 +4628,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.exile": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (nomination.locked) {
+			if (state.nomination.locked) {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4662,7 +4664,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.start": (participant, _payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
@@ -4683,7 +4685,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.close": (participant, _payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
@@ -4704,7 +4706,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.request": (participant, payload, clientMessageId) => {
-			if (reveal && reveal.phase !== "countdown") {
+			if (state.reveal && state.reveal.phase !== "countdown") {
 				return {
 					ok: false,
 					code: "NOMINATION_LOCKED",
@@ -4769,14 +4771,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"pointing.eligible": (participant, payload, clientMessageId) => {
-			if (!pointing) {
+			if (!state.pointing) {
 				return {
 					ok: false,
 					code: "NO_POINTING",
 					message: "Pointing is not open.",
 				};
 			}
-			if (pointing.countdown) {
+			if (state.pointing.countdown) {
 				return {
 					ok: false,
 					code: "POINTING_LOCKED",
@@ -4808,7 +4810,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"pointing.point": (participant, payload, clientMessageId) => {
-			if (!pointing) {
+			if (!state.pointing) {
 				return {
 					ok: false,
 					code: "NO_POINTING",
@@ -4825,7 +4827,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const seatNumber = participant.seatNumber;
 			if (
 				seatNumber === null ||
-				!pointing.eligibleSeats.includes(seatNumber)
+				!state.pointing.eligibleSeats.includes(seatNumber)
 			) {
 				return {
 					ok: false,
@@ -4861,7 +4863,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"pointing.withdraw": (participant, _payload, clientMessageId) => {
-			if (!pointing) {
+			if (!state.pointing) {
 				return {
 					ok: false,
 					code: "NO_POINTING",
@@ -4878,7 +4880,7 @@ export function createTable(options: TableOptions = {}): Table {
 			const seatNumber = participant.seatNumber;
 			if (
 				seatNumber === null ||
-				!pointing.eligibleSeats.includes(seatNumber)
+				!state.pointing.eligibleSeats.includes(seatNumber)
 			) {
 				return {
 					ok: false,
@@ -4901,14 +4903,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"pointing.countdown": (participant, payload, clientMessageId) => {
-			if (!pointing) {
+			if (!state.pointing) {
 				return {
 					ok: false,
 					code: "NO_POINTING",
 					message: "Pointing is not open.",
 				};
 			}
-			if (pointing.countdown) {
+			if (state.pointing.countdown) {
 				return {
 					ok: false,
 					code: "POINTING_LOCKED",
@@ -4951,7 +4953,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"pointing.close": (participant, _payload, clientMessageId) => {
-			if (!pointing) {
+			if (!state.pointing) {
 				return {
 					ok: false,
 					code: "NO_POINTING",
@@ -4972,14 +4974,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.hand": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
@@ -5001,7 +5003,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Choose whether your hand is raised.",
 				};
 			}
-			if (nomination.ineligibleSeats?.includes(seatNumber)) {
+			if (state.nomination.ineligibleSeats?.includes(seatNumber)) {
 				return {
 					ok: false,
 					code: "FORBIDDEN",
@@ -5010,8 +5012,8 @@ export function createTable(options: TableOptions = {}): Table {
 			}
 			if (
 				payload.raised === true &&
-				nomination.exile !== true &&
-				ghostVoteUsed.has(seatNumber)
+				state.nomination.exile !== true &&
+				state.ghostVoteUsed.has(seatNumber)
 			) {
 				return {
 					ok: false,
@@ -5019,7 +5021,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Your ghost vote has been used.",
 				};
 			}
-			const vote = nomination.votes[seatNumber];
+			const vote = state.nomination.votes[seatNumber];
 			if (!vote) {
 				return {
 					ok: false,
@@ -5050,14 +5052,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.turn-hand": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
@@ -5071,7 +5073,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Choose whether the hand is raised.",
 				};
 			}
-			if (nomination.complete || nomination.turnSeat === null || nomination.turnSeat === undefined) {
+			if (state.nomination.complete || state.nomination.turnSeat === null || state.nomination.turnSeat === undefined) {
 				return {
 					ok: false,
 					code: "VOTE_LOCKED",
@@ -5084,7 +5086,7 @@ export function createTable(options: TableOptions = {}): Table {
 					{
 						actorSeatId: participant.seatId,
 						actorName: participant.name,
-						seatNumber: nomination.turnSeat,
+						seatNumber: state.nomination.turnSeat,
 						raised: payload.raised,
 					},
 					clientMessageId,
@@ -5123,14 +5125,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.pause": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
@@ -5159,21 +5161,21 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.restart": (participant, _payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
 					message: "The vote has not started.",
 				};
 			}
-			if (nomination.marked === true) {
+			if (state.nomination.marked === true) {
 				return {
 					ok: false,
 					code: "VOTE_LOCKED",
@@ -5194,28 +5196,28 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.mark": (participant, _payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
 					message: "The vote has not started.",
 				};
 			}
-			if (!nomination.complete) {
+			if (!state.nomination.complete) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_COMPLETE",
 					message: "The sweep has not reached the nominee.",
 				};
 			}
-			if (nomination.marked === true) {
+			if (state.nomination.marked === true) {
 				return {
 					ok: false,
 					code: "VOTE_LOCKED",
@@ -5275,7 +5277,7 @@ export function createTable(options: TableOptions = {}): Table {
 		"game.new": (_participant, payload, _clientMessageId) => {
 			if (
 				payload.packId !== undefined &&
-				payload.packId !== packInfo.packId
+				payload.packId !== state.packInfo.packId
 			) {
 				return {
 					ok: false,
@@ -5283,24 +5285,24 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That pack is not installed.",
 				};
 			}
-			const oldGameId = gameId;
-			if (dataDir !== undefined) {
-				const replayDir = join(dataDir, "replays");
+			const oldGameId = state.gameId;
+			if (state.dataDir !== undefined) {
+				const replayDir = join(state.dataDir, "replays");
 				mkdirSync(replayDir, { recursive: true });
 				writeFileSync(
 					join(replayDir, `${oldGameId}.json.gz`),
-					gzipSync(JSON.stringify({ gameId: oldGameId, events: eventLog })),
+					gzipSync(JSON.stringify({ gameId: oldGameId, events: state.eventLog })),
 				);
 			}
-			gameId = bytes(9).toString("base64url");
+			state.gameId = state.bytes(9).toString("base64url");
 			if (typeof payload.scriptName === "string") {
 				const trimmed = payload.scriptName.trim();
-				if (trimmed.length > 0) scriptName = trimmed;
+				if (trimmed.length > 0) state.scriptName = trimmed;
 			}
-			eventLog = [];
-			baseSeatCount = seatCount;
-			baseParticipantSeats = new Map(
-				participants
+			state.eventLog = [];
+			state.baseSeatCount = state.seatCount;
+			state.baseParticipantSeats = new Map(
+				state.participants
 					.filter((item) => item.seatNumber !== null)
 					.map((item) => [item.seatId, item.seatNumber as number]),
 			);
@@ -5309,7 +5311,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.threshold": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
@@ -5343,7 +5345,7 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.eligibility": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
@@ -5381,14 +5383,14 @@ export function createTable(options: TableOptions = {}): Table {
 			return { ok: true };
 		},
 		"nomination.correct": (participant, payload, clientMessageId) => {
-			if (!nomination) {
+			if (!state.nomination) {
 				return {
 					ok: false,
 					code: "NO_NOMINATION",
 					message: "There is no open nomination.",
 				};
 			}
-			if (!nomination.locked || !nomination.votes) {
+			if (!state.nomination.locked || !state.nomination.votes) {
 				return {
 					ok: false,
 					code: "VOTE_NOT_STARTED",
@@ -5515,7 +5517,7 @@ export function createTable(options: TableOptions = {}): Table {
 				};
 			}
 			if (latest.type === "seat.kick") {
-				const kickEvent = eventLog.find(
+				const kickEvent = state.eventLog.find(
 					(event) => event.seq === expectedSeq,
 				);
 				const targetName =
@@ -5524,7 +5526,7 @@ export function createTable(options: TableOptions = {}): Table {
 						: "";
 				if (
 					targetName &&
-					participants.some(
+					state.participants.some(
 						(p) => p.name.toLowerCase() === targetName.toLowerCase(),
 					)
 				) {
@@ -5552,10 +5554,7 @@ export function createTable(options: TableOptions = {}): Table {
 		},
 	};
 
-	type AppliedCommand = Extract<CommandResult, { ok: true }>;
-	const appliedCommands = new Map<string, AppliedCommand>();
-
-	for (const event of eventLog) {
+	for (const event of state.eventLog) {
 		const clientMessageId = event.payload.clientMessageId;
 		const actorSeatId = event.payload.actorSeatId;
 		if (
@@ -5582,7 +5581,7 @@ export function createTable(options: TableOptions = {}): Table {
 				},
 			};
 		}
-		appliedCommands.set(`${actorSeatId}:${clientMessageId}`, result);
+		state.appliedCommands.set(`${actorSeatId}:${clientMessageId}`, result);
 	}
 
 	const snapshotAppliedCommand = (result: AppliedCommand): AppliedCommand =>
@@ -5592,8 +5591,8 @@ export function createTable(options: TableOptions = {}): Table {
 
 	const areAdjacent = (left: number, right: number): boolean =>
 		Math.abs(left - right) === 1 ||
-		(left === 1 && right === seatCount) ||
-		(right === 1 && left === seatCount);
+		(left === 1 && right === state.seatCount) ||
+		(right === 1 && left === state.seatCount);
 
 	const recordTextMessage = (
 		kind: TextMessageKind,
@@ -5685,7 +5684,7 @@ export function createTable(options: TableOptions = {}): Table {
 			};
 		}
 		const lowered = toName.toLowerCase();
-		const target = participants.find(
+		const target = state.participants.find(
 			(candidate) => candidate.name.toLowerCase() === lowered,
 		);
 		if (!target || target.seatId === participant.seatId) {
@@ -5736,7 +5735,7 @@ export function createTable(options: TableOptions = {}): Table {
 	const textFor = (token: string): TextView | null => {
 		const session = verifySession(token);
 		if (!session) return null;
-		const participant = participants.find(
+		const participant = state.participants.find(
 			(p) => p.seatId === session.seatId && p.role === session.role,
 		);
 		if (!participant) return null;
@@ -5745,13 +5744,13 @@ export function createTable(options: TableOptions = {}): Table {
 			if (participant.seatNumber !== null) {
 				const left =
 					participant.seatNumber === 1
-						? seatCount
+						? state.seatCount
 						: participant.seatNumber - 1;
 				const right =
-					participant.seatNumber === seatCount
+					participant.seatNumber === state.seatCount
 						? 1
 						: participant.seatNumber + 1;
-				const adjacent = participants
+				const adjacent = state.participants
 					.filter(
 						(p) =>
 							p.role === "player" &&
@@ -5763,7 +5762,7 @@ export function createTable(options: TableOptions = {}): Table {
 				for (const neighbour of adjacent) tabs.push(neighbour.name);
 			}
 			const seen = new Set<string>();
-			for (const event of eventLog) {
+			for (const event of state.eventLog) {
 				if (
 					event.type !== "text.message" ||
 					event.payload.kind !== "thread" ||
@@ -5780,7 +5779,7 @@ export function createTable(options: TableOptions = {}): Table {
 		} else if (participant.role === "storyteller") {
 			tabs.push("Whispers", "Spectators");
 			const seen = new Set<string>();
-			for (const event of eventLog) {
+			for (const event of state.eventLog) {
 				if (
 					event.type !== "text.message" ||
 					event.payload.kind !== "thread" ||
@@ -5798,7 +5797,7 @@ export function createTable(options: TableOptions = {}): Table {
 			tabs.push("Spectators");
 		}
 		const messages: TextMessageView[] = [];
-		for (const event of eventLog) {
+		for (const event of state.eventLog) {
 			if (event.type !== "text.message") continue;
 			const payload = event.payload;
 			const rawKind = payload.kind;
@@ -5870,17 +5869,17 @@ export function createTable(options: TableOptions = {}): Table {
 	};
 
 	return {
-		tableId,
+		tableId: state.tableId,
 		get gameId() {
-			return gameId;
+			return state.gameId;
 		},
-		name,
+		name: state.name,
 		get scriptName() {
-			return scriptName;
+			return state.scriptName;
 		},
-		hostToken,
-		packId: packInfo.packId,
-		manifestHash: packInfo.manifestHash,
+		hostToken: state.hostToken,
+		packId: state.packInfo.packId,
+		manifestHash: state.packInfo.manifestHash,
 		join(joinOptions) {
 			const trimmedName = joinOptions.name.trim();
 			if (!trimmedName) {
@@ -5900,7 +5899,7 @@ export function createTable(options: TableOptions = {}): Table {
 			if (joinOptions.role === "storyteller") {
 				if (
 					typeof joinOptions.hostToken !== "string" ||
-					!sameSecret(joinOptions.hostToken, hostToken)
+					!sameSecret(joinOptions.hostToken, state.hostToken)
 				) {
 					return {
 						ok: false,
@@ -5910,7 +5909,7 @@ export function createTable(options: TableOptions = {}): Table {
 				}
 			}
 			const lowered = trimmedName.toLowerCase();
-			const kickedAt = kickedUntil.get(lowered);
+			const kickedAt = state.kickedUntil.get(lowered);
 			if (kickedAt !== undefined && Date.now() < kickedAt + 600000) {
 				return {
 					ok: false,
@@ -5918,7 +5917,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: `${trimmedName} was removed from this table. Try again later.`,
 				};
 			}
-			if (participants.some((p) => p.name.toLowerCase() === lowered)) {
+			if (state.participants.some((p) => p.name.toLowerCase() === lowered)) {
 				return {
 					ok: false,
 					code: "NAME_TAKEN",
@@ -5927,17 +5926,17 @@ export function createTable(options: TableOptions = {}): Table {
 			}
 			const pronouns = joinOptions.pronouns?.trim() || undefined;
 			const participant: Participant = {
-				seatId: bytes(12).toString("base64url"),
+				seatId: state.bytes(12).toString("base64url"),
 				name: trimmedName,
 				...(pronouns ? { pronouns } : {}),
 				role: joinOptions.role,
 				seatNumber: null,
 			};
-			participants.push(participant);
+			state.participants.push(participant);
 			saveRecord();
 			const token = issueToken(
-				{ tableId, seatId: participant.seatId, role: participant.role },
-				signingKey,
+				{ tableId: state.tableId, seatId: participant.seatId, role: participant.role },
+				state.signingKey,
 			);
 			return { ok: true, token, participant };
 		},
@@ -5976,7 +5975,7 @@ export function createTable(options: TableOptions = {}): Table {
 				? `${auth.participant.seatId}:${clientMessageId}`
 				: null;
 			if (idempotencyKey) {
-				const previous = appliedCommands.get(idempotencyKey);
+				const previous = state.appliedCommands.get(idempotencyKey);
 				if (previous) {
 					return {
 						...snapshotAppliedCommand(previous),
@@ -6432,7 +6431,7 @@ export function createTable(options: TableOptions = {}): Table {
 					break;
 			}
 			if (result.ok && idempotencyKey) {
-				appliedCommands.set(idempotencyKey, snapshotAppliedCommand(result));
+				state.appliedCommands.set(idempotencyKey, snapshotAppliedCommand(result));
 			}
 			return result;
 		},
@@ -6478,13 +6477,13 @@ export function createTable(options: TableOptions = {}): Table {
 				number,
 				{ shrouded: boolean; published: boolean }
 			>();
-			for (const seatNumber of actualShrouds.keys()) {
+			for (const seatNumber of state.actualShrouds.keys()) {
 				seatShrouds.set(seatNumber, {
 					shrouded: true,
-					published: publishedShrouds.has(seatNumber),
+					published: state.publishedShrouds.has(seatNumber),
 				});
 			}
-			for (const seatNumber of publishedShrouds.keys()) {
+			for (const seatNumber of state.publishedShrouds.keys()) {
 				if (!seatShrouds.has(seatNumber)) {
 					seatShrouds.set(seatNumber, {
 						shrouded: false,
@@ -6492,53 +6491,53 @@ export function createTable(options: TableOptions = {}): Table {
 					});
 				}
 			}
-			const visibleGhostVotes = new Map(ghostVoteUsed);
-			for (const seatNumber of pendingGhostVotes.keys()) {
+			const visibleGhostVotes = new Map(state.ghostVoteUsed);
+			for (const seatNumber of state.pendingGhostVotes.keys()) {
 				visibleGhostVotes.delete(seatNumber);
 			}
-			const state: FullTableState = {
-				tableId,
-				gameId,
-				name,
-				scriptName,
-				seatCount,
-				participants: participants.map((p) => ({
+			const fullState: FullTableState = {
+				tableId: state.tableId,
+				gameId: state.gameId,
+				name: state.name,
+				scriptName: state.scriptName,
+				seatCount: state.seatCount,
+				participants: state.participants.map((p) => ({
 					...p,
-					...(disconnectedSeatIds.has(p.seatId)
+					...(state.disconnectedSeatIds.has(p.seatId)
 						? { disconnected: true }
 						: {}),
 				})),
-				seatTokens,
-				seatReminders,
-				phase,
-				gameStarted,
-				locked,
-				grimoireAccess,
+				seatTokens: state.seatTokens,
+				seatReminders: state.seatReminders,
+				phase: state.phase,
+				gameStarted: state.gameStarted,
+				locked: state.locked,
+				grimoireAccess: state.grimoireAccess,
 				seatShrouds,
 				ghostVoteUsed: visibleGhostVotes,
-				seatAlignments,
-				setup: { bag, bluffs },
-				distributed,
-				seatingLocked,
-				seatAcknowledgements,
-				seatNotices,
-				awakeSeats,
-				lastWokenSeat,
-				nightNumber,
-				nightCards,
-				votingSpeed,
-				...(nomination ? { nomination } : {}),
-				...(nominationRequests.length > 0 ? { nominationRequests } : {}),
-				...(dayNominations.length > 0 ? { dayNominations } : {}),
-				...(dayHighest ? { dayHighest } : {}),
-				...(timer ? { timer: projectTimer(timer, Date.now()) } : {}),
-				...(pointing
-					? { pointing: projectPointing(pointing, Date.now()) }
+				seatAlignments: state.seatAlignments,
+				setup: { bag: state.bag, bluffs: state.bluffs },
+				distributed: state.distributed,
+				seatingLocked: state.seatingLocked,
+				seatAcknowledgements: state.seatAcknowledgements,
+				seatNotices: state.seatNotices,
+				awakeSeats: state.awakeSeats,
+				lastWokenSeat: state.lastWokenSeat,
+				nightNumber: state.nightNumber,
+				nightCards: state.nightCards,
+				votingSpeed: state.votingSpeed,
+				...(state.nomination ? { nomination: state.nomination } : {}),
+				...(state.nominationRequests.length > 0 ? { nominationRequests: state.nominationRequests } : {}),
+				...(state.dayNominations.length > 0 ? { dayNominations: state.dayNominations } : {}),
+				...(state.dayHighest ? { dayHighest: state.dayHighest } : {}),
+				...(state.timer ? { timer: projectTimer(state.timer, Date.now()) } : {}),
+				...(state.pointing
+					? { pointing: projectPointing(state.pointing, Date.now()) }
 					: {}),
-				...(victory ? { victory } : {}),
-				...(reveal ? { reveal: { ...reveal, revealedSeats: [...reveal.revealedSeats] } } : {}),
+				...(state.victory ? { victory: state.victory } : {}),
+				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
 			};
-			const view = projectTableView(state, {
+			const view = projectTableView(fullState, {
 				role: session.role,
 				seatId: session.seatId,
 				seatNumber: session.seatNumber,
@@ -6560,59 +6559,59 @@ export function createTable(options: TableOptions = {}): Table {
 		textFor,
 		sendText,
 		setTimerHold(held) {
-			if (held === timerHeld) return;
+			if (held === state.timerHeld) return;
 			recordEvent("timer.hold", { held }, ["all"]);
 		},
 		stopTimers(cancelledBy = "grimoire-reveal") {
-			if (!timer) return;
+			if (!state.timer) return;
 			recordEvent("timer.cancel", { cancelledBy }, ["all"]);
 		},
 		setParticipantConnected(seatId, connected) {
 			setParticipantConnected(seatId, connected);
 		},
 		setTunnelsUp(up) {
-			tunnelsUp = up;
+			state.tunnelsUp = up;
 			if (up) maybeResumeRemovalTimers();
 			else pauseRemovalTimers();
 		},
 		onChange(listener) {
-			changeListeners.add(listener);
-			return () => changeListeners.delete(listener);
+			state.changeListeners.add(listener);
+			return () => state.changeListeners.delete(listener);
 		},
 		publicState() {
 			return {
-				tableId,
-				name,
-				scriptName,
+				tableId: state.tableId,
+				name: state.name,
+				scriptName: state.scriptName,
 				storytellerName:
-					participants.find((p) => p.role === "storyteller")?.name ?? null,
-				seatCount,
-				locked,
-				seatingLocked,
-				participants: participants
+					state.participants.find((p) => p.role === "storyteller")?.name ?? null,
+				seatCount: state.seatCount,
+				locked: state.locked,
+				seatingLocked: state.seatingLocked,
+				participants: state.participants
 					.filter((p) => p.role !== "spectator")
 					.map((p) => ({
 						name: p.name,
 						...(p.pronouns ? { pronouns: p.pronouns } : {}),
 						role: p.role,
 						seatNumber: p.seatNumber,
-						...(disconnectedSeatIds.has(p.seatId)
+						...(state.disconnectedSeatIds.has(p.seatId)
 							? { disconnected: true }
 							: {}),
 					})),
 			};
 		},
 		setChangeListener(listener) {
-			changeListener = listener;
+			state.changeListener = listener;
 		},
 		close() {
 			clearVoteTimer();
-			changeListener = null;
+			state.changeListener = null;
 			clearRevealTimer();
-			for (const seatId of [...graceTimers.keys()]) clearGraceTimer(seatId);
-			for (const seatId of [...removalTimers.keys()]) clearRemovalTimer(seatId);
-			changeListeners.clear();
-			store.close();
+			for (const seatId of [...state.graceTimers.keys()]) clearGraceTimer(seatId);
+			for (const seatId of [...state.removalTimers.keys()]) clearRemovalTimer(seatId);
+			state.changeListeners.clear();
+			state.store.close();
 		},
 	};
 }
