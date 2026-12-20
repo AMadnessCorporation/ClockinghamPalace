@@ -17,12 +17,6 @@ const expectedInstallers = {
 	"linux-x64": "clockingham-palace_linux-x64.AppImage",
 } as const;
 
-const warningScreenshots = [
-	"screenshots/macos-open-anyway.png",
-	"screenshots/windows-smartscreen.png",
-	"screenshots/linux-executable.png",
-];
-
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -85,7 +79,7 @@ describe("download page", () => {
 		}
 	});
 
-	it("has a download button, first-launch steps and empty warning screenshot places", () => {
+	it("has a download button and first-launch steps, with no screenshot places", () => {
 		const html = readFileSync(resolve(root, "site", "index.html"), "utf8");
 		expect(html).toMatch(/id="download-button"/);
 		expect(html).toMatch(/<script[^>]+type="module"[^>]+src="(?:\.\/)?download\.js"/);
@@ -102,12 +96,11 @@ describe("download page", () => {
 		}
 		expect(html).toMatch(/executable/i);
 
-		for (const screenshot of warningScreenshots) {
-			expect(html).toContain(`data-screenshot="${screenshot}"`);
-		}
-		expect((html.match(/data-screenshot="/g) ?? []).length).toBe(
-			warningScreenshots.length,
-		);
+		expect(html).not.toContain("data-screenshot");
+		expect(html).not.toMatch(/screenshot/i);
+		expect(html).not.toContain("screenshots/");
+		const css = readFileSync(resolve(root, "site", "styles.css"), "utf8");
+		expect(css).not.toMatch(/\.screenshot/);
 	});
 
 	it("links to the page from the README install section", () => {
