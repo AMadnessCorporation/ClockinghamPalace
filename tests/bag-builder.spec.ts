@@ -312,7 +312,7 @@ test.describe("M1b.1 bag builder", () => {
 		}
 	});
 
-	test("picks three Demon bluffs from any characters and keeps setup data off player screens", async ({
+	test("offers only Townsfolk and Outsiders as Demon bluffs and keeps setup data off player screens", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 7 });
@@ -333,18 +333,33 @@ test.describe("M1b.1 bag builder", () => {
 			await expect(bluffSelect(st.page, 0)).toHaveValue("hero");
 			await bluffSelect(st.page, 1).selectOption("bookkeeper");
 			await expect(bluffSelect(st.page, 1)).toHaveValue("bookkeeper");
-			await bluffSelect(st.page, 2).selectOption("bandit");
-			await expect(bluffSelect(st.page, 2)).toHaveValue("bandit");
+			await bluffSelect(st.page, 2).selectOption("introvert");
+			await expect(bluffSelect(st.page, 2)).toHaveValue("introvert");
 
-			// Bluff options come from any allowed character, not just one type.
+			// Bluff options come from Townsfolk and Outsiders only.
 			const options = await bluffSelect(st.page, 0)
 				.locator("option")
 				.evaluateAll((elements) =>
 					elements.map((element) => (element as HTMLOptionElement).value),
 				);
 			expect(options).toEqual(
-				expect.arrayContaining(["hero", "bookkeeper", "bandit", "devil"]),
+				expect.arrayContaining([
+					"hero",
+					"bookkeeper",
+					"introvert",
+					"cook",
+					"peeping-tom",
+				]),
 			);
+			for (const excluded of [
+				"bandit",
+				"devil",
+				"aristocrat",
+				"toxin-mixer",
+				"spook",
+			]) {
+				expect(options, excluded).not.toContain(excluded);
+			}
 
 			const bluffCommands = commandsSent(st.capture).filter(
 				(command) => command.command === "bluff.set",
@@ -359,7 +374,14 @@ test.describe("M1b.1 bag builder", () => {
 						type: "townsfolk",
 					},
 				},
-				{ slot: 2, character: { id: "bandit", name: "Bandit", type: "drifter" } },
+				{
+					slot: 2,
+					character: {
+						id: "introvert",
+						name: "Introvert",
+						type: "outsider",
+					},
+				},
 			]);
 
 			const player = await joinPlayerPage(browser, host, "Ines", 1);
@@ -367,11 +389,11 @@ test.describe("M1b.1 bag builder", () => {
 			await player.page.keyboard.press("5");
 			await expect(setupScreen(player.page)).toHaveCount(0);
 			const playerText = await player.page.getByTestId("board").innerText();
-			for (const hidden of ["Hero", "Bookkeeper", "Bandit", "Demon bluffs"]) {
+			for (const hidden of ["Hero", "Bookkeeper", "Introvert", "Demon bluffs"]) {
 				expect(playerText).not.toContain(hidden);
 			}
 			const playerTraffic = player.capture.received.join("\n");
-			for (const hidden of ["Hero", "Bookkeeper", "Bandit", "bluffs"]) {
+			for (const hidden of ["Hero", "Bookkeeper", "Introvert", "bluffs"]) {
 				expect(playerTraffic).not.toContain(hidden);
 			}
 			expect(st.capture.errors).toEqual([]);

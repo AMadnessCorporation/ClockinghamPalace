@@ -186,12 +186,12 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		expect(specView?.seats.every((s) => s.character === undefined)).toBe(true);
 	});
 
-	it("supports stepping forward, disguising a seat, and resetting cleanly to step 0", () => {
+	it("supports stepping forward, changing a seat, and resetting cleanly to step 0", () => {
 		const withSteps: ScenarioDefinition = {
 			...BASE_SCENARIO,
 			steps: [
 				{
-					label: "Disguise seat 1",
+					label: "Change seat 1",
 					seats: [
 						{
 							seatNumber: 1,
@@ -199,11 +199,6 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 								id: "alcoholic",
 								name: "Alcoholic",
 								type: "outsider",
-							},
-							shownCharacter: {
-								id: "peeping-tom",
-								name: "Peeping Tom",
-								type: "townsfolk",
 							},
 						},
 					],
@@ -217,7 +212,7 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 
 		const step1 = seedTableFromScenario(withSteps, 1);
 		expect(step1.stepIndex).toBe(1);
-		expect(step1.stepLabel).toBe("Disguise seat 1");
+		expect(step1.stepLabel).toBe("Change seat 1");
 
 		const st = step1.viewers.find((v) => v.role === "storyteller");
 		const seat1 = step1.viewers.find((v) => v.seatNumber === 1);
@@ -225,7 +220,7 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 
 		const stSeat1 = step1.table.viewFor(st.token)?.seats[0];
 		expect(stSeat1?.character?.id).toBe("alcoholic");
-		expect(stSeat1?.shownCharacter?.id).toBe("peeping-tom");
+		expect(Object.hasOwn(stSeat1 ?? {}, "shownCharacter")).toBe(false);
 
 		const p1Seat1 = step1.table.viewFor(seat1.token)?.seats[0];
 		expect(p1Seat1?.character).toBeUndefined();
@@ -233,8 +228,6 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		const p1Serialized = JSON.stringify(step1.table.viewFor(seat1.token));
 		expect(p1Serialized).not.toContain("alcoholic");
 		expect(p1Serialized).not.toContain("Alcoholic");
-		expect(p1Serialized).not.toContain("peeping-tom");
-		expect(p1Serialized).not.toContain("Peeping Tom");
 
 		const reset = seedTableFromScenario(withSteps, 0);
 		expect(reset.table.viewFor(st.token)).toEqual(

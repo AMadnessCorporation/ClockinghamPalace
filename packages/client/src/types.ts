@@ -83,7 +83,7 @@ export type CardChip =
 	| { kind: "icon"; icon: string }
 	| { kind: "card"; heading: string; values: CardChip[] }
 	| { kind: "player"; name: string }
-	| { kind: "character"; name: string }
+	| { kind: "character"; name: string; id?: string; type?: string }
 	| { kind: "text"; text: string }
 	| { kind: "grimoire"; snapshot: GrimoireSnapshot };
 
@@ -112,9 +112,10 @@ export type ChatConversationView = {
 
 export type ChatRequestView = {
 	id: string;
+	kind?: "chat" | "grimoire";
 	direction: "incoming" | "outgoing";
 	name: string;
-	expiresAt: number;
+	expiresAt?: number;
 };
 
 export type TextMessageView = {
@@ -229,6 +230,7 @@ export type PublicTableState = {
 	gameStarted?: boolean;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	grimoireReadOnly?: boolean;
 	distributed?: boolean;
 	seatingLocked?: boolean;
 	notice?: SeatNotice;
@@ -243,6 +245,7 @@ export type PublicTableState = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	resultShown?: boolean;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
 	reveal?: RevealView;

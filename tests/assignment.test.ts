@@ -204,7 +204,7 @@ describe("M1b.2 assignment: random draw", () => {
 		);
 		for (const seat of drawnSeats) {
 			expect(seat.character, `seat ${seat.seatNumber}`).toBeDefined();
-			expect(seat.shownCharacter).toEqual(seat.character);
+			expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 		}
 		expect(
 			drawnSeats.map((seat) => seat.character?.id).sort(),
@@ -306,14 +306,10 @@ describe("M1b.2 assignment: random draw", () => {
 			}),
 		).toMatchObject({ ok: true });
 		let view = viewOf(table, stToken);
-		expect(seatAt(view, 1)).toMatchObject({
-			character: COOK,
-			shownCharacter: COOK,
-		});
-		expect(seatAt(view, 2)).toMatchObject({
-			character: CLAIRVOYANT,
-			shownCharacter: CLAIRVOYANT,
-		});
+		expect(seatAt(view, 1).character).toEqual(COOK);
+		expect(seatAt(view, 2).character).toEqual(CLAIRVOYANT);
+		expect(Object.hasOwn(seatAt(view, 1), "shownCharacter")).toBe(false);
+		expect(Object.hasOwn(seatAt(view, 2), "shownCharacter")).toBe(false);
 		expect(seatAt(view, 3).character).toBeUndefined();
 		expect(view.setup?.bag).toEqual(bag);
 
@@ -323,49 +319,35 @@ describe("M1b.2 assignment: random draw", () => {
 		const drawn = [1, 2, 3].map((seatNumber) => {
 			const seat = seatAt(view, seatNumber);
 			expect(seat.character).toBeDefined();
-			expect(seat.shownCharacter).toEqual(seat.character);
+			expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 			return seat.character as CharacterToken;
 		});
 		expect(drawn.map((character) => character.id).sort()).toEqual(
 			bag.map((character) => character.id).sort(),
 		);
 
-		// Random then manual edit: set the Shown token apart on one seat.
-		const editedOfficial = drawn[0];
-		const editedShown = drawn.find((character) => character.id !== editedOfficial.id);
-		expect(editedShown).toBeDefined();
-		if (!editedShown) return;
+		// Random then manual edit: replace one seat's character token.
+		const edited = drawn[0];
+		const replacement = drawn.find(
+			(character) => character.id !== edited.id,
+		);
+		expect(replacement).toBeDefined();
+		if (!replacement) return;
 		expect(
 			send(table, stToken, "character.assign", {
 				seatNumber: 1,
-				character: editedOfficial,
-				shownCharacter: editedShown,
+				character: replacement,
 			}),
 		).toMatchObject({ ok: true });
 		view = viewOf(table, stToken);
-		expect(seatAt(view, 1)).toMatchObject({
-			character: editedOfficial,
-			shownCharacter: editedShown,
-		});
+		expect(seatAt(view, 1).character).toEqual(replacement);
+		expect(Object.hasOwn(seatAt(view, 1), "shownCharacter")).toBe(false);
 		expect(seatAt(view, 2).character).toEqual(drawn[1]);
 		expect(seatAt(view, 3).character).toEqual(drawn[2]);
 		expect(view.setup?.bag).toEqual(bag);
-
-		// Setting Shown back to match keeps the Official token.
-		expect(
-			send(table, stToken, "character.assign", {
-				seatNumber: 1,
-				character: editedOfficial,
-				shownCharacter: null,
-			}),
-		).toMatchObject({ ok: true });
-		expect(seatAt(viewOf(table, stToken), 1)).toMatchObject({
-			character: editedOfficial,
-			shownCharacter: editedOfficial,
-		});
 	});
 
-	it("keeps the perceived token in the bag and sets the true token at assignment", () => {
+	it("keeps the bag after assignment and records one character token per seat", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken, players } = setup({
 			dataDir,
@@ -377,24 +359,18 @@ describe("M1b.2 assignment: random draw", () => {
 		).toMatchObject({ ok: true });
 		expect(send(table, stToken, "bag.draw", {})).toMatchObject({ ok: true });
 		let view = viewOf(table, stToken);
-		expect(seatAt(view, 3)).toMatchObject({
-			character: PEEPING_TOM,
-			shownCharacter: PEEPING_TOM,
-		});
+		expect(seatAt(view, 3).character).toEqual(PEEPING_TOM);
 		expect(view.setup?.bag).toEqual([PEEPING_TOM]);
 
 		expect(
 			send(table, stToken, "character.assign", {
 				seatNumber: 3,
 				character: ALCOHOLIC,
-				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		view = viewOf(table, stToken);
-		expect(seatAt(view, 3)).toMatchObject({
-			character: ALCOHOLIC,
-			shownCharacter: PEEPING_TOM,
-		});
+		expect(seatAt(view, 3).character).toEqual(ALCOHOLIC);
+		expect(Object.hasOwn(seatAt(view, 3), "shownCharacter")).toBe(false);
 		expect(view.setup?.bag).toEqual([PEEPING_TOM]);
 		expect(view.setup?.bag.some((character) => character.id === "alcoholic")).toBe(
 			false,
@@ -421,8 +397,8 @@ describe("M1b.2 assignment: random draw", () => {
 		expect(assign?.payload).toMatchObject({
 			seatNumber: 3,
 			officialToken: ALCOHOLIC,
-			shownToken: PEEPING_TOM,
 		});
+		expect(Object.hasOwn(assign?.payload ?? {}, "shownToken")).toBe(false);
 		expect(JSON.stringify(assign?.audience)).toContain("storyteller");
 	});
 });
@@ -455,7 +431,6 @@ describe("M1b.2 assignment: seat editor", () => {
 			send(table, stToken, "character.assign", {
 				seatNumber: 3,
 				character: DEVIL,
-				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(
@@ -491,7 +466,6 @@ describe("M1b.2 assignment: seat editor", () => {
 		expect(seatAt(reordered, 1)).toMatchObject({ character: COOK });
 		expect(seatAt(reordered, 2)).toMatchObject({
 			character: DEVIL,
-			shownCharacter: PEEPING_TOM,
 			alignment: "evil",
 			shrouded: true,
 		});
@@ -542,11 +516,10 @@ describe("M1b.2 assignment: seat editor", () => {
 		const expectedContents: Array<{
 			name: string;
 			official: CharacterToken;
-			shown?: CharacterToken;
 		}> = [
 			{ name: "Ines", official: COOK },
 			{ name: "Teo", official: CLAIRVOYANT },
-			{ name: "Juno", official: DEVIL, shown: PEEPING_TOM },
+			{ name: "Juno", official: DEVIL },
 		];
 		const occupied: number[] = [];
 		for (const expected of expectedContents) {
@@ -557,7 +530,7 @@ describe("M1b.2 assignment: seat editor", () => {
 			occupied.push(seatNumber);
 			const seat = seatAt(shuffled, seatNumber);
 			expect(seat.character).toEqual(expected.official);
-			expect(seat.shownCharacter).toEqual(expected.shown ?? expected.official);
+			expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 			if (expected.name === "Juno") {
 				expect(seat.reminders?.map((reminder) => reminder.text)).toEqual([
 					"Checked",

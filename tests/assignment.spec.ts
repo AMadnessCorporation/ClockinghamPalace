@@ -202,18 +202,10 @@ function seatOfficial(page: Page, seatNumber: number): Locator {
 	return setupSeatRow(page, seatNumber).getByTestId("setup-seat-official");
 }
 
-function seatShown(page: Page, seatNumber: number): Locator {
-	return setupSeatRow(page, seatNumber).getByTestId("setup-seat-shown");
-}
-
 function officialSelect(page: Page, seatNumber: number): Locator {
 	return setupSeatRow(page, seatNumber).getByTestId(
 		"setup-seat-official-select",
 	);
-}
-
-function shownSelect(page: Page, seatNumber: number): Locator {
-	return setupSeatRow(page, seatNumber).getByTestId("setup-seat-shown-select");
 }
 
 const CHARACTER_NAMES: Record<string, string> = {
@@ -361,10 +353,8 @@ test.describe("M1b.2 assignment", () => {
 				"data-character-id",
 				"clairvoyant",
 			);
-			await expect(seatShown(st.page, 1)).toContainText("same");
 			await bagChip(st.page, "devil").dragTo(setupSeatRow(st.page, 2));
 			await expect(seatOfficial(st.page, 2)).toContainText("Devil");
-			await expect(seatShown(st.page, 2)).toContainText("same");
 
 			// Random draw reassigns every occupied seat from the bag.
 			const drawMark = st.capture.received.length;
@@ -381,7 +371,6 @@ test.describe("M1b.2 assignment", () => {
 				officialIds.push(
 					(await official.getAttribute("data-character-id")) ?? "",
 				);
-				await expect(seatShown(st.page, seatNumber)).toContainText("same");
 			}
 			expect(new Set(officialIds).size).toBe(3);
 			for (const id of officialIds) {
@@ -391,20 +380,19 @@ test.describe("M1b.2 assignment", () => {
 				await expect(bagChip(st.page, id)).toHaveCount(1);
 			}
 
-			// Random then edit: set one seat's Shown token apart from its Official.
+			// Random then edit: change one seat's single character token.
 			const seat1OfficialId = officialIds[0] ?? "";
 			const otherId =
 				bagIds.find((id) => id !== seat1OfficialId) ?? "peeping-tom";
-			await shownSelect(st.page, 1).selectOption(otherId);
+			await expect(
+				setupSeatRow(st.page, 1).getByTestId("setup-seat-shown-select"),
+			).toHaveCount(0);
+			await officialSelect(st.page, 1).selectOption(otherId);
 			await expect(seatOfficial(st.page, 1)).toHaveAttribute(
-				"data-character-id",
-				seat1OfficialId,
-			);
-			await expect(seatShown(st.page, 1)).toHaveAttribute(
 				"data-character-id",
 				otherId,
 			);
-			await expect(seatShown(st.page, 1)).toContainText(
+			await expect(seatOfficial(st.page, 1)).toContainText(
 				CHARACTER_NAMES[otherId] ?? "",
 			);
 			await expect(seatOfficial(st.page, 2)).toHaveAttribute(
@@ -439,9 +427,9 @@ test.describe("M1b.2 assignment", () => {
 			]);
 			expect(assigns.at(-1)?.payload).toMatchObject({
 				seatNumber: 1,
-				character: { id: seat1OfficialId },
-				shownCharacter: { id: otherId },
+				character: { id: otherId },
 			});
+			expect(assigns.at(-1)?.payload).not.toHaveProperty("shownCharacter");
 
 			// Players receive no bag or token data.
 			await expect(setupScreen(player.page)).toHaveCount(0);
@@ -468,7 +456,7 @@ test.describe("M1b.2 assignment", () => {
 		}
 	});
 
-	test("sets Official and Shown apart on one seat and keeps the perceived token in the bag", async ({
+	test("has one character selector per seat and keeps the perceived token in the bag", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 6 });
@@ -484,48 +472,21 @@ test.describe("M1b.2 assignment", () => {
 			await addCharacter(st.page, "peeping-tom");
 			await bagChip(st.page, "peeping-tom").dragTo(setupSeatRow(st.page, 3));
 			await expect(seatOfficial(st.page, 3)).toContainText("Peeping Tom");
-			await expect(seatShown(st.page, 3)).toContainText("same");
+			await expect(setupSeatRow(st.page, 3).getByTestId("setup-seat-shown")).toHaveCount(0);
+			await expect(
+				setupSeatRow(st.page, 3).getByTestId("setup-seat-shown-select"),
+			).toHaveCount(0);
 
-			// Changing Official while matching keeps Shown matching.
+			// Changing the seat's character leaves the bag untouched.
 			await officialSelect(st.page, 3).selectOption("alcoholic");
 			await expect(seatOfficial(st.page, 3)).toHaveAttribute(
 				"data-character-id",
 				"alcoholic",
 			);
 			await expect(seatOfficial(st.page, 3)).toContainText("Alcoholic");
-			await expect(seatShown(st.page, 3)).toContainText("same");
-
-			// Set Shown to the perceived token that stays in the bag.
-			await shownSelect(st.page, 3).selectOption("peeping-tom");
-			await expect(seatOfficial(st.page, 3)).toHaveAttribute(
-				"data-character-id",
-				"alcoholic",
-			);
-			await expect(seatShown(st.page, 3)).toHaveAttribute(
-				"data-character-id",
-				"peeping-tom",
-			);
-			await expect(seatShown(st.page, 3)).toContainText("Peeping Tom");
-			const note = setup.getByTestId("setup-standin-note");
-			await expect(note).toBeVisible();
-			await expect(note).toContainText(
-				"The Peeping Tom token stands in for the Alcoholic",
-			);
-			await expect(note).toContainText(
-				"Juno will think they are the Peeping Tom",
-			);
+			await expect(setup.getByTestId("setup-standin-note")).toHaveCount(0);
 			await expect(bagChip(st.page, "peeping-tom")).toHaveCount(1);
 			await expect(bagChip(st.page, "alcoholic")).toHaveCount(0);
-
-			// Matching unless set apart: picking "same" makes Shown match again.
-			await shownSelect(st.page, 3).selectOption("");
-			await expect(seatShown(st.page, 3)).toContainText("same");
-			await expect(note).toHaveCount(0);
-			await shownSelect(st.page, 3).selectOption("peeping-tom");
-			await expect(seatShown(st.page, 3)).toHaveAttribute(
-				"data-character-id",
-				"peeping-tom",
-			);
 
 			const assigns = commandsSent(st.capture)
 				.filter((command) => command.command === "character.assign")
@@ -533,19 +494,10 @@ test.describe("M1b.2 assignment", () => {
 			expect(assigns.at(-1)).toMatchObject({
 				seatNumber: 3,
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "peeping-tom" },
 			});
-			expect(
-				assigns.some(
-					(payload) =>
-						(payload as { seatNumber?: number }).seatNumber === 3 &&
-						(payload as { character?: { id?: string } }).character?.id ===
-							"alcoholic" &&
-						!(payload as { shownCharacter?: unknown }).shownCharacter,
-				),
-			).toBe(true);
+			expect(assigns.at(-1)).not.toHaveProperty("shownCharacter");
 
-			// Players receive no true or shown token data before distribution.
+			// Players receive no token data before distribution.
 			const playerTraffic = player.capture.received.join("\n");
 			const playerText = await player.page.getByTestId("board").innerText();
 			for (const hidden of ["Alcoholic", "Peeping Tom"]) {
@@ -646,14 +598,6 @@ test.describe("M1b.2 assignment", () => {
 						id,
 					);
 				}
-				await shownSelect(page, 3).selectOption("peeping-tom");
-				await expect(seatShown(page, 3)).toHaveAttribute(
-					"data-character-id",
-					"peeping-tom",
-				);
-				await expect(setup.getByTestId("setup-standin-note")).toContainText(
-					"The Peeping Tom token stands in for the Alcoholic",
-				);
 
 				await page.evaluate(() => {
 					window.scrollTo(0, 0);

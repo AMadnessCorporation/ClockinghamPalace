@@ -38,7 +38,6 @@ type WalkthroughSeat = {
 	seatNumber: number;
 	player?: { name: string };
 	character?: Token;
-	shownCharacter?: Token | null;
 	reminders?: ScenarioReminder[];
 };
 
@@ -59,18 +58,13 @@ type WalkthroughScenario = {
 };
 
 const EXPECTED_SEATS = [
-	{ seatNumber: 1, player: "Ana", official: TOKENS.clairvoyant, shown: TOKENS.clairvoyant },
-	{ seatNumber: 2, player: "Ben", official: TOKENS.devil, shown: TOKENS.devil },
-	{
-		seatNumber: 3,
-		player: "Cara",
-		official: TOKENS.alcoholic,
-		shown: TOKENS.peepingTom,
-	},
-	{ seatNumber: 4, player: "Dev", official: TOKENS.aristocrat, shown: TOKENS.aristocrat },
-	{ seatNumber: 5, player: "Eli", official: TOKENS.introvert, shown: TOKENS.introvert },
-	{ seatNumber: 6, player: "Fay", official: TOKENS.cook, shown: TOKENS.cook },
-	{ seatNumber: 7, player: "Gus", official: TOKENS.friar, shown: TOKENS.friar },
+	{ seatNumber: 1, player: "Ana", official: TOKENS.clairvoyant },
+	{ seatNumber: 2, player: "Ben", official: TOKENS.devil },
+	{ seatNumber: 3, player: "Cara", official: TOKENS.alcoholic },
+	{ seatNumber: 4, player: "Dev", official: TOKENS.aristocrat },
+	{ seatNumber: 5, player: "Eli", official: TOKENS.introvert },
+	{ seatNumber: 6, player: "Fay", official: TOKENS.cook },
+	{ seatNumber: 7, player: "Gus", official: TOKENS.friar },
 ] as const;
 
 const EXPECTED_SETUP: WalkthroughSetup = {
@@ -151,14 +145,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 			if (!seat) continue;
 			expect(seat.player?.name).toBe(expected.player);
 			expect(seat.character).toEqual(expected.official);
-			expect(seat.shownCharacter ?? seat.character).toEqual(expected.shown);
-			if (expected.seatNumber === 3) {
-				expect(seat.shownCharacter).toEqual(TOKENS.peepingTom);
-			} else {
-				expect(seat.shownCharacter?.id ?? seat.character?.id).toBe(
-					expected.official.id,
-				);
-			}
+			expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 			expect(seat.reminders ?? []).toEqual(
 				EXPECTED_REMINDERS[expected.seatNumber] ?? [],
 			);
@@ -253,7 +240,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 		).not.toThrow();
 	});
 
-	it("seeds tokens, Official/Shown set apart and reminders for storytellers only", () => {
+	it("seeds one token per seat and reminders for storytellers only", () => {
 		const raw = readScenarioRaw();
 		const seeded = seedTableFromScenario(
 			parseScenario(raw) as ScenarioDefinition,
@@ -277,7 +264,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 				expect(seat, `seat ${expected.seatNumber}`).toBeDefined();
 				if (!seat) continue;
 				expect(seat.character).toEqual(expected.official);
-				expect(seat.shownCharacter).toEqual(expected.shown);
+				expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 				const reminders = seat.reminders ?? [];
 				const expectedReminders =
 					EXPECTED_REMINDERS[expected.seatNumber] ?? [];
@@ -392,19 +379,13 @@ describe("M1a.6 walkthrough-setup scenario: hand layout and undo", () => {
 			).toBeUndefined();
 			expect(table.pendingUndo(stToken)).toEqual({ ok: true, action: null });
 
-			// Assign the walkthrough tokens by hand, with seat 3 set apart.
+			// Assign the walkthrough tokens by hand, one token per seat.
 			for (const expected of EXPECTED_SEATS) {
-				if (expected.seatNumber === 3) continue;
 				command("character.assign", {
 					seatNumber: expected.seatNumber,
 					character: expected.official,
 				});
 			}
-			command("character.assign", {
-				seatNumber: 3,
-				character: TOKENS.alcoholic,
-				shownCharacter: TOKENS.peepingTom,
-			});
 
 			// Misplace a reminder on Cara, undo it, then place both reminders.
 			command("reminder.add", {
@@ -448,7 +429,7 @@ describe("M1a.6 walkthrough-setup scenario: hand layout and undo", () => {
 					(candidate) => candidate.seatNumber === expected.seatNumber,
 				);
 				expect(seat?.character).toEqual(expected.official);
-				expect(seat?.shownCharacter).toEqual(expected.shown);
+				expect(Object.hasOwn(seat ?? {}, "shownCharacter")).toBe(false);
 				const reminders = seat?.reminders ?? [];
 				expect(reminders).toHaveLength(
 					(EXPECTED_REMINDERS[expected.seatNumber] ?? []).length,

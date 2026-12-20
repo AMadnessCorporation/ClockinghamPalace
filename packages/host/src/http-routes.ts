@@ -605,7 +605,6 @@ export async function handler(
 					payload: {
 						seatNumber: body.seatNumber,
 						character: body.character,
-						shownCharacter: body.shownCharacter,
 					},
 				});
 				if (!result.ok) {

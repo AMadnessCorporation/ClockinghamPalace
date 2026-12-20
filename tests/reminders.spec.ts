@@ -325,7 +325,6 @@ async function placeToken(
 	characterId: string,
 ): Promise<void> {
 	const editor = await openEditor(page, seatNumber);
-	await editor.getByTestId("slot-official").click();
 	await pickCharacter(editor, characterId);
 	await closeEditor(page);
 }

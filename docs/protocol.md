@@ -13,10 +13,11 @@ The host is the sole authority in both desktop and server modes. Clients send co
 
 ## Spectator grimoire access
 
-- Spectators can request grimoire access.
-- The storyteller controls this via a Table setting: **Ask**, **Yes**, or **No**.
+- While a game is in progress, a spectator can ask for the grimoire with **Request grimoire** in the Users overlay, next to Copy link.
+- The request reaches storytellers like a chat request, with Accept and Decline and no countdown; it stays until a storyteller answers. Requests are held in host memory.
+- Accept gives that spectator read-only grimoire access until the game ends; the grimoire reveal also ends it. Decline removes the request without granting access.
+- After the game ends the spectator asks again for the next game.
 - A spectator using the same browser as a seated player cannot request grimoire access.
-- Grimoire access automatically ends when the grimoire reveal begins.
 
 ## Messages
 

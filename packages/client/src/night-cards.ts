@@ -67,7 +67,6 @@ export function nightChipDisplay(chip: CardChip): string {
 export function nightHeadingValues(
 	slug: string,
 	state: PublicTableState,
-	seatNumber: number,
 ): CardChip[] {
 	const seated = state.participants
 		.filter(
@@ -97,11 +96,6 @@ export function nightHeadingValues(
 		return (state.setup?.bluffs ?? [])
 			.filter((token): token is CharacterToken => token !== null)
 			.map((token) => ({ kind: "character", name: token.name }));
-	}
-	if (slug === "you-are") {
-		const character =
-			seatOf(seatNumber)?.shownCharacter ?? seatOf(seatNumber)?.character;
-		return character ? [{ kind: "character", name: character.name }] : [];
 	}
 	return [];
 }
@@ -440,20 +434,54 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		button.dataset.heading = heading.slug;
 		button.addEventListener("click", () => {
 			if (!app.nightCardDialog) return;
+			if (heading.slug === "you-are") {
+				app.nightCardDialog.characterPickerOpen = true;
+				renderJoinedView();
+				return;
+			}
 			app.nightCardDialog.message.push({
 				kind: "card",
 				heading: heading.label,
-				values: nightHeadingValues(
-					heading.slug,
-					state,
-					dialog.seatNumber,
-				),
+				values: nightHeadingValues(heading.slug, state),
 			});
 			renderJoinedView();
 		});
 		headingRow.append(button);
 	}
 	card.append(headingRow);
+	if (dialog.characterPickerOpen) {
+		const characterPicker = el("div", "night-card-character-picker");
+		characterPicker.dataset.testid = "night-card-character-picker";
+		for (const character of app.packCharacters) {
+			const option = el(
+				"button",
+				"night-card-character-option",
+				character.name,
+			);
+			option.type = "button";
+			option.dataset.testid = "night-card-character-option";
+			option.dataset.characterId = character.id;
+			option.addEventListener("click", () => {
+				if (!app.nightCardDialog) return;
+				app.nightCardDialog.message.push({
+					kind: "card",
+					heading: "You are",
+					values: [
+						{
+							kind: "character",
+							id: character.id,
+							name: character.name,
+							type: character.type,
+						},
+					],
+				});
+				app.nightCardDialog.characterPickerOpen = false;
+				renderJoinedView();
+			});
+			characterPicker.append(option);
+		}
+		card.append(characterPicker);
+	}
 
 	const footer = el("div", "night-card-footer");
 	const send = el("button", "primary night-card-send", "Send");

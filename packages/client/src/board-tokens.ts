@@ -16,47 +16,14 @@ import type {
 
 export function assignTokenToSeat(
 	seatNumber: number,
-	slot: "official" | "shown",
 	token: CharacterToken,
 	notify: boolean | null = null,
 ): void {
-	const seatData = app.current?.state.seats?.find(
-		(seat) => seat.seatNumber === seatNumber,
-	);
-	const official = seatData?.character;
-	const shown = seatData?.shownCharacter ?? official;
-	const notifyPayload = notify === null ? {} : { notify };
-	if (slot === "official") {
-		if (official && shown && shown.id !== official.id) {
-			sendCommand("character.assign", {
-				seatNumber,
-				character: token,
-				shownCharacter: shown,
-				...notifyPayload,
-			});
-		} else {
-			sendCommand("character.assign", {
-				seatNumber,
-				character: token,
-				...notifyPayload,
-			});
-		}
-		return;
-	}
-	if (official) {
-		sendCommand("character.assign", {
-			seatNumber,
-			character: official,
-			shownCharacter: token,
-			...notifyPayload,
-		});
-	} else {
-		sendCommand("character.assign", {
-			seatNumber,
-			character: token,
-			...notifyPayload,
-		});
-	}
+	sendCommand("character.assign", {
+		seatNumber,
+		character: token,
+		...(notify === null ? {} : { notify }),
+	});
 }
 
 export function characterPicker<T extends { id: string; name: string; type: string }>(
@@ -139,10 +106,7 @@ export function renderGuessPicker(
 	return overlay;
 }
 
-export function renderTokenEditor(
-	seatNumber: number,
-	activeSlot: "official" | "shown",
-): HTMLElement {
+export function renderTokenEditor(seatNumber: number): HTMLElement {
 	const overlay = el("div", "token-editor-overlay");
 	const editor = el("section", "token-editor");
 	editor.dataset.testid = "token-editor";
@@ -163,44 +127,6 @@ export function renderTokenEditor(
 	header.append(close);
 	editor.append(header);
 
-	const seatData = app.current?.state.seats?.find(
-		(seat) => seat.seatNumber === seatNumber,
-	);
-	const official = seatData?.character;
-	const shown = seatData?.shownCharacter ?? official;
-	const slots = el("div", "token-slots");
-	const slotButton = (
-		slot: "official" | "shown",
-		label: string,
-		character: CharacterToken | undefined,
-	) => {
-		const button = el(
-			"button",
-			activeSlot === slot ? "token-slot active" : "token-slot",
-			`${label}: ${character?.name ?? "Empty"}`,
-		);
-		button.type = "button";
-		button.dataset.testid = `slot-${slot}`;
-		button.setAttribute("aria-pressed", String(activeSlot === slot));
-		if (slot === "shown" && !official) {
-			button.disabled = true;
-			button.title = "Place an Official token first";
-			button.setAttribute(
-				"aria-label",
-				`${label}: ${character?.name ?? "Empty"}. Place an Official token first`,
-			);
-		}
-		button.addEventListener("click", () => {
-			app.editorState = { seat: seatNumber, slot };
-			renderJoinedView();
-		});
-		return button;
-	};
-	slots.append(
-		slotButton("official", "Official", official),
-		slotButton("shown", "Shown", shown),
-	);
-	editor.append(slots);
 	const notify =
 		app.current?.state.distributed === true ? notifyToggle() : null;
 	if (notify) editor.append(notify.label);
@@ -217,7 +143,6 @@ export function renderTokenEditor(
 		characterPicker(app.packCharacters, (character) => {
 			assignTokenToSeat(
 				seatNumber,
-				activeSlot,
 				character,
 				notify ? notify.input.checked : null,
 			);
@@ -252,7 +177,6 @@ export function renderTokenEditor(
 		if (!name) return;
 		assignTokenToSeat(
 			seatNumber,
-			activeSlot,
 			{
 				id: slugify(name),
 				name,

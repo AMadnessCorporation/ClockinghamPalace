@@ -115,7 +115,6 @@ async function apiAssign(
 	token: string,
 	seatNumber: number,
 	character: CharacterToken,
-	shownCharacter?: CharacterToken,
 ): Promise<void> {
 	const res = await fetch(
 		`${host.url}/api/tables/${host.tableId}/seats/character`,
@@ -128,7 +127,6 @@ async function apiAssign(
 			body: JSON.stringify({
 				seatNumber,
 				character,
-				...(shownCharacter ? { shownCharacter } : {}),
 			}),
 		},
 	);
@@ -661,7 +659,7 @@ test.describe("token labels", () => {
 	}
 
 	for (const viewport of VIEWPORTS) {
-		test(`${viewport.name} 5 seats: own shown token label is readable and wraps`, async ({
+		test(`${viewport.name} 5 seats: own character token label is readable and wraps`, async ({
 			browser,
 		}) => {
 			const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -689,12 +687,12 @@ test.describe("token labels", () => {
 				await seat.getByTestId("seat-tile").click();
 				await expect(seat).toHaveAttribute("data-occupied", "true");
 
-				const shown: CharacterToken = {
+				const ownCharacter: CharacterToken = {
 					id: "laundry-attendant",
 					name: "Laundry Attendant",
 					type: "townsfolk",
 				};
-				await apiAssign(host, stToken, 1, shown, shown);
+				await apiAssign(host, stToken, 1, ownCharacter);
 				await sendWsCommands(page, host, stToken, [
 					{
 						command: "distribute",

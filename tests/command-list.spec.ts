@@ -51,13 +51,11 @@ const STORYTELLER_COMMANDS: readonly {
 		payload: {
 			seatNumber: 1,
 			character: TOKEN_A,
-			shownCharacter: TOKEN_B,
 		},
 		httpPath: "seats/character",
 		httpBody: {
 			seatNumber: 1,
 			character: TOKEN_A,
-			shownCharacter: TOKEN_B,
 		},
 	},
 	{

@@ -454,7 +454,6 @@ describe("M1a.4 reminders: command list and storage", () => {
 				payload: {
 					seatNumber: 1,
 					character: CLAIRVOYANT,
-					shownCharacter: PEEPING_TOM,
 				},
 				clientMessageId: "assign-1",
 			}),
@@ -471,10 +470,9 @@ describe("M1a.4 reminders: command list and storage", () => {
 			JSON.stringify(
 				table
 					.viewFor(token)
-					?.seats.map(({ seatNumber, character, shownCharacter }) => ({
+					?.seats.map(({ seatNumber, character }) => ({
 						seatNumber,
 						character,
-						shownCharacter,
 					})),
 			);
 		const tokensBefore = seatSnapshot(stToken);

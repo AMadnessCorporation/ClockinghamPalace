@@ -31,6 +31,13 @@ export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 				return { ok: true };
 			},
 			"game.new": (_participant, payload, _clientMessageId) => {
+				if (state.resultShown !== true) {
+					return {
+						ok: false,
+						code: "INVALID_VICTORY",
+						message: "Show the win result before starting a new game.",
+					};
+				}
 				if (
 					payload.packId !== undefined &&
 					payload.packId !== state.packInfo.packId

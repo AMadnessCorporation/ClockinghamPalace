@@ -15,43 +15,35 @@ const EXPECTED_TOKENS: Record<
 	{
 		name: string;
 		official: { id: string; name: string };
-		shown: { id: string; name: string };
 	}
 > = {
 	1: {
 		name: "Ana",
 		official: { id: "clairvoyant", name: "Clairvoyant" },
-		shown: { id: "clairvoyant", name: "Clairvoyant" },
 	},
 	2: {
 		name: "Ben",
 		official: { id: "devil", name: "Devil" },
-		shown: { id: "devil", name: "Devil" },
 	},
 	3: {
 		name: "Cara",
 		official: { id: "alcoholic", name: "Alcoholic" },
-		shown: { id: "peeping-tom", name: "Peeping Tom" },
 	},
 	4: {
 		name: "Dev",
 		official: { id: "aristocrat", name: "Aristocrat" },
-		shown: { id: "aristocrat", name: "Aristocrat" },
 	},
 	5: {
 		name: "Eli",
 		official: { id: "introvert", name: "Introvert" },
-		shown: { id: "introvert", name: "Introvert" },
 	},
 	6: {
 		name: "Fay",
 		official: { id: "cook", name: "Cook" },
-		shown: { id: "cook", name: "Cook" },
 	},
 	7: {
 		name: "Gus",
 		official: { id: "friar", name: "Friar" },
-		shown: { id: "friar", name: "Friar" },
 	},
 };
 
@@ -93,7 +85,7 @@ describe("M1e.4 full walkthrough scenario: two storytellers", () => {
 					expect(seat, `seat ${seatNumber}`).toBeDefined();
 					if (!seat) continue;
 					expect(seat.character).toMatchObject(expected.official);
-					expect(seat.shownCharacter).toMatchObject(expected.shown);
+					expect(Object.hasOwn(seat, "shownCharacter")).toBe(false);
 				}
 				const seat3 = view.seats.find((seat) => seat.seatNumber === 3);
 				expect(seat3?.reminders).toMatchObject([
@@ -113,12 +105,7 @@ describe("M1e.4 full walkthrough scenario: two storytellers", () => {
 				if (!view) continue;
 				const serialized = JSON.stringify(view);
 				for (const token of Object.values(EXPECTED_TOKENS)) {
-					for (const term of [
-						token.official.id,
-						token.official.name,
-						token.shown.id,
-						token.shown.name,
-					]) {
+					for (const term of [token.official.id, token.official.name]) {
 						expect(serialized, `${player.name} leaked ${term}`).not.toContain(
 							term,
 						);

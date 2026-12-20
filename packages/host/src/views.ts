@@ -30,7 +30,7 @@ export type ViewsContext = {
 export function createViews(ctx: ViewsContext) {
 	const { state, verifySession } = ctx;
 	return {
-		viewFor(token: string) {
+		viewFor(token: string, options?: { grimoireAccess?: boolean }) {
 			const session = verifySession(token);
 			if (!session) return null;
 			const seatShrouds = new Map<
@@ -95,12 +95,14 @@ export function createViews(ctx: ViewsContext) {
 					? { pointing: projectPointing(state.pointing, Date.now()) }
 					: {}),
 				...(state.victory ? { victory: state.victory } : {}),
+				resultShown: state.resultShown,
 				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
 			};
 			const view = projectTableView(fullState, {
 				role: session.role,
 				seatId: session.seatId,
 				seatNumber: session.seatNumber,
+				...(options?.grimoireAccess ? { grimoireAccess: true } : {}),
 			});
 			for (const seat of view.seats) {
 				const occupied = view.participants.some(

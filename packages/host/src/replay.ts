@@ -54,6 +54,7 @@ export type ReplayDraft = {
 	timerHeld: boolean;
 	pointing: PointingState | null;
 	victory: VictoryView | null;
+	resultShown: boolean;
 	reveal: RevealState | null;
 	kicked: Map<string, number>;
 	staleNomination: boolean;
@@ -102,6 +103,7 @@ export function createReplayDraft(state: TableState): ReplayDraft {
 		timerHeld: false,
 		pointing: null,
 		victory: null,
+		resultShown: false,
 		reveal: null,
 		kicked: new Map<string, number>(),
 		staleNomination: false,
@@ -383,6 +385,7 @@ export function rebuildFromLog(state: TableState): void {
 	state.timerHeld = draft.timerHeld;
 	state.pointing = draft.pointing;
 	state.victory = draft.victory;
+	state.resultShown = draft.resultShown;
 	state.reveal = draft.reveal;
 	state.kickedUntil = draft.kicked;
 	state.syncVoteTimer();

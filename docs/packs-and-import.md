@@ -64,14 +64,14 @@ my-pack/
 }
 ```
 
-Optional boolean flags: `setupModifier` marks a character that changes setup counts (the bag builder shows `!` and never adjusts the reference counts), and `bagDisabled` marks a character whose token never goes in the bag. A character may also set `"flags": ["grimoire"]` so their night card offers `"<Character>: Show Grimoire"`; the copy snapshot still only goes to the card audience. A character may set `"flags": ["secret-vote"]` so the storyteller's vote panel offers a `Secret vote` toggle.
+Optional boolean flags: `setupModifier` marks a character that changes setup counts (the bag builder shows `!` and never adjusts the reference counts), and `bagDisabled` marks a character whose token never goes in the bag (for example one whose player is sent a character card at night). A character may also set `"flags": ["grimoire"]` so their night card offers `"<Character>: Show Grimoire"`; the copy snapshot still only goes to the card audience. A character may set `"flags": ["secret-vote"]` so the storyteller's vote panel offers a `Secret vote` toggle.
 
 Omitting `hooks` produces a **data-only character** that appears in the bag builder, grimoire and night order and is run manually by the storyteller. That covers the vast majority of characters; hooks are only for characters that alter software behavior.
 
 ## Reminders
 
 - `reminders` become available when the character is in play; `globalReminders` are available whenever the character is on the script (e.g., an `"Is the Alcoholic"` tag for a disguised seat).
-- A reminder may bind to only three software effects: a **vote multiplier** (`+3`, `-1`), **is-character** (excludes the shown character from bluff suggestions and flips to the true token on grimoire reveal), or **public visibility**. Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
+- A reminder may bind to only three software effects: a **vote multiplier** (`+3`, `-1`), **is-character** (marks the reminder as naming the seat's true character; grimoire reveal uses the true token), or **public visibility**. Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
 - **Custom reminders:** free-text notes (capped around 16 characters, dashed outline, italic text, no icon) can be placed on any seat. They never bind to state and are preserved in the log for reveals and replays. Personal boards support the same reminders without binding.
 
 ## Hook API and sandbox

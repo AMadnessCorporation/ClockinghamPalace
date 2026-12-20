@@ -199,15 +199,17 @@ export function renderTopbar(
 				renderJoinedView();
 			});
 			actionTarget.append(gameResult);
-			const newGame = el("button", "topbar-button", "New game");
-			newGame.type = "button";
-			newGame.dataset.testid = "new-game-button";
-			newGame.addEventListener("click", () => {
-				app.newGameDialogOpen = !app.newGameDialogOpen;
-				app.victoryPanelOpen = false;
-				renderJoinedView();
-			});
-			actionTarget.append(newGame);
+			if (state.resultShown === true) {
+				const newGame = el("button", "topbar-button", "New game");
+				newGame.type = "button";
+				newGame.dataset.testid = "new-game-button";
+				newGame.addEventListener("click", () => {
+					app.newGameDialogOpen = !app.newGameDialogOpen;
+					app.victoryPanelOpen = false;
+					renderJoinedView();
+				});
+				actionTarget.append(newGame);
+			}
 		}
 	}
 	if (

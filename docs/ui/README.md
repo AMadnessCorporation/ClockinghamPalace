@@ -36,7 +36,7 @@ Claiming a seat. Empty seats are clickable; a player can move until the storytel
 
 Picture: `setup.png`
 
-Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with Official token and Shown to player (the stand-in token case, e.g. the Alcoholic shown as the Peeping Tom). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
+Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with one character token per seat (for example the Alcoholic; a player who believes they are the Peeping Tom is sent a `You are` Peeping Tom night card). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
 
 The engineer removed the "Duplicates and characters off the script are allowed." line from the setup bag step on purpose.
 
@@ -60,7 +60,7 @@ The engineer removed the "Scroll for every type, then Drifters" hint on purpose.
 
 Picture: `users-overlay.png`
 
-Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button, the host connection and its latency in ms, whether the table is locked, the grimoire access setting, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
+Users overlay over the board, opened with `U` or a button. It shows the table name with a copy-link button (spectators in a game who have not been granted access also see a "Request grimoire" button next to it), the host connection and its latency in ms, whether the table is locked, then storytellers, players and spectators by name with counts. Spectators are listed to every role, players included, and appear only in the Users overlay. Each name chip shows how this viewer's audio reaches that person: a dashed outline when it goes through the host (with a tooltip and accessible name "Through the host" on hover or long-press) and the normal solid chip when direct (TURN counts as direct); your own chip has no marker and there is no label or summary row.
 
 ## Player in a private conversation
 
@@ -109,7 +109,7 @@ Storyteller view at night with a seat menu open (updated). The seat menu: Wake (
 
 Picture: `night-card-st.png`
 
-Storyteller night card (new). One card per woken player for the night, shared by all storytellers. Header: Wake + recipients (+ adds another player to the same card). Gold line: the script's night reminder text with keywords highlighted. If a reminder says the player is drunk or poisoned, a red warning line appears here. Sent and Received rows keep the card's history. New message holds chips in order, with a trash button. Icon row: Got it, Yes, No, Good, Evil, Clockwise, Anticlockwise, 0 to 5, Player, Character, Custom. Card row: the default headings (Use your ability?, Make a choice, Not in play, This is the Demon, These are your Minions, You are, This player is, This character selected you); "not in play" and "this is the Demon" fill themselves from the bluffs and the grimoire. A character with the grimoire signal flag adds a "<Character>: Show Grimoire" button next to Player/Character/Custom. Token overlays: purple = sent and waiting, gold thumb = replied. Closing keeps the card; clicking the seat reopens it.
+Storyteller night card (new). One card per woken player for the night, shared by all storytellers. Header: Wake + recipients (+ adds another player to the same card). Gold line: the script's night reminder text with keywords highlighted. If a reminder says the player is drunk or poisoned, a red warning line appears here. Sent and Received rows keep the card's history. New message holds chips in order, with a trash button. Icon row: Got it, Yes, No, Good, Evil, Clockwise, Anticlockwise, 0 to 5, Player, Character, Custom. Card row: the default headings (Use your ability?, Make a choice, Not in play, This is the Demon, These are your Minions, You are, This player is, This character selected you); "not in play" and "this is the Demon" fill themselves from the bluffs and the grimoire, and `You are` opens a character picker to choose which character's card to send. Distribution uses the character on the latest `You are` card sent to the player, or the seat's real token; grimoire copies use real tokens. A character with the grimoire signal flag adds a "<Character>: Show Grimoire" button next to Player/Character/Custom. Token overlays: purple = sent and waiting, gold thumb = replied. Closing keeps the card; clicking the seat reopens it.
 
 ## Player woken at night
 

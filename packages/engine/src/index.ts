@@ -17,7 +17,6 @@ export type CharacterToken = {
 
 export type SeatAssignment = {
 	officialToken: CharacterToken;
-	shownToken?: CharacterToken;
 };
 
 export type SeatReminder = {
@@ -41,6 +40,7 @@ export type Viewer = {
 	role: ViewerRole;
 	seatId?: string;
 	seatNumber?: number | null;
+	grimoireAccess?: boolean;
 };
 
 export type TableParticipantState = {
@@ -82,6 +82,39 @@ export type NightCardState = {
 	openedBy?: string[];
 	answers?: NightCardAnswerState[];
 };
+
+export function characterCardForPlayer(
+	nightCards: NightCardState[] | undefined,
+	playerId: string,
+): CharacterToken | null {
+	for (const card of [...(nightCards ?? [])].reverse()) {
+		if (!card.recipientPlayerIds.includes(playerId)) continue;
+		for (const rawChip of [...card.message].reverse()) {
+			if (typeof rawChip !== "object" || rawChip === null) continue;
+			const chip = rawChip as Record<string, unknown>;
+			if (chip.kind !== "card" || chip.heading !== "You are") continue;
+			if (!Array.isArray(chip.values)) continue;
+			for (const rawValue of [...chip.values].reverse()) {
+				if (typeof rawValue !== "object" || rawValue === null) continue;
+				const value = rawValue as Record<string, unknown>;
+				if (
+					value.kind !== "character" ||
+					typeof value.id !== "string" ||
+					typeof value.name !== "string" ||
+					typeof value.type !== "string"
+				) {
+					continue;
+				}
+				return {
+					id: value.id,
+					name: value.name,
+					type: value.type as CharacterToken["type"],
+				};
+			}
+		}
+	}
+	return null;
+}
 
 export type ProjectedNightCard = {
 	id: string;
@@ -307,6 +340,7 @@ export type FullTableState = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	resultShown?: boolean;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
 	reveal?: RevealState;
@@ -353,6 +387,7 @@ export type ProjectedTableView = {
 	setup?: SetupState;
 	locked?: boolean;
 	grimoireAccess?: "ask" | "yes" | "no";
+	grimoireReadOnly?: true;
 	notice?: SeatNotice;
 	nightType: "first" | "other";
 	youAreAwake?: true;
@@ -365,6 +400,7 @@ export type ProjectedTableView = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	resultShown?: true;
 	dayNominations?: ProjectedDayNominationView[];
 	dayHighest?: ProjectedDayHighestView;
 	reveal?: RevealState;
@@ -374,21 +410,7 @@ function revealTokenForSeat(
 	state: FullTableState,
 	seatNumber: number,
 ): CharacterToken | undefined {
-	const assignment = state.seatTokens.get(seatNumber);
-	if (!assignment) return undefined;
-	const reminders = state.seatReminders?.get(seatNumber) ?? [];
-	const overrides = reminders.some((reminder) => {
-		if (reminder.kind === "custom") return false;
-		const value = reminder.effects?.isCharacter;
-		return (
-			value === true ||
-			(typeof value === "string" && value.length > 0) ||
-			/^is the\s+\S/i.test(reminder.text)
-		);
-	});
-	return overrides
-		? assignment.officialToken
-		: (assignment.shownToken ?? assignment.officialToken);
+	return state.seatTokens.get(seatNumber)?.officialToken;
 }
 
 function cloneToken(token: CharacterToken): CharacterToken {
@@ -430,7 +452,7 @@ export function projectTableView(
 	const hideOwnCharacter =
 		reveal !== undefined && reveal.phase !== "countdown";
 	const grimoireOpen =
-		state.grimoireAccess === "yes" &&
+		(state.grimoireAccess === "yes" || viewer.grimoireAccess === true) &&
 		!(reveal !== undefined && reveal.phase !== "countdown");
 	const privilegedVotes =
 		viewer.role === "storyteller" ||
@@ -476,8 +498,12 @@ export function projectTableView(
 				viewer.seatNumber === seatNumber
 			) {
 				if (assignment && !hideOwnCharacter) {
+					const perceived =
+						typeof viewer.seatId === "string"
+							? characterCardForPlayer(nightCards, viewer.seatId)
+							: null;
 					seat.shownCharacter = cloneToken(
-						assignment.shownToken ?? assignment.officialToken,
+						perceived ?? assignment.officialToken,
 					);
 				}
 				if (state.seatAcknowledgements?.get(seatNumber) === true) {
@@ -503,9 +529,6 @@ export function projectTableView(
 		const seat: ProjectedSeat = { seatNumber };
 		if (assignment) {
 			seat.character = cloneToken(assignment.officialToken);
-			seat.shownCharacter = cloneToken(
-				assignment.shownToken ?? assignment.officialToken,
-			);
 		}
 		if (state.seatAcknowledgements?.get(seatNumber) === true) {
 			seat.acknowledged = true;
@@ -562,8 +585,14 @@ export function projectTableView(
 		...(viewer.role === "storyteller"
 			? { grimoireAccess: state.grimoireAccess ?? "ask" }
 			: {}),
+		...(viewer.role === "spectator" && grimoireOpen
+			? { grimoireReadOnly: true as const }
+			: {}),
 		...(state.timer ? { timer: { ...state.timer } } : {}),
 		...(state.victory ? { victory: { ...state.victory } } : {}),
+		...(viewer.role === "storyteller" && state.resultShown === true
+			? { resultShown: true }
+			: {}),
 		...(state.pointing
 			? {
 					pointing: {

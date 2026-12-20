@@ -6,21 +6,21 @@ Storytellers run the game through manual table operations. The software never ad
 
 - Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters).
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
-- Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived token in the bag and setting the true token at assignment.
-- Storytellers pick three Demon bluffs here or later from any characters.
+- Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived character in the bag and sending a `You are` night card with that character while the seat holds the true token.
+- Storytellers pick three Demon bluffs here or later from Townsfolk and Outsiders only. A table that already holds a bluff of another type has that bluff cleared.
 - Drifters pick from the Drifter list; the storyteller sets their alignment privately.
 
 ## Assigning characters
 
 - Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor).
-- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Peeping Tom).
+- Every seat has one character token: the real character on the storyteller board (e.g., seat 3: Alcoholic). When a player should believe they are another character (e.g., Peeping Tom), the storyteller sends them a night card with a `You are` character card for the character they should see; the reminder token marks the truth.
 - **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically.
-- Each player privately sees and acknowledges their shown token.
-- Storytellers can change either token or a player's alignment at any time during play and choose whether to notify the player.
+- On Distribute characters each player privately sees and acknowledges the character of the latest `You are` card sent to them, or their seat's real token if the storyteller sent no such card. Grimoire copies use the real tokens.
+- Storytellers can change a player's character token or alignment at any time during play and choose whether to notify the player.
 
 ## Storyteller view, seat menu and timer
 
-- **Grimoire toggle:** shows true tokens, shown tokens, statuses and reminders.
+- **Grimoire toggle:** shows true tokens, statuses and reminders.
 - **Seat menu (clicking a seat):** **Wake** (opens the player's night card), **Change character**, **Change alignment**, **Follow player** (V1.1; shown in the menu now as a placeholder), plus **Add reminder**, **Message**, **Kill**, **Execute**, **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. **Nominate** appears by day only and is not shown at night. Characters with special flags (e.g., pointing) add their action at the top.
 - **Reminders:** each reminder chip shows its source character. On desktop, a chip shows the reminder text with the character's name in smaller text beneath it; in collapsed stacks and on phones it shows the character's two-letter initials in a small circle (the same initials as the character reference) before the text, and the fanned-out stack shows full names. Global reminders show the name of the character that added them; custom notes are unchanged. The reminder picker groups reminders under their character's name.
 - **Shrouds:** hovering a token previews a faint shroud (storyteller-only). Clicking toggles the shroud (alive/dead). Shroud changes made at night appear immediately for storytellers and publish to everyone at dawn (or earlier via the seat menu).
@@ -57,7 +57,7 @@ Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 
 - Pressing `G` again or `Esc` during the countdown cancels it and exposes nothing.
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
 - Storytellers can **halt** at any point, reveal seats in any order by clicking them (hovering peeks), **resume** clockwise reveal (`Remaining players`), or reveal all at once.
-- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Any seat with an "Is the X" reminder reveals its true token.
+- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals always use the seat's true token.
 
 ## Victory reveal
 
@@ -90,7 +90,7 @@ Themes may adjust shades, not this color mapping.
 
 ## New game
 
-A table outlives individual games. Clicking **New game** (optionally picking a different script/pack):
+A table outlives individual games. **New game** appears only after the storyteller has shown the win result. Clicking **New game** (optionally picking a different script/pack):
 
 1. Archives the finished game's event log to compressed replays.
 2. Creates a new `gameId` at sequence `0`, resetting tokens, reminders, shrouds, ghost votes, night cards and timers.

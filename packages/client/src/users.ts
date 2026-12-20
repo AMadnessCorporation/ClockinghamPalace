@@ -1,3 +1,4 @@
+import { sendChat } from "./commands.js";
 import { el } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
@@ -59,6 +60,32 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		}
 	});
 	tableValue.append(copy);
+	const gameInProgress =
+		state.gameStarted === true || (state.phase ?? "day") === "night";
+	const revealNotStarted =
+		state.reveal === undefined || state.reveal.phase === "countdown";
+	const pendingGrimoireRequest = (state.requests ?? []).some(
+		(request) =>
+			request.kind === "grimoire" && request.direction === "outgoing",
+	);
+	if (
+		app.current?.role === "spectator" &&
+		gameInProgress &&
+		revealNotStarted &&
+		state.grimoireReadOnly !== true &&
+		!pendingGrimoireRequest
+	) {
+		const requestGrimoire = el(
+			"button",
+			"users-request-grimoire",
+			"Request grimoire",
+		);
+		requestGrimoire.type = "button";
+		requestGrimoire.addEventListener("click", () => {
+			sendChat("request-grimoire");
+		});
+		tableValue.append(requestGrimoire);
+	}
 	const tableRow = row("users-table", "Table", tableValue);
 
 	const details = el("div", "users-details");

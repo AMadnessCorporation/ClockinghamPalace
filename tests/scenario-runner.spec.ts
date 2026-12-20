@@ -9,7 +9,6 @@ type ScenarioSeatSpec = {
 	seatNumber: number;
 	player?: { name: string; pronouns?: string };
 	character?: { id: string; name: string; type: string };
-	shownCharacter?: { id: string; name: string; type: string };
 };
 
 type ScenarioFile = {
@@ -376,7 +375,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 			],
 			steps: [
 				{
-					label: "Disguise seat 1",
+					label: "Change seat 1",
 					seats: [
 						{
 							seatNumber: 1,
@@ -384,11 +383,6 @@ test.describe("M0.6 scenario runner and table view", () => {
 								id: "alcoholic",
 								name: "Alcoholic",
 								type: "outsider",
-							},
-							shownCharacter: {
-								id: "peeping-tom",
-								name: "Peeping Tom",
-								type: "townsfolk",
 							},
 						},
 					],
@@ -428,17 +422,16 @@ test.describe("M0.6 scenario runner and table view", () => {
 			await expect(prevBtn).toBeDisabled();
 			await expect(nextBtn).toBeEnabled();
 
-			// Next step: seat 1 becomes Alcoholic (shown as Peeping Tom)
+			// Next step: seat 1 becomes Alcoholic
 			await nextBtn.click();
 			await expect(
 				stFrame.locator('[data-testid="seat"][data-seat="1"]'),
 			).toContainText("Alcoholic");
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).not.toContainText("Peeping Tom");
+			).not.toContainText("Alcoholic");
 			const p1Text = await p1Frame.getByTestId("board").innerText();
 			expect(p1Text).not.toContain("Alcoholic");
-			expect(p1Text).not.toContain("Peeping Tom");
 			await expect(nextBtn).toBeDisabled();
 			await expect(prevBtn).toBeEnabled();
 

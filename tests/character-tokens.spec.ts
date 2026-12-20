@@ -315,10 +315,6 @@ function officialToken(page: Page, seatNumber: number): Locator {
 	return seatLocator(page, seatNumber).getByTestId("token-official");
 }
 
-function shownToken(page: Page, seatNumber: number): Locator {
-	return seatLocator(page, seatNumber).getByTestId("token-shown");
-}
-
 function editorOf(page: Page): Locator {
 	return page.getByTestId("token-editor");
 }
@@ -332,15 +328,6 @@ async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
 	await expect(editor).toBeVisible();
 	await expect(editor).toHaveAttribute("data-seat", String(seatNumber));
 	return editor;
-}
-
-async function chooseSlot(
-	editor: Locator,
-	slot: "official" | "shown",
-): Promise<void> {
-	const button = editor.getByTestId(`slot-${slot}`);
-	await button.click();
-	await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
 async function pickCharacter(editor: Locator, id: string): Promise<void> {
@@ -362,7 +349,7 @@ async function placeToken(
 	characterId: string,
 ): Promise<void> {
 	const editor = await openEditor(page, seatNumber);
-	await chooseSlot(editor, "official");
+	await expect(editor.getByTestId("slot-shown")).toHaveCount(0);
 	await pickCharacter(editor, characterId);
 	await closeEditor(page);
 }
@@ -374,13 +361,9 @@ async function addOffPackToken(
 	type: string,
 ): Promise<void> {
 	const editor = await openEditor(page, seatNumber);
-	await chooseSlot(editor, "official");
 	await editor.getByTestId("off-pack-name").fill(name);
 	await editor.getByTestId("off-pack-type").selectOption(type);
 	await editor.getByTestId("off-pack-add").click();
-	await expect(editor.getByTestId("slot-official")).toContainText(
-		new RegExp(name, "i"),
-	);
 	await closeEditor(page);
 }
 
@@ -475,39 +458,24 @@ test.describe("M1a.3 character tokens", () => {
 						.first()
 						.boundingBox();
 					expect(optionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-					const slotBox = await editor.getByTestId("slot-official").boundingBox();
-					expect(slotBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 					const closeBox = await editor
 						.getByTestId("close-token-editor")
 						.boundingBox();
 					expect(closeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-					await expect(editor.getByTestId("slot-official")).toHaveAttribute(
-						"aria-pressed",
-						"true",
-					);
-					await expect(editor.getByTestId("slot-shown")).toHaveAttribute(
-						"aria-pressed",
-						"false",
-					);
+					await expect(editor.getByTestId("slot-official")).toHaveCount(0);
+					await expect(editor.getByTestId("slot-shown")).toHaveCount(0);
 					await closeEditor(page);
 
-					// Place Cook on seat 1; Official and Shown match and it uses the Townsfolk blue.
+					// Place Cook on seat 1; it uses the Townsfolk blue.
 					await placeToken(page, 1, "cook");
 					await expect(officialToken(page, 1)).toContainText(/cook/i);
-					await expect(shownToken(page, 1)).toHaveCount(0);
 					expect((await tokenStyle(officialToken(page, 1))).borderColor).toBe(
 						BLUE,
 					);
 
 					// Swap seat 1 to Devil (Demon red), then Toxin Mixer (Minion red).
 					const swapEditor = await openEditor(page, 1);
-					await expect(swapEditor.getByTestId("slot-official")).toContainText(
-						/cook/i,
-					);
-					await expect(swapEditor.getByTestId("slot-shown")).toContainText(
-						/cook/i,
-					);
-					await chooseSlot(swapEditor, "official");
+					await expect(swapEditor.getByTestId("slot-shown")).toHaveCount(0);
 					await pickCharacter(swapEditor, "devil");
 					await closeEditor(page);
 					await expect(officialToken(page, 1)).toContainText(/devil/i);
@@ -525,17 +493,10 @@ test.describe("M1a.3 character tokens", () => {
 					// Remove the token.
 					const removeEditor = await openEditor(page, 1);
 					await removeEditor.getByTestId("remove-token").click();
-					await expect(removeEditor.getByTestId("slot-official")).toContainText(
-						/empty/i,
-					);
-					await expect(removeEditor.getByTestId("slot-shown")).toContainText(
-						/empty/i,
-					);
 					await closeEditor(page);
 					await expect(
 						seatLocator(page, 1).getByTestId("token-official"),
 					).toHaveCount(0);
-					await expect(shownToken(page, 1)).toHaveCount(0);
 
 					// Duplicates are allowed.
 					await placeToken(page, 2, "cook");
@@ -565,7 +526,6 @@ test.describe("M1a.3 character tokens", () => {
 					expect(drifterStyle.backgroundImage).toContain("linear-gradient");
 					expect(drifterStyle.backgroundImage).toContain(BLUE);
 					expect(drifterStyle.backgroundImage).toContain(RED);
-					await expect(shownToken(page, 5)).toHaveCount(0);
 
 					// Final state for the baseline includes every team colour and a duplicate.
 					await placeToken(page, 1, "devil");
@@ -577,7 +537,6 @@ test.describe("M1a.3 character tokens", () => {
 						await placeToken(page, 12, "bandit");
 					}
 					await expect(officialToken(page, 1)).toContainText(/devil/i);
-					await expect(shownToken(page, 1)).toHaveCount(0);
 					if (seatCount === 20) {
 						await expect(officialToken(page, 6)).toContainText(/cook/i);
 						await expect(officialToken(page, 12)).toContainText(/bandit/i);
@@ -616,7 +575,7 @@ test.describe("M1a.3 character tokens", () => {
 		}
 	}
 
-	test("Official and Shown are independent and set apart on one seat", async ({
+	test("has one character token per seat and no second selector in the picker", async ({
 		browser,
 	}) => {
 		const dataDir = mkdtempSync(join(tmpdir(), "clockingham-token-ui-"));
@@ -631,35 +590,18 @@ test.describe("M1a.3 character tokens", () => {
 			context = st.context;
 			const page = st.page;
 
-			// Seat 1 starts empty: Shown cannot be set before an Official token exists.
 			let editor = await openEditor(page, 1);
-			await expect(editor.getByTestId("slot-shown")).toBeDisabled();
-			await chooseSlot(editor, "official");
+			await expect(editor.getByTestId("slot-official")).toHaveCount(0);
+			await expect(editor.getByTestId("slot-shown")).toHaveCount(0);
 			await pickCharacter(editor, "alcoholic");
-			await expect(editor.getByTestId("slot-official")).toContainText(
-				/alcoholic/i,
-			);
-			await expect(editor.getByTestId("slot-shown")).toContainText(
-				/alcoholic/i,
-			);
-			await expect(editor.getByTestId("slot-shown")).toBeEnabled();
-
-			// Set Shown to player apart on the same seat.
-			await chooseSlot(editor, "shown");
-			await pickCharacter(editor, "peeping-tom");
-			await expect(editor.getByTestId("slot-official")).toContainText(
-				/alcoholic/i,
-			);
-			await expect(editor.getByTestId("slot-shown")).toContainText(
-				/peeping tom/i,
-			);
 			await closeEditor(page);
 			await expect(officialToken(page, 1)).toContainText(/alcoholic/i);
-			await expect(shownToken(page, 1)).toContainText(/peeping tom/i);
+			await expect(
+				seatLocator(page, 1).getByTestId("token-shown"),
+			).toHaveCount(0);
 			expect((await tokenStyle(officialToken(page, 1))).borderColor).toBe(
 				LIGHT_BLUE,
 			);
-			expect((await tokenStyle(shownToken(page, 1))).borderColor).toBe(BLUE);
 
 			let table = await fetchSessionTable(
 				host,
@@ -668,71 +610,61 @@ test.describe("M1a.3 character tokens", () => {
 			expect(table.seats[0]).toMatchObject({
 				seatNumber: 1,
 				character: { id: "alcoholic", type: "outsider" },
-				shownCharacter: { id: "peeping-tom", type: "townsfolk" },
 			});
+			expect(table.seats[0]).not.toHaveProperty("shownCharacter");
 
-			// A seat without a separate Shown token stays matched.
 			editor = await openEditor(page, 2);
-			await chooseSlot(editor, "official");
 			await pickCharacter(editor, "cook");
-			await expect(editor.getByTestId("slot-shown")).toContainText(/cook/i);
 			await closeEditor(page);
 			await expect(officialToken(page, 2)).toContainText(/cook/i);
-			await expect(shownToken(page, 2)).toHaveCount(0);
 			table = await fetchSessionTable(host, await readStoredToken(page));
 			expect(table.seats[1]).toMatchObject({
 				seatNumber: 2,
 				character: { id: "cook" },
-				shownCharacter: { id: "cook" },
 			});
+			expect(table.seats[1]).not.toHaveProperty("shownCharacter");
 
-			// Changing Official while set apart leaves Shown alone.
+			// Changing the seat's character replaces its one token.
 			editor = await openEditor(page, 1);
-			await chooseSlot(editor, "official");
 			await pickCharacter(editor, "cook");
-			await expect(editor.getByTestId("slot-official")).toContainText(/cook/i);
-			await expect(editor.getByTestId("slot-shown")).toContainText(
-				/peeping tom/i,
-			);
 			await closeEditor(page);
 			await expect(officialToken(page, 1)).toContainText(/cook/i);
-			await expect(shownToken(page, 1)).toContainText(/peeping tom/i);
 			table = await fetchSessionTable(host, await readStoredToken(page));
 			expect(table.seats[0]).toMatchObject({
 				character: { id: "cook" },
-				shownCharacter: { id: "peeping-tom" },
 			});
+			expect(table.seats[0]).not.toHaveProperty("shownCharacter");
 
-			// Remove clears both tokens on the seat.
+			// Remove clears the seat's token.
 			editor = await openEditor(page, 1);
 			await editor.getByTestId("remove-token").click();
 			await closeEditor(page);
 			await expect(officialToken(page, 1)).toHaveCount(0);
-			await expect(shownToken(page, 1)).toHaveCount(0);
 			table = await fetchSessionTable(host, await readStoredToken(page));
 			expect(table.seats[0].character).toBeUndefined();
-			expect(table.seats[0].shownCharacter).toBeUndefined();
+			expect(table.seats[0]).not.toHaveProperty("shownCharacter");
 
 			const commands = await assertCommandTraffic(st.capture);
-			expect(commands).toHaveLength(5);
-			expect(commands[1].payload).toMatchObject({
+			expect(commands).toHaveLength(4);
+			expect(commands[0].payload).toMatchObject({
 				seatNumber: 1,
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "peeping-tom" },
 			});
-			expect(commands[2].payload).toMatchObject({
+			expect(commands[0].payload).not.toHaveProperty("shownCharacter");
+			expect(commands[1].payload).toMatchObject({
 				seatNumber: 2,
 				character: { id: "cook" },
 			});
-			expect(commands[3].payload).toMatchObject({
+			expect(commands[2].payload).toMatchObject({
 				seatNumber: 1,
 				character: { id: "cook" },
-				shownCharacter: { id: "peeping-tom" },
 			});
-			expect(commands[4].payload).toMatchObject({
+			expect(commands[2].payload).not.toHaveProperty("shownCharacter");
+			expect(commands[3].payload).toMatchObject({
 				seatNumber: 1,
 				character: null,
 			});
+			expect(commands[3].payload).not.toHaveProperty("shownCharacter");
 			expect(st.capture.errors).toEqual([]);
 
 			const files = readdirSync(dataDir).filter((name) =>
@@ -753,29 +685,20 @@ test.describe("M1a.3 character tokens", () => {
 						unknown
 					>,
 				}));
-				expect(events).toHaveLength(5);
+				expect(events).toHaveLength(4);
 				expect(events.every((event) => event.type === "character.assign")).toBe(
 					true,
 				);
-				expect(events[1].payload).toMatchObject({
+				expect(events[0].payload).toMatchObject({
 					seatNumber: 1,
 					officialToken: { id: "alcoholic" },
-					shownToken: { id: "peeping-tom" },
 				});
-				expect(events[2].payload).toMatchObject({
-					seatNumber: 2,
-					officialToken: { id: "cook" },
-				});
+				expect(Object.hasOwn(events[0].payload, "shownToken")).toBe(false);
 				expect(events[3].payload).toMatchObject({
 					seatNumber: 1,
-					officialToken: { id: "cook" },
-					shownToken: { id: "peeping-tom" },
-				});
-				expect(events[4].payload).toMatchObject({
-					seatNumber: 1,
 					officialToken: null,
-					shownToken: null,
 				});
+				expect(Object.hasOwn(events[3].payload, "shownToken")).toBe(false);
 			} finally {
 				db.close();
 			}
@@ -813,12 +736,9 @@ test.describe("M1a.3 character tokens", () => {
 			);
 
 			// Storyteller places tokens, including the own seats of seated players,
-			// a set-apart token, a duplicate, a Drifter and an off-pack character.
+			// a duplicate, a Drifter and an off-pack character.
 			const editor = await openEditor(st.page, 1);
-			await chooseSlot(editor, "official");
 			await pickCharacter(editor, "alcoholic");
-			await chooseSlot(editor, "shown");
-			await pickCharacter(editor, "peeping-tom");
 			await closeEditor(st.page);
 			await placeToken(st.page, 2, "cook");
 			await placeToken(st.page, 3, "bandit");
@@ -829,15 +749,13 @@ test.describe("M1a.3 character tokens", () => {
 			const table = await fetchSessionTable(host, stToken);
 			expect(table.seats[0]).toMatchObject({
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "peeping-tom" },
 			});
+			expect(table.seats[0]).not.toHaveProperty("shownCharacter");
 			expect(table.seats[1]).toMatchObject({
 				character: { id: "cook" },
-				shownCharacter: { id: "cook" },
 			});
 			expect(table.seats[2]).toMatchObject({
 				character: { id: "bandit", type: "drifter" },
-				shownCharacter: { id: "bandit", type: "drifter" },
 			});
 			expect(table.seats[3].character).toMatchObject({
 				name: "Lamplighter",
@@ -845,23 +763,19 @@ test.describe("M1a.3 character tokens", () => {
 			});
 			expect(table.seats[4]).toMatchObject({
 				character: { id: "cook" },
-				shownCharacter: { id: "cook" },
 			});
 
 			const terms = new Set<string>();
 			for (const seat of table.seats) {
-				for (const token of [seat.character, seat.shownCharacter]) {
-					if (!token) continue;
-					terms.add(token.id);
-					terms.add(token.name);
-				}
+				const token = seat.character;
+				if (!token) continue;
+				terms.add(token.id);
+				terms.add(token.name);
 			}
 			expect([...terms]).toEqual(
 				expect.arrayContaining([
 					"alcoholic",
 					"Alcoholic",
-					"peeping-tom",
-					"Peeping Tom",
 					"cook",
 					"Cook",
 					"bandit",
@@ -872,7 +786,7 @@ test.describe("M1a.3 character tokens", () => {
 			const lowerTerms = [...terms].map((term) => term.toLowerCase());
 
 			const stText = (await st.page.getByTestId("table").innerText()).toLowerCase();
-			for (const term of ["alcoholic", "peeping tom", "cook", "bandit", "lamplighter"]) {
+			for (const term of ["alcoholic", "cook", "bandit", "lamplighter"]) {
 				expect(stText).toContain(term);
 			}
 

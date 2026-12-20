@@ -246,9 +246,7 @@ export function renderJoinedViewInner(): void {
 	}
 
 	if (app.editorState && me.role === "storyteller") {
-		view.append(
-			renderTokenEditor(app.editorState.seat, app.editorState.slot),
-		);
+		view.append(renderTokenEditor(app.editorState.seat));
 	}
 
 	if (app.reminderPickerSeat !== null && me.role === "storyteller") {

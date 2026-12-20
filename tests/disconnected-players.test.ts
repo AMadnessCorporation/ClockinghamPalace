@@ -57,11 +57,6 @@ const CLAIRVOYANT: Token = {
 	name: "Clairvoyant",
 	type: "townsfolk",
 };
-const PEEPING_TOM: Token = {
-	id: "peeping-tom",
-	name: "Peeping Tom",
-	type: "townsfolk",
-};
 const NIGHT_MESSAGE = [{ kind: "text", text: "Night secret for seat one" }];
 
 const tempDirs: string[] = [];
@@ -212,7 +207,6 @@ function giveSeatOneGameState(table: Table, stToken: string, inesToken: string) 
 		cmd(table, stToken, "character.assign", {
 			seatNumber: 1,
 			character: CLAIRVOYANT,
-			shownCharacter: PEEPING_TOM,
 		}),
 	).toMatchObject({ ok: true });
 	expect(
@@ -276,7 +270,7 @@ function expectSeatOneState(
 	if (options.playerSeesState) {
 		expect(seat).toMatchObject({
 			seatNumber: 1,
-			shownCharacter: PEEPING_TOM,
+			shownCharacter: CLAIRVOYANT,
 			shrouded: true,
 			ghostVoteUsed: true,
 			alignment: "good",
@@ -285,7 +279,6 @@ function expectSeatOneState(
 		expect(seat).toMatchObject({
 			seatNumber: 1,
 			character: CLAIRVOYANT,
-			shownCharacter: PEEPING_TOM,
 			reminders: [expect.objectContaining({ text: "Checked" })],
 			shrouded: true,
 			ghostVoteUsed: true,
@@ -643,7 +636,6 @@ describe("M1j.1 disconnected players", () => {
 			cmd(table, st.token, "character.assign", {
 				seatNumber: 1,
 				character: CLAIRVOYANT,
-				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(
@@ -715,7 +707,7 @@ describe("M1j.1 disconnected players", () => {
 			seatNumber: 1,
 		});
 		expect(soraView.seats.find((seat) => seat.seatNumber === 1)).toMatchObject({
-			shownCharacter: PEEPING_TOM,
+			shownCharacter: CLAIRVOYANT,
 			shrouded: true,
 		});
 		expect(soraView.nightCards?.some((card) => JSON.stringify(card.message).includes("Night secret for seat one"))).toBe(true);
@@ -748,7 +740,7 @@ describe("M1j.1 disconnected players", () => {
 		expect(
 			reopenedView.seats.find((seat) => seat.seatNumber === 1),
 		).toMatchObject({
-			shownCharacter: PEEPING_TOM,
+			shownCharacter: CLAIRVOYANT,
 			shrouded: true,
 		});
 		expect(

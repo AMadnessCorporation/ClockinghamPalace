@@ -26,7 +26,6 @@ type TestReminder = {
 type TestSeat = {
 	seatNumber: number;
 	character?: { id: string; name: string; type: string };
-	shownCharacter?: { id: string; name: string; type: string };
 	reminders?: TestReminder[];
 	shrouded?: boolean;
 	alignment?: string | null;

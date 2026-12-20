@@ -32,7 +32,6 @@ export type ScenarioSeat = {
 	seatNumber: number;
 	player?: ScenarioPerson;
 	character?: ScenarioCharacter;
-	shownCharacter?: ScenarioCharacter | null;
 	reminders?: ScenarioReminder[];
 };
 
@@ -204,14 +203,6 @@ function parseSeat(
 	}
 	if (raw.character !== undefined) {
 		seat.character = parseCharacter(raw.character, `${label}.character`);
-	}
-	if (raw.shownCharacter === null) {
-		seat.shownCharacter = null;
-	} else if (raw.shownCharacter !== undefined) {
-		seat.shownCharacter = parseCharacter(
-			raw.shownCharacter,
-			`${label}.shownCharacter`,
-		);
 	}
 	if (raw.reminders !== undefined) {
 		if (!Array.isArray(raw.reminders)) {
@@ -442,18 +433,11 @@ function applyStep(
 		const nextSeat: ScenarioSeat = { seatNumber: stepSeat.seatNumber };
 		const player = stepSeat.player ?? previous?.player;
 		if (player) nextSeat.player = player;
-		let shown: ScenarioCharacter | null | undefined;
 		if (stepSeat.character !== undefined) {
 			nextSeat.character = stepSeat.character;
-			shown = stepSeat.shownCharacter;
-		} else {
-			if (previous?.character) nextSeat.character = previous.character;
-			shown =
-				stepSeat.shownCharacter !== undefined
-					? stepSeat.shownCharacter
-					: previous?.shownCharacter;
+		} else if (previous?.character) {
+			nextSeat.character = previous.character;
 		}
-		if (shown) nextSeat.shownCharacter = shown;
 		if (stepSeat.reminders !== undefined) {
 			nextSeat.reminders = stepSeat.reminders;
 		} else if (previous?.reminders !== undefined) {
@@ -548,7 +532,6 @@ export function seedTableFromScenario(
 				storyteller.token,
 				seat.seatNumber,
 				seat.character,
-				seat.shownCharacter ?? null,
 			);
 			if (!assigned.ok) throw new Error(assigned.message);
 		}

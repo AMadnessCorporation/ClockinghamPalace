@@ -1027,11 +1027,6 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				await wsCommand(host, stToken, "character.assign", {
 					seatNumber: 1,
 					character: {
-						id: "alcoholic",
-						name: "Alcoholic",
-						type: "outsider",
-					},
-					shownCharacter: {
 						id: "peeping-tom",
 						name: "Peeping Tom",
 						type: "townsfolk",
