@@ -12,7 +12,7 @@ The event log records concrete table actions (seat/token moves, reminders, kills
 
 ### State model
 
-- **Player:** seat, official board token, shown character token, alignment, alive/dead status, ghost vote used, and reminder tokens. Official and shown tokens are separate so a player can believe they are a different character.
+- **Player:** seat, one character token (the true character), alignment, alive/dead status, ghost vote used, and reminder tokens. A player who believes they are another character is sent that character's card in a night card, while reminder tokens mark the truth.
 - **Game:** phase, day number, procedure step list, vote settings, granted channels and loaded rule modules.
 - **Statuses:** drunkenness, poison, protection, madness and similar states are reminder tokens placed by the storyteller; the engine displays them without interpreting them.
 - **Personal boards:** each player has a private board for guessed tokens, reminders and shrouds. Only that player sees it.
@@ -61,7 +61,7 @@ The engine uses a small set of defaults from standard play; the rest is referenc
 
 ### Required table capabilities
 
-Most characters are data-only. To run all standard playstyles without special cases, the table supports: waking any player (alive or dead), storyteller-controlled executions at any time, per-seat vote multipliers and custom thresholds/eligibility, character and yes/no picks, mid-game token swaps and reveals, mid-game seat swaps/adds/removals, and a completely free bag (duplicates and separate shown tokens).
+Most characters are data-only. To run all standard playstyles without special cases, the table supports: waking any player (alive or dead), storyteller-controlled executions at any time, per-seat vote multipliers and custom thresholds/eligibility, character and yes/no picks, mid-game token swaps and reveals, mid-game seat swaps/adds/removals, and a completely free bag (duplicates and character cards sent through night cards).
 
 ## Storage and persistence
 

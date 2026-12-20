@@ -32,11 +32,6 @@
 				"name": "Alcoholic",
 				"type": "outsider"
 			},
-			"shownCharacter": {
-				"id": "peeping-tom",
-				"name": "Peeping Tom",
-				"type": "townsfolk"
-			},
 			"reminders": [
 				{
 					"kind": "global",

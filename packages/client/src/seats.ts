@@ -41,18 +41,7 @@ export function seatTokenElement(
 export function revealTokenForSeatData(
 	seatData: ProjectedSeat | undefined,
 ): CharacterToken | undefined {
-	const character = seatData?.character;
-	if (!character) return undefined;
-	const overrides = (seatData?.reminders ?? []).some((reminder) => {
-		if (reminder.kind === "custom") return false;
-		const value = reminder.effects?.isCharacter;
-		return (
-			value === true ||
-			(typeof value === "string" && value.length > 0) ||
-			/^is the\s+\S/i.test(reminder.text)
-		);
-	});
-	return overrides ? character : (seatData?.shownCharacter ?? character);
+	return seatData?.character;
 }
 
 export function appendStorytellerTokens(
@@ -72,12 +61,6 @@ export function appendStorytellerTokens(
 			});
 		}),
 	);
-	if (
-		seatData.shownCharacter &&
-		seatData.shownCharacter.id !== seatData.character.id
-	) {
-		tile.append(seatTokenElement("token-shown", seatData.shownCharacter));
-	}
 	const preview = el("div", "shroud-preview");
 	preview.dataset.testid = "shroud-preview";
 	tile.append(preview);
@@ -428,6 +411,7 @@ export function renderSeatElements(
 							recipients: [{ name: occupant.name, seatNumber }],
 							message: [],
 							pickerOpen: false,
+							characterPickerOpen: false,
 						};
 						ensureReferenceLoaded();
 						renderJoinedView();

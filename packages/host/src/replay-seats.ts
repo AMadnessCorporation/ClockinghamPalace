@@ -3,6 +3,7 @@ import type {
 	SeatAssignment,
 	SeatReminder,
 } from "@clockingham/palace-engine";
+import { characterCardForPlayer } from "@clockingham/palace-engine";
 import type { StoredEvent } from "./event-store.js";
 import {
 	isCharacterToken,
@@ -101,11 +102,9 @@ export function applySeatEvent(
 		const seatNumber = Number(event.payload.seatNumber);
 		const officialRaw = event.payload
 			.officialToken as CharacterToken | null;
-		const shownRaw = event.payload.shownToken as CharacterToken | null;
 		const official = officialRaw
 			? normalizeCharacterToken(officialRaw)
 			: null;
-		const shown = shownRaw ? normalizeCharacterToken(shownRaw) : null;
 		if (!official) {
 			draft.seatTokens.delete(seatNumber);
 			draft.notices.delete(seatNumber);
@@ -115,19 +114,19 @@ export function applySeatEvent(
 				name: official.name,
 				type: official.type,
 			};
-			const shownToken: CharacterToken | undefined = shown
-				? { id: shown.id, name: shown.name, type: shown.type }
-				: undefined;
-			draft.seatTokens.set(
-				seatNumber,
-				shownToken
-					? { officialToken, shownToken }
-					: { officialToken },
-			);
+			draft.seatTokens.set(seatNumber, { officialToken });
 			if (event.payload.notify === true) {
+				const recipient = state.participants.find(
+					(participant) =>
+						participant.role === "player" &&
+						participant.seatNumber === seatNumber,
+				);
+				const perceived = recipient
+					? characterCardForPlayer(draft.nightCards, recipient.seatId)
+					: null;
 				draft.notices.set(seatNumber, {
 					kind: "character",
-					character: shownToken ?? officialToken,
+					character: perceived ?? officialToken,
 				});
 			} else {
 				draft.notices.delete(seatNumber);

@@ -10,7 +10,7 @@ Each conformance test is a scenario file specifying seating, characters, scripte
 | --- | --- |
 | `eyes-open-minion` | event audiences and night observe channel toggled by the storyteller |
 | `grimoire-seeing-minion` | grimoire copy signal to one player |
-| `believes-they-are-demon-outsider` | official vs shown token; storyteller running fake night wakes |
+| `believes-they-are-demon-outsider` | character card sent to a player while reminders mark the truth; storyteller running fake night wakes |
 | `storyteller-nominatable-outsider` | procedure changes allowing the storyteller to be nominated |
 | `nomination-chain-demon` | replacing the nomination step entirely |
 | `day-limited-demon` | counters and a public day limit |

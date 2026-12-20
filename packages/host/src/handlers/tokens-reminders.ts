@@ -22,9 +22,6 @@ export function createTokensRemindersHandlers(ctx: HandlerContext): Pick<Command
 				const officialToken = normalizeCharacterToken(
 					payload.character as CharacterToken,
 				) as CharacterToken | null | undefined;
-				const shownToken = normalizeCharacterToken(
-					payload.shownCharacter as CharacterToken,
-				) as CharacterToken | null | undefined;
 				const notify = payload.notify === true;
 				if (officialToken === null) {
 					recordEvent(
@@ -35,7 +32,6 @@ export function createTokensRemindersHandlers(ctx: HandlerContext): Pick<Command
 								actorName: participant.name,
 								seatNumber,
 								officialToken: null,
-								shownToken: null,
 								notify,
 							},
 							clientMessageId,
@@ -51,25 +47,11 @@ export function createTokensRemindersHandlers(ctx: HandlerContext): Pick<Command
 						message: "That character token is not valid.",
 					};
 				}
-				if (
-					shownToken !== undefined &&
-					shownToken !== null &&
-					!isCharacterToken(shownToken)
-				) {
-					return {
-						ok: false,
-						code: "INVALID_CHARACTER",
-						message: "That character token is not valid.",
-					};
-				}
 				const official: CharacterToken = {
 					id: officialToken.id,
 					name: officialToken.name,
 					type: officialToken.type,
 				};
-				const shown: CharacterToken | undefined = shownToken
-					? { id: shownToken.id, name: shownToken.name, type: shownToken.type }
-					: undefined;
 				recordEvent(
 					"character.assign",
 					withClientMessageId(
@@ -78,7 +60,6 @@ export function createTokensRemindersHandlers(ctx: HandlerContext): Pick<Command
 							actorName: participant.name,
 							seatNumber,
 							officialToken: official,
-							shownToken: shown ?? null,
 							notify,
 						},
 						clientMessageId,

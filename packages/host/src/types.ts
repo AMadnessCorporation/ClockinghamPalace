@@ -327,7 +327,6 @@ export type Table = {
 		token: string,
 		seatNumber: number,
 		officialToken: CharacterToken | null,
-		shownToken?: CharacterToken | null,
 	) => AssignCharacterResult;
 	pendingUndo: (token: string) => PendingUndoResult;
 	undo: (token: string, expectedSeq: number) => UndoResult;

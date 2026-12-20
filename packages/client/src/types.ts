@@ -83,7 +83,7 @@ export type CardChip =
 	| { kind: "icon"; icon: string }
 	| { kind: "card"; heading: string; values: CardChip[] }
 	| { kind: "player"; name: string }
-	| { kind: "character"; name: string }
+	| { kind: "character"; name: string; id?: string; type?: string }
 	| { kind: "text"; text: string }
 	| { kind: "grimoire"; snapshot: GrimoireSnapshot };
 

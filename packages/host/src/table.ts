@@ -392,13 +392,12 @@ export function createTable(options: TableOptions = {}): Table {
 			if (!auth.ok) return auth;
 			return commandHandlers["seat.remove"](auth.participant, { seatNumber });
 		},
-		assignCharacter(token, seatNumber, officialToken, shownToken) {
+		assignCharacter(token, seatNumber, officialToken) {
 			const auth = authorize(token, "storyteller");
 			if (!auth.ok) return auth;
 			return commandHandlers["character.assign"](auth.participant, {
 				seatNumber,
 				character: officialToken,
-				shownCharacter: shownToken,
 			});
 		},
 		pendingUndo(token) {

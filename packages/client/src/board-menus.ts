@@ -91,7 +91,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		}),
 		item("Change character", "menu-change-character", false, () => {
 			close();
-			app.editorState = { seat: seatNumber, slot: "official" };
+			app.editorState = { seat: seatNumber };
 			renderJoinedView();
 		}),
 		item("Change alignment", "menu-change-alignment", false, () => {

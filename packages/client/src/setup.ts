@@ -387,39 +387,6 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	);
 	main.append(bluffSection);
 
-	const standin = (() => {
-		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
-			const seatData = state.seats?.find(
-				(seat) => seat.seatNumber === seatNumber,
-			);
-			const official = seatData?.character;
-			const shown = seatData?.shownCharacter ?? official;
-			if (!official || !shown || shown.id === official.id) continue;
-			const packCharacter = app.packCharacters.find(
-				(candidate) => candidate.id === official.id,
-			);
-			if (packCharacter?.bagDisabled !== true) continue;
-			const occupant = state.participants.find(
-				(p) => p.role === "player" && p.seatNumber === seatNumber,
-			);
-			return {
-				shown,
-				official,
-				playerName: occupant?.name ?? "",
-			};
-		}
-		return null;
-	})();
-	if (standin) {
-		const note = el(
-			"p",
-			"setup-standin-note",
-			`The ${standin.shown.name} token stands in for the ${standin.official.name}: ${standin.playerName} will think they are the ${standin.shown.name}.`,
-		);
-		note.dataset.testid = "setup-standin-note";
-		main.append(note);
-	}
-
 	const actions = el("div", "setup-actions");
 	const draw = el("button", "primary", "Draw randomly");
 	draw.type = "button";
@@ -444,9 +411,6 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			(seat) => seat.seatNumber === seatNumber,
 		);
 		const official = seatData?.character;
-		const shown = seatData?.shownCharacter ?? official;
-		const shownMatchesOfficial =
-			!official || !shown || shown.id === official.id;
 		const row = el("div", "setup-seat-row");
 		row.dataset.testid = "setup-seat-row";
 		row.dataset.seat = String(seatNumber);
@@ -470,23 +434,12 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		);
 		officialText.dataset.testid = "setup-seat-official";
 		if (official) officialText.dataset.characterId = official.id;
-		const shownText = el(
-			"span",
-			"setup-seat-shown",
-			!official
-				? ""
-				: shownMatchesOfficial
-					? "same"
-					: (shown?.name ?? ""),
-		);
-		shownText.dataset.testid = "setup-seat-shown";
-		if (shown) shownText.dataset.characterId = shown.id;
 		const officialSelect = document.createElement("select");
 		officialSelect.dataset.testid = "setup-seat-official-select";
 		officialSelect.className = "setup-seat-select";
 		officialSelect.setAttribute(
 			"aria-label",
-			`Official token for seat ${seatNumber}`,
+			`Character token for seat ${seatNumber}`,
 		);
 		const noneOption = document.createElement("option");
 		noneOption.value = "";
@@ -517,67 +470,16 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 				sendCommand("character.assign", { seatNumber, character: null });
 				return;
 			}
-			const payload: Record<string, unknown> = {
-				seatNumber,
-				character: toCharacterToken(chosen),
-			};
-			if (!shownMatchesOfficial && shown) {
-				payload.shownCharacter = toCharacterToken(shown);
-			}
-			sendCommand("character.assign", payload);
-		});
-		const shownSelect = document.createElement("select");
-		shownSelect.dataset.testid = "setup-seat-shown-select";
-		shownSelect.className = "setup-seat-select";
-		shownSelect.setAttribute(
-			"aria-label",
-			`Shown token for seat ${seatNumber}`,
-		);
-		const sameOption = document.createElement("option");
-		sameOption.value = "";
-		sameOption.textContent = "same";
-		shownSelect.append(sameOption);
-		for (const character of allowed) {
-			const option = document.createElement("option");
-			option.value = character.id;
-			option.textContent = character.name;
-			shownSelect.append(option);
-		}
-		if (shown && !allowed.some((c) => c.id === shown.id)) {
-			const option = document.createElement("option");
-			option.value = shown.id;
-			option.textContent = shown.name;
-			shownSelect.append(option);
-		}
-		shownSelect.value = shownMatchesOfficial ? "" : (shown?.id ?? "");
-		shownSelect.addEventListener("change", () => {
-			if (!official) return;
-			const id = shownSelect.value;
-			if (id === "") {
-				sendCommand("character.assign", {
-					seatNumber,
-					character: toCharacterToken(official),
-				});
-				return;
-			}
-			const chosen =
-				id === shown?.id
-					? shown
-					: allowed.find((character) => character.id === id);
-			if (!chosen) return;
 			sendCommand("character.assign", {
 				seatNumber,
-				character: toCharacterToken(official),
-				shownCharacter: toCharacterToken(chosen),
+				character: toCharacterToken(chosen),
 			});
 		});
 		const rowChildren = [
 			el("span", "setup-seat-number", String(seatNumber)),
 			el("span", "setup-seat-player", occupant?.name ?? ""),
 			officialText,
-			shownText,
 			officialSelect,
-			shownSelect,
 		];
 		if (seatData?.acknowledged === true) {
 			const ack = el("span", "setup-seat-ack", "Acknowledged");

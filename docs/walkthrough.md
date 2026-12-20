@@ -8,7 +8,7 @@ A seven-player game of Issues Arising that later chunks replay as one scenario. 
 | --- | --- | --- | --- |
 | 1 | Ana | Clairvoyant | |
 | 2 | Ben | Devil | |
-| 3 | Cara | Alcoholic | Official token Alcoholic, Shown to player Peeping Tom |
+| 3 | Cara | Alcoholic | Real token Alcoholic; sent a `You are` Peeping Tom card before Distribute |
 | 4 | Dev | Aristocrat | |
 | 5 | Eli | Introvert | |
 | 6 | Fay | Cook | |
@@ -22,7 +22,7 @@ The Aristocrat's setup gives 3 Townsfolk, 2 Outsiders, 1 Minion and 1 Demon.
 
 1. The bag holds Clairvoyant, Devil, Peeping Tom, Aristocrat, Introvert, Cook and Friar.
 2. Assign characters by hand.
-3. On seat 3 (Cara), set the Official token to Alcoholic and leave Shown to player as Peeping Tom.
+3. On seat 3 (Cara), set the character token to Alcoholic. Before distributing, send Cara a `You are` Peeping Tom night card so she believes she is the Peeping Tom while the `Is The Alcoholic` reminder marks the truth.
 4. Place the Clairvoyant's `Red Herring` reminder on Gus and the `Is The Alcoholic` reminder on Cara.
 5. Distribute.
 

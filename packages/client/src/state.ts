@@ -56,7 +56,7 @@ type ClientState = {
 	commandCounter: number;
 	packCharacters: CharacterToken[];
 	setupStep: "characters" | "edition" | "rules" | "seats" | null;
-	editorState: { seat: number; slot: "official" | "shown" } | null;
+	editorState: { seat: number } | null;
 	reminderPickerSeat: number | null;
 	reminderDraft: string;
 	expandedReminderSeat: number | null;
@@ -84,6 +84,7 @@ type ClientState = {
 		recipients: Array<{ name: string; seatNumber: number }>;
 		message: CardChip[];
 		pickerOpen: boolean;
+		characterPickerOpen: boolean;
 	} | null;
 	grimoireCopyEditor: {
 		snapshot: GrimoireSnapshot;
