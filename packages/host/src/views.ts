@@ -97,6 +97,13 @@ export function createViews(ctx: ViewsContext) {
 				...(state.nominationRequests.length > 0 ? { nominationRequests: state.nominationRequests } : {}),
 				...(state.dayNominations.length > 0 ? { dayNominations: state.dayNominations } : {}),
 				...(state.dayHighest ? { dayHighest: state.dayHighest } : {}),
+				...(state.raisedHands.size > 0
+					? {
+							raisedHands: [...state.raisedHands.keys()].sort(
+								(a, b) => a - b,
+							),
+						}
+					: {}),
 				...(state.timer ? { timer: projectTimer(state.timer, Date.now()) } : {}),
 				...(state.pointing
 					? { pointing: projectPointing(state.pointing, Date.now()) }

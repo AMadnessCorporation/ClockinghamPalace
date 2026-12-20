@@ -15,13 +15,19 @@ import {
 import { renderGuessPicker, renderTokenEditor } from "./board-tokens.js";
 import { sendCommand } from "./commands.js";
 import { updateVoteSounds } from "./comms/vote-sound.js";
-import { el, focusSelectorFor, positionPopupMenu } from "./dom.js";
+import {
+	el,
+	focusSelectorFor,
+	isPhoneViewport,
+	positionPopupMenu,
+} from "./dom.js";
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
 import { renderLeaveConfirm } from "./join.js";
 import { isTypingTarget } from "./keymap.js";
 import { renderNightCard } from "./night-cards.js";
 import {
 	renderGhostVotesPanel,
+	renderHandCard,
 	renderNominationClock,
 	renderNominationPanel,
 	renderNominationRequest,
@@ -320,6 +326,14 @@ export function renderJoinedViewInner(): void {
 		view.append(renderVoteCard(state, me));
 	} else if (me.role === "storyteller" && state.nomination) {
 		board.append(renderNominationPanel(state));
+	}
+	if (
+		!state.nomination &&
+		me.role === "player" &&
+		me.seatNumber !== null &&
+		!isPhoneViewport()
+	) {
+		view.append(renderHandCard());
 	}
 	if (me.role === "storyteller" && pointing) {
 		board.append(renderPointingPanel(state, pointing));

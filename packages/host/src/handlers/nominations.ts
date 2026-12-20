@@ -349,22 +349,6 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 				return { ok: true };
 			},
 			"nomination.hand": (participant, payload, clientMessageId) => {
-				if (!state.nomination) {
-					return {
-						ok: false,
-						code: "NO_NOMINATION",
-						message: "There is no open nomination.",
-					};
-				}
-				const locked =
-					state.nomination.locked && Boolean(state.nomination.votes);
-				if (!locked && state.nomination.complete) {
-					return {
-						ok: false,
-						code: "VOTE_LOCKED",
-						message: "Your hand is locked.",
-					};
-				}
 				const seatNumber = participant.seatNumber;
 				if (seatNumber === null || !validSeat(seatNumber)) {
 					return {
@@ -378,6 +362,31 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						ok: false,
 						code: "INVALID_VOTE",
 						message: "Choose whether your hand is raised.",
+					};
+				}
+				if (!state.nomination) {
+					recordEvent(
+						"nomination.hand",
+						withClientMessageId(
+							{
+								actorSeatId: participant.seatId,
+								actorName: participant.name,
+								seatNumber,
+								raised: payload.raised,
+							},
+							clientMessageId,
+						),
+						["all"],
+					);
+					return { ok: true };
+				}
+				const locked =
+					state.nomination.locked && Boolean(state.nomination.votes);
+				if (!locked && state.nomination.complete) {
+					return {
+						ok: false,
+						code: "VOTE_LOCKED",
+						message: "Your hand is locked.",
 					};
 				}
 				if (state.nomination.ineligibleSeats?.includes(seatNumber)) {

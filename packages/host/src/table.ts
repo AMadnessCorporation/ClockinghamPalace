@@ -81,6 +81,7 @@ export function createTable(options: TableOptions = {}): Table {
 		publishedShrouds: new Map<number, boolean>(),
 		ghostVoteUsed: new Map<number, true>(),
 		pendingGhostVotes: new Map<number, true>(),
+		raisedHands: new Map<number, true>(),
 		seatAlignments: new Map<number, Alignment>(),
 		distributed: false,
 		seatingLocked: false,

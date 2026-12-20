@@ -253,6 +253,7 @@ export type PublicTableState = {
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
 	reveal?: RevealView;
+	raisedHands?: number[];
 	participants: PublicParticipant[];
 	seats?: ProjectedSeat[];
 	setup?: SetupState;

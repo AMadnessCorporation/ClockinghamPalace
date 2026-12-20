@@ -32,6 +32,7 @@ export type ReplayDraft = {
 	publishedShrouds: Map<number, boolean>;
 	ghostVoteUsed: Map<number, true>;
 	pendingGhostVotes: Map<number, true>;
+	raisedHands: Map<number, true>;
 	alignments: Map<number, Alignment>;
 	distributed: boolean;
 	seatingLocked: boolean;
@@ -81,6 +82,7 @@ export function createReplayDraft(state: TableState): ReplayDraft {
 		publishedShrouds: new Map<number, boolean>(),
 		ghostVoteUsed: new Map<number, true>(),
 		pendingGhostVotes: new Map<number, true>(),
+		raisedHands: new Map<number, true>(),
 		alignments: new Map<number, Alignment>(),
 		distributed: false,
 		seatingLocked: false,
@@ -221,6 +223,7 @@ export function createReplayDraft(state: TableState): ReplayDraft {
 			swapMap(draft.publishedShrouds);
 			swapMap(draft.ghostVoteUsed);
 			swapMap(draft.pendingGhostVotes);
+			swapMap(draft.raisedHands);
 			swapMap(draft.alignments);
 			swapMap(draft.acknowledgements);
 			swapMap(draft.notices);
@@ -266,6 +269,7 @@ export function createReplayDraft(state: TableState): ReplayDraft {
 			draft.publishedShrouds = permuteMap(draft.publishedShrouds);
 			draft.ghostVoteUsed = permuteMap(draft.ghostVoteUsed);
 			draft.pendingGhostVotes = permuteMap(draft.pendingGhostVotes);
+			draft.raisedHands = permuteMap(draft.raisedHands);
 			draft.alignments = permuteMap(draft.alignments);
 			draft.acknowledgements = permuteMap(draft.acknowledgements);
 			draft.notices = permuteMap(draft.notices);
@@ -378,6 +382,7 @@ export function rebuildFromLog(state: TableState): void {
 	state.publishedShrouds = draft.publishedShrouds;
 	state.ghostVoteUsed = draft.ghostVoteUsed;
 	state.pendingGhostVotes = draft.pendingGhostVotes;
+	state.raisedHands = draft.raisedHands;
 	state.seatAlignments = draft.alignments;
 	state.distributed = draft.distributed;
 	state.seatingLocked = draft.seatingLocked;

@@ -354,6 +354,7 @@ export type FullTableState = {
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
 	reveal?: RevealState;
+	raisedHands?: number[];
 };
 
 export type ProjectedParticipant = {
@@ -415,6 +416,7 @@ export type ProjectedTableView = {
 	dayNominations?: ProjectedDayNominationView[];
 	dayHighest?: ProjectedDayHighestView;
 	reveal?: RevealState;
+	raisedHands?: number[];
 };
 
 function revealTokenForSeat(
@@ -664,6 +666,9 @@ export function projectTableView(
 		view.dayHighest = hideDayTally
 			? { nomineeSeat: state.dayHighest.nomineeSeat }
 			: { ...state.dayHighest };
+	}
+	if (state.raisedHands && state.raisedHands.length > 0) {
+		view.raisedHands = [...state.raisedHands];
 	}
 	if (viewer.role === "storyteller" && typeof state.lastWokenSeat === "number") {
 		view.lastWokenSeat = state.lastWokenSeat;
