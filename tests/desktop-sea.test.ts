@@ -226,7 +226,7 @@ describe.skipIf(!enabled)("desktop single executable", () => {
 			const origin = `http://127.0.0.1:${port}`;
 			const hostToken = hostLink[1];
 
-			const page = await fetch(join[1]);
+			const page = await fetch(`${origin}/t/${tableId}`);
 			expect(page.status).toBe(200);
 			const html = await page.text();
 			expect(html).toContain("Clean Runner Table");
