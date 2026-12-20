@@ -502,9 +502,14 @@ test.describe("M1f.4 text", () => {
 					expect(serialized).not.toContain(whisperText);
 					expect(serialized).not.toContain(replyText);
 				}
-				expect(await page.locator("body").innerText(), `${label} DOM`).not.toContain(
-					whisperText,
-				);
+				const dom = await page.locator("body").innerText();
+				if (label === "Juno") {
+					expect(dom, `${label} DOM`).not.toContain(whisperText);
+					expect(dom, `${label} DOM`).not.toContain(replyText);
+				} else {
+					expect(dom, `${label} DOM`).toContain(whisperText);
+					expect(dom, `${label} DOM`).toContain(replyText);
+				}
 			}
 
 			// The storyteller reads every whisper in the unified stream.
