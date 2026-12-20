@@ -17,7 +17,7 @@ import type {
 	VictoryView,
 } from "@clockingham/palace-engine";
 import type { EventStore, StoredEvent } from "./event-store.js";
-import type { CommandResult, Participant } from "./index.js";
+import type { CommandResult, Participant } from "./types.js";
 
 export type TimerHandle = ReturnType<typeof setTimeout>;
 
