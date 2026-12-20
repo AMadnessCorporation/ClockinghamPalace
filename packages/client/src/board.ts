@@ -1,3 +1,169 @@
+import { BOARD_THEME, boardPhaseForState } from "./board-theme.js";
+import type { CommsSnapshot } from "./comms/index.js";
+import { el } from "./dom.js";
+import { renderPointingCenter } from "./nominations.js";
+import { renderJoinedView } from "./render-bus.js";
+import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
+import { renderSeatElements } from "./seats.js";
+import { initials } from "./shared.js";
+import { app } from "./state.js";
+import type {
+	PointingView,
+	PublicParticipant,
+	PublicTableState,
+} from "./types.js";
+
+export function renderBoard(
+	state: PublicTableState,
+	me: PublicParticipant,
+	pointing: PointingView | undefined,
+	audioSnapshot: CommsSnapshot | undefined,
+	selfSpeaking: boolean,
+	speakingPeerIds: string[],
+): {
+	board: HTMLElement;
+	seatElements: HTMLElement[];
+	storytellerTiles: Map<string, HTMLElement>;
+} {
+	const boardPhase = boardPhaseForState(state);
+	const previousBoardPhase = app.renderedBoardPhase;
+	const fadeBoard =
+		app.boardFadeAllowed &&
+		previousBoardPhase !== null &&
+		previousBoardPhase !== boardPhase &&
+		!(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+	app.boardFadeAllowed = false;
+	app.renderedBoardPhase = boardPhase;
+	const board = el("main", "board");
+	board.dataset.testid = "board";
+	board.dataset.phase = boardPhase;
+	const boardTheme = BOARD_THEME[boardPhase];
+	board.style.setProperty("--board-table-fill", boardTheme.table.fill);
+	board.style.setProperty("--board-table-outline", boardTheme.table.outline);
+	const dayOnBoard = BOARD_THEME.day.onBoard;
+	board.style.setProperty("--board-onboard-heading", dayOnBoard.heading);
+	board.style.setProperty("--board-onboard-subline", dayOnBoard.subline);
+	board.style.setProperty("--board-onboard-reminder", dayOnBoard.reminder);
+	board.style.setProperty("--board-onboard-clock-fill", dayOnBoard.clockFill);
+	board.style.setProperty("--board-onboard-clock-ring", dayOnBoard.clockRing);
+	for (const layerPhase of ["day", "night"] as const) {
+		const layer = el("div", "board-layer");
+		layer.dataset.testid = `board-layer-${layerPhase}`;
+		layer.style.background = BOARD_THEME[layerPhase].background;
+		const active = layerPhase === boardPhase;
+		layer.style.opacity = active ? "1" : "0";
+		board.append(layer);
+		if (fadeBoard) {
+			layer.animate(
+				[
+					{ opacity: active ? "0" : "1" },
+					{ opacity: active ? "1" : "0" },
+				],
+				{ duration: 1000, easing: "ease-in-out" },
+			);
+		}
+	}
+	if (me.role === "player" && app.playerGrimoireCopy !== null) board.hidden = true;
+	if (state.victory) board.append(renderVictoryBanner(state.victory, me.role));
+
+	const storytellers = state.participants.filter(
+		(p) => p.role === "storyteller",
+	);
+	const stRow = el("div", "storyteller-row");
+	const storytellerTiles = new Map<string, HTMLElement>();
+	for (const st of storytellers) {
+		const stTile = el("div", "storyteller-tile");
+		const square = el("div", "storyteller-square", initials(st.name));
+		const name = el("div", "storyteller-name", st.name);
+		const role = el("div", "storyteller-role", "Storyteller");
+		stTile.append(square, name, role);
+		if (me.role === "player") {
+			stTile.classList.add("clickable");
+			stTile.addEventListener("click", (event) => {
+				event.stopPropagation();
+				app.seatMenuSeat = null;
+				app.storytellerMenuName =
+					app.storytellerMenuName === st.name ? null : st.name;
+				renderJoinedView();
+			});
+		}
+		storytellerTiles.set(st.name, stTile);
+		stRow.append(stTile);
+	}
+	board.append(stRow);
+
+	const ellipse = el("div", "ellipse");
+	board.append(ellipse);
+
+	if (!state.nomination?.locked && !pointing) {
+		const prompt = el("div", "center-prompt");
+		if (me.role === "player" && me.seatNumber === null) {
+			prompt.append(el("h2", undefined, "Pick a seat"));
+			prompt.append(
+				el(
+					"p",
+					undefined,
+					"Click an empty seat to take it. You can move until the storyteller locks seating.",
+				),
+			);
+		} else if (me.role === "player" || me.role === "spectator") {
+			const nightNumber = state.nightNumber ?? 0;
+			if (state.gameStarted !== true) {
+				prompt.append(
+					el("h2", undefined, "Setup"),
+					" ",
+					el("p", undefined, "Waiting for the game to start."),
+					" ",
+				);
+			} else {
+				const label = boardPhase === "night" ? "Night" : "Day";
+				prompt.append(el("h2", undefined, `${label} ${nightNumber}`), " ");
+				if (boardPhase === "day") {
+					prompt.append(
+						el("p", "center-nominations", "Nominations open"),
+						" ",
+					);
+				}
+			}
+			const seated = state.participants.filter(
+				(p) => p.role === "player" && p.seatNumber !== null,
+			).length;
+			const shrouded = state.seats?.filter((s) => s.shrouded).length ?? 0;
+			const usedGhostVotes =
+				state.seats?.filter((s) => s.ghostVoteUsed).length ?? 0;
+			prompt.append(
+				el(
+					"p",
+					"center-counts",
+					`${Math.max(0, seated - shrouded)} alive · ${Math.max(0, seated - usedGhostVotes)} votes`,
+				),
+			);
+		}
+		board.append(prompt);
+	}
+	if (pointing && !state.nomination?.locked) {
+		board.append(renderPointingCenter(state, pointing));
+	}
+	if (me.role === "storyteller" && state.reveal) {
+		board.append(renderRevealPanel(state.reveal, state.seatCount));
+	}
+	if (me.role === "player" && state.youAreAwake === true) {
+		const banner = el("div", "woke-banner", "You are a woke");
+		banner.dataset.testid = "woke-banner";
+		board.append(banner);
+	}
+	const seatElements = renderSeatElements(
+		board,
+		state,
+		me,
+		pointing,
+		audioSnapshot,
+		selfSpeaking,
+		speakingPeerIds,
+	);
+	return { board, seatElements, storytellerTiles };
+}
+
 export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 	const width = board.clientWidth;
 	const height = board.clientHeight;

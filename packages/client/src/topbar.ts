@@ -1,0 +1,257 @@
+import { requestUndo } from "./board-menus.js";
+import { seatAction, sendCommand } from "./commands.js";
+import { requestLatencyPing } from "./connection.js";
+import { el, isPhoneViewport } from "./dom.js";
+import { renderJoinedView } from "./render-bus.js";
+import { seatedCount } from "./shared.js";
+import { app } from "./state.js";
+import type {
+	PointingView,
+	PublicParticipant,
+	PublicTableState,
+} from "./types.js";
+
+export function renderTopbar(
+	state: PublicTableState,
+	me: PublicParticipant,
+	pointing: PointingView | undefined,
+): HTMLElement {
+	const topbar = el("header", "topbar");
+	const phoneStoryteller = me.role === "storyteller" && isPhoneViewport();
+	if (phoneStoryteller) topbar.classList.add("phone-storyteller");
+	const titleGroup = el("div", "title-group");
+	titleGroup.append(el("h1", undefined, state.name));
+	const phase = state.phase ?? "day";
+	const gameStarted = state.gameStarted === true || phase === "night";
+	const revealStatusActive =
+		state.reveal !== undefined && state.reveal.phase !== "countdown";
+	const pillText = revealStatusActive
+		? "Game over · revealing"
+		: phase === "night"
+			? "Night"
+			: gameStarted
+				? "Day"
+				: "Setup · waiting for players";
+	const statusPill = el("span", "status-pill", pillText);
+	statusPill.dataset.testid = "phase-indicator";
+	statusPill.dataset.phase = phase;
+	titleGroup.append(statusPill);
+	if (me.role === "spectator") {
+		titleGroup.append(el("span", "status-pill", "Watching"));
+	}
+	topbar.append(titleGroup);
+
+	const right = el("div", "topbar-right");
+	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
+	if (state.joinUrl && !phoneStoryteller) {
+		const joinLinkDisplay = el("span", "join-link", joinLink);
+		joinLinkDisplay.dataset.testid = "join-link";
+		right.append(joinLinkDisplay);
+	}
+	if (!phoneStoryteller) {
+		const seated = seatedCount(state);
+		right.append(
+			el(
+				"span",
+				"seat-count",
+				`${seated} seated · ${state.seatCount - seated} seats open`,
+			),
+		);
+	}
+	let actionTarget: HTMLElement = right;
+	let moreMenu: HTMLElement | null = null;
+	if (me.role === "storyteller") {
+		if (phoneStoryteller) {
+			const phaseButton = el(
+				"button",
+				"topbar-button",
+				phase === "night" ? "Dawn" : "Night",
+			);
+			phaseButton.type = "button";
+			phaseButton.dataset.testid = phase === "night" ? "dawn-button" : "night-button";
+			phaseButton.addEventListener("click", () => {
+				sendCommand("phase.set", { phase: phase === "night" ? "day" : "night" });
+			});
+			right.append(phaseButton);
+			const more = el(
+				"button",
+				"topbar-button",
+				"More",
+			);
+			more.type = "button";
+			more.dataset.testid = "toolbar-more";
+			more.setAttribute("aria-expanded", String(app.toolbarMoreOpen));
+			more.addEventListener("click", () => {
+				app.toolbarMoreOpen = !app.toolbarMoreOpen;
+				renderJoinedView();
+			});
+			right.append(more);
+			if (app.toolbarMoreOpen) {
+				moreMenu = el("div", "toolbar-more-menu");
+				moreMenu.dataset.testid = "toolbar-more-menu";
+				moreMenu.addEventListener("click", (event) => {
+					if (
+						!(event.target instanceof Element) ||
+						!event.target.closest("button") ||
+						!app.toolbarMoreOpen
+					) {
+						return;
+					}
+					app.toolbarMoreOpen = false;
+					renderJoinedView();
+				});
+				actionTarget = moreMenu;
+			}
+		}
+		if (!phoneStoryteller || app.toolbarMoreOpen) {
+			if (!pointing) {
+				const pointingButton = el(
+					"button",
+					"topbar-button",
+					"Pointing",
+				);
+				pointingButton.type = "button";
+				pointingButton.dataset.testid = "toolbar-pointing";
+				pointingButton.addEventListener("click", () => {
+					sendCommand("pointing.open", {});
+				});
+				actionTarget.append(pointingButton);
+			}
+			const revealButton = el(
+				"button",
+				"topbar-button",
+				"Reveal grimoire",
+			);
+			revealButton.type = "button";
+			revealButton.dataset.testid = "reveal-grimoire";
+			revealButton.addEventListener("click", () => {
+				const reveal = app.current?.state.reveal;
+				if (reveal?.phase === "countdown") {
+					sendCommand("reveal.cancel", {});
+				} else if (!reveal) {
+					sendCommand("reveal.start", {});
+				}
+			});
+			actionTarget.append(revealButton);
+			if (!phoneStoryteller && phase === "night") {
+				const dawn = el("button", "topbar-button", "Dawn");
+				dawn.type = "button";
+				dawn.dataset.testid = "dawn-button";
+				dawn.addEventListener("click", () => {
+					sendCommand("phase.set", { phase: "day" });
+				});
+				actionTarget.append(dawn);
+			}
+			const undo = el("button", "topbar-button", "Undo last action");
+			undo.type = "button";
+			undo.dataset.testid = "undo-button";
+			undo.addEventListener("click", () => void requestUndo());
+			actionTarget.append(undo);
+			const remove = el("button", "topbar-button", "Remove seat");
+			remove.type = "button";
+			remove.dataset.action = "remove-seat";
+			remove.disabled = state.seatCount <= 5;
+			remove.addEventListener("click", () => void seatAction("seat.remove"));
+			const add = el("button", "topbar-button", "Add seat");
+			add.type = "button";
+			add.dataset.action = "add-seat";
+			add.disabled = state.seatCount >= 20;
+			add.addEventListener("click", () => void seatAction("seat.add"));
+			actionTarget.append(remove, add);
+			if (state.nomination?.locked) {
+				const control = el("div", "vote-speed-control");
+				const step = Math.round((state.votingSpeed ?? 1) * 4);
+				const down = el("button", "topbar-button vote-speed-button", "−");
+				down.type = "button";
+				down.dataset.testid = "vote-speed-down";
+				down.setAttribute("aria-label", "Slower voting speed");
+				down.disabled = step <= 1;
+				down.addEventListener("click", () => {
+					sendCommand("nomination.speed", {
+						seconds: Math.max(1, step - 1) / 4,
+					});
+				});
+				const value = el(
+					"span",
+					"vote-speed-label",
+					`Voting speed ${String(Number((step / 4).toFixed(2)))} s`,
+				);
+				value.dataset.testid = "vote-speed";
+				const up = el("button", "topbar-button vote-speed-button", "+");
+				up.type = "button";
+				up.dataset.testid = "vote-speed-up";
+				up.setAttribute("aria-label", "Faster voting speed");
+				up.disabled = step >= 240;
+				up.addEventListener("click", () => {
+					sendCommand("nomination.speed", {
+						seconds: Math.min(240, step + 1) / 4,
+					});
+				});
+				control.append(down, value, up);
+				actionTarget.append(control);
+			}
+			const gameResult = el("button", "topbar-button", "Game result");
+			gameResult.type = "button";
+			gameResult.dataset.testid = "game-result-button";
+			gameResult.addEventListener("click", () => {
+				app.victoryPanelOpen = !app.victoryPanelOpen;
+				app.newGameDialogOpen = false;
+				renderJoinedView();
+			});
+			actionTarget.append(gameResult);
+			const newGame = el("button", "topbar-button", "New game");
+			newGame.type = "button";
+			newGame.dataset.testid = "new-game-button";
+			newGame.addEventListener("click", () => {
+				app.newGameDialogOpen = !app.newGameDialogOpen;
+				app.victoryPanelOpen = false;
+				renderJoinedView();
+			});
+			actionTarget.append(newGame);
+		}
+	}
+	if (
+		(me.role === "storyteller" || state.joinUrl) &&
+		(!phoneStoryteller || app.toolbarMoreOpen)
+	) {
+		const copy = el(
+			"button",
+			"topbar-button",
+			app.copyFeedback ? "Copied join link" : "Copy join link",
+		);
+		copy.type = "button";
+		copy.dataset.action = "copy-link";
+		copy.dataset.joinUrl = joinLink;
+		copy.title = joinLink;
+		copy.addEventListener("click", () => {
+			if (navigator.clipboard?.writeText) {
+				void navigator.clipboard.writeText(joinLink).catch(() => {
+					// Clipboard blocked; the link stays available in the address bar.
+				});
+			}
+			app.copyFeedback = true;
+			if (app.copyTimer !== null) window.clearTimeout(app.copyTimer);
+			app.copyTimer = window.setTimeout(() => {
+				app.copyTimer = null;
+				app.copyFeedback = false;
+				if (app.current) renderJoinedView();
+			}, 2000);
+			renderJoinedView();
+		});
+		actionTarget.append(copy);
+	}
+	if (!phoneStoryteller || app.toolbarMoreOpen) {
+		const users = el("button", "topbar-button", "Users");
+		users.type = "button";
+		users.dataset.testid = "open-users";
+		users.addEventListener("click", () => {
+			app.usersOpen = true;
+			requestLatencyPing();
+			renderJoinedView();
+		});
+		actionTarget.append(users);
+	}
+	if (moreMenu) right.append(moreMenu);
+	topbar.append(right);
+	return topbar;
+}

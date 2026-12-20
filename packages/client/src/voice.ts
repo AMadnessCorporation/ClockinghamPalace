@@ -390,3 +390,14 @@ export function renderConversationOverlay(
 	}
 	return overlay;
 }
+
+export function renderRecallIndicator(): HTMLElement {
+	const indicator = el(
+		"div",
+		"recall-indicator",
+		"Gong — Return to the town square",
+	);
+	indicator.dataset.testid = "recall-indicator";
+	indicator.setAttribute("role", "status");
+	return indicator;
+}
