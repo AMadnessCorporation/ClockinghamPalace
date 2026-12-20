@@ -36,7 +36,7 @@ Claiming a seat. Empty seats are clickable; a player can move until the storytel
 
 Picture: `setup.png`
 
-Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Boss Monster bluffs picked by hand; right: the seat table with Official token and Shown to player (the stand-in token case, e.g. the Alcoholic shown as the Altruist). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
+Storyteller setup. Left: the script's characters by type with + buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Boss Monster bluffs picked by hand; right: the seat table with Official token and Shown to player (the stand-in token case, e.g. the Alcoholic shown as the Peeping Tom). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
 
 The engineer removed the "Duplicates and characters off the script are allowed." line from the setup bag step on purpose.
 

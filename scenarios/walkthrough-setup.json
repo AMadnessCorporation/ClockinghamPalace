@@ -33,8 +33,8 @@
 				"type": "stranger"
 			},
 			"shownCharacter": {
-				"id": "altruist",
-				"name": "Altruist",
+				"id": "peeping-tom",
+				"name": "Peeping Tom",
 				"type": "innocent"
 			},
 			"reminders": [
@@ -93,7 +93,7 @@
 		"bag": [
 			{ "id": "clairvoyant", "name": "Clairvoyant", "type": "innocent" },
 			{ "id": "devil", "name": "Devil", "type": "boss-monster" },
-			{ "id": "altruist", "name": "Altruist", "type": "innocent" },
+			{ "id": "peeping-tom", "name": "Peeping Tom", "type": "innocent" },
 			{ "id": "aristocrat", "name": "Aristocrat", "type": "henchman" },
 			{ "id": "introvert", "name": "Introvert", "type": "stranger" },
 			{ "id": "cook", "name": "Cook", "type": "innocent" },

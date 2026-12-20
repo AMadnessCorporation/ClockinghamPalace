@@ -76,6 +76,19 @@ export function findReminder(
 }
 
 
+export function normalizeCharacterToken(
+	character: CharacterToken,
+): CharacterToken {
+	if (character.id === "altruist" || character.name === "Altruist") {
+		return { ...character, id: "peeping-tom", name: "Peeping Tom" };
+	}
+	return character;
+}
+
+export function normalizeSourceCharacterId(value: string): string {
+	return value === "altruist" ? "peeping-tom" : value;
+}
+
 export const reminderKinds: readonly SeatReminder["kind"][] = [
 	"character",
 	"global",
@@ -101,7 +114,11 @@ export function reminderFromPayload(value: unknown): SeatReminder | null {
 		kind: record.kind as SeatReminder["kind"],
 		text: record.text,
 		...(typeof record.sourceCharacterId === "string"
-			? { sourceCharacterId: record.sourceCharacterId }
+			? {
+					sourceCharacterId: normalizeSourceCharacterId(
+						record.sourceCharacterId,
+					),
+				}
 			: {}),
 		...(typeof record.effects === "object" &&
 		record.effects !== null &&

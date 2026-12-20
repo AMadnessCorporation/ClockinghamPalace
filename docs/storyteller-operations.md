@@ -13,7 +13,7 @@ Storytellers run the game through manual table operations. The software never ad
 ## Assigning characters
 
 - Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor).
-- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Altruist).
+- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Peeping Tom).
 - **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically.
 - Each player privately sees and acknowledges their shown token.
 - Storytellers can change either token or a player's alignment at any time during play and choose whether to notify the player.

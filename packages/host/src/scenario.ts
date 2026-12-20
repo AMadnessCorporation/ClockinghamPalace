@@ -1,5 +1,9 @@
 import { resolve, sep } from "node:path";
 import type { CharacterToken, CharacterType } from "@clockingham/palace-engine";
+import {
+	normalizeCharacterToken,
+	normalizeSourceCharacterId,
+} from "./helpers.js";
 import { createTable, MAX_SEATS, MIN_SEATS, type Table } from "./index.js";
 
 export type ScenarioCharacter = CharacterToken;
@@ -132,11 +136,11 @@ function parseCharacter(raw: unknown, label: string): ScenarioCharacter {
 	) {
 		throw new Error(`${label}.type is not valid`);
 	}
-	return {
+	return normalizeCharacterToken({
 		id: raw.id.trim(),
 		name: raw.name.trim(),
 		type: raw.type as CharacterType,
-	};
+	});
 }
 
 function parseReminder(raw: unknown, label: string): ScenarioReminder {
@@ -159,7 +163,9 @@ function parseReminder(raw: unknown, label: string): ScenarioReminder {
 		if (!isNonEmptyString(raw.sourceCharacterId)) {
 			throw new Error(`${label}.sourceCharacterId must be a non-empty string`);
 		}
-		sourceCharacterId = raw.sourceCharacterId.trim();
+		sourceCharacterId = normalizeSourceCharacterId(
+			raw.sourceCharacterId.trim(),
+		);
 	}
 	let effects: Record<string, unknown> | undefined;
 	if (raw.effects !== undefined) {

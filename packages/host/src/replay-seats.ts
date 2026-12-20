@@ -6,6 +6,7 @@ import type {
 import type { StoredEvent } from "./event-store.js";
 import {
 	isCharacterToken,
+	normalizeCharacterToken,
 	parseAnswerShape,
 	reminderFromPayload,
 } from "./helpers.js";
@@ -98,8 +99,13 @@ export function applySeatEvent(
 		}
 	} else if (event.type === "character.assign") {
 		const seatNumber = Number(event.payload.seatNumber);
-		const official = event.payload.officialToken as CharacterToken | null;
-		const shown = event.payload.shownToken as CharacterToken | null;
+		const officialRaw = event.payload
+			.officialToken as CharacterToken | null;
+		const shownRaw = event.payload.shownToken as CharacterToken | null;
+		const official = officialRaw
+			? normalizeCharacterToken(officialRaw)
+			: null;
+		const shown = shownRaw ? normalizeCharacterToken(shownRaw) : null;
 		if (!official) {
 			draft.seatTokens.delete(seatNumber);
 			draft.notices.delete(seatNumber);
@@ -130,10 +136,11 @@ export function applySeatEvent(
 	} else if (event.type === "bag.add") {
 		const character = event.payload.character;
 		if (isCharacterToken(character)) {
+			const normalized = normalizeCharacterToken(character);
 			draft.bag.push({
-				id: character.id,
-				name: character.name,
-				type: character.type,
+				id: normalized.id,
+				name: normalized.name,
+				type: normalized.type,
 			});
 		}
 	} else if (event.type === "bag.draw") {
@@ -152,11 +159,12 @@ export function applySeatEvent(
 				}
 				const character = item.character;
 				if (isCharacterToken(character)) {
+					const normalized = normalizeCharacterToken(character);
 					draft.seatTokens.set(seatNumber, {
 						officialToken: {
-							id: character.id,
-							name: character.name,
-							type: character.type,
+							id: normalized.id,
+							name: normalized.name,
+							type: normalized.type,
 						},
 					});
 				}
@@ -186,11 +194,14 @@ export function applySeatEvent(
 				character === null
 					? null
 					: isCharacterToken(character)
-						? {
-								id: character.id,
-								name: character.name,
-								type: character.type,
-							}
+						? (() => {
+								const normalized = normalizeCharacterToken(character);
+								return {
+									id: normalized.id,
+									name: normalized.name,
+									type: normalized.type,
+								};
+							})()
 						: null;
 		}
 	} else if (event.type === "reminder.add") {
