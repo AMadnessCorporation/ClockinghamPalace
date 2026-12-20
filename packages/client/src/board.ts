@@ -7,6 +7,7 @@ import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
+import { openTextThread } from "./text.js";
 import { createTile, mutedMarker, participantSpeaking } from "./tiles.js";
 import type {
 	PointingView,
@@ -95,6 +96,23 @@ export function renderBoard(
 					app.storytellerMenuName === st.name ? null : st.name;
 				renderJoinedView();
 			});
+			if (app.chatIconsOpen) {
+				const envelope = el(
+					"button",
+					"seat-chat-icon whisper-envelope",
+					"Whisper",
+				);
+				envelope.type = "button";
+				envelope.dataset.testid = "whisper-envelope";
+				envelope.setAttribute("aria-label", "Whisper");
+				envelope.addEventListener("click", (event) => {
+					event.stopPropagation();
+					event.preventDefault();
+					app.chatIconsOpen = false;
+					openTextThread(st.name);
+				});
+				stTile.append(envelope);
+			}
 		}
 		storytellerTiles.set(st.name, stTile);
 		stRow.append(stTile);
