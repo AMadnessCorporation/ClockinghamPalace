@@ -436,9 +436,19 @@ function layoutDesktopReminders(
 			};
 			placed.push(tokenRect);
 		}
-		const tokenCenter = tokenRect
-			? { x: tokenRect.x + tokenRect.w / 2, y: tokenRect.y + tokenRect.h / 2 }
-			: { x: geometry.x, y: geometry.y };
+		const seatRect = geometry.seat.getBoundingClientRect();
+		const tileRect: LayoutBox = {
+			x: seatRect.left - boardRect.left,
+			y: seatRect.top - boardRect.top,
+			w: seatRect.width,
+			h: seatRect.height,
+		};
+		// Without a character token the line starts past the seat tile instead.
+		const anchorRect = tokenRect ?? tileRect;
+		const tokenCenter = {
+			x: anchorRect.x + anchorRect.w / 2,
+			y: anchorRect.y + anchorRect.h / 2,
+		};
 		let dx = cx - tokenCenter.x;
 		let dy = cy - tokenCenter.y;
 		let len = Math.hypot(dx, dy);
@@ -449,10 +459,9 @@ function layoutDesktopReminders(
 		}
 		const u = { x: dx / len, y: dy / len };
 		const p = { x: -u.y, y: u.x };
-		const tokenSupport = tokenRect
-			? Math.abs(u.x) * (tokenRect.w / 2) +
-				Math.abs(u.y) * (tokenRect.h / 2)
-			: 0;
+		const tokenSupport =
+			Math.abs(u.x) * (anchorRect.w / 2) +
+			Math.abs(u.y) * (anchorRect.h / 2);
 		const remindersBox = geometry.seat.querySelector<HTMLElement>(
 			".seat-reminders",
 		);
@@ -528,7 +537,12 @@ function layoutDesktopReminders(
 			initialsEl.style.height = `${tokenDiameter}px`;
 			initialsEl.style.fontSize = `${Math.max(7, Math.min(12, tokenDiameter * 0.36))}px`;
 		}
-		type Item = { el: HTMLElement; w: number; h: number };
+		type Item = {
+			el: HTMLElement;
+			w: number;
+			h: number;
+			isControls?: boolean;
+		};
 		const items: Item[] = chips.map((el) => ({
 			el,
 			w: Math.max(1, el.offsetWidth),
@@ -541,8 +555,19 @@ function layoutDesktopReminders(
 				el: controls,
 				w: Math.max(1, controls.offsetWidth),
 				h: Math.max(1, controls.offsetHeight),
+				isControls: true,
 			});
 		}
+		const addButton = controls?.querySelector<HTMLElement>(".reminder-add");
+		const controlsAddInset =
+			controls && addButton
+				? Math.max(
+						0,
+						(Math.max(1, controls.offsetWidth) -
+							Math.max(1, addButton.offsetWidth)) /
+							2,
+					)
+				: 0;
 		const maxFullPerp = items.reduce(
 			(max, item) =>
 				Math.max(
@@ -587,6 +612,7 @@ function layoutDesktopReminders(
 			return (laneIndex % 2 === 1 ? 1 : -1) * magnitude;
 		};
 		let itemIndex = 0;
+		let lastChipT: number | null = null;
 		for (let pass = 0; pass < 2 && itemIndex < items.length; pass += 1) {
 			const limit = pass === 0 ? maxT : tokenDist - 8;
 			const maxLanes = pass === 0 ? 6 : 14;
@@ -602,9 +628,18 @@ function layoutDesktopReminders(
 					const hu =
 						Math.abs(data.u.x) * (item.w / 2) +
 						Math.abs(data.u.y) * (item.h / 2);
+					// The add slot ends the line: keep it past the last reminder,
+					// allowing for the part of the add button offset along the line.
+					const controlsMinT =
+						item.isControls && lastChipT !== null
+							? lastChipT +
+								2 +
+								controlsAddInset * Math.max(0, data.u.x)
+							: 0;
 					let t = Math.max(
 						cursor + hu,
 						data.tokenSupport + 5 + hu,
+						controlsMinT,
 					);
 					let didPlace = false;
 					while (t <= limit) {
@@ -626,6 +661,7 @@ function layoutDesktopReminders(
 							placeItem(item, t, laneOffset);
 							placed.push(rect);
 							cursor = t + hu + 4;
+							if (!item.isControls) lastChipT = t;
 							itemIndex += 1;
 							didPlace = true;
 							break;
