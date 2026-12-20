@@ -390,9 +390,20 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			).toBe(spectatorCommandMark);
 
 			// Victory is refused before a grimoire reveal has started.
+			const noVictoryMark = sentMessagesOfType(st.capture, "command").filter(
+				(message) => message.command === "victory.show",
+			).length;
+			await st.page.getByTestId("game-result-button").click();
+			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
 			await st.page.keyboard.press("w");
 			await st.page.waitForTimeout(150);
 			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
+			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
+			expect(
+				sentMessagesOfType(st.capture, "command").filter(
+					(message) => message.command === "victory.show",
+				).length,
+			).toBe(noVictoryMark);
 			await startGameAndReveal(host, authTokenOf(st.capture));
 			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 

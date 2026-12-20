@@ -525,6 +525,44 @@ describe("M1e.3 victory reveal", () => {
 		});
 		table.close();
 	});
+
+	it("refuses victory before the reveal and after a cancelled reveal, and allows it again once a new reveal starts", () => {
+		const dataDir = tempDir("clockingham-victory-");
+		const { table, stToken, inesToken } = setup({ dataDir });
+		// The game has started, but no reveal exists yet.
+		expect(send(table, stToken, "phase.set", { phase: "night" })).toMatchObject({
+			ok: true,
+		});
+		expect(send(table, stToken, "victory.show", { winner: "good" })).toMatchObject({
+			ok: false,
+		});
+		expect(viewOf(table, inesToken)?.victory).toBeUndefined();
+
+		startGameWithReveal(table, stToken);
+		expect(send(table, stToken, "victory.show", { winner: "good" })).toMatchObject({
+			ok: true,
+		});
+		expect(send(table, stToken, "victory.hide", {})).toMatchObject({ ok: true });
+		expect(send(table, stToken, "reveal.cancel")).toMatchObject({ ok: true });
+		expect(viewOf(table, stToken)?.reveal).toBeUndefined();
+		expect(send(table, stToken, "victory.show", { winner: "evil" })).toMatchObject({
+			ok: false,
+		});
+		expect(viewOf(table, inesToken)?.victory).toBeUndefined();
+
+		expect(
+			send(table, stToken, "reveal.start", { countdownSeconds: 300 }),
+		).toMatchObject({ ok: true });
+		expect(send(table, stToken, "victory.show", { winner: "evil" })).toMatchObject({
+			ok: true,
+		});
+		expect(viewOf(table, inesToken)?.victory).toEqual({
+			winner: "evil",
+			title: "Evil Wins",
+			announcedBy: "Rae",
+		});
+		table.close();
+	});
 });
 
 describe("M1e.3 new game", () => {
