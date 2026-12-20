@@ -9,5 +9,5 @@
 		"first": "No wake. If a player of their alignment is executed, you may execute this player instead.",
 		"other": "No night action. If a player of their alignment is executed, you may execute this player instead."
 	},
-	"officialIdHash": "3eb21a1f99f3e85687d499ab6f383951cab7243113e129de917b9a2c647decb9"
+	"idHash": "3eb21a1f99f3e85687d499ab6f383951cab7243113e129de917b9a2c647decb9"
 }
