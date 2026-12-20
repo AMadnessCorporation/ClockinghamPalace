@@ -304,24 +304,18 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 	return shell;
 }
 
-export function renderConversationOverlay(
-	conversation: ChatConversationView,
+function renderMemberSquares(
+	members: HTMLElement,
+	list: ReadonlyArray<Pick<PublicParticipant, "name" | "role">>,
 	state: PublicTableState,
 	me: PublicParticipant,
 	selfSpeaking: boolean,
 	speakingPeerIds: string[],
-): HTMLElement {
-	const overlay = el("div", "conversation-overlay");
-	overlay.dataset.testid = "conversation-overlay";
-	const memberCount = conversation.members.filter(
-		(member) => member.role !== "spectator",
-	).length;
-	const members = el(
-		"div",
-		`conversation-members layout-${Math.min(memberCount, 4)}`,
-	);
-	for (const member of conversation.members) {
+): number {
+	let count = 0;
+	for (const member of list) {
 		if (member.role === "spectator") continue;
+		count += 1;
 		const square = el("div", "conversation-member");
 		square.dataset.testid = "conversation-member";
 		square.dataset.name = member.name;
@@ -346,6 +340,72 @@ export function renderConversationOverlay(
 		);
 		members.append(square);
 	}
+	return count;
+}
+
+function conversationMembersEl(count: number): HTMLElement {
+	return el(
+		"div",
+		`conversation-members layout-${Math.min(count, 4)}`,
+	);
+}
+
+export function renderRoomOverlay(
+	room: string,
+	state: PublicTableState,
+	me: PublicParticipant,
+	selfSpeaking: boolean,
+	speakingPeerIds: string[],
+): HTMLElement | null {
+	if (me.role === "spectator" || room === "square") return null;
+	const roomMembers = state.participants.filter(
+		(participant) =>
+			participant.role !== "spectator" &&
+			(participant.room ?? "square") === room,
+	);
+	const members = conversationMembersEl(roomMembers.length);
+	renderMemberSquares(
+		members,
+		roomMembers,
+		state,
+		me,
+		selfSpeaking,
+		speakingPeerIds,
+	);
+	const overlay = el("div", "conversation-overlay");
+	overlay.dataset.testid = "conversation-overlay";
+	overlay.append(members);
+	const actions = el("div", "conversation-actions");
+	const leave = el("button", "secondary conversation-leave", "Leave");
+	leave.type = "button";
+	leave.dataset.testid = "conversation-leave";
+	leave.addEventListener("click", () => sendRoom("square"));
+	actions.append(leave);
+	overlay.append(actions);
+	return overlay;
+}
+
+export function renderConversationOverlay(
+	conversation: ChatConversationView,
+	state: PublicTableState,
+	me: PublicParticipant,
+	selfSpeaking: boolean,
+	speakingPeerIds: string[],
+): HTMLElement {
+	const overlay = el("div", "conversation-overlay");
+	overlay.dataset.testid = "conversation-overlay";
+	const memberCount = conversation.members.filter(
+		(member) => member.role !== "spectator",
+	).length;
+	const members = conversationMembersEl(memberCount);
+	renderMemberSquares(
+		members,
+		conversation.members,
+		state,
+		me,
+		selfSpeaking,
+		speakingPeerIds,
+	);
 	overlay.append(members);
 	const actions = el("div", "conversation-actions");
 	const add = el("button", "primary conversation-add-player", "Add player");

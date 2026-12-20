@@ -51,6 +51,7 @@ import { renderUsersOverlay } from "./users.js";
 import {
 	renderConversationOverlay,
 	renderRecallIndicator,
+	renderRoomOverlay,
 	renderVoicePanel,
 } from "./voice.js";
 
@@ -191,6 +192,15 @@ export function renderJoinedViewInner(): void {
 				speakingPeerIds,
 			),
 		);
+	} else if (me.room && me.room !== "square") {
+		const roomOverlay = renderRoomOverlay(
+			me.room,
+			state,
+			me,
+			selfSpeaking,
+			speakingPeerIds,
+		);
+		if (roomOverlay) board.append(roomOverlay);
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
