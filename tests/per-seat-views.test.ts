@@ -7,29 +7,29 @@ import {
 import { createTable } from "../packages/host/src/index.js";
 
 const FIVE_CHARACTERS: readonly CharacterToken[] = [
-	{ id: "laundry-attendant", name: "Laundry Attendant", type: "innocent" },
-	{ id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
-	{ id: "detective", name: "Detective", type: "innocent" },
-	{ id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
-	{ id: "devil", name: "Devil", type: "boss-monster" },
+	{ id: "laundry-attendant", name: "Laundry Attendant", type: "townsfolk" },
+	{ id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
+	{ id: "detective", name: "Detective", type: "townsfolk" },
+	{ id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
+	{ id: "devil", name: "Devil", type: "demon" },
 ];
 
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
 
 const PEEPING_TOM: CharacterToken = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 const COOK_TOKEN: CharacterToken = {
 	id: "cook",
 	name: "Cook",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 describe("M1a.3 per-seat views: engine projection", () => {

@@ -176,10 +176,10 @@ function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 
 function expectedPickerCharacterIds(): string[] {
 	const groups: ReadonlyArray<[string, string]> = [
-		["innocent", "Innocents"],
-		["stranger", "Strangers"],
-		["henchman", "Henchmen"],
-		["boss-monster", "Boss Monsters"],
+		["townsfolk", "Townsfolk"],
+		["outsider", "Outsiders"],
+		["minion", "Minions"],
+		["demon", "Demon"],
 		["drifter", "Drifters"],
 	];
 	const characters = readPackCharacters();
@@ -1152,11 +1152,11 @@ test.describe("M1i.1 UI fixes", () => {
 
 			await wsCommand(host, stToken, "character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
 			});
 			await wsCommand(host, stToken, "character.assign", {
 				seatNumber: 3,
-				character: { id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
+				character: { id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
 			});
 			await wsCommand(host, stToken, "phase.set", { phase: "night" });
 			await wsCommand(host, stToken, "seat.wake", { seatNumbers: [3] });
@@ -1360,10 +1360,10 @@ test.describe("M1i.1 UI fixes", () => {
 			}));
 			expect(pickerLayout.hasCharacterPicker).toBe(true);
 			expect(pickerLayout.groups).toEqual([
-				"Innocents",
-				"Strangers",
-				"Henchmen",
-				"Boss Monsters",
+				"Townsfolk",
+				"Outsiders",
+				"Minions",
+				"Demon",
 				"Drifters",
 			]);
 			expect(pickerLayout.options).toEqual(expectedPickerCharacterIds());
@@ -1669,12 +1669,12 @@ test.describe("M1i.1 UI fixes", () => {
 					character: {
 						id: "laundry-attendant",
 						name: "Laundry Attendant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				});
 				await wsCommand(host, stToken, "character.assign", {
 					seatNumber: 2,
-					character: { id: "detective", name: "Detective", type: "innocent" },
+					character: { id: "detective", name: "Detective", type: "townsfolk" },
 				});
 				await expect(
 					seatLocator(page, 1).getByTestId("token-official"),

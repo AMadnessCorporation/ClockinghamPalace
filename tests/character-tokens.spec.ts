@@ -58,10 +58,10 @@ const LIGHT_BLUE = "rgb(168, 220, 255)";
 const RED = "rgb(255, 107, 122)";
 
 const typeGroups: ReadonlyArray<[string, string]> = [
-	["innocent", "Innocents"],
-	["stranger", "Strangers"],
-	["henchman", "Henchmen"],
-	["boss-monster", "Boss Monsters"],
+	["townsfolk", "Townsfolk"],
+	["outsider", "Outsiders"],
+	["minion", "Minions"],
+	["demon", "Demon"],
 	["drifter", "Drifters"],
 ];
 
@@ -491,7 +491,7 @@ test.describe("M1a.3 character tokens", () => {
 					);
 					await closeEditor(page);
 
-					// Place Cook on seat 1; Official and Shown match and it uses the Innocent blue.
+					// Place Cook on seat 1; Official and Shown match and it uses the Townsfolk blue.
 					await placeToken(page, 1, "cook");
 					await expect(officialToken(page, 1)).toContainText(/cook/i);
 					await expect(shownToken(page, 1)).toHaveCount(0);
@@ -499,7 +499,7 @@ test.describe("M1a.3 character tokens", () => {
 						BLUE,
 					);
 
-					// Swap seat 1 to Devil (Boss Monster red), then Toxin Mixer (Henchman red).
+					// Swap seat 1 to Devil (Demon red), then Toxin Mixer (Minion red).
 					const swapEditor = await openEditor(page, 1);
 					await expect(swapEditor.getByTestId("slot-official")).toContainText(
 						/cook/i,
@@ -547,13 +547,13 @@ test.describe("M1a.3 character tokens", () => {
 					);
 
 					// Off-pack characters can be placed on a seat.
-					await addOffPackToken(page, 4, "Lamplighter", "innocent");
+					await addOffPackToken(page, 4, "Lamplighter", "townsfolk");
 					await expect(officialToken(page, 4)).toContainText(/lamplighter/i);
 					expect((await tokenStyle(officialToken(page, 4))).borderColor).toBe(
 						BLUE,
 					);
 
-					// Stranger is light blue, and a Drifter is split blue and red.
+					// Outsider is light blue, and a Drifter is split blue and red.
 					await placeToken(page, 3, "alcoholic");
 					await expect(officialToken(page, 3)).toContainText(/alcoholic/i);
 					expect((await tokenStyle(officialToken(page, 3))).borderColor).toBe(
@@ -667,8 +667,8 @@ test.describe("M1a.3 character tokens", () => {
 			);
 			expect(table.seats[0]).toMatchObject({
 				seatNumber: 1,
-				character: { id: "alcoholic", type: "stranger" },
-				shownCharacter: { id: "peeping-tom", type: "innocent" },
+				character: { id: "alcoholic", type: "outsider" },
+				shownCharacter: { id: "peeping-tom", type: "townsfolk" },
 			});
 
 			// A seat without a separate Shown token stays matched.
@@ -822,7 +822,7 @@ test.describe("M1a.3 character tokens", () => {
 			await closeEditor(st.page);
 			await placeToken(st.page, 2, "cook");
 			await placeToken(st.page, 3, "bandit");
-			await addOffPackToken(st.page, 4, "Lamplighter", "innocent");
+			await addOffPackToken(st.page, 4, "Lamplighter", "townsfolk");
 			await placeToken(st.page, 5, "cook");
 
 			const stToken = await readStoredToken(st.page);
@@ -841,7 +841,7 @@ test.describe("M1a.3 character tokens", () => {
 			});
 			expect(table.seats[3].character).toMatchObject({
 				name: "Lamplighter",
-				type: "innocent",
+				type: "townsfolk",
 			});
 			expect(table.seats[4]).toMatchObject({
 				character: { id: "cook" },

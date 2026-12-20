@@ -498,14 +498,14 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			// Fill the old game with state that New game must clear.
 			await wsCommand(host, raeToken, "character.assign", {
 				seatNumber: 1,
-				character: { id: "hero", name: "Hero", type: "innocent" },
+				character: { id: "hero", name: "Hero", type: "townsfolk" },
 			});
 			await wsCommand(host, raeToken, "character.assign", {
 				seatNumber: 2,
 				character: {
 					id: "clairvoyant",
 					name: "Clairvoyant",
-					type: "innocent",
+					type: "townsfolk",
 				},
 			});
 			await wsCommand(host, raeToken, "reminder.add", {
@@ -758,24 +758,24 @@ test.describe("M1e.3 victory reveal and New game", () => {
 					character: {
 						id: "clairvoyant",
 						name: "Clairvoyant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				});
 				await wsCommand(host, raeToken, "character.assign", {
 					seatNumber: 2,
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				});
 				await wsCommand(host, raeToken, "character.assign", {
 					seatNumber: 3,
-					character: { id: "cook", name: "Cook", type: "innocent" },
+					character: { id: "cook", name: "Cook", type: "townsfolk" },
 				});
 				await wsCommand(host, raeToken, "character.assign", {
 					seatNumber: 4,
-					character: { id: "hero", name: "Hero", type: "innocent" },
+					character: { id: "hero", name: "Hero", type: "townsfolk" },
 				});
 				await wsCommand(host, raeToken, "character.assign", {
 					seatNumber: 5,
-					character: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
+					character: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 				});
 				await wsCommand(host, raeToken, "reminder.add", {
 					seatNumber: 3,

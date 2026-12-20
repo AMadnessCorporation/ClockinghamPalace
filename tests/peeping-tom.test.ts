@@ -118,7 +118,7 @@ describe("Peeping Tom rename", () => {
 			const view = reopened.viewFor(storyteller.token) as unknown as {
 				seats: Array<{
 					seatNumber: number;
-					character?: { id: string; name: string };
+					character?: { id: string; name: string; type: string };
 				}>;
 				setup?: {
 					bag: Array<{ id: string; name: string }>;
@@ -128,13 +128,19 @@ describe("Peeping Tom rename", () => {
 			expect(view.seats[0]?.character).toMatchObject({
 				id: "peeping-tom",
 				name: "Peeping Tom",
+				type: "townsfolk",
 			});
 			expect(view.setup?.bag).toEqual([
-				expect.objectContaining({ id: "peeping-tom", name: "Peeping Tom" }),
+				expect.objectContaining({
+					id: "peeping-tom",
+					name: "Peeping Tom",
+					type: "townsfolk",
+				}),
 			]);
 			expect(view.setup?.bluffs[0]).toMatchObject({
 				id: "peeping-tom",
 				name: "Peeping Tom",
+				type: "townsfolk",
 			});
 		} finally {
 			reopened.close();
@@ -154,6 +160,7 @@ describe("Peeping Tom rename", () => {
 		expect(scenario.seats[0]?.character).toMatchObject({
 			id: "peeping-tom",
 			name: "Peeping Tom",
+			type: "townsfolk",
 		});
 	});
 });

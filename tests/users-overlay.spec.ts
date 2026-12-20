@@ -420,17 +420,17 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				})),
 			);
 			expect(groupInfo.map((group) => group.type)).toEqual([
-				"innocent",
-				"stranger",
-				"henchman",
-				"boss-monster",
+				"townsfolk",
+				"outsider",
+				"minion",
+				"demon",
 				"drifter",
 			]);
 			const headings = [
-				/innocents/i,
-				/strangers/i,
-				/henchmen/i,
-				/boss monsters/i,
+				/townsfolk/i,
+				/outsiders/i,
+				/minions/i,
+				/demon/i,
 				/drifters/i,
 			];
 			for (let index = 0; index < headings.length; index += 1) {
@@ -439,10 +439,10 @@ test.describe("M1a.8 users overlay and right tab", () => {
 
 			const pack = readPack();
 			const expectedTypes = [
-				"innocent",
-				"stranger",
-				"henchman",
-				"boss-monster",
+				"townsfolk",
+				"outsider",
+				"minion",
+				"demon",
 				"drifter",
 			];
 			for (const type of expectedTypes) {

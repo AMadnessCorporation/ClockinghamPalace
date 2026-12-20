@@ -414,7 +414,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 
 			const reminder = card.getByTestId("night-reminder");
 			await expect(reminder).toBeVisible();
-			await expect(reminder).toContainText("Henchman");
+			await expect(reminder).toContainText("Minion");
 			await expect(reminder).toContainText("Wrong");
 			await expect.poll(() => colorOf(reminder)).toContain("240, 180, 90");
 			const keywords = reminder.getByTestId("night-reminder-keyword");
@@ -422,7 +422,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			const keywordTexts = (await keywords.allInnerTexts()).map((text) =>
 				text.trim(),
 			);
-			expect(keywordTexts).toContain("Henchman");
+			expect(keywordTexts).toContain("Minion");
 			const reminderColor = await colorOf(reminder);
 			for (const keyword of await keywords.all()) {
 				const style = await keyword.evaluate((element) => {
@@ -480,12 +480,12 @@ test.describe("M1c.2 composing and sending night cards", () => {
 					label: "These characters are not in play",
 				},
 				{
-					heading: "this-is-the-boss-monster",
-					label: "This is the Boss Monster",
+					heading: "this-is-the-demon",
+					label: "This is the Demon",
 				},
 				{
-					heading: "these-are-your-henchmen",
-					label: "These are your Henchmen",
+					heading: "these-are-your-minions",
+					label: "These are your Minions",
 				},
 				{ heading: "you-are", label: "You are" },
 				{ heading: "this-player-is", label: "This player is" },
@@ -495,8 +495,8 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				},
 			]);
 			const headingText = headingList.map((entry) => entry.label).join("\n");
-			expect(headingText).toContain("Henchmen");
-			expect(headingText).toContain("Boss Monster");
+			expect(headingText).toContain("Minions");
+			expect(headingText).toContain("Demon");
 
 			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
 			await expect(card.getByTestId("night-message-clear")).toBeVisible();
@@ -618,11 +618,11 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await card.getByTestId("night-message-clear").click();
 			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
 
-			await headingButton(card, "these-are-your-henchmen").click();
+			await headingButton(card, "these-are-your-minions").click();
 			let chip = card.getByTestId("night-message-chip").last();
 			await expect(chip).toHaveAttribute(
 				"data-chip-label",
-				"These are your Henchmen",
+				"These are your Minions",
 			);
 			expect(await suggestionNames(chip)).toEqual(["Teo", "Bram"]);
 			await chip
@@ -633,11 +633,11 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				.click();
 			expect(await suggestionNames(chip)).toEqual(["Teo"]);
 
-			await headingButton(card, "this-is-the-boss-monster").click();
+			await headingButton(card, "this-is-the-demon").click();
 			chip = card.getByTestId("night-message-chip").last();
 			await expect(chip).toHaveAttribute(
 				"data-chip-label",
-				"This is the Boss Monster",
+				"This is the Demon",
 			);
 			expect(await suggestionNames(chip)).toEqual(["Juno"]);
 
@@ -673,8 +673,8 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await iconButton(card, "good").click();
 			await iconButton(card, "3").click();
 			expect(await messageChipLabels(card)).toEqual([
-				"These are your Henchmen",
-				"This is the Boss Monster",
+				"These are your Minions",
+				"This is the Demon",
 				"These characters are not in play",
 				"You are",
 				"Use your ability?",
@@ -712,12 +712,12 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			expect(payload.message).toEqual([
 				{
 					kind: "card",
-					heading: "These are your Henchmen",
+					heading: "These are your Minions",
 					values: [{ kind: "player", name: "Teo" }],
 				},
 				{
 					kind: "card",
-					heading: "This is the Boss Monster",
+					heading: "This is the Demon",
 					values: [{ kind: "player", name: "Juno" }],
 				},
 				{

@@ -17,17 +17,17 @@ type StoredEvent = {
 const TOKEN_A = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_B = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_C = {
 	id: "devil",
 	name: "Devil",
-	type: "boss-monster",
+	type: "demon",
 } as const;
 
 const tempDirs: string[] = [];

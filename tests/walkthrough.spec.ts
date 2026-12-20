@@ -831,7 +831,7 @@ test.describe("M1e.4 full walkthrough", () => {
 					.toBe(1);
 			});
 
-			await test.step("First night: Rae wakes Dev and sends This is the Boss Monster to Ben", async () => {
+			await test.step("First night: Rae wakes Dev and sends This is the Demon to Ben", async () => {
 				await pressKey(rae, "n");
 				await expect(rae.getByTestId("phase-indicator")).toHaveAttribute(
 					"data-phase",
@@ -847,11 +847,11 @@ test.describe("M1e.4 full walkthrough", () => {
 				).toBeVisible();
 
 				const card = await openNightCard(rae, 4);
-				await headingButton(card, "this-is-the-boss-monster").click();
+				await headingButton(card, "this-is-the-demon").click();
 				const chip = card.getByTestId("night-message-chip").last();
 				await expect(chip).toHaveAttribute(
 					"data-chip-label",
-					"This is the Boss Monster",
+					"This is the Demon",
 				);
 				expect(await suggestionNames(chip)).toEqual(["Ben"]);
 				await sendOpenNightCard(rae, card);
@@ -862,7 +862,7 @@ test.describe("M1e.4 full walkthrough", () => {
 				await expect(
 					panel
 						.getByTestId("player-night-chip")
-						.filter({ hasText: "This is the Boss Monster" }),
+						.filter({ hasText: "This is the Demon" }),
 				).toBeVisible();
 				await expect(
 					panel.getByTestId("player-night-chip").filter({ hasText: "Ben" }),
@@ -875,14 +875,14 @@ test.describe("M1e.4 full walkthrough", () => {
 				).toBeVisible();
 			});
 
-			await test.step("First night: Rae wakes Ben and sends Henchmen and the bluffs", async () => {
+			await test.step("First night: Rae wakes Ben and sends Minions and the bluffs", async () => {
 				await wakeViaSeatMenu(rae, 2);
 				const card = await openNightCard(rae, 2);
-				await headingButton(card, "these-are-your-henchmen").click();
+				await headingButton(card, "these-are-your-minions").click();
 				let chip = card.getByTestId("night-message-chip").last();
 				await expect(chip).toHaveAttribute(
 					"data-chip-label",
-					"These are your Henchmen",
+					"These are your Minions",
 				);
 				expect(await suggestionNames(chip)).toEqual(["Dev"]);
 				await headingButton(card, "these-characters-are-not-in-play").click();
@@ -901,7 +901,7 @@ test.describe("M1e.4 full walkthrough", () => {
 				const panel = panes.Ben?.getByTestId("player-night-card");
 				if (!panel) throw new Error("Missing Ben pane");
 				await expect(panel).toBeVisible();
-				await expect(panel).toContainText("These are your Henchmen");
+				await expect(panel).toContainText("These are your Minions");
 				await expect(panel).toContainText("Dev");
 				await expect(panel).toContainText(
 					"These characters are not in play",
@@ -999,7 +999,7 @@ test.describe("M1e.4 full walkthrough", () => {
 				for (const frame of [rae, quinn]) {
 					const card = await openNightCard(frame, 4);
 					const sent = card.getByTestId("night-card-sent-entry");
-					await expect(sent).toContainText("This is the Boss Monster");
+					await expect(sent).toContainText("This is the Demon");
 					await expect(sent).toContainText("Ben");
 					await card.getByTestId("night-card-close").click();
 					await expect(frame.getByTestId("night-card")).toHaveCount(0);

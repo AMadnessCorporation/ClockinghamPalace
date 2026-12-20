@@ -187,12 +187,12 @@ test.describe("M1a.1 event log survives host restart", () => {
 			const clairvoyant = {
 				id: "clairvoyant",
 				name: "Clairvoyant",
-				type: "innocent",
+				type: "townsfolk",
 			};
 			const peepingTom = {
 				id: "peeping-tom",
 				name: "Peeping Tom",
-				type: "innocent",
+				type: "townsfolk",
 			};
 			const assign = await request(
 				host.baseUrl,
@@ -366,7 +366,7 @@ test.describe("M1a.1 event log survives host restart", () => {
 						character: {
 							id: "clairvoyant",
 							name: "Clairvoyant",
-							type: "innocent",
+							type: "townsfolk",
 						},
 					},
 				},

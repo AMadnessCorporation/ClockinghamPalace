@@ -174,17 +174,17 @@ test.describe("M1b.1 bag builder", () => {
 					})),
 				);
 			expect(groups.map((group) => group.type)).toEqual([
-				"innocent",
-				"stranger",
-				"henchman",
-				"boss-monster",
+				"townsfolk",
+				"outsider",
+				"minion",
+				"demon",
 				"drifter",
 			]);
 			const expectedHeadings: Record<string, RegExp> = {
-				innocent: /Innocents/i,
-				stranger: /Strangers/i,
-				henchman: /Henchmen/i,
-				"boss-monster": /Boss Monsters/i,
+				townsfolk: /Townsfolk/i,
+				outsider: /Outsiders/i,
+				minion: /Minions/i,
+				"demon": /Demon/i,
 				drifter: /Drifters/i,
 			};
 			for (const group of groups) {
@@ -220,10 +220,10 @@ test.describe("M1b.1 bag builder", () => {
 			);
 			await expect(setup.getByTestId("setup-counts")).toContainText(/12/);
 			const expectedBefore: Record<string, number> = {
-				innocent: 7,
-				stranger: 2,
-				henchman: 2,
-				"boss-monster": 1,
+				townsfolk: 7,
+				outsider: 2,
+				minion: 2,
+				"demon": 1,
 			};
 			for (const [type, expected] of Object.entries(expectedBefore)) {
 				await expect(countCell(page, type), type).toHaveAttribute(
@@ -241,21 +241,21 @@ test.describe("M1b.1 bag builder", () => {
 				await addCharacter(page, "clairvoyant");
 			}
 			await expect(bagChip(page, "clairvoyant")).toHaveCount(8);
-			await expect(countCell(page, "innocent")).toHaveAttribute(
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
 				"data-selected",
 				"8",
 			);
-			await expect(countCell(page, "innocent")).toHaveAttribute(
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
 				"data-expected",
 				"7",
 			);
 			await addCharacter(page, "devil");
 			await addCharacter(page, "devil");
-			await expect(countCell(page, "boss-monster")).toHaveAttribute(
+			await expect(countCell(page, "demon")).toHaveAttribute(
 				"data-selected",
 				"2",
 			);
-			await expect(countCell(page, "boss-monster")).toHaveAttribute(
+			await expect(countCell(page, "demon")).toHaveAttribute(
 				"data-expected",
 				"1",
 			);
@@ -266,10 +266,10 @@ test.describe("M1b.1 bag builder", () => {
 			await setup.getByTestId("bag-offscript-name").fill("Lamplighter");
 			await setup
 				.getByTestId("bag-offscript-type")
-				.selectOption("innocent");
+				.selectOption("townsfolk");
 			await setup.getByTestId("bag-offscript-add").click();
 			await expect(bagChip(page, "lamplighter")).toContainText("Lamplighter");
-			await expect(countCell(page, "innocent")).toHaveAttribute(
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
 				"data-selected",
 				"9",
 			);
@@ -282,7 +282,7 @@ test.describe("M1b.1 bag builder", () => {
 				);
 			}
 			await addCharacter(page, "aristocrat");
-			await expect(countCell(page, "henchman")).toHaveAttribute(
+			await expect(countCell(page, "minion")).toHaveAttribute(
 				"data-expected",
 				"2",
 			);
@@ -295,7 +295,7 @@ test.describe("M1b.1 bag builder", () => {
 				character: {
 					id: "aristocrat",
 					name: "Aristocrat",
-					type: "henchman",
+					type: "minion",
 				},
 			});
 			expect(
@@ -312,7 +312,7 @@ test.describe("M1b.1 bag builder", () => {
 		}
 	});
 
-	test("picks three Boss Monster bluffs from any characters and keeps setup data off player screens", async ({
+	test("picks three Demon bluffs from any characters and keeps setup data off player screens", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 7 });
@@ -350,13 +350,13 @@ test.describe("M1b.1 bag builder", () => {
 				(command) => command.command === "bluff.set",
 			);
 			expect(bluffCommands.map((command) => command.payload)).toEqual([
-				{ slot: 0, character: { id: "hero", name: "Hero", type: "innocent" } },
+				{ slot: 0, character: { id: "hero", name: "Hero", type: "townsfolk" } },
 				{
 					slot: 1,
 					character: {
 						id: "bookkeeper",
 						name: "Bookkeeper",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				},
 				{ slot: 2, character: { id: "bandit", name: "Bandit", type: "drifter" } },
@@ -367,7 +367,7 @@ test.describe("M1b.1 bag builder", () => {
 			await player.page.keyboard.press("5");
 			await expect(setupScreen(player.page)).toHaveCount(0);
 			const playerText = await player.page.getByTestId("board").innerText();
-			for (const hidden of ["Hero", "Bookkeeper", "Bandit", "Boss Monster bluffs"]) {
+			for (const hidden of ["Hero", "Bookkeeper", "Bandit", "Demon bluffs"]) {
 				expect(playerText).not.toContain(hidden);
 			}
 			const playerTraffic = player.capture.received.join("\n");
@@ -445,10 +445,10 @@ test.describe("M1b.1 bag builder", () => {
 					elements.map((element) => (element as HTMLOptionElement).value),
 				);
 			expect(offScriptTypes).toEqual([
-				"innocent",
-				"stranger",
-				"henchman",
-				"boss-monster",
+				"townsfolk",
+				"outsider",
+				"minion",
+				"demon",
 				"drifter",
 			]);
 			expect(st.capture.errors).toEqual([]);

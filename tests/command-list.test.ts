@@ -10,12 +10,12 @@ import type { Table } from "../packages/host/src/types.js";
 const TOKEN_A = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_B = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 type StoredEvent = {
 	gameId: string;

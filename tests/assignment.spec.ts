@@ -429,12 +429,12 @@ test.describe("M1b.2 assignment", () => {
 					character: {
 						id: "clairvoyant",
 						name: "Clairvoyant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				},
 				{
 					seatNumber: 2,
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				},
 			]);
 			expect(assigns.at(-1)?.payload).toMatchObject({

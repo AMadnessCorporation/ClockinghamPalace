@@ -4,7 +4,7 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 type CharacterSpec = {
 	id: string;
 	name: string;
-	type: "innocent" | "stranger" | "henchman" | "boss-monster";
+	type: "townsfolk" | "outsider" | "minion" | "demon";
 };
 
 const FIVE_PLAYERS = [
@@ -13,37 +13,37 @@ const FIVE_PLAYERS = [
 		character: {
 			id: "laundry-attendant",
 			name: "Laundry Attendant",
-			type: "innocent",
+			type: "townsfolk",
 		},
 	},
 	{
 		name: "Teo",
-		character: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
+		character: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
 	},
 	{
 		name: "Juno",
-		character: { id: "detective", name: "Detective", type: "innocent" },
+		character: { id: "detective", name: "Detective", type: "townsfolk" },
 	},
 	{
 		name: "Bram",
-		character: { id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
+		character: { id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
 	},
 	{
 		name: "Odile",
-		character: { id: "devil", name: "Devil", type: "boss-monster" },
+		character: { id: "devil", name: "Devil", type: "demon" },
 	},
 ] as const satisfies readonly { name: string; character: CharacterSpec }[];
 
 const ALCOHOLIC: CharacterSpec = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
 
 const PEEPING_TOM: CharacterSpec = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 type TrafficCapture = {

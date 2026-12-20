@@ -37,13 +37,13 @@ const PLAYERS = [
 ] as const;
 
 const SAMPLE_TOKENS: CharacterToken[] = [
-	{ id: "cook", name: "Cook", type: "innocent" },
-	{ id: "councilmember", name: "Councilmember", type: "innocent" },
-	{ id: "laundry-attendant", name: "Laundry Attendant", type: "innocent" },
-	{ id: "alcoholic", name: "Alcoholic", type: "stranger" },
-	{ id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
-	{ id: "devil", name: "Devil", type: "boss-monster" },
-	{ id: "spook", name: "Spook", type: "innocent" },
+	{ id: "cook", name: "Cook", type: "townsfolk" },
+	{ id: "councilmember", name: "Councilmember", type: "townsfolk" },
+	{ id: "laundry-attendant", name: "Laundry Attendant", type: "townsfolk" },
+	{ id: "alcoholic", name: "Alcoholic", type: "outsider" },
+	{ id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
+	{ id: "devil", name: "Devil", type: "demon" },
+	{ id: "spook", name: "Spook", type: "townsfolk" },
 	{ id: "troubled-soul", name: "Troubled Soul", type: "drifter" },
 ];
 
@@ -692,7 +692,7 @@ test.describe("token labels", () => {
 				const shown: CharacterToken = {
 					id: "laundry-attendant",
 					name: "Laundry Attendant",
-					type: "innocent",
+					type: "townsfolk",
 				};
 				await apiAssign(host, stToken, 1, shown, shown);
 				await sendWsCommands(page, host, stToken, [

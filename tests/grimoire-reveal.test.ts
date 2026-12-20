@@ -19,27 +19,27 @@ const T0 = Date.parse("2026-01-01T12:00:00.000Z");
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
-const DEVIL: CharacterToken = { id: "devil", name: "Devil", type: "boss-monster" };
+const DEVIL: CharacterToken = { id: "devil", name: "Devil", type: "demon" };
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
 const PEEPING_TOM: CharacterToken = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 const ARISTOCRAT: CharacterToken = {
 	id: "aristocrat",
 	name: "Aristocrat",
-	type: "henchman",
+	type: "minion",
 };
-const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
-const FRIAR: CharacterToken = { id: "friar", name: "Friar", type: "innocent" };
-const HERO: CharacterToken = { id: "hero", name: "Hero", type: "innocent" };
+const COOK: CharacterToken = { id: "cook", name: "Cook", type: "townsfolk" };
+const FRIAR: CharacterToken = { id: "friar", name: "Friar", type: "townsfolk" };
+const HERO: CharacterToken = { id: "hero", name: "Hero", type: "townsfolk" };
 
 const REVEAL_COMMANDS = [
 	"reveal.start",

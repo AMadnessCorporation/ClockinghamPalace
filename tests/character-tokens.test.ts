@@ -19,26 +19,26 @@ const packCharactersDir = resolve(
 	"characters",
 );
 
-const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
+const COOK: CharacterToken = { id: "cook", name: "Cook", type: "townsfolk" };
 const TOXIN_MIXER: CharacterToken = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 };
 const DEVIL: CharacterToken = {
 	id: "devil",
 	name: "Devil",
-	type: "boss-monster",
+	type: "demon",
 };
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
 const PEEPING_TOM: CharacterToken = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 const BANDIT: CharacterToken = {
 	id: "bandit",
@@ -48,7 +48,7 @@ const BANDIT: CharacterToken = {
 const OFF_PACK: CharacterToken = {
 	id: "lamplighter",
 	name: "Lamplighter",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 type SeedPackCharacter = {
@@ -184,7 +184,7 @@ describe("M1a.3 character tokens: command list, seed pack and duplicates", () =>
 
 		expect(packTokens).toHaveLength(27);
 		expect(new Set(packTokens.map((token) => token.type))).toEqual(
-			new Set(["innocent", "stranger", "henchman", "boss-monster", "drifter"]),
+			new Set(["townsfolk", "outsider", "minion", "demon", "drifter"]),
 		);
 		expect(packTokens).toContainEqual(BANDIT);
 

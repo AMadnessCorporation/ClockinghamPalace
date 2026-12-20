@@ -38,28 +38,28 @@ type AnyView = {
 	[key: string]: unknown;
 };
 
-const SPOOK = { id: "spook", name: "Spook", type: "henchman" } as const;
-const DEVIL = { id: "devil", name: "Devil", type: "boss-monster" } as const;
+const SPOOK = { id: "spook", name: "Spook", type: "minion" } as const;
+const DEVIL = { id: "devil", name: "Devil", type: "demon" } as const;
 const TOXIN_MIXER = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 } as const;
-const HERO = { id: "hero", name: "Hero", type: "innocent" } as const;
+const HERO = { id: "hero", name: "Hero", type: "townsfolk" } as const;
 const BOOKKEEPER = {
 	id: "bookkeeper",
 	name: "Bookkeeper",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const SWORDSMAN = {
 	id: "swordsman",
 	name: "Swordsman",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const PEEPING_TOM = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const BANDIT = { id: "bandit", name: "Bandit", type: "drifter" } as const;
 

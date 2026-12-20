@@ -18,17 +18,17 @@ import {
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
 const PEEPING_TOM: CharacterToken = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 const TOXIN_MIXER: CharacterToken = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 };
 
 type ReminderInput = {

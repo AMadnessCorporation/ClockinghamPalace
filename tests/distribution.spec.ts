@@ -792,20 +792,20 @@ test.describe("M1b.3 distribution", () => {
 				await apiJoin(host, "Tam", "spectator");
 				await apiAssign(host, stToken, {
 					seatNumber: 1,
-					character: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-					shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
+					character: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
+					shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 2,
-					character: { id: "cook", name: "Cook", type: "innocent" },
+					character: { id: "cook", name: "Cook", type: "townsfolk" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 3,
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 4,
-					character: { id: "friar", name: "Friar", type: "innocent" },
+					character: { id: "friar", name: "Friar", type: "townsfolk" },
 				});
 				const ines = await joinPlayerPage(
 					browser,

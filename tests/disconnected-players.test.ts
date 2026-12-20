@@ -55,12 +55,12 @@ type StoredEvent = {
 const CLAIRVOYANT: Token = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
 const PEEPING_TOM: Token = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
-	type: "innocent",
+	type: "townsfolk",
 };
 const NIGHT_MESSAGE = [{ kind: "text", text: "Night secret for seat one" }];
 

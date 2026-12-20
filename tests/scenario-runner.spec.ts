@@ -346,18 +346,18 @@ test.describe("M0.6 scenario runner and table view", () => {
 					character: {
 						id: "laundry-attendant",
 						name: "Laundry Attendant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				},
 				{
 					seatNumber: 2,
 					player: { name: "Teo" },
-					character: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
+					character: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
 				},
 				{
 					seatNumber: 3,
 					player: { name: "Juno" },
-					character: { id: "detective", name: "Detective", type: "innocent" },
+					character: { id: "detective", name: "Detective", type: "townsfolk" },
 				},
 				{
 					seatNumber: 4,
@@ -365,13 +365,13 @@ test.describe("M0.6 scenario runner and table view", () => {
 					character: {
 						id: "toxin-mixer",
 						name: "Toxin Mixer",
-						type: "henchman",
+						type: "minion",
 					},
 				},
 				{
 					seatNumber: 5,
 					player: { name: "Odile" },
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				},
 			],
 			steps: [
@@ -383,12 +383,12 @@ test.describe("M0.6 scenario runner and table view", () => {
 							character: {
 								id: "alcoholic",
 								name: "Alcoholic",
-								type: "stranger",
+								type: "outsider",
 							},
 							shownCharacter: {
 								id: "peeping-tom",
 								name: "Peeping Tom",
-								type: "innocent",
+								type: "townsfolk",
 							},
 						},
 					],
@@ -492,18 +492,18 @@ test.describe("M0.6 scenario runner and table view", () => {
 					character: {
 						id: "laundry-attendant",
 						name: "Laundry Attendant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				},
 				{
 					seatNumber: 2,
 					player: { name: "Teo" },
-					character: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
+					character: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
 				},
 				{
 					seatNumber: 3,
 					player: { name: "Juno" },
-					character: { id: "detective", name: "Detective", type: "innocent" },
+					character: { id: "detective", name: "Detective", type: "townsfolk" },
 				},
 				{
 					seatNumber: 4,
@@ -511,13 +511,13 @@ test.describe("M0.6 scenario runner and table view", () => {
 					character: {
 						id: "toxin-mixer",
 						name: "Toxin Mixer",
-						type: "henchman",
+						type: "minion",
 					},
 				},
 				{
 					seatNumber: 5,
 					player: { name: "Odile" },
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				},
 			],
 		};
@@ -557,7 +557,7 @@ test.describe("M0.6 scenario runner and table view", () => {
 								character: {
 									id: "peeping-tom",
 									name: "Peeping Tom",
-									type: "innocent",
+									type: "townsfolk",
 								},
 							}
 						: seat,

@@ -48,17 +48,17 @@ type SessionSeat = {
 };
 
 const TOKENS = {
-	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-	devil: { id: "devil", name: "Devil", type: "boss-monster" },
-	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-	peepingTom: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
-	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "henchman" },
-	introvert: { id: "introvert", name: "Introvert", type: "stranger" },
-	cook: { id: "cook", name: "Cook", type: "innocent" },
-	friar: { id: "friar", name: "Friar", type: "innocent" },
-	hero: { id: "hero", name: "Hero", type: "innocent" },
-	bookkeeper: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
-	swordsman: { id: "swordsman", name: "Swordsman", type: "innocent" },
+	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+	devil: { id: "devil", name: "Devil", type: "demon" },
+	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
+	peepingTom: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
+	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "minion" },
+	introvert: { id: "introvert", name: "Introvert", type: "outsider" },
+	cook: { id: "cook", name: "Cook", type: "townsfolk" },
+	friar: { id: "friar", name: "Friar", type: "townsfolk" },
+	hero: { id: "hero", name: "Hero", type: "townsfolk" },
+	bookkeeper: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
+	swordsman: { id: "swordsman", name: "Swordsman", type: "townsfolk" },
 };
 
 const EXPECTED_SETUP = {
@@ -72,7 +72,7 @@ const EXPECTED_SETUP = {
 		TOKENS.friar,
 	],
 	bluffs: [TOKENS.hero, TOKENS.bookkeeper, TOKENS.swordsman],
-	counts: { innocent: 3, stranger: 2, henchman: 1, "boss-monster": 1 },
+	counts: { townsfolk: 3, outsider: 2, minion: 1, "demon": 1 },
 	distributed: true,
 };
 

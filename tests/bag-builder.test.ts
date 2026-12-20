@@ -22,22 +22,22 @@ const packCharactersDir = resolve(
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
 const INTROVERT: CharacterToken = {
 	id: "introvert",
 	name: "Introvert",
-	type: "stranger",
+	type: "outsider",
 };
 const ARISTOCRAT: CharacterToken = {
 	id: "aristocrat",
 	name: "Aristocrat",
-	type: "henchman",
+	type: "minion",
 };
 const DEVIL: CharacterToken = {
 	id: "devil",
 	name: "Devil",
-	type: "boss-monster",
+	type: "demon",
 };
 const BANDIT: CharacterToken = {
 	id: "bandit",
@@ -47,18 +47,18 @@ const BANDIT: CharacterToken = {
 const OFF_SCRIPT: CharacterToken = {
 	id: "lamplighter",
 	name: "Lamplighter",
-	type: "innocent",
+	type: "townsfolk",
 };
-const HERO: CharacterToken = { id: "hero", name: "Hero", type: "innocent" };
+const HERO: CharacterToken = { id: "hero", name: "Hero", type: "townsfolk" };
 const BOOKKEEPER: CharacterToken = {
 	id: "bookkeeper",
 	name: "Bookkeeper",
-	type: "innocent",
+	type: "townsfolk",
 };
 const SWORDSMAN: CharacterToken = {
 	id: "swordsman",
 	name: "Swordsman",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 type SetupView = {
@@ -305,7 +305,7 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 		table.close();
 	});
 
-	it("sets three Boss Monster bluff slots from any characters and clears a slot", () => {
+	it("sets three Demon bluff slots from any characters and clears a slot", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken, stSeatId } = setup({ dataDir });
 

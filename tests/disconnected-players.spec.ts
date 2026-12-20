@@ -731,8 +731,8 @@ test.describe("M1j.1 disconnected players", () => {
 
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 1,
@@ -1020,8 +1020,8 @@ test.describe("M1j.1 disconnected players", () => {
 
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 1,
@@ -1034,8 +1034,8 @@ test.describe("M1j.1 disconnected players", () => {
 			});
 			await stSocket.command("character.assign", {
 				seatNumber: 2,
-				character: { id: "cook", name: "Cook", type: "innocent" },
-				shownCharacter: { id: "cook", name: "Cook", type: "innocent" },
+				character: { id: "cook", name: "Cook", type: "townsfolk" },
+				shownCharacter: { id: "cook", name: "Cook", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 2,
@@ -1247,8 +1247,8 @@ test.describe("M1j.1 disconnected players", () => {
 			contexts.push(ines.context);
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("distribute");
 			await acknowledgeCharacter(ines.page);
@@ -1428,7 +1428,7 @@ test.describe("M1j.1 disconnected players", () => {
 		] as const) {
 			await stSocket.command("character.assign", {
 				seatNumber,
-				character: { id, name, type: "innocent" },
+				character: { id, name, type: "townsfolk" },
 			});
 		}
 		if (options.storytellerPage) {

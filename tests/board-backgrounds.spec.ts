@@ -841,7 +841,7 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				character: {
 					id: "clairvoyant",
 					name: "Clairvoyant",
-					type: "innocent",
+					type: "townsfolk",
 				},
 			});
 			await wsCommand(host, stToken, "reminder.add", {
@@ -1029,29 +1029,29 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 					character: {
 						id: "alcoholic",
 						name: "Alcoholic",
-						type: "stranger",
+						type: "outsider",
 					},
 					shownCharacter: {
 						id: "peeping-tom",
 						name: "Peeping Tom",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				});
 				await wsCommand(host, stToken, "character.assign", {
 					seatNumber: 2,
-					character: { id: "cook", name: "Cook", type: "innocent" },
+					character: { id: "cook", name: "Cook", type: "townsfolk" },
 				});
 				await wsCommand(host, stToken, "character.assign", {
 					seatNumber: 3,
 					character: {
 						id: "devil",
 						name: "Devil",
-						type: "boss-monster",
+						type: "demon",
 					},
 				});
 				await wsCommand(host, stToken, "character.assign", {
 					seatNumber: 4,
-					character: { id: "friar", name: "Friar", type: "innocent" },
+					character: { id: "friar", name: "Friar", type: "townsfolk" },
 				});
 				const ines = await joinPlayer(browser, host, "Ines", 1, variant.viewport);
 				playerContext = ines.context;

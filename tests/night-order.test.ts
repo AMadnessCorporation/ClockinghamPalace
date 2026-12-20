@@ -29,13 +29,13 @@ const packCharactersDir = resolve(
 const CLAIRVOYANT = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 
 const TOXIN_MIXER = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 } as const;
 
 type StoredEvent = {

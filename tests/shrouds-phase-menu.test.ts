@@ -12,7 +12,7 @@ import {
 const CLAIRVOYANT = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 
 type TestReminder = {
