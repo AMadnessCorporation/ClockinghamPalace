@@ -568,6 +568,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await wsCommand(host, raeToken, "reveal.start", {
 				countdownSeconds: 300,
 			});
+			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
 			await showResult(st.page, "w", "good");
 			for (const page of [st.page, ines.page, teo.page]) {

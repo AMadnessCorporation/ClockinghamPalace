@@ -620,6 +620,11 @@ test.describe("M1c.1 night order and waking", () => {
 
 			await placeToken(st.page, 1, "clairvoyant");
 			await placeToken(st.page, 3, "toxin-mixer");
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 			await st.page.waitForTimeout(100);
 
 			const stMark = st.capture.wsFrames.length;

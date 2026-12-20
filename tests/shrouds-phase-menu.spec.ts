@@ -304,16 +304,6 @@ async function openSeatMenu(
 	return menu;
 }
 
-async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
-	const menu = await openSeatMenu(page, seatNumber);
-	await menu.getByTestId("menu-change-character").click();
-	await expect(page.getByTestId("seat-menu")).toHaveCount(0);
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await expect(editor).toHaveAttribute("data-seat", String(seatNumber));
-	return editor;
-}
-
 async function closeEditor(page: Page): Promise<void> {
 	await page.getByTestId("close-token-editor").click();
 	await expect(page.getByTestId("token-editor")).toBeHidden();

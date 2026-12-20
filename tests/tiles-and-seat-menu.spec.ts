@@ -2,7 +2,6 @@ import {
 	type Browser,
 	type BrowserContext,
 	expect,
-	type Locator,
 	type Page,
 	test,
 } from "@playwright/test";
@@ -1009,7 +1008,7 @@ test.describe("tiles and seat menu", () => {
 				});
 
 			// Day 1, first nomination: the single highest nominee gets the badge.
-			let panel = await openNomination(1, 3);
+			await openNomination(1, 3);
 			await markVote({ speed: 0.25, raiseHand: false });
 			for (const target of pages) {
 				await expect(badge(target, 3)).toBeVisible();
@@ -1033,7 +1032,7 @@ test.describe("tiles and seat menu", () => {
 			}
 
 			// A higher count marks its nominee until the day ends.
-			panel = await openNomination(1, 4);
+			await openNomination(1, 4);
 			await markVote({ speed: 1, raiseHand: true });
 			for (const target of pages) {
 				await expect(badge(target, 4)).toBeVisible();
@@ -1055,12 +1054,12 @@ test.describe("tiles and seat menu", () => {
 				"data-phase",
 				"day",
 			);
-			panel = await openNomination(1, 2);
+			await openNomination(1, 2);
 			await markVote({ speed: 0.25, raiseHand: false });
 			for (const target of pages) {
 				await expect(badge(target, 2)).toBeVisible();
 			}
-			panel = await openNomination(4, 5);
+			await openNomination(4, 5);
 			await markVote({ speed: 0.25, raiseHand: false });
 			for (const target of pages) {
 				await expect(
