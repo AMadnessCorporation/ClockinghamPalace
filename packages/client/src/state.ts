@@ -34,6 +34,7 @@ type ClientState = {
 	sheetOpen: boolean;
 	voiceTab: "voice" | "text";
 	rightPanelOpen: boolean;
+	rightPanelHidden: boolean;
 	rightPanelTab: "characters" | "night-order";
 	nightOrderTab: "first" | "other" | null;
 	usersOpen: boolean;
@@ -154,6 +155,7 @@ export const app: ClientState = {
 	sheetOpen: false,
 	voiceTab: "voice",
 	rightPanelOpen: false,
+	rightPanelHidden: false,
 	rightPanelTab: "night-order",
 	nightOrderTab: null,
 	usersOpen: false,
@@ -274,6 +276,7 @@ export function resetForNewGame(): void {
 	app.usersOpen = false;
 	app.toolbarMoreOpen = false;
 	app.rightPanelOpen = false;
+	app.rightPanelHidden = false;
 	app.sheetOpen = false;
 	app.recallActive = false;
 	if (app.recallTimer !== null) {

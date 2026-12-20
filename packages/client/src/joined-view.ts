@@ -128,6 +128,7 @@ export function renderJoinedViewInner(): void {
 	if (app.sheetOpen && app.voiceTab === "text") view.classList.add("sheet-text");
 	if (setupOpen) view.classList.add("setup-view");
 	if (app.rightPanelOpen) view.classList.add("right-sheet-open");
+	if (app.rightPanelHidden) view.classList.add("right-panel-hidden");
 	if (
 		(app.nightCardDialog !== null && me.role === "storyteller") ||
 		(me.role === "player" && app.playerNightCharacterPickerOpen) ||
@@ -149,6 +150,16 @@ export function renderJoinedViewInner(): void {
 			renderJoinedView();
 		});
 		view.append(restore);
+
+		const restoreRight = el("button", "restore-right-panel", "‹");
+		restoreRight.type = "button";
+		restoreRight.dataset.action = "show-panel";
+		restoreRight.setAttribute("aria-label", "Show panel");
+		restoreRight.addEventListener("click", () => {
+			app.rightPanelHidden = false;
+			renderJoinedView();
+		});
+		view.append(restoreRight);
 	}
 
 	const gameStarted = state.gameStarted === true || (state.phase ?? "day") === "night";

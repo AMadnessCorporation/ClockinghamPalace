@@ -165,7 +165,8 @@
 				background: linear-gradient(160deg, #0c0814, #120c1c);
 				overflow: hidden;
 			}
-			.restore-panel {
+			.restore-panel,
+			.restore-right-panel {
 				display: none;
 			}
 			.voice-panel {
@@ -186,10 +187,10 @@
 			.table-view.sidebar-hidden .voice-panel {
 				display: none;
 			}
-			.table-view.sidebar-hidden .restore-panel {
+			.table-view.sidebar-hidden .restore-panel,
+			.table-view.right-panel-hidden .restore-right-panel {
 				display: flex;
 				position: absolute;
-				left: 10px;
 				top: 12px;
 				z-index: 30;
 				min-width: 44px;
@@ -200,6 +201,21 @@
 				background: #120c1c;
 				border: 1px solid #3a2c52;
 				color: #efe8f7;
+			}
+			.table-view.sidebar-hidden .restore-panel {
+				left: 10px;
+			}
+			.table-view.right-panel-hidden .restore-right-panel {
+				right: 10px;
+			}
+			.table-view.right-panel-hidden {
+				grid-template-columns: 260px minmax(0, 1fr) 0;
+			}
+			.table-view.sidebar-hidden.right-panel-hidden {
+				grid-template-columns: 0 minmax(0, 1fr) 0;
+			}
+			.table-view.right-panel-hidden .right-panel {
+				display: none;
 			}
 			.voice-content {
 				display: flex;
@@ -3196,7 +3212,8 @@
 				.users-chips .chip {
 					padding: 5px 10px;
 				}
-				.table-view.sidebar-hidden .restore-panel {
+				.table-view.sidebar-hidden .restore-panel,
+				.table-view.right-panel-hidden .restore-right-panel {
 					display: none;
 				}
 				.topbar {

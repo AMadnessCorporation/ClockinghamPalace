@@ -185,14 +185,14 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 					? 52
 					: 45
 		: n <= 5
-			? 84
+			? 96
 			: n <= 7
-				? 80
+				? 88
 				: n <= 12
-					? 68
+					? 76
 					: n <= 16
-						? 58
-						: 54;
+						? 68
+						: 64;
 	const half = tile / 2;
 	const gapX = phone ? 0.5 : 12;
 	const verticalMargin = dense ? 38 : 52;
@@ -237,7 +237,7 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			ry = hi;
 		}
 	} else {
-		rx = Math.min(maxRx, width * 0.36);
+		rx = maxRx;
 		ry = Math.min(maxRy, height * 0.42);
 	}
 	if (ellipse) {
