@@ -175,7 +175,10 @@ export function applyGameEvent(
 		if (current) {
 			const votes: Record<number, VoteSeatState> = {};
 			for (let seat = 1; seat <= draft.seatCount; seat += 1) {
-				votes[seat] = { raised: false, counted: false };
+				votes[seat] = {
+					raised: current.votes?.[seat]?.raised === true,
+					counted: false,
+				};
 			}
 			draft.nomination = {
 				...current,
@@ -199,14 +202,24 @@ export function applyGameEvent(
 			event.type === "nomination.turn-hand")
 	) {
 		const current = draft.nomination as NominationState | null;
-		if (current?.locked && current.votes) {
+		if (
+			current &&
+			(event.type === "nomination.hand"
+				? !current.locked || Boolean(current.votes)
+				: current.locked && current.votes)
+		) {
 			const seatNumber = Number(event.payload.seatNumber);
-			const vote = current.votes[seatNumber];
-			if (vote && !vote.counted) {
+			const vote = current.votes?.[seatNumber];
+			if (
+				Number.isInteger(seatNumber) &&
+				seatNumber >= 1 &&
+				seatNumber <= draft.seatCount &&
+				(!current.locked || (vote && !vote.counted))
+			) {
 				draft.nomination = {
 					...current,
 					votes: {
-						...current.votes,
+						...(current.votes ?? {}),
 						[seatNumber]: {
 							raised: event.payload.raised === true,
 							counted: false,

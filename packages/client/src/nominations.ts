@@ -620,8 +620,8 @@ export function renderVoteCard(
 	} else if (me.role === "player" && me.seatNumber !== null) {
 		const ownVote = nomination.votes?.[me.seatNumber];
 		const ownCounted =
-			ownVote === undefined ||
-			ownVote.counted ||
+			(nomination.locked === true && ownVote === undefined) ||
+			ownVote?.counted === true ||
 			nomination.complete === true;
 		const actions = el("div", "vote-card-actions vote-card-hands");
 		const ownSeat = state.seats?.find(

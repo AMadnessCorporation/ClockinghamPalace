@@ -56,8 +56,9 @@ export function handleKeymapAction(
 	switch (action) {
 		case "raise-hand": {
 			const nomination = app.current.state.nomination;
-			if (!nomination?.locked || !nomination.votes) return;
+			if (!nomination) return;
 			if (app.current.role === "player") {
+				if (nomination.locked && !nomination.votes) return;
 				const participant = app.current.state.participants.find(
 					(candidate) =>
 						candidate.name === app.current?.name &&
@@ -74,12 +75,19 @@ export function handleKeymapAction(
 				) {
 					return;
 				}
-				const vote = nomination.votes[seatNumber];
-				if (!vote || vote.counted || nomination.complete === true) return;
+				const vote = nomination.votes?.[seatNumber];
+				if (
+					(nomination.locked && !vote) ||
+					vote?.counted ||
+					nomination.complete === true
+				) {
+					return;
+				}
 				event.preventDefault();
-				sendCommand("nomination.hand", { raised: !vote.raised });
+				sendCommand("nomination.hand", { raised: !(vote?.raised ?? false) });
 				return;
 			}
+			if (!nomination.locked || !nomination.votes) return;
 			if (app.current.role === "storyteller") {
 				if (nomination.complete === true) {
 					event.preventDefault();

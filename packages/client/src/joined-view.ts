@@ -204,7 +204,10 @@ export function renderJoinedViewInner(): void {
 	}
 	view.append(board);
 	view.append(renderRightPanel(state, me));
-	if (state.nomination?.locked) {
+	if (
+		state.nomination &&
+		(state.nomination.locked || me.role === "player")
+	) {
 		view.append(renderVoteCard(state, me));
 	} else if (me.role === "storyteller" && state.nomination) {
 		board.append(renderNominationPanel(state));

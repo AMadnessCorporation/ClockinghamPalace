@@ -176,7 +176,7 @@ export function renderSeatElements(
 				});
 			} else if (me.role === "player" && occupant.name === me.name) {
 				tile.addEventListener("click", () => {
-					if (state.nomination?.locked) {
+					if (state.nomination) {
 						const ownVote = state.nomination.votes?.[seatNumber];
 						const blocked =
 							(seatData?.ghostVoteUsed === true &&
@@ -185,13 +185,13 @@ export function renderSeatElements(
 								seatNumber,
 							) === true;
 						if (
-							ownVote &&
-							!ownVote.counted &&
+							(!state.nomination.locked || ownVote) &&
+							ownVote?.counted !== true &&
 							state.nomination.complete !== true &&
 							!blocked
 						) {
 							sendCommand("nomination.hand", {
-								raised: !ownVote.raised,
+								raised: !(ownVote?.raised ?? false),
 							});
 						}
 						return;
