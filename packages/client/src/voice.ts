@@ -112,6 +112,7 @@ export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 	for (const request of state.requests ?? []) {
 		const isGrimoire = request.kind === "grimoire";
 		const card = el("div", "request-card");
+		card.id = `request-card-${encodeURIComponent(request.id)}`;
 		card.dataset.testid = "request-card";
 		card.dataset.kind = request.kind ?? "chat";
 		card.dataset.direction = request.direction;
@@ -152,15 +153,18 @@ export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 			card.append(progress);
 		}
 		const actions = el("div", "request-actions");
+		actions.id = `request-actions-${encodeURIComponent(request.id)}`;
 		if (request.direction === "incoming") {
 			const accept = el("button", "primary", "Accept");
 			accept.type = "button";
+			accept.id = `request-accept-${encodeURIComponent(request.id)}`;
 			accept.dataset.testid = "request-accept";
 			accept.addEventListener("click", () => {
 				sendChat("accept", { requestId: request.id });
 			});
 			const decline = el("button", "secondary", "Decline");
 			decline.type = "button";
+			decline.id = `request-decline-${encodeURIComponent(request.id)}`;
 			decline.dataset.testid = "request-decline";
 			decline.addEventListener("click", () => {
 				sendChat("decline", { requestId: request.id });
@@ -169,6 +173,7 @@ export function renderRequestNodes(state: PublicTableState): HTMLElement[] {
 		} else if (!isGrimoire) {
 			const cancel = el("button", "secondary", "Cancel");
 			cancel.type = "button";
+			cancel.id = `request-cancel-${encodeURIComponent(request.id)}`;
 			cancel.dataset.testid = "request-cancel";
 			cancel.addEventListener("click", () => {
 				sendChat("cancel", { requestId: request.id });
@@ -186,6 +191,7 @@ export function renderConversationNodes(state: PublicTableState): HTMLElement[] 
 	for (const conversation of state.conversations ?? []) {
 		const row = el("button", "conversation-row");
 		row.type = "button";
+		row.id = `conversation-row-${encodeURIComponent(conversation.id)}`;
 		row.dataset.testid = "conversation-row";
 		if (conversation.current === true) row.dataset.current = "true";
 		if (conversation.listening === true) row.dataset.listening = "true";
@@ -210,8 +216,9 @@ export function renderConversationNodes(state: PublicTableState): HTMLElement[] 
 
 export function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
 	const shell = el("aside", "voice-panel");
-	shell.dataset.persist = "voice-panel";
+	shell.id = "voice-panel";
 	const panel = el("div", "voice-content");
+	panel.id = "voice-panel-content";
 	panel.dataset.testid = "voice-panel";
 	const audioSnapshot = app.comms?.getSnapshot() ?? {
 		hasMic: false,
@@ -227,9 +234,11 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 	panel.dataset.relayedPeers = String(audioSnapshot.relayedPeers);
 
 	const header = el("div", "voice-header");
+	header.id = "voice-header";
 	header.append(el("h2", undefined, "Voice"));
 	const hide = el("button", "icon-button", "‹");
 	hide.type = "button";
+	hide.id = "voice-hide-panel";
 	hide.dataset.action = "hide-panel";
 	hide.setAttribute("aria-label", "Hide panel");
 	hide.addEventListener("click", () => {
@@ -249,6 +258,7 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 			audioSnapshot.muted ? "Unmute" : "Mute",
 		);
 		mute.type = "button";
+		mute.id = "voice-toggle-mute";
 		mute.dataset.action = "toggle-mute";
 		mute.setAttribute("aria-pressed", String(audioSnapshot.muted));
 		mute.addEventListener("click", () => {
@@ -273,9 +283,11 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 
 	panel.append(el("h3", "section-title", "Rooms"));
 	const rooms = el("div", "rooms");
+	rooms.id = "voice-rooms";
 	const roomRow = (room: string, label: string) => {
 		const row = el("button", "room-row");
 		row.type = "button";
+		row.id = `room-row-${encodeURIComponent(room)}`;
 		row.dataset.action = `room-${room}`;
 		const members = state.participants
 			.filter(
@@ -376,11 +388,16 @@ export function renderRoomOverlay(
 		speakingPeerIds,
 	);
 	const overlay = el("div", "conversation-overlay");
+	const overlayKey = `room-${encodeURIComponent(room)}`;
+	overlay.id = `conversation-overlay-${overlayKey}`;
 	overlay.dataset.testid = "conversation-overlay";
+	members.id = `conversation-members-${overlayKey}`;
 	overlay.append(members);
 	const actions = el("div", "conversation-actions");
+	actions.id = `conversation-actions-${overlayKey}`;
 	const leave = el("button", "secondary conversation-leave", "Leave");
 	leave.type = "button";
+	leave.id = `conversation-leave-${overlayKey}`;
 	leave.dataset.testid = "conversation-leave";
 	leave.addEventListener("click", () => sendRoom("square"));
 	actions.append(leave);
@@ -396,11 +413,14 @@ export function renderConversationOverlay(
 	speakingPeerIds: string[],
 ): HTMLElement {
 	const overlay = el("div", "conversation-overlay");
+	const overlayKey = encodeURIComponent(conversation.id);
+	overlay.id = `conversation-overlay-${overlayKey}`;
 	overlay.dataset.testid = "conversation-overlay";
 	const memberCount = conversation.members.filter(
 		(member) => member.role !== "spectator",
 	).length;
 	const members = conversationMembersEl(memberCount);
+	members.id = `conversation-members-${overlayKey}`;
 	renderMemberSquares(
 		members,
 		conversation.members,
@@ -411,8 +431,10 @@ export function renderConversationOverlay(
 	);
 	overlay.append(members);
 	const actions = el("div", "conversation-actions");
+	actions.id = `conversation-actions-${overlayKey}`;
 	const add = el("button", "primary conversation-add-player", "Add player");
 	add.type = "button";
+	add.id = `conversation-add-player-${overlayKey}`;
 	add.dataset.testid = "conversation-add-player";
 	add.addEventListener("click", () => {
 		app.conversationAddMenuOpen = !app.conversationAddMenuOpen;
@@ -424,6 +446,7 @@ export function renderConversationOverlay(
 		"Leave (Backspace)",
 	);
 	leave.type = "button";
+	leave.id = `conversation-leave-${overlayKey}`;
 	leave.dataset.testid = "conversation-leave";
 	leave.addEventListener("click", () => {
 		app.conversationAddMenuOpen = false;
@@ -433,6 +456,7 @@ export function renderConversationOverlay(
 	overlay.append(actions);
 	if (app.conversationAddMenuOpen) {
 		const menu = el("div", "conversation-add-menu");
+		menu.id = `conversation-add-menu-${overlayKey}`;
 		menu.dataset.testid = "conversation-add-menu";
 		const memberNames = new Set(
 			conversation.members.map((member) => member.name.toLowerCase()),
@@ -448,6 +472,7 @@ export function renderConversationOverlay(
 				option.name,
 			);
 			button.type = "button";
+			button.id = `conversation-add-option-${overlayKey}-${encodeURIComponent(option.name)}`;
 			button.dataset.testid = "conversation-add-option";
 			button.dataset.name = option.name;
 			button.addEventListener("click", () => {
@@ -468,6 +493,7 @@ export function renderRecallIndicator(): HTMLElement {
 		"recall-indicator",
 		"Gong — Return to the town square",
 	);
+	indicator.id = "recall-indicator";
 	indicator.dataset.testid = "recall-indicator";
 	indicator.setAttribute("role", "status");
 	return indicator;

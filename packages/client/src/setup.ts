@@ -64,11 +64,13 @@ export function toCharacterToken(character: CharacterToken): CharacterToken {
 
 export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const screen = el("main", "setup-screen");
+	screen.id = "setup-screen";
 	screen.dataset.testid = "setup-screen";
 	screen.dataset.step = app.setupStep ?? "characters";
 
 	if (app.setupStep === "edition") {
 		const panel = el("section", "setup-step-panel");
+		panel.id = "setup-step-edition";
 		panel.append(
 			el("h2", undefined, "Select edition"),
 			el(
@@ -83,6 +85,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 
 	if (app.setupStep === "rules") {
 		const panel = el("section", "setup-step-panel");
+		panel.id = "setup-step-rules";
 		panel.append(
 			el("h2", undefined, "Read the rules"),
 			el(
@@ -107,16 +110,20 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 
 	if (app.setupStep === "seats") {
 		const editor = el("div", "seat-editor");
+		editor.id = "seat-editor";
 		editor.dataset.testid = "seat-editor";
 		const header = el("div", "seat-editor-header");
+		header.id = "seat-editor-header";
 		header.append(el("h2", undefined, "Seats"));
 		const add = el("button", "secondary", "Add seat");
 		add.type = "button";
+		add.id = "seat-editor-add";
 		add.dataset.testid = "seat-editor-add";
 		add.disabled = state.seatCount >= 20;
 		add.addEventListener("click", () => sendCommand("seat.add", {}));
 		const shuffle = el("button", "secondary", "Shuffle seats");
 		shuffle.type = "button";
+		shuffle.id = "seat-editor-shuffle";
 		shuffle.dataset.testid = "seat-editor-shuffle";
 		shuffle.addEventListener("click", () => sendCommand("seat.shuffle", {}));
 		const seatingLock = el(
@@ -125,18 +132,23 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			state.seatingLocked === true ? "Unlock seating" : "Lock seating",
 		);
 		seatingLock.type = "button";
+		seatingLock.id = "seat-editor-seating-lock";
 		seatingLock.dataset.testid = "seat-editor-seating-lock";
 		seatingLock.addEventListener("click", () =>
-			sendCommand("seating.set", { locked: state.seatingLocked !== true }),
+			sendCommand("seating.set", {
+				locked: app.current?.state.seatingLocked !== true,
+			}),
 		);
 		header.append(add, shuffle, seatingLock);
 		editor.append(header);
 		const list = el("div", "seat-editor-rows");
+		list.id = "seat-editor-rows";
 		for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 			const occupant = state.participants.find(
 				(p) => p.role === "player" && p.seatNumber === seatNumber,
 			);
 			const row = el("div", "seat-editor-row");
+			row.id = `seat-editor-row-${seatNumber}`;
 			row.dataset.testid = "seat-editor-row";
 			row.dataset.seat = String(seatNumber);
 			row.append(
@@ -145,6 +157,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			);
 			const up = el("button", "secondary seat-editor-button", "↑");
 			up.type = "button";
+			up.id = `seat-editor-move-up-${seatNumber}`;
 			up.dataset.testid = "seat-editor-move-up";
 			up.disabled = seatNumber === 1;
 			up.setAttribute("aria-label", `Move seat ${seatNumber} up`);
@@ -153,6 +166,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			);
 			const down = el("button", "secondary seat-editor-button", "↓");
 			down.type = "button";
+			down.id = `seat-editor-move-down-${seatNumber}`;
 			down.dataset.testid = "seat-editor-move-down";
 			down.disabled = seatNumber === state.seatCount;
 			down.setAttribute("aria-label", `Move seat ${seatNumber} down`);
@@ -161,6 +175,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			);
 			const remove = el("button", "secondary seat-editor-button", "Remove");
 			remove.type = "button";
+			remove.id = `seat-editor-remove-${seatNumber}`;
 			remove.dataset.testid = "seat-editor-remove";
 			remove.disabled = state.seatCount <= 5;
 			remove.setAttribute("aria-label", `Remove seat ${seatNumber}`);
@@ -174,6 +189,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		screen.append(editor);
 		if (app.notice) {
 			const toast = el("div", "notice", app.notice);
+			toast.id = "setup-notice";
 			toast.setAttribute("role", "alert");
 			screen.append(toast);
 		}
@@ -183,11 +199,14 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const allowed = allowedSetupCharacters();
 	const setup = state.setup ?? { bag: [], bluffs: [null, null, null] };
 	const layout = el("div", "setup-layout");
+	layout.id = "setup-layout";
 
 	const scriptPanel = el("aside", "setup-script");
+	scriptPanel.id = "setup-script";
 	scriptPanel.append(el("h2", undefined, `Script: ${state.scriptName}`));
 	for (const [type, headingText] of characterGroups) {
 		const group = el("section", "setup-character-group");
+		group.id = `setup-character-group-${type}`;
 		group.dataset.testid = "setup-character-group";
 		group.dataset.type = type;
 		group.append(el("h3", "setup-group-heading", headingText));
@@ -201,6 +220,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 				"div",
 				`setup-character team-${character.type}${selectedCount > 0 ? " selected" : ""}`,
 			);
+			row.id = `setup-character-${encodeURIComponent(character.id)}`;
 			row.dataset.testid = "setup-character";
 			row.dataset.characterId = character.id;
 			row.dataset.type = character.type;
@@ -224,12 +244,17 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			}
 			const add = el("button", "setup-character-add", "+");
 			add.type = "button";
+			add.id = `setup-character-add-${encodeURIComponent(character.id)}`;
 			add.dataset.testid = "setup-character-add";
 			add.dataset.characterId = character.id;
 			add.setAttribute("aria-label", `Add ${character.name} to the bag`);
 			add.addEventListener("click", () => {
+				const latest =
+					app.packCharacters.find(
+						(candidate) => candidate.id === character.id,
+					) ?? character;
 				sendCommand("bag.add", {
-					character: toCharacterToken(character),
+					character: toCharacterToken(latest),
 				});
 			});
 			row.append(add);
@@ -240,6 +265,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	layout.append(scriptPanel);
 
 	const main = el("section", "setup-main");
+	main.id = "setup-main";
 	main.append(
 		el(
 			"h2",
@@ -248,15 +274,19 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		),
 	);
 	const bag = el("div", "setup-bag");
+	bag.id = "setup-bag";
 	bag.dataset.testid = "setup-bag";
 	if (setup.bag.length === 0) {
-		bag.append(el("p", "muted", "No characters in the bag yet."));
+		const empty = el("p", "muted", "No characters in the bag yet.");
+		empty.id = "setup-bag-empty";
+		bag.append(empty);
 	}
-	for (const token of setup.bag) {
+	for (const [bagIndex, token] of setup.bag.entries()) {
 		const chip = el(
 			"span",
 			`setup-bag-chip team-${token.type}`,
 		);
+		chip.id = `setup-bag-chip-${bagIndex}-${encodeURIComponent(token.id)}`;
 		chip.append(
 			el("span", "setup-team-dot"),
 			document.createTextNode(token.name),
@@ -273,11 +303,14 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(bag);
 
 	const offScript = el("div", "setup-offscript");
+	offScript.id = "setup-offscript";
 	const nameInput = document.createElement("input");
+	nameInput.id = "bag-offscript-name";
 	nameInput.dataset.testid = "bag-offscript-name";
 	nameInput.setAttribute("aria-label", "Off-script character name");
 	nameInput.placeholder = "Off-script character";
 	const typeSelect = document.createElement("select");
+	typeSelect.id = "bag-offscript-type";
 	typeSelect.dataset.testid = "bag-offscript-type";
 	typeSelect.setAttribute("aria-label", "Off-script character type");
 	for (const [type, label] of [
@@ -294,6 +327,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	}
 	const addOffScript = el("button", "secondary", "Add off-script");
 	addOffScript.type = "button";
+	addOffScript.id = "bag-offscript-add";
 	addOffScript.dataset.testid = "bag-offscript-add";
 	addOffScript.addEventListener("click", () => {
 		const name = nameInput.value.trim();
@@ -310,10 +344,14 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(offScript);
 
 	const counts = el("div", "setup-counts");
+	counts.id = "setup-counts";
 	counts.dataset.testid = "setup-counts";
-	counts.append(el("h3", undefined, "In the bag"));
+	const countsTitle = el("h3", undefined, "In the bag");
+	countsTitle.id = "setup-counts-title";
+	counts.append(countsTitle);
 	const expectedCounts = referenceCountsFor(state.seatCount);
 	const countRow = el("div", "setup-counts-row");
+	countRow.id = "setup-counts-row";
 	for (const [type, label] of [
 		["townsfolk", "Townsfolk"],
 		["outsider", "Outsiders"],
@@ -323,6 +361,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		const selected = setup.bag.filter((token) => token.type === type).length;
 		const expected = expectedCounts[type] ?? 0;
 		const cell = el("div", `setup-count team-${type}`);
+		cell.id = `setup-count-${type}`;
 		cell.dataset.testid = "setup-count";
 		cell.dataset.type = type;
 		cell.dataset.selected = String(selected);
@@ -349,14 +388,19 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(counts);
 
 	const bluffSection = el("section", "setup-bluffs");
-	bluffSection.append(el("h3", undefined, "Demon bluffs"));
+	bluffSection.id = "setup-bluffs";
+	const bluffTitle = el("h3", undefined, "Demon bluffs");
+	bluffTitle.id = "setup-bluffs-title";
+	bluffSection.append(bluffTitle);
 	const bluffRow = el("div", "setup-bluff-row");
+	bluffRow.id = "setup-bluff-row";
 	const bluffCharacters = allowed.filter(
 		(character) =>
 			character.type === "townsfolk" || character.type === "outsider",
 	);
 	for (let slot = 0; slot < 3; slot += 1) {
 		const select = document.createElement("select");
+		select.id = `bluff-select-${slot}`;
 		select.dataset.testid = "bluff-select";
 		select.dataset.slot = String(slot);
 		select.setAttribute("aria-label", `Demon bluff ${slot + 1}`);
@@ -374,7 +418,9 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		select.value = current?.id ?? "";
 		select.addEventListener("change", () => {
 			const id = select.value;
-			const character = bluffCharacters.find((candidate) => candidate.id === id);
+			const character = app.packCharacters.find(
+				(candidate) => candidate.id === id,
+			);
 			sendCommand("bluff.set", {
 				slot,
 				character: character ? toCharacterToken(character) : null,
@@ -393,12 +439,15 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(bluffSection);
 
 	const actions = el("div", "setup-actions");
+	actions.id = "setup-actions";
 	const draw = el("button", "primary", "Draw randomly");
 	draw.type = "button";
+	draw.id = "draw-randomly";
 	draw.dataset.testid = "draw-randomly";
 	draw.addEventListener("click", () => sendCommand("bag.draw", {}));
 	const distribute = el("button", "primary", "Distribute characters");
 	distribute.type = "button";
+	distribute.id = "distribute-characters";
 	distribute.dataset.testid = "distribute-characters";
 	distribute.disabled = state.distributed === true;
 	distribute.addEventListener("click", () => sendCommand("distribute", {}));
@@ -406,8 +455,12 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(actions);
 
 	const seats = el("section", "setup-seats");
-	seats.append(el("h2", undefined, "Seats"));
+	seats.id = "setup-seats";
+	const seatsTitle = el("h2", undefined, "Seats");
+	seatsTitle.id = "setup-seats-title";
+	seats.append(seatsTitle);
 	const seatsList = el("div", "setup-seat-list");
+	seatsList.id = "setup-seat-list";
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const occupant = state.participants.find(
 			(p) => p.role === "player" && p.seatNumber === seatNumber,
@@ -417,6 +470,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		);
 		const official = seatData?.character;
 		const row = el("div", "setup-seat-row");
+		row.id = `setup-seat-row-${seatNumber}`;
 		row.dataset.testid = "setup-seat-row";
 		row.dataset.seat = String(seatNumber);
 		row.addEventListener("dragover", (event) => {
@@ -425,7 +479,9 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		row.addEventListener("drop", (event) => {
 			event.preventDefault();
 			const id = event.dataTransfer?.getData("text/plain") ?? "";
-			const token = setup.bag.find((candidate) => candidate.id === id);
+			const token = app.current?.state.setup?.bag.find(
+				(candidate) => candidate.id === id,
+			);
 			if (!token) return;
 			sendCommand("character.assign", {
 				seatNumber,
@@ -437,9 +493,11 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			"setup-seat-official",
 			official?.name ?? "",
 		);
+		officialText.id = `setup-seat-official-${seatNumber}`;
 		officialText.dataset.testid = "setup-seat-official";
 		if (official) officialText.dataset.characterId = official.id;
 		const officialSelect = document.createElement("select");
+		officialSelect.id = `setup-seat-official-select-${seatNumber}`;
 		officialSelect.dataset.testid = "setup-seat-official-select";
 		officialSelect.className = "setup-seat-select";
 		officialSelect.setAttribute(
@@ -465,16 +523,18 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		officialSelect.value = official?.id ?? "";
 		officialSelect.addEventListener("change", () => {
 			const id = officialSelect.value;
-			const chosen =
-				id === ""
-					? undefined
-					: id === official?.id
-						? official
-						: allowed.find((character) => character.id === id);
-			if (!chosen) {
+			if (id === "") {
 				sendCommand("character.assign", { seatNumber, character: null });
 				return;
 			}
+			const currentOfficial = app.current?.state.seats?.find(
+				(candidate) => candidate.seatNumber === seatNumber,
+			)?.character;
+			const chosen =
+				currentOfficial?.id === id
+					? currentOfficial
+					: app.packCharacters.find((character) => character.id === id);
+			if (!chosen) return;
 			sendCommand("character.assign", {
 				seatNumber,
 				character: toCharacterToken(chosen),

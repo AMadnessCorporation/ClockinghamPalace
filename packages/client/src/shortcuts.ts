@@ -25,6 +25,7 @@ export function keyLabel(code: string): string {
 export function renderShortcutsOverlay(): HTMLElement {
 	const overlay = el("div", "shortcuts-overlay");
 	overlay.dataset.testid = "shortcuts-overlay";
+	overlay.id = "shortcuts-overlay";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "Keyboard shortcuts");
 	for (const binding of KEY_BINDINGS) {
@@ -44,11 +45,13 @@ export function renderShortcutsOverlay(): HTMLElement {
 export function renderSettingsPanel(): HTMLElement {
 	const panel = el("section", "settings-panel");
 	panel.dataset.testid = "settings-panel";
+	panel.id = "settings-panel";
 	panel.setAttribute("aria-label", "Settings");
 	panel.append(el("h2", "settings-title", "Settings"));
 	const label = el("label", "settings-toggle");
 	const input = document.createElement("input");
 	input.type = "checkbox";
+	input.id = "vote-sounds";
 	input.dataset.testid = "vote-sounds";
 	input.checked = voteSoundsEnabled();
 	input.addEventListener("change", () => {

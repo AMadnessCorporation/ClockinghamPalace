@@ -7,17 +7,20 @@ import type { PublicParticipant, PublicTableState } from "./types.js";
 export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	const overlay = el("section", "users-overlay");
 	overlay.dataset.testid = "users-overlay";
-	overlay.dataset.persist = "users-overlay";
-	overlay.dataset.scrollKey = "users";
+	overlay.id = "users-overlay";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "Users");
 	const storyteller = app.current?.role === "storyteller";
 	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
 
 	const header = el("div", "users-overlay-header");
-	header.append(el("h2", "users-overlay-title", "Users"));
+	header.id = "users-overlay-header";
+	const title = el("h2", "users-overlay-title", "Users");
+	title.id = "users-overlay-title";
+	header.append(title);
 	const close = el("button", "users-close");
 	close.type = "button";
+	close.id = "users-overlay-close";
 	close.append("Close ", el("span", "key-hint", "Esc"));
 	close.addEventListener("click", () => {
 		app.usersOpen = false;
@@ -50,9 +53,11 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	};
 
 	const tableValue = el("span", "users-table-value");
+	tableValue.id = "users-table-value";
 	tableValue.append(el("span", undefined, state.name));
 	const copy = el("button", "users-copy-link", "Copy link");
 	copy.type = "button";
+	copy.id = "users-copy-link";
 	copy.dataset.action = "overlay-copy-link";
 	copy.addEventListener("click", () => {
 		if (navigator.clipboard?.writeText) {
@@ -83,6 +88,7 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 			"Request grimoire",
 		);
 		requestGrimoire.type = "button";
+		requestGrimoire.id = "users-request-grimoire";
 		requestGrimoire.addEventListener("click", () => {
 			sendChat("request-grimoire");
 		});
@@ -91,6 +97,7 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	const tableRow = row("users-table", "Table", tableValue);
 
 	const details = el("div", "users-details");
+	details.id = "users-details";
 	if (storyteller) {
 		const grimoireAccess = state.grimoireAccess ?? "ask";
 		const grimoireLabel =
@@ -109,6 +116,7 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		details.append(detailRow([tableRow], true));
 	}
 	const connectionValue = el("span", "users-connection");
+	connectionValue.id = "users-connection";
 	connectionValue.append(
 		el("span", "connection-dot"),
 		app.latencyMs === null ? "Connected · measuring" : `Connected · ${app.latencyMs} ms`,
@@ -142,6 +150,7 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 			(participant) => participant.role === role,
 		);
 		const group = el("section", "users-group");
+		group.id = `users-group-${key}`;
 		group.dataset.testid = `users-group-${key}`;
 		const heading = el("h3", "users-group-heading");
 		heading.append(
@@ -150,9 +159,11 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		);
 		group.append(heading);
 		const chips = el("div", "users-chips");
+		chips.id = `users-chips-${key}`;
 		const relayed = app.comms?.getSnapshot()?.relayedPeerIds ?? [];
 		for (const member of members) {
 			const chip = el("span", "chip", member.name);
+			chip.id = `users-chip-${key}-${encodeURIComponent(member.name)}`;
 			chip.dataset.testid = "users-chip";
 			const isSelf =
 				app.current?.name === member.name && app.current?.role === member.role;

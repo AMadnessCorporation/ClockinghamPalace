@@ -112,9 +112,11 @@ export function renderPointingCenter(
 	pointing: PointingView,
 ): HTMLElement {
 	const center = el("div", "pointing-center");
+	center.id = "pointing-center";
 	const frozen = pointingFrozen(pointing);
 	if (pointing.countdown) {
 		const display = el("div", "pointing-countdown-display");
+		display.id = "pointing-countdown-display";
 		display.dataset.testid = "pointing-countdown-display";
 		display.dataset.endsAt = String(pointing.countdown.endsAt);
 		if (frozen) {
@@ -137,15 +139,15 @@ export function renderPointingCenter(
 		"pointing-current-selection",
 		`Current selection: ${names.length > 0 ? names.join(", ") : "—"}`,
 	);
+	selection.id = "pointing-current-selection";
 	selection.dataset.testid = "pointing-current-selection";
-	center.append(
-		selection,
-		el(
-			"p",
-			"pointing-hint",
-			"Click a token to point; change or withdraw until FREEZE.",
-		),
+	const hint = el(
+		"p",
+		"pointing-hint",
+		"Click a token to point; change or withdraw until FREEZE.",
 	);
+	hint.id = "pointing-hint";
+	center.append(selection, hint);
 	return center;
 }
 
@@ -154,10 +156,13 @@ export function renderPointingPanel(
 	pointing: PointingView,
 ): HTMLElement {
 	const panel = el("section", "pointing-panel");
+	panel.id = "pointing-panel";
 	panel.dataset.testid = "pointing-panel";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Pointing");
-	panel.append(el("h2", "pointing-title", "Pointing"));
+	const title = el("h2", "pointing-title", "Pointing");
+	title.id = "pointing-title";
+	panel.append(title);
 	const button = (
 		label: string,
 		testid: string,
@@ -165,6 +170,7 @@ export function renderPointingPanel(
 	): HTMLButtonElement => {
 		const node = el("button", "pointing-button", label);
 		node.type = "button";
+		node.id = `pointing-${testid}`;
 		node.dataset.testid = testid;
 		node.addEventListener("click", onClick);
 		return node;
@@ -172,8 +178,12 @@ export function renderPointingPanel(
 	const started = Boolean(pointing.countdown);
 	if (!started) {
 		const eligibility = el("div", "pointing-eligible");
-		eligibility.append(el("span", "pointing-label", "Eligible seats"));
+		eligibility.id = "pointing-eligible";
+		const pointingLabel = el("span", "pointing-label", "Eligible seats");
+		pointingLabel.id = "pointing-label";
+		eligibility.append(pointingLabel);
 		const row = el("div", "pointing-eligible-row");
+		row.id = "pointing-eligible-row";
 		const seatedSeats = state.participants
 			.filter(
 				(participant) =>
@@ -192,6 +202,7 @@ export function renderPointingPanel(
 				String(seatNumber),
 			);
 			toggle.type = "button";
+			toggle.id = `pointing-eligible-${seatNumber}`;
 			toggle.dataset.testid = "pointing-eligible-toggle";
 			toggle.dataset.seat = String(seatNumber);
 			toggle.setAttribute("aria-pressed", eligible ? "true" : "false");
@@ -200,11 +211,15 @@ export function renderPointingPanel(
 				`Seat ${seatNumber} ${eligible ? "eligible" : "not eligible"}`,
 			);
 			toggle.addEventListener("click", () => {
-				const next = eligible
-					? pointing.eligibleSeats.filter(
+				const currentPointing = app.current?.state.pointing;
+				if (!currentPointing) return;
+				const currentEligible =
+					currentPointing.eligibleSeats.includes(seatNumber);
+				const next = currentEligible
+					? currentPointing.eligibleSeats.filter(
 							(value) => value !== seatNumber,
 						)
-					: [...pointing.eligibleSeats, seatNumber].sort(
+					: [...currentPointing.eligibleSeats, seatNumber].sort(
 							(a, b) => a - b,
 						);
 				if (next.length === 0) return;
@@ -217,6 +232,7 @@ export function renderPointingPanel(
 		panel.append(eligibility);
 	}
 	const actions = el("div", "pointing-actions");
+	actions.id = "pointing-actions";
 	const countdown = button("Countdown", "pointing-countdown", () => {
 		sendCommand("pointing.countdown", {});
 		renderJoinedView();
@@ -240,6 +256,7 @@ export function renderPointingPanel(
 			"pointing-chosen",
 			`Chosen player(s): ${names.length > 0 ? names.join(", ") : "—"}`,
 		);
+		chosenLine.id = "pointing-chosen";
 		chosenLine.dataset.testid = "pointing-chosen";
 		panel.append(chosenLine);
 	}
@@ -249,14 +266,19 @@ export function renderPointingPanel(
 export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 	const state = app.current?.state;
 	const panel = el("section", "users-overlay ghost-votes-panel");
+	panel.id = `ghost-votes-panel-${seatNumber}`;
 	panel.dataset.testid = "ghost-votes-panel";
 	panel.dataset.seat = String(seatNumber);
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Ghost votes");
 	const header = el("div", "users-overlay-header");
-	header.append(el("h2", undefined, `Seat ${seatNumber} ghost votes`));
+	header.id = `ghost-votes-header-${seatNumber}`;
+	const ghostTitle = el("h2", undefined, `Seat ${seatNumber} ghost votes`);
+	ghostTitle.id = `ghost-votes-title-${seatNumber}`;
+	header.append(ghostTitle);
 	const closeButton = el("button", "users-close", "Close");
 	closeButton.type = "button";
+	closeButton.id = `ghost-votes-close-${seatNumber}`;
 	closeButton.addEventListener("click", () => {
 		app.ghostVotesSeat = null;
 		renderJoinedView();
@@ -270,6 +292,7 @@ export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 	};
 	const returnButton = el("button", "primary", "Return ghost vote");
 	returnButton.type = "button";
+	returnButton.id = `ghost-votes-return-${seatNumber}`;
 	returnButton.dataset.testid = "ghost-votes-return";
 	returnButton.addEventListener("click", () => {
 		closeAndSend({ action: "return", seatNumber });
@@ -280,12 +303,15 @@ export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 		"Return all ghost votes",
 	);
 	returnAll.type = "button";
+	returnAll.id = `ghost-votes-return-all-${seatNumber}`;
 	returnAll.dataset.testid = "ghost-votes-return-all";
 	returnAll.addEventListener("click", () => {
 		closeAndSend({ action: "return-all" });
 	});
 	const moveRow = el("div", "ghost-votes-move");
+	moveRow.id = `ghost-votes-move-${seatNumber}`;
 	const select = document.createElement("select");
+	select.id = `ghost-votes-move-seat-${seatNumber}`;
 	select.dataset.testid = "ghost-votes-move-seat";
 	select.setAttribute("aria-label", "Move ghost vote to seat");
 	for (
@@ -301,6 +327,7 @@ export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 	select.value = String(seatNumber);
 	const move = el("button", "secondary", "Move");
 	move.type = "button";
+	move.id = `ghost-votes-move-button-${seatNumber}`;
 	move.dataset.testid = "ghost-votes-move";
 	move.addEventListener("click", () => {
 		closeAndSend({
@@ -316,13 +343,18 @@ export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 
 export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	const panel = el("section", "users-overlay nominations-panel");
+	panel.id = "nominations-panel";
 	panel.dataset.testid = "nominations-panel";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Today's nominations");
 	const header = el("div", "users-overlay-header");
-	header.append(el("h2", undefined, "Today's nominations"));
+	header.id = "nominations-panel-header";
+	const nominationsTitle = el("h2", undefined, "Today's nominations");
+	nominationsTitle.id = "nominations-panel-title";
+	header.append(nominationsTitle);
 	const closeButton = el("button", "users-close", "Close");
 	closeButton.type = "button";
+	closeButton.id = "nominations-panel-close";
 	closeButton.addEventListener("click", () => {
 		app.nominationsOpen = false;
 		renderJoinedView();
@@ -332,13 +364,16 @@ export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	const entries = state.dayNominations ?? [];
 	if (entries.length === 0) {
 		const empty = el("div", "nominations-empty", "No nominations today.");
+		empty.id = "nominations-empty";
 		empty.dataset.testid = "nominations-empty";
 		panel.append(empty);
 		return panel;
 	}
 	const list = el("div", "nominations-list");
-	for (const entry of entries) {
+	list.id = "nominations-list";
+	for (const [entryIndex, entry] of entries.entries()) {
 		const row = el("div", "nominations-entry");
+		row.id = `nominations-entry-${entryIndex}-${entry.nomineeSeat}-${entry.nominatorSeat}`;
 		row.dataset.testid = "nominations-entry";
 		row.dataset.nomineeSeat = String(entry.nomineeSeat);
 		if (entry.votes !== undefined) row.dataset.votes = String(entry.votes);
@@ -358,6 +393,7 @@ export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	panel.append(list);
 	if (state.dayHighest) {
 		const highest = el("div", "nominations-highest");
+		highest.id = "nominations-highest";
 		highest.dataset.testid = "nominations-highest";
 		highest.textContent =
 			state.dayHighest.count === undefined
@@ -530,6 +566,7 @@ export function renderVoteTally(
 		reached ? "vote-tally majority" : "vote-tally",
 		text,
 	);
+	tally.id = "vote-tally";
 	tally.dataset.testid = "vote-tally";
 	return tally;
 }
@@ -540,6 +577,7 @@ export function renderNominationClock(
 ): HTMLElement {
 	const nomination = state.nomination;
 	const clock = el("div", "nomination-clock");
+	clock.id = "nomination-clock";
 	clock.dataset.testid = "nomination-clock";
 	if (!nomination) return clock;
 	const isLocked = nomination.locked === true;
@@ -552,11 +590,13 @@ export function renderNominationClock(
 			(vote) => vote.counted,
 		).length;
 		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.id = "vote-progress-arc-svg";
 		svg.classList.add("vote-progress-arc-svg");
 		svg.setAttribute("viewBox", "0 0 140 140");
 		svg.setAttribute("aria-hidden", "true");
 		svg.setAttribute("focusable", "false");
 		const arc = document.createElementNS(SVG_NS, "path");
+		arc.id = "vote-progress-arc";
 		arc.classList.add("vote-progress-arc");
 		arc.dataset.testid = "vote-progress-arc";
 		arc.dataset.startSeat = String(startSeat);
@@ -567,20 +607,21 @@ export function renderNominationClock(
 	const reducedMotion =
 		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 	const addHand = (kind: "short" | "long", seatNumber: number) => {
-		let hand = document.querySelector<HTMLElement>(
+		const existing = document.querySelector<HTMLElement>(
 			`[data-testid="clock-hand-${kind}"]`,
 		);
-		if (!hand) {
-			hand = el("div", `clock-hand clock-hand-${kind}`);
-			hand.dataset.testid = `clock-hand-${kind}`;
-			ensureHandSvg(hand, kind);
-		}
+		const hand = el("div", `clock-hand clock-hand-${kind}`);
+		hand.id = `clock-hand-${kind}`;
+		hand.dataset.testid = `clock-hand-${kind}`;
+		ensureHandSvg(hand, kind);
 		const angle = ((seatNumber - 1) / state.seatCount) * 360;
 		const prevSeat =
-			hand.dataset.seat !== undefined ? Number(hand.dataset.seat) : null;
+			existing?.dataset.seat !== undefined
+				? Number(existing.dataset.seat)
+				: null;
 		const prevRotation =
-			hand.dataset.rotation !== undefined
-				? Number(hand.dataset.rotation)
+			existing?.dataset.rotation !== undefined
+				? Number(existing.dataset.rotation)
 				: null;
 		let rotation = angle;
 		let animate = false;
@@ -601,17 +642,15 @@ export function renderNominationClock(
 		hand.dataset.seat = String(seatNumber);
 		hand.dataset.rotation = String(rotation);
 		const targetTransform = `rotate(${rotation}deg)`;
+		hand.style.transform = targetTransform;
 		if (animate && prevRotation !== null) {
-			hand.style.transform = targetTransform;
-			hand.animate(
+			(existing ?? hand).animate(
 				[
 					{ transform: `rotate(${prevRotation}deg)` },
 					{ transform: targetTransform },
 				],
 				{ duration: 150, easing: "ease-out" },
 			);
-		} else {
-			hand.style.transform = targetTransform;
 		}
 		if (me.role === "storyteller" && !nomination.locked) {
 			hand.classList.add("draggable");
@@ -636,6 +675,7 @@ export function renderNominationClock(
 	addHand("long", longSeat);
 	if (nomination.countdown && Date.now() < nomination.countdown.endsAt) {
 		const display = el("div", "pointing-countdown-display");
+		display.id = "nomination-countdown-display";
 		display.dataset.testid = "nomination-countdown-display";
 		display.dataset.endsAt = String(nomination.countdown.endsAt);
 		display.textContent = String(
@@ -649,11 +689,14 @@ export function renderNominationClock(
 export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	const nomination = state.nomination;
 	const panel = el("section", "nomination-panel");
+	panel.id = "nomination-panel";
 	panel.dataset.testid = "nomination-panel";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Nomination");
 	if (!nomination) return panel;
-	panel.append(el("h2", "nomination-title", "Nomination"));
+	const title = el("h2", "nomination-title", "Nomination");
+	title.id = "nomination-title";
+	panel.append(title);
 	const button = (
 		label: string,
 		testid: string,
@@ -661,6 +704,7 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	): HTMLButtonElement => {
 		const node = el("button", "nomination-button", label);
 		node.type = "button";
+		node.id = `nomination-${testid}`;
 		node.dataset.testid = testid;
 		node.addEventListener("click", onClick);
 		return node;
@@ -708,8 +752,10 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 		),
 	);
 	const checkLabel = el("label", "nomination-check");
+	checkLabel.id = "nomination-check-no-nominator";
 	const checkbox = document.createElement("input");
 	checkbox.type = "checkbox";
+	checkbox.id = "nomination-no-nominator";
 	checkbox.dataset.testid = "nomination-no-nominator";
 	checkbox.checked = nomination.noNominator;
 	checkbox.disabled = nomination.locked;
@@ -725,8 +771,10 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 		command: string,
 	) => {
 		const label = el("label", "nomination-check");
+		label.id = `nomination-check-${testid}`;
 		const input = document.createElement("input");
 		input.type = "checkbox";
+		input.id = testid;
 		input.dataset.testid = testid;
 		input.checked = checked;
 		input.disabled = nomination.locked;
@@ -741,12 +789,14 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	}
 	addToggle("Exile mode", "nomination-exile", nomination.exile === true, "nomination.exile");
 	const majorityRow = el("div", "nomination-row");
+	majorityRow.id = "nomination-majority-row";
 	majorityRow.append(el("span", "nomination-label", "Majority"));
 	const majority = el(
 		"span",
 		"nomination-value",
 		`${nomination.majority} votes`,
 	);
+	majority.id = "nomination-majority";
 	majority.dataset.testid = "nomination-majority";
 	majorityRow.append(majority);
 	if (nomination.locked || !app.majorityEditing) {
@@ -761,6 +811,7 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 		input.type = "number";
 		input.min = "1";
 		input.value = String(nomination.majority);
+		input.id = "nomination-majority-input";
 		input.className = "nomination-majority-input";
 		input.dataset.testid = "nomination-majority-input";
 		const save = button("Save", "nomination-majority-save", () => {
@@ -775,6 +826,7 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	}
 	panel.append(majorityRow);
 	const actions = el("div", "nomination-actions");
+	actions.id = "nomination-actions";
 	const countdown = button("Countdown", "nomination-countdown", () => {
 		unlockVoteAudio();
 		sendCommand("nomination.start", {});
@@ -799,6 +851,7 @@ export function renderVoteCard(
 ): HTMLElement {
 	const nomination = state.nomination;
 	const card = el("section", "vote-card");
+	card.id = "vote-card";
 	card.dataset.testid = "vote-card";
 	card.setAttribute("aria-label", "Vote");
 	if (!nomination) return card;
@@ -837,6 +890,7 @@ export function renderVoteCard(
 	): HTMLButtonElement => {
 		const node = el("button", "nomination-button vote-card-button", label);
 		node.type = "button";
+		node.id = `vote-card-${testid}`;
 		node.dataset.testid = testid;
 		node.addEventListener("click", onClick);
 		return node;
@@ -847,9 +901,9 @@ export function renderVoteCard(
 			nomination.paused === true ? "Resume" : "Pause",
 			"vote-pause",
 			() => {
-				sendCommand("nomination.pause", {
-					paused: nomination.paused !== true,
-				});
+				const current =
+					app.current?.state.nomination?.paused === true;
+				sendCommand("nomination.pause", { paused: !current });
 			},
 		);
 		const restart = voteButton("Restart", "vote-restart", () => {
@@ -925,6 +979,7 @@ export function renderNominationRequest(
 	request: NominationRequestView,
 ): HTMLElement {
 	const box = el("div", "nomination-request");
+	box.id = `nomination-request-${encodeURIComponent(request.id)}`;
 	box.dataset.testid = "nomination-request";
 	const nominator = seatPlayerName(state, request.nominatorSeat);
 	const nominee = seatPlayerName(state, request.nomineeSeat);
@@ -933,6 +988,7 @@ export function renderNominationRequest(
 	);
 	const confirm = el("button", "nomination-button", "Confirm");
 	confirm.type = "button";
+	confirm.id = `nomination-request-confirm-${encodeURIComponent(request.id)}`;
 	confirm.dataset.testid = "nomination-request-confirm";
 	confirm.addEventListener("click", () => {
 		sendCommand("nomination.open", {

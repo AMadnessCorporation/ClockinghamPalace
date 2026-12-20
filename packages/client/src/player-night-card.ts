@@ -12,14 +12,18 @@ import type {
 
 export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	const panel = el("section", "player-night-card");
+	panel.id = "player-night-card";
 	panel.dataset.testid = "player-night-card";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "You are awoke");
 	const header = el("div", "player-night-card-header");
+	header.id = "player-night-card-header";
 	const title = el("h2", "player-night-card-title", "You are awoke");
+	title.id = "player-night-card-title";
 	title.dataset.testid = "player-night-card-title";
 	const close = el("button", "player-night-card-close", "×");
 	close.type = "button";
+	close.id = "player-night-card-close";
 	close.dataset.testid = "player-night-card-close";
 	close.setAttribute("aria-label", "Close");
 	close.addEventListener("click", () => {
@@ -30,7 +34,11 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	header.append(title, close);
 	panel.append(header);
 
-	const makeReceivedChip = (chip: CardChip, card: NightCardView): HTMLElement => {
+	const makeReceivedChip = (
+		chip: CardChip,
+		card: NightCardView,
+		idSuffix: string,
+	): HTMLElement => {
 		const label = nightChipDisplay(chip);
 		const isGrimoire = chip.kind === "grimoire";
 		const node = el(
@@ -38,6 +46,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 			isGrimoire ? "player-night-chip grimoire" : "player-night-chip",
 			label,
 		);
+		node.id = `player-night-chip-${encodeURIComponent(idSuffix)}`;
 		node.dataset.testid = "player-night-chip";
 		node.dataset.chipLabel = label;
 		if (isGrimoire && node instanceof HTMLButtonElement) {
@@ -55,34 +64,48 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 
 	const cards = state.nightCards ?? [];
 	const history = el("div", "player-night-history");
+	history.id = "player-night-history";
 	history.dataset.testid = "player-night-history";
 	const nights = [...new Set(cards.map((card) => card.nightNumber))].sort(
 		(a, b) => a - b,
 	);
 	for (const night of nights) {
 		const group = el("div", "player-night-group");
+		group.id = `player-night-group-${night}`;
 		group.dataset.testid = "player-night-group";
 		group.dataset.night = String(night);
-		group.append(el("h3", "player-night-group-title", `Night ${night}`));
+		const groupTitle = el("h3", "player-night-group-title", `Night ${night}`);
+		groupTitle.id = `player-night-group-title-${night}`;
+		group.append(groupTitle);
 
 		const received = el("div", "player-night-received");
+		received.id = `player-night-received-${night}`;
 		received.dataset.testid = "player-night-received";
 		const receivedLabel = el(
 			"span",
 			"player-night-received-label",
 			"← Received",
 		);
+		receivedLabel.id = `player-night-received-label-${night}`;
 		receivedLabel.dataset.testid = "player-night-received-label";
 		received.append(receivedLabel);
 		const nightCards = cards.filter((card) => card.nightNumber === night);
 		for (const card of nightCards) {
 			const entry = el("div", "player-night-entry");
+			entry.id = `player-night-entry-${encodeURIComponent(card.id)}`;
 			entry.dataset.testid = "player-night-entry";
 			entry.dataset.cardId = card.id;
 			entry.dataset.status = card.status ?? "sent";
 			const chips = el("div", "player-night-chips");
-			for (const messageChip of card.message ?? []) {
-				chips.append(makeReceivedChip(messageChip, card));
+			chips.id = `player-night-received-chips-${encodeURIComponent(card.id)}`;
+			for (const [chipIndex, messageChip] of (card.message ?? []).entries()) {
+				chips.append(
+					makeReceivedChip(
+						messageChip,
+						card,
+						`received-${card.id}-${chipIndex}`,
+					),
+				);
 			}
 			entry.append(chips);
 			received.append(entry);
@@ -94,18 +117,28 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		);
 		if (answeredCards.length > 0) {
 			const sent = el("div", "player-night-sent");
+			sent.id = `player-night-sent-${night}`;
 			sent.dataset.testid = "player-night-sent";
 			const sentLabel = el("span", "player-night-sent-label", "← Sent");
+			sentLabel.id = `player-night-sent-label-${night}`;
 			sentLabel.dataset.testid = "player-night-sent-label";
 			sent.append(sentLabel);
 			for (const card of answeredCards) {
 				const entry = el("div", "player-night-sent-entry");
+				entry.id = `player-night-sent-entry-${encodeURIComponent(card.id)}`;
 				entry.dataset.testid = "player-night-sent-entry";
 				entry.dataset.cardId = card.id;
 				const chips = el("div", "player-night-chips");
-				for (const answer of card.answers ?? []) {
-					for (const chip of answer.message ?? []) {
-						chips.append(makeReceivedChip(chip, card));
+				chips.id = `player-night-sent-chips-${encodeURIComponent(card.id)}`;
+				for (const [answerIndex, answer] of (card.answers ?? []).entries()) {
+					for (const [chipIndex, chip] of (answer.message ?? []).entries()) {
+						chips.append(
+							makeReceivedChip(
+								chip,
+								card,
+								`sent-${card.id}-${answerIndex}-${chipIndex}`,
+							),
+						);
 					}
 				}
 				entry.append(chips);
@@ -118,6 +151,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.append(history);
 
 	const palette = el("div", "player-night-palette");
+	palette.id = "player-night-palette";
 	const replyDefs: Array<{
 		reply: string;
 		label: string;
@@ -132,6 +166,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	for (const def of replyDefs) {
 		const button = el("button", "player-night-reply", def.label);
 		button.type = "button";
+		button.id = `player-night-reply-${def.reply}`;
 		button.dataset.testid = "player-night-reply";
 		button.dataset.reply = def.reply;
 		if (def.reply === "player" && app.playerNightPickMode) {
@@ -160,14 +195,17 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 
 	if (app.playerNightPickMode) {
 		const pickRow = el("div", "player-night-pick-row");
+		pickRow.id = "player-night-pick-row";
 		const hint = el(
 			"span",
 			"player-night-pick-hint",
 			"Select a player by clicking on their token in the town square",
 		);
+		hint.id = "player-night-pick-hint";
 		hint.dataset.testid = "player-night-pick-hint";
 		const cancel = el("button", "player-night-pick-cancel", "Cancel");
 		cancel.type = "button";
+		cancel.id = "player-night-pick-cancel";
 		cancel.dataset.testid = "player-night-pick-cancel";
 		cancel.addEventListener("click", () => {
 			app.playerNightPickMode = false;
@@ -179,6 +217,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 
 	if (app.playerNightCharacterPickerOpen) {
 		const options = el("div", "player-night-character-options");
+		options.id = "player-night-character-options";
 		for (const character of app.referenceCharacters) {
 			const option = el(
 				"button",
@@ -186,6 +225,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 				character.name,
 			);
 			option.type = "button";
+			option.id = `player-night-character-option-${encodeURIComponent(character.name)}`;
 			option.dataset.testid = "player-night-character-option";
 			option.dataset.name = character.name;
 			option.addEventListener("click", () => {
@@ -200,12 +240,15 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 
 	if (app.playerNightCustomOpen) {
 		const custom = el("div", "player-night-custom");
+		custom.id = "player-night-custom";
 		const input = el("input", "player-night-custom-input") as HTMLInputElement;
 		input.type = "text";
+		input.id = "player-night-custom-input";
 		input.dataset.testid = "player-night-custom-input";
 		input.setAttribute("aria-label", "Custom reply");
 		const add = el("button", "player-night-custom-add", "Add");
 		add.type = "button";
+		add.id = "player-night-custom-add";
 		add.dataset.testid = "player-night-custom-add";
 		add.addEventListener("click", () => {
 			const text = input.value.trim();
@@ -219,12 +262,15 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	}
 
 	const responseRow = el("div", "player-night-response");
+	responseRow.id = "player-night-response";
 	responseRow.dataset.testid = "player-night-response";
 	const responseLabel = el("span", "player-night-response-label", "Response");
+	responseLabel.id = "player-night-response-label";
 	responseRow.append(responseLabel);
-	for (const chip of app.playerNightResponse) {
+	for (const [index, chip] of app.playerNightResponse.entries()) {
 		const label = nightChipLabel(chip);
 		const node = el("span", "player-night-response-chip", label);
+		node.id = `player-night-response-chip-${index}-${encodeURIComponent(label)}`;
 		node.dataset.testid = "player-night-response-chip";
 		node.dataset.kind = chip.kind;
 		node.dataset.chipLabel = label;
@@ -233,6 +279,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	}
 	const clear = el("button", "player-night-response-clear", "🗑");
 	clear.type = "button";
+	clear.id = "player-night-response-clear";
 	clear.dataset.testid = "player-night-response-clear";
 	clear.setAttribute("aria-label", "Clear response");
 	clear.addEventListener("click", () => {
@@ -243,13 +290,16 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.append(responseRow);
 
 	const footer = el("div", "player-night-footer");
+	footer.id = "player-night-footer";
 	const send = el("button", "primary player-night-send", "Send");
 	send.type = "button";
+	send.id = "player-night-send";
 	send.dataset.testid = "player-night-send";
 	send.disabled =
 		app.playerNightResponse.length === 0 || app.pendingPlayerNightReplyId !== null;
 	send.addEventListener("click", () => {
-		const allCards = state.nightCards ?? [];
+		const latestState = app.current?.state ?? state;
+		const allCards = latestState.nightCards ?? [];
 		const latest = allCards[allCards.length - 1];
 		if (
 			!latest ||

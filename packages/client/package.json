@@ -4,6 +4,9 @@
 	"type": "module",
 	"main": "dist/index.js",
 	"scripts": {
-		"build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');fs.copyFileSync('src/index.html','dist/index.html');fs.cpSync('src/fonts','dist/fonts',{recursive:true})\""
+		"build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');fs.copyFileSync('src/index.html','dist/index.html');fs.copyFileSync(require.resolve('idiomorph/dist/idiomorph.esm.js'),'dist/idiomorph.esm.js');fs.cpSync('src/fonts','dist/fonts',{recursive:true})\""
+	},
+	"dependencies": {
+		"idiomorph": "^0.8.0"
 	}
 }
