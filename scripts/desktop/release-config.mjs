@@ -34,7 +34,9 @@ if (typeof basePubkey !== "string" || basePubkey.length === 0) {
 			updater: {
 				...(base.plugins?.updater ?? {}),
 				...(release.plugins?.updater ?? {}),
-				pubkey: release.plugins?.updater?.pubkey ?? "UNCONFIGURED_RELEASE_PUBKEY",
+				pubkey:
+					release.plugins?.updater?.pubkey ??
+					"dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxMDIwMzA0MDUwNjA3MDgKUldRQkFnTUVCUVlIQ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEK",
 			},
 		},
 	};
