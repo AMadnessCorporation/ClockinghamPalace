@@ -161,6 +161,21 @@ export function createReplayDraft(state: TableState): ReplayDraft {
 				nominatorSeat: mapSeat(request.nominatorSeat),
 				nomineeSeat: mapSeat(request.nomineeSeat),
 			}));
+			if (draft.dayHighest) {
+				draft.dayHighest = {
+					...draft.dayHighest,
+					nomineeSeat:
+						draft.dayHighest.nomineeSeat === null
+							? null
+							: mapSeat(draft.dayHighest.nomineeSeat),
+				};
+			}
+			draft.dayNominations = draft.dayNominations.map((entry) => ({
+				...entry,
+				nominatorSeat:
+					entry.nominatorSeat === null ? null : mapSeat(entry.nominatorSeat),
+				nomineeSeat: mapSeat(entry.nomineeSeat),
+			}));
 		},
 		moveSeatNightCards: (fromId: string, toId: string) => {
 			if (!fromId || fromId === toId) return;
