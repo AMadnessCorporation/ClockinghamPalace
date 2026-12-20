@@ -592,7 +592,7 @@ export async function handler(
 			return;
 		}
 		let body = readSeaAsset(`client/${normalized}`);
-		if ((tableRoute || decoded === "/") && relative === "index.html") {
+		if (tableRoute && relative === "index.html") {
 			body = Buffer.from(
 				injectTableMeta(body.toString("utf8"), state.table),
 			);
