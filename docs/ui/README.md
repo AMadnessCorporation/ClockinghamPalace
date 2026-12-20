@@ -127,7 +127,7 @@ Storyteller text box, one player's thread. Storyteller threads are persistent fo
 
 Picture: `whispers.png`
 
-Storyteller whisper stream. Storytellers can read every neighbour whisper in one stream. Players' whispers fade: gray after a minute, gone after two.
+Storyteller whisper stream. Storytellers can read every neighbour whisper in one stream. Storytellers' screens keep every message permanently; on players' and spectators' screens every message turns grey after 30 seconds and is gone after 1 minute.
 
 ## Storyteller editing a grimoire copy
 
@@ -175,7 +175,7 @@ Phone, Voice tab: requests with countdowns, conversations and rooms.
 
 Picture: `phone-text.png`
 
-Phone, whisper open. Messages gray after a minute and vanish after two; everyone sees the envelope fly, sized by length.
+Phone, whisper open. Messages gray after 30 seconds and vanish after 1 minute on players' and spectators' screens; everyone sees the envelope fly, sized by length.
 
 ## Phone, vote
 

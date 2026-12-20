@@ -47,11 +47,11 @@ export function updateTextFades(): void {
 		const timestamp = Number(row.dataset.fadeTimestamp);
 		if (!Number.isFinite(timestamp)) continue;
 		const age = now - timestamp;
-		if (age >= 120_000) {
+		if (age >= 60_000) {
 			row.remove();
 			continue;
 		}
-		row.dataset.faded = age >= 60_000 ? "true" : "false";
+		row.dataset.faded = age >= 30_000 ? "true" : "false";
 	}
 }
 
@@ -103,14 +103,12 @@ export function renderTextPanel(
 	const now = Date.now();
 	for (const message of textState?.messages ?? []) {
 		if (message.tab !== active) continue;
-		const playerFades =
-			me.role === "player" &&
-			(message.kind === "whisper" || message.kind === "thread");
+		const playerFades = me.role !== "storyteller";
 		let faded = false;
 		if (playerFades) {
 			const age = now - message.timestamp;
-			if (age >= 120_000) continue;
-			faded = age >= 60_000;
+			if (age >= 60_000) continue;
+			faded = age >= 30_000;
 		}
 		const row = el("div", "text-message");
 		row.dataset.testid = "text-message";
