@@ -332,9 +332,9 @@ test.describe("M1c.3 player replies and card history", () => {
 			const panel = ines.page.getByTestId("player-night-card");
 			await expect(panel).toBeVisible();
 			await expect(panel).toHaveAttribute("role", "dialog");
-			await expect(panel).toHaveAttribute("aria-label", "You are awake");
+			await expect(panel).toHaveAttribute("aria-label", "You are a woke");
 			await expect(panel.getByTestId("player-night-card-title")).toHaveText(
-				"You are awake",
+				"You are a woke",
 			);
 			await expect(panel.getByTestId("player-night-card-close")).toBeVisible();
 			await expect
@@ -1240,9 +1240,9 @@ test.describe("M1c.3 player replies and card history", () => {
 			const panel = ines.page.getByTestId("player-night-card");
 			await expect(panel).toBeVisible();
 			await expect(panel).toHaveAttribute("role", "dialog");
-			await expect(panel).toHaveAttribute("aria-label", "You are awake");
+			await expect(panel).toHaveAttribute("aria-label", "You are a woke");
 			await expect(panel.getByTestId("player-night-card-title")).toHaveText(
-				"You are awake",
+				"You are a woke",
 			);
 			expect(
 				await panel.evaluate(
