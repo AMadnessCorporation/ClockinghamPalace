@@ -74,6 +74,7 @@ export function renderTextPanel(
 ): HTMLElement {
 	const panel = el("section", "text-section text-panel");
 	panel.dataset.testid = "text-panel";
+	panel.dataset.persist = "text-panel";
 	const panelTitle = el("h3", "text-title text-panel-title", "Text");
 	panel.append(panelTitle);
 	const textState = state.text;
@@ -113,6 +114,8 @@ export function renderTextPanel(
 	panel.append(tabRow);
 
 	const list = el("div", "text-messages");
+	list.dataset.persist = `text-messages:${active ?? ""}`;
+	list.dataset.scrollKey = `text:${active ?? ""}`;
 	const now = Date.now();
 	for (const message of textState?.messages ?? []) {
 		if (message.tab !== active) continue;
