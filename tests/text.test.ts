@@ -234,4 +234,78 @@ describe("M1f.4 text", () => {
 			expect(threads(storyteller.token)).toEqual(allThreads);
 		}
 	});
+
+	it("limits every text message to 300 characters with no exception", () => {
+		const { table, join, claim } = setup();
+		const ines = join("Ines", "player");
+		claim(ines, 1);
+		const teo = join("Teo", "player");
+		claim(teo, 2);
+		const rae = join("Rae", "storyteller");
+		const quinn = join("Quinn", "storyteller");
+		const sora = join("Sora", "spectator");
+		const exact = "a".repeat(300);
+		const tooLong = "a".repeat(301);
+		const cases = [
+			{
+				label: "player public",
+				token: ines.token,
+				request: (text: string) => ({ channel: "public", text }),
+			},
+			{
+				label: "storyteller public",
+				token: rae.token,
+				request: (text: string) => ({ channel: "public", text }),
+			},
+			{
+				label: "spectator chat",
+				token: sora.token,
+				request: (text: string) => ({ channel: "spectators", text }),
+			},
+			{
+				label: "storyteller spectator chat",
+				token: rae.token,
+				request: (text: string) => ({ channel: "spectators", text }),
+			},
+			{
+				label: "player whisper",
+				token: ines.token,
+				request: (text: string) => ({ to: "Teo", text }),
+			},
+			{
+				label: "player thread to Rae",
+				token: ines.token,
+				request: (text: string) => ({ to: "Rae", text }),
+			},
+			{
+				label: "player thread to Quinn",
+				token: teo.token,
+				request: (text: string) => ({ to: "Quinn", text }),
+			},
+			{
+				label: "storyteller thread to player",
+				token: rae.token,
+				request: (text: string) => ({ to: "Ines", text }),
+			},
+		];
+		for (const { label, token, request } of cases) {
+			expect(
+				table.sendText(token, request(exact)),
+				`${label} accepts 300 characters`,
+			).toMatchObject({ ok: true });
+			expect(
+				table.sendText(token, request(tooLong)),
+				`${label} rejects 301 characters`,
+			).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+		}
+		const stored = JSON.stringify([
+			table.textFor(ines.token),
+			table.textFor(teo.token),
+			table.textFor(rae.token),
+			table.textFor(quinn.token),
+			table.textFor(sora.token),
+		]);
+		expect(stored).not.toContain(tooLong);
+		expect(stored).toContain(exact);
+	});
 });

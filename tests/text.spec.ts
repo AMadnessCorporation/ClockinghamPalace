@@ -759,6 +759,75 @@ test.describe("M1f.4 text", () => {
 		}
 	});
 
+	test("every text composer stops at 300 characters and shows the count as the limit nears", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+
+			// Start a thread so the storyteller has an Ines thread tab.
+			await selectTextTab(ines.page, "Rae");
+			await expect(composerFor(ines.page, "Rae")).toBeVisible();
+			await sendText(ines.page, "hello");
+			await expect(textTab(rae.page, "Ines")).toBeVisible();
+
+			const exact = "a".repeat(300);
+			const expectLimitedComposer = async (
+				page: Page,
+				tab: string,
+				label: string,
+			) => {
+				await selectTextTab(page, tab);
+				const composer = page.getByTestId("whisper-composer");
+				await expect(composer, label).toBeVisible();
+				const input = composer.getByTestId("text-input");
+				await expect(input, label).toHaveAttribute("maxlength", "300");
+				const counter = composer.getByTestId("text-character-count");
+				await expect(counter, label).toBeHidden();
+				await input.fill("a".repeat(249));
+				await expect(counter, label).toBeHidden();
+				await input.fill("a".repeat(250));
+				await expect(counter, label).toBeVisible();
+				await expect(counter).toHaveText("250/300");
+				await input.fill(exact);
+				await expect(counter).toHaveText("300/300");
+				await input.press("b");
+				await expect(input).toHaveValue(exact);
+				await expect(counter).toHaveText("300/300");
+				await input.fill("");
+			};
+
+			for (const tab of ["Public", "Teo", "Rae"]) {
+				await expectLimitedComposer(ines.page, tab, `player ${tab}`);
+			}
+			await selectTextTab(sora.page, "Public");
+			await expect(sora.page.getByTestId("text-input")).toHaveCount(0);
+			await selectTextTab(sora.page, "Whispers");
+			await expect(sora.page.getByTestId("text-input")).toHaveCount(0);
+			await expectLimitedComposer(sora.page, "Spectators", "spectator Spectators");
+			for (const tab of ["Public", "Spectators", "Ines"]) {
+				await expectLimitedComposer(rae.page, tab, `storyteller ${tab}`);
+			}
+
+			for (const participant of [ines, teo, sora, rae]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("every message on players' and spectators' screens turns grey after 30 seconds and disappears after 1 minute, while storyteller screens keep every message", async ({
 		browser,
 	}) => {
