@@ -1,0 +1,131 @@
+import type { CharacterToken } from "@clockingham/palace-engine";
+import { isCharacterToken } from "../helpers.js";
+
+import type { CommandHandlers, HandlerContext } from "./context.js";
+
+export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.draw" | "bluff.set" | "distribute"> {
+	const { state, recordEvent, withClientMessageId } = ctx;
+	return {
+			"bag.add": (participant, payload, clientMessageId) => {
+				const character = payload.character;
+				if (!isCharacterToken(character)) {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "That character token is not valid.",
+					};
+				}
+				const token: CharacterToken = {
+					id: character.id,
+					name: character.name,
+					type: character.type,
+				};
+				recordEvent(
+					"bag.add",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							character: token,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
+			"bag.draw": (participant, _payload, clientMessageId) => {
+				const occupiedSeats = state.participants
+					.filter((p) => p.role === "player" && p.seatNumber !== null)
+					.map((p) => p.seatNumber as number)
+					.sort((a, b) => a - b);
+				const shuffled = state.bag.map((token) => ({
+					id: token.id,
+					name: token.name,
+					type: token.type,
+				}));
+				for (let i = shuffled.length - 1; i > 0; i -= 1) {
+					const j = state.bytes(4).readUInt32BE(0) % (i + 1);
+					const current = shuffled[i];
+					shuffled[i] = shuffled[j];
+					shuffled[j] = current;
+				}
+				if (shuffled.length === 0) return { ok: true };
+				const assignments = shuffled
+					.slice(0, occupiedSeats.length)
+					.map((character, index) => ({
+						seatNumber: occupiedSeats[index],
+						character,
+					}));
+				recordEvent(
+					"bag.draw",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							assignments,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
+			"bluff.set": (participant, payload, clientMessageId) => {
+				const slot = payload.slot;
+				if (
+					typeof slot !== "number" ||
+					!Number.isInteger(slot) ||
+					slot < 0 ||
+					slot > 2
+				) {
+					return {
+						ok: false,
+						code: "INVALID_SLOT",
+						message: "Choose bluff slot 0, 1 or 2.",
+					};
+				}
+				const raw = payload.character;
+				let character: CharacterToken | null;
+				if (raw === null) {
+					character = null;
+				} else if (isCharacterToken(raw)) {
+					character = { id: raw.id, name: raw.name, type: raw.type };
+				} else {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "That character token is not valid.",
+					};
+				}
+				recordEvent(
+					"bluff.set",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							slot,
+							character,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
+			distribute: (participant, _payload, clientMessageId) => {
+				recordEvent(
+					"distribute",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+						},
+						clientMessageId,
+					),
+					["all"],
+				);
+				return { ok: true };
+			},
+	};
+}

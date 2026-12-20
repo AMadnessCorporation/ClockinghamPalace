@@ -1,0 +1,143 @@
+import {
+	type FullTableState,
+	projectPointing,
+	projectTableView,
+	projectTimer,
+} from "@clockingham/palace-engine";
+import type { TableState } from "./state.js";
+import type { Session } from "./types.js";
+
+export function seatHasGameState(state: TableState, seatNumber: number): boolean {
+	return (
+		state.seatTokens.has(seatNumber) ||
+		(state.seatReminders.get(seatNumber)?.length ?? 0) > 0 ||
+		state.actualShrouds.has(seatNumber) ||
+		state.publishedShrouds.has(seatNumber) ||
+		state.ghostVoteUsed.has(seatNumber) ||
+		state.pendingGhostVotes.has(seatNumber) ||
+		state.seatAlignments.has(seatNumber) ||
+		state.nightCards.some((card) =>
+			card.recipientPlayerIds.includes(`seat:${seatNumber}`),
+		)
+	);
+}
+
+export type ViewsContext = {
+	state: TableState;
+	verifySession: (token: string) => Session | null;
+};
+
+export function createViews(ctx: ViewsContext) {
+	const { state, verifySession } = ctx;
+	return {
+		viewFor(token: string) {
+			const session = verifySession(token);
+			if (!session) return null;
+			const seatShrouds = new Map<
+				number,
+				{ shrouded: boolean; published: boolean }
+			>();
+			for (const seatNumber of state.actualShrouds.keys()) {
+				seatShrouds.set(seatNumber, {
+					shrouded: true,
+					published: state.publishedShrouds.has(seatNumber),
+				});
+			}
+			for (const seatNumber of state.publishedShrouds.keys()) {
+				if (!seatShrouds.has(seatNumber)) {
+					seatShrouds.set(seatNumber, {
+						shrouded: false,
+						published: true,
+					});
+				}
+			}
+			const visibleGhostVotes = new Map(state.ghostVoteUsed);
+			for (const seatNumber of state.pendingGhostVotes.keys()) {
+				visibleGhostVotes.delete(seatNumber);
+			}
+			const fullState: FullTableState = {
+				tableId: state.tableId,
+				gameId: state.gameId,
+				name: state.name,
+				scriptName: state.scriptName,
+				seatCount: state.seatCount,
+				participants: state.participants.map((p) => ({
+					...p,
+					...(state.disconnectedSeatIds.has(p.seatId)
+						? { disconnected: true }
+						: {}),
+				})),
+				seatTokens: state.seatTokens,
+				seatReminders: state.seatReminders,
+				phase: state.phase,
+				gameStarted: state.gameStarted,
+				locked: state.locked,
+				grimoireAccess: state.grimoireAccess,
+				seatShrouds,
+				ghostVoteUsed: visibleGhostVotes,
+				seatAlignments: state.seatAlignments,
+				setup: { bag: state.bag, bluffs: state.bluffs },
+				distributed: state.distributed,
+				seatingLocked: state.seatingLocked,
+				seatAcknowledgements: state.seatAcknowledgements,
+				seatNotices: state.seatNotices,
+				awakeSeats: state.awakeSeats,
+				lastWokenSeat: state.lastWokenSeat,
+				nightNumber: state.nightNumber,
+				nightCards: state.nightCards,
+				votingSpeed: state.votingSpeed,
+				...(state.nomination ? { nomination: state.nomination } : {}),
+				...(state.nominationRequests.length > 0 ? { nominationRequests: state.nominationRequests } : {}),
+				...(state.dayNominations.length > 0 ? { dayNominations: state.dayNominations } : {}),
+				...(state.dayHighest ? { dayHighest: state.dayHighest } : {}),
+				...(state.timer ? { timer: projectTimer(state.timer, Date.now()) } : {}),
+				...(state.pointing
+					? { pointing: projectPointing(state.pointing, Date.now()) }
+					: {}),
+				...(state.victory ? { victory: state.victory } : {}),
+				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
+			};
+			const view = projectTableView(fullState, {
+				role: session.role,
+				seatId: session.seatId,
+				seatNumber: session.seatNumber,
+			});
+			for (const seat of view.seats) {
+				const occupied = view.participants.some(
+					(p) => p.role === "player" && p.seatNumber === seat.seatNumber,
+				);
+				if (
+					session.role !== "storyteller" &&
+					!occupied &&
+					seatHasGameState(state, seat.seatNumber)
+				) {
+					seat.claimable = true;
+				}
+			}
+			return view;
+		},
+		publicState() {
+			return {
+				tableId: state.tableId,
+				name: state.name,
+				scriptName: state.scriptName,
+				storytellerName:
+					state.participants.find((p) => p.role === "storyteller")?.name ?? null,
+				seatCount: state.seatCount,
+				locked: state.locked,
+				seatingLocked: state.seatingLocked,
+				participants: state.participants
+					.filter((p) => p.role !== "spectator")
+					.map((p) => ({
+						name: p.name,
+						...(p.pronouns ? { pronouns: p.pronouns } : {}),
+						role: p.role,
+						seatNumber: p.seatNumber,
+						...(state.disconnectedSeatIds.has(p.seatId)
+							? { disconnected: true }
+							: {}),
+					})),
+			};
+		},
+	};
+}
