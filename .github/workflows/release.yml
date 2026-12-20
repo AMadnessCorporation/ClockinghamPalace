@@ -11,6 +11,7 @@ on:
       - "desktop/installers.json"
       - "scripts/desktop/collect-release.mjs"
       - "scripts/desktop/latest-json.mjs"
+      - "scripts/desktop/release-config.mjs"
   workflow_dispatch:
 
 permissions:
@@ -61,6 +62,7 @@ jobs:
         run: npm install --no-save --package-lock=false @tauri-apps/cli@^2
       - run: npm run build
       - run: node scripts/desktop/prepare.mjs
+      - run: node scripts/desktop/release-config.mjs --base desktop/src-tauri/tauri.conf.json --release desktop/tauri.release.conf.json --out desktop/src-tauri/target/tauri.release.conf.json
       - name: Ad-hoc sign host and tunnel
         if: runner.os == 'macOS'
         run: |
@@ -71,7 +73,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --target ${{ matrix.target }} --config ../desktop/tauri.release.conf.json --bundles ${{ matrix.bundles }}
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/target/tauri.release.conf.json --bundles ${{ matrix.bundles }}
       - name: Ad-hoc sign app bundle
         if: runner.os == 'macOS'
         run: |
