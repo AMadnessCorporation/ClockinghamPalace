@@ -126,7 +126,10 @@ describe("release workflow", () => {
 		expect(runs).toMatch(/\bnpm\s+ci\b/);
 		expect(runs).toMatch(/tauri\s+build|desktop:app|desktop:bundle|tauri:build/);
 		expect(runs).toContain(`\${{ matrix.target }}`);
-		expect(runs).toContain("desktop/tauri.release.conf.json");
+		expect(runs).toContain("tauri.release.conf.json");
+		expect(runs).toContain("scripts/desktop/prepare.mjs");
+		expect(runs).toContain("scripts/desktop/release-config.mjs");
+		expect(runs).toMatch(/@tauri-apps\/cli|tauri-cli/);
 		expect(
 			steps.some((step) =>
 				(step.uses ?? "").startsWith("actions/setup-node"),

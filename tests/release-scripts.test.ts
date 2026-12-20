@@ -246,3 +246,87 @@ describe("latest-json script", () => {
 		expect(String(result.stderr)).toMatch(/missing|signature|linux/i);
 	});
 });
+
+const releaseConfigScript = resolve(root, "scripts/desktop/release-config.mjs");
+
+describe("release-config script", () => {
+	function writeConfig(dir: string, name: string, config: unknown): string {
+		const file = join(dir, name);
+		write(file, JSON.stringify(config));
+		return file;
+	}
+
+	it("adds a placeholder updater config when the app has none yet", () => {
+		const dir = tempDir();
+		const base = writeConfig(dir, "base.json", {
+			productName: "Clockingham Palace",
+			bundle: { active: false, externalBin: ["binaries/clockingham-palace"] },
+		});
+		const release = writeConfig(dir, "release.json", {
+			bundle: {
+				active: true,
+				createUpdaterArtifacts: true,
+				macOS: { signingIdentity: "-" },
+			},
+		});
+		const out = join(dir, "nested", "tauri.release.conf.json");
+		const result = runNode([
+			releaseConfigScript,
+			"--base",
+			base,
+			"--release",
+			release,
+			"--out",
+			out,
+		]);
+		expect(result.status, String(result.stderr)).toBe(0);
+		const config = JSON.parse(readFileSync(out, "utf8")) as {
+			bundle?: { active?: boolean; createUpdaterArtifacts?: boolean; macOS?: { signingIdentity?: string } };
+			plugins?: { updater?: { pubkey?: string } };
+		};
+		expect(config.bundle).toEqual({
+			active: true,
+			createUpdaterArtifacts: true,
+			macOS: { signingIdentity: "-" },
+		});
+		expect(typeof config.plugins?.updater?.pubkey).toBe("string");
+		expect((config.plugins?.updater?.pubkey ?? "").length).toBeGreaterThan(0);
+	});
+
+	it("does not override the app's own updater configuration", () => {
+		const dir = tempDir();
+		const base = writeConfig(dir, "base.json", {
+			productName: "Clockingham Palace",
+			plugins: {
+				updater: {
+					pubkey: "real-public-key",
+					endpoints: ["https://github.com/example/repo/releases/latest/download/latest.json"],
+				},
+			},
+		});
+		const release = writeConfig(dir, "release.json", {
+			bundle: {
+				active: true,
+				createUpdaterArtifacts: true,
+				macOS: { signingIdentity: "-" },
+			},
+		});
+		const out = join(dir, "tauri.release.conf.json");
+		const result = runNode([
+			releaseConfigScript,
+			"--base",
+			base,
+			"--release",
+			release,
+			"--out",
+			out,
+		]);
+		expect(result.status, String(result.stderr)).toBe(0);
+		const config = JSON.parse(readFileSync(out, "utf8")) as {
+			bundle?: { active?: boolean };
+			plugins?: { updater?: unknown };
+		};
+		expect(config.bundle?.active).toBe(true);
+		expect(config.plugins?.updater).toBeUndefined();
+	});
+});
