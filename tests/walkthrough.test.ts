@@ -31,7 +31,7 @@ const EXPECTED_TOKENS: Record<
 	3: {
 		name: "Cara",
 		official: { id: "alcoholic", name: "Alcoholic" },
-		shown: { id: "altruist", name: "Altruist" },
+		shown: { id: "peeping-tom", name: "Peeping Tom" },
 	},
 	4: {
 		name: "Dev",

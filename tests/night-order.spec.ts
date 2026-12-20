@@ -787,7 +787,7 @@ test.describe("M1c.1 night order and waking", () => {
 				await placeToken(page, 2, "toxin-mixer");
 				await placeToken(page, 3, "devil");
 				await placeToken(page, 4, "friar");
-				await placeToken(page, 5, "altruist");
+				await placeToken(page, 5, "peeping-tom");
 
 				await page.keyboard.press("n");
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(

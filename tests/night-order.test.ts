@@ -215,7 +215,7 @@ describe("M1c.1 seed pack night order data", () => {
 			bookkeeper: { first: 27 },
 			detective: { first: 28 },
 			cook: { first: 29 },
-			altruist: { first: 30, other: 52 },
+			"peeping-tom": { first: 30, other: 52 },
 			clairvoyant: { first: 31, other: 53 },
 			majordomo: { first: 32, other: 56 },
 			spook: { first: 48, other: 68 },

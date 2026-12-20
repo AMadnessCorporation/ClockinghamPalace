@@ -201,8 +201,8 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 								type: "stranger",
 							},
 							shownCharacter: {
-								id: "altruist",
-								name: "Altruist",
+								id: "peeping-tom",
+								name: "Peeping Tom",
 								type: "innocent",
 							},
 						},
@@ -225,7 +225,7 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 
 		const stSeat1 = step1.table.viewFor(st.token)?.seats[0];
 		expect(stSeat1?.character?.id).toBe("alcoholic");
-		expect(stSeat1?.shownCharacter?.id).toBe("altruist");
+		expect(stSeat1?.shownCharacter?.id).toBe("peeping-tom");
 
 		const p1Seat1 = step1.table.viewFor(seat1.token)?.seats[0];
 		expect(p1Seat1?.character).toBeUndefined();
@@ -233,8 +233,8 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		const p1Serialized = JSON.stringify(step1.table.viewFor(seat1.token));
 		expect(p1Serialized).not.toContain("alcoholic");
 		expect(p1Serialized).not.toContain("Alcoholic");
-		expect(p1Serialized).not.toContain("altruist");
-		expect(p1Serialized).not.toContain("Altruist");
+		expect(p1Serialized).not.toContain("peeping-tom");
+		expect(p1Serialized).not.toContain("Peeping Tom");
 
 		const reset = seedTableFromScenario(withSteps, 0);
 		expect(reset.table.viewFor(st.token)).toEqual(

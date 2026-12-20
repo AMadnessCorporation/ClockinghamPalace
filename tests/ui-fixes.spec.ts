@@ -1523,22 +1523,22 @@ test.describe("M1i.1 UI fixes", () => {
 			const teoSeat = seatLocator(ines.page, 2);
 			const teoToken = teoSeat.getByTestId("guess-token");
 			const altStep = inesOrder.locator(
-				'[data-testid="night-order-step"][data-character-id="altruist"]',
+				'[data-testid="night-order-step"][data-character-id="peeping-tom"]',
 			);
 
-			// Guess Teo as the Altruist by tapping Teo's token.
+			// Guess Teo as the Peeping Tom by tapping Teo's token.
 			await expect(teoToken).toBeVisible();
 			await teoToken.click();
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(picker).toBeVisible();
 			await picker
 				.locator(
-					'[data-testid="character-option"][data-character-id="altruist"]',
+					'[data-testid="character-option"][data-character-id="peeping-tom"]',
 				)
 				.click();
 			await expect(picker).toHaveCount(0);
 			await expect(teoSeat.getByTestId("claim-marker")).toHaveText(
-				"claim: Altruist",
+				"claim: Peeping Tom",
 			);
 			await expect(altStep.getByTestId("night-order-guess")).toHaveText([
 				"Teo",

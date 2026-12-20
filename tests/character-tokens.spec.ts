@@ -572,7 +572,7 @@ test.describe("M1a.3 character tokens", () => {
 					if (seatCount === 20) {
 						await placeToken(page, 6, "cook");
 						await placeToken(page, 8, "toxin-mixer");
-						await placeToken(page, 9, "altruist");
+						await placeToken(page, 9, "peeping-tom");
 						await placeToken(page, 10, "spook");
 						await placeToken(page, 12, "bandit");
 					}
@@ -646,16 +646,16 @@ test.describe("M1a.3 character tokens", () => {
 
 			// Set Shown to player apart on the same seat.
 			await chooseSlot(editor, "shown");
-			await pickCharacter(editor, "altruist");
+			await pickCharacter(editor, "peeping-tom");
 			await expect(editor.getByTestId("slot-official")).toContainText(
 				/alcoholic/i,
 			);
 			await expect(editor.getByTestId("slot-shown")).toContainText(
-				/altruist/i,
+				/peeping tom/i,
 			);
 			await closeEditor(page);
 			await expect(officialToken(page, 1)).toContainText(/alcoholic/i);
-			await expect(shownToken(page, 1)).toContainText(/altruist/i);
+			await expect(shownToken(page, 1)).toContainText(/peeping tom/i);
 			expect((await tokenStyle(officialToken(page, 1))).borderColor).toBe(
 				LIGHT_BLUE,
 			);
@@ -668,7 +668,7 @@ test.describe("M1a.3 character tokens", () => {
 			expect(table.seats[0]).toMatchObject({
 				seatNumber: 1,
 				character: { id: "alcoholic", type: "stranger" },
-				shownCharacter: { id: "altruist", type: "innocent" },
+				shownCharacter: { id: "peeping-tom", type: "innocent" },
 			});
 
 			// A seat without a separate Shown token stays matched.
@@ -692,15 +692,15 @@ test.describe("M1a.3 character tokens", () => {
 			await pickCharacter(editor, "cook");
 			await expect(editor.getByTestId("slot-official")).toContainText(/cook/i);
 			await expect(editor.getByTestId("slot-shown")).toContainText(
-				/altruist/i,
+				/peeping tom/i,
 			);
 			await closeEditor(page);
 			await expect(officialToken(page, 1)).toContainText(/cook/i);
-			await expect(shownToken(page, 1)).toContainText(/altruist/i);
+			await expect(shownToken(page, 1)).toContainText(/peeping tom/i);
 			table = await fetchSessionTable(host, await readStoredToken(page));
 			expect(table.seats[0]).toMatchObject({
 				character: { id: "cook" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 			});
 
 			// Remove clears both tokens on the seat.
@@ -718,7 +718,7 @@ test.describe("M1a.3 character tokens", () => {
 			expect(commands[1].payload).toMatchObject({
 				seatNumber: 1,
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 			});
 			expect(commands[2].payload).toMatchObject({
 				seatNumber: 2,
@@ -727,7 +727,7 @@ test.describe("M1a.3 character tokens", () => {
 			expect(commands[3].payload).toMatchObject({
 				seatNumber: 1,
 				character: { id: "cook" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 			});
 			expect(commands[4].payload).toMatchObject({
 				seatNumber: 1,
@@ -760,7 +760,7 @@ test.describe("M1a.3 character tokens", () => {
 				expect(events[1].payload).toMatchObject({
 					seatNumber: 1,
 					officialToken: { id: "alcoholic" },
-					shownToken: { id: "altruist" },
+					shownToken: { id: "peeping-tom" },
 				});
 				expect(events[2].payload).toMatchObject({
 					seatNumber: 2,
@@ -769,7 +769,7 @@ test.describe("M1a.3 character tokens", () => {
 				expect(events[3].payload).toMatchObject({
 					seatNumber: 1,
 					officialToken: { id: "cook" },
-					shownToken: { id: "altruist" },
+					shownToken: { id: "peeping-tom" },
 				});
 				expect(events[4].payload).toMatchObject({
 					seatNumber: 1,
@@ -818,7 +818,7 @@ test.describe("M1a.3 character tokens", () => {
 			await chooseSlot(editor, "official");
 			await pickCharacter(editor, "alcoholic");
 			await chooseSlot(editor, "shown");
-			await pickCharacter(editor, "altruist");
+			await pickCharacter(editor, "peeping-tom");
 			await closeEditor(st.page);
 			await placeToken(st.page, 2, "cook");
 			await placeToken(st.page, 3, "bandit");
@@ -829,7 +829,7 @@ test.describe("M1a.3 character tokens", () => {
 			const table = await fetchSessionTable(host, stToken);
 			expect(table.seats[0]).toMatchObject({
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 			});
 			expect(table.seats[1]).toMatchObject({
 				character: { id: "cook" },
@@ -860,8 +860,8 @@ test.describe("M1a.3 character tokens", () => {
 				expect.arrayContaining([
 					"alcoholic",
 					"Alcoholic",
-					"altruist",
-					"Altruist",
+					"peeping-tom",
+					"Peeping Tom",
 					"cook",
 					"Cook",
 					"bandit",
@@ -872,7 +872,7 @@ test.describe("M1a.3 character tokens", () => {
 			const lowerTerms = [...terms].map((term) => term.toLowerCase());
 
 			const stText = (await st.page.getByTestId("table").innerText()).toLowerCase();
-			for (const term of ["alcoholic", "altruist", "cook", "bandit", "lamplighter"]) {
+			for (const term of ["alcoholic", "peeping tom", "cook", "bandit", "lamplighter"]) {
 				expect(stText).toContain(term);
 			}
 

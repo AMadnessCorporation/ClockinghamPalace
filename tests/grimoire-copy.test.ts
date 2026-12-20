@@ -56,9 +56,9 @@ const SWORDSMAN = {
 	name: "Swordsman",
 	type: "innocent",
 } as const;
-const ALTRUIST = {
-	id: "altruist",
-	name: "Altruist",
+const PEEPING_TOM = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
 	type: "innocent",
 } as const;
 const BANDIT = { id: "bandit", name: "Bandit", type: "drifter" } as const;
@@ -347,7 +347,7 @@ describe("M1c.4 grimoire copy: snapshot storage and audience", () => {
 		expect(
 			table.command(st.token, {
 				type: "character.assign",
-				payload: { seatNumber: 2, character: ALTRUIST },
+				payload: { seatNumber: 2, character: PEEPING_TOM },
 				clientMessageId: "real-seat-two",
 			}),
 		).toMatchObject({ ok: true });
@@ -365,12 +365,12 @@ describe("M1c.4 grimoire copy: snapshot storage and audience", () => {
 		const inesCard = viewOf(table, ines.token).nightCards?.[0];
 		expect(inesCard?.message).toEqual(message);
 		const inesText = JSON.stringify(viewOf(table, ines.token));
-		expect(inesText).not.toContain('"id":"altruist"');
+		expect(inesText).not.toContain('"id":"peeping-tom"');
 		expect(inesText).not.toContain('"text":"Safe"');
 		const stSeatTwo = viewOf(table, st.token).seats?.find(
 			(seat) => seat.seatNumber === 2,
 		);
-		expect(stSeatTwo?.character).toMatchObject({ id: "altruist" });
+		expect(stSeatTwo?.character).toMatchObject({ id: "peeping-tom" });
 		expect(stSeatTwo?.reminders).toContainEqual(
 			expect.objectContaining({ text: "Safe" }),
 		);

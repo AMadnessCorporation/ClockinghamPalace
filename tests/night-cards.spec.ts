@@ -599,7 +599,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await placeToken(page, 2, "devil");
 			await placeToken(page, 3, "toxin-mixer");
 			await placeToken(page, 4, "spook");
-			await setShownToken(page, 3, "altruist");
+			await setShownToken(page, 3, "peeping-tom");
 			await setBluffs(page, ["hero", "bookkeeper", "swordsman"]);
 			await page.keyboard.press("n");
 			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
@@ -659,7 +659,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await headingButton(card, "you-are").click();
 			chip = card.getByTestId("night-message-chip").last();
 			await expect(chip).toHaveAttribute("data-chip-label", "You are");
-			expect(await suggestionNames(chip)).toEqual(["Altruist"]);
+			expect(await suggestionNames(chip)).toEqual(["Peeping Tom"]);
 			expect(await suggestionNames(chip)).not.toContain("Toxin Mixer");
 
 			await headingButton(card, "use-your-ability").click();
@@ -732,7 +732,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				{
 					kind: "card",
 					heading: "You are",
-					values: [{ kind: "character", name: "Altruist" }],
+					values: [{ kind: "character", name: "Peeping Tom" }],
 				},
 				{
 					kind: "card",
@@ -1105,7 +1105,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				await placeToken(page, 2, "toxin-mixer");
 				await placeToken(page, 3, "devil");
 				await placeToken(page, 4, "friar");
-				await placeToken(page, 5, "altruist");
+				await placeToken(page, 5, "peeping-tom");
 				await page.keyboard.press("n");
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
 					"data-phase",

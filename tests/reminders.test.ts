@@ -20,9 +20,9 @@ const CLAIRVOYANT: CharacterToken = {
 	name: "Clairvoyant",
 	type: "innocent",
 };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
 	type: "innocent",
 };
 const TOXIN_MIXER: CharacterToken = {
@@ -454,7 +454,7 @@ describe("M1a.4 reminders: command list and storage", () => {
 				payload: {
 					seatNumber: 1,
 					character: CLAIRVOYANT,
-					shownCharacter: ALTRUIST,
+					shownCharacter: PEEPING_TOM,
 				},
 				clientMessageId: "assign-1",
 			}),

@@ -775,7 +775,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				});
 				await wsCommand(host, raeToken, "character.assign", {
 					seatNumber: 5,
-					character: { id: "altruist", name: "Altruist", type: "innocent" },
+					character: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
 				});
 				await wsCommand(host, raeToken, "reminder.add", {
 					seatNumber: 3,

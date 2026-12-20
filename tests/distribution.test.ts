@@ -14,9 +14,9 @@ const CLAIRVOYANT: CharacterToken = {
 	type: "innocent",
 };
 const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
 	type: "innocent",
 };
 const FRIAR: CharacterToken = { id: "friar", name: "Friar", type: "innocent" };
@@ -224,7 +224,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			send(table, stToken, "character.assign", {
 				seatNumber: 1,
 				character: ALCOHOLIC,
-				shownCharacter: ALTRUIST,
+				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(
@@ -258,7 +258,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		expect(beforeSt.seatingLocked).toBe(false);
 		expect(seatAt(beforeSt, 1)).toMatchObject({
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 			alignment: "evil",
 		});
 		expect(
@@ -271,7 +271,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		const hiddenTerms = [
 			...[
 				ALCOHOLIC,
-				ALTRUIST,
+				PEEPING_TOM,
 				COOK,
 				DEVIL,
 				CLAIRVOYANT,
@@ -326,7 +326,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		expect(stView.seatingLocked).toBe(true);
 		expect(seatAt(stView, 1)).toMatchObject({
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 			alignment: "evil",
 		});
 		expect(table.publicState().seatingLocked).toBe(true);
@@ -336,7 +336,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		expect(inesView.distributed).toBe(true);
 		expect(inesView.seatingLocked).toBe(true);
 		const inesSeat = seatAt(inesView, 1);
-		expect(inesSeat.shownCharacter).toEqual(ALTRUIST);
+		expect(inesSeat.shownCharacter).toEqual(PEEPING_TOM);
 		expect(Object.hasOwn(inesSeat, "character")).toBe(false);
 		expect(inesSeat.alignment).toBe("evil");
 		expect(inesSeat.acknowledged).toBeUndefined();
@@ -347,7 +347,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			expect(Object.hasOwn(seat, "alignment")).toBe(false);
 		}
 		const inesSerialized = JSON.stringify(inesView);
-		expect(inesSerialized).toContain("Altruist");
+		expect(inesSerialized).toContain("Peeping Tom");
 		for (const hidden of [
 			"alcoholic",
 			"Alcoholic",
@@ -375,8 +375,8 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		for (const hidden of [
 			"alcoholic",
 			"Alcoholic",
-			"altruist",
-			"Altruist",
+			"peeping-tom",
+			"Peeping Tom",
 			"devil",
 			"Devil",
 			"clairvoyant",
@@ -395,8 +395,8 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		for (const hidden of [
 			"alcoholic",
 			"Alcoholic",
-			"altruist",
-			"Altruist",
+			"peeping-tom",
+			"Peeping Tom",
 			"cook",
 			"Cook",
 			"officialToken",
@@ -420,8 +420,8 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			for (const hidden of [
 				"alcoholic",
 				"Alcoholic",
-				"altruist",
-				"Altruist",
+				"peeping-tom",
+				"Peeping Tom",
 				"cook",
 				"Cook",
 				"devil",
@@ -443,8 +443,8 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		for (const hidden of [
 			"alcoholic",
 			"Alcoholic",
-			"altruist",
-			"Altruist",
+			"peeping-tom",
+			"Peeping Tom",
 			"cook",
 			"Cook",
 			"devil",
@@ -615,7 +615,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			send(table, stToken, "character.assign", {
 				seatNumber: 1,
 				character: ALCOHOLIC,
-				shownCharacter: ALTRUIST,
+				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(
@@ -660,7 +660,7 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 		});
 		expect(JSON.stringify(ackEvent?.audience)).toContain("storyteller");
 		expect(JSON.stringify(ackEvent?.audience)).toContain(players[0].seatId);
-		expect(JSON.stringify(ackEvent?.payload)).not.toContain("Altruist");
+		expect(JSON.stringify(ackEvent?.payload)).not.toContain("Peeping Tom");
 		expect(JSON.stringify(ackEvent?.payload)).not.toContain("Alcoholic");
 
 		const reopened = createTable({
@@ -680,15 +680,15 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			const undoneSt = viewOf(reopened, stToken);
 			expect(undoneSt.distributed).toBe(false);
 			expect(undoneSt.seatingLocked).toBe(false);
-			expect(seatAt(undoneSt, 1)).toMatchObject({ character: ALCOHOLIC, shownCharacter: ALTRUIST });
+			expect(seatAt(undoneSt, 1)).toMatchObject({ character: ALCOHOLIC, shownCharacter: PEEPING_TOM });
 			const undoneInes = viewOf(reopened, players[0].token);
 			expect(undoneInes.distributed).toBe(false);
 			const serialized = JSON.stringify(undoneInes);
 			for (const hidden of [
 				"alcoholic",
 				"Alcoholic",
-				"altruist",
-				"Altruist",
+				"peeping-tom",
+				"Peeping Tom",
 				"shownCharacter",
 				"officialToken",
 			]) {
@@ -733,7 +733,7 @@ describe("M1b.3 distribution: later token and alignment changes notify or not", 
 		expect(
 			send(table, stToken, "character.assign", {
 				seatNumber: 3,
-				character: ALTRUIST,
+				character: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(send(table, stToken, "distribute", {})).toMatchObject({ ok: true });

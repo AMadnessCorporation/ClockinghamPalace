@@ -15,7 +15,7 @@ const TOKENS = {
 	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
 	devil: { id: "devil", name: "Devil", type: "boss-monster" },
 	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-	altruist: { id: "altruist", name: "Altruist", type: "innocent" },
+	peepingTom: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
 	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "henchman" },
 	introvert: { id: "introvert", name: "Introvert", type: "stranger" },
 	cook: { id: "cook", name: "Cook", type: "innocent" },
@@ -65,7 +65,7 @@ const EXPECTED_SEATS = [
 		seatNumber: 3,
 		player: "Cara",
 		official: TOKENS.alcoholic,
-		shown: TOKENS.altruist,
+		shown: TOKENS.peepingTom,
 	},
 	{ seatNumber: 4, player: "Dev", official: TOKENS.aristocrat, shown: TOKENS.aristocrat },
 	{ seatNumber: 5, player: "Eli", official: TOKENS.introvert, shown: TOKENS.introvert },
@@ -77,7 +77,7 @@ const EXPECTED_SETUP: WalkthroughSetup = {
 	bag: [
 		TOKENS.clairvoyant,
 		TOKENS.devil,
-		TOKENS.altruist,
+		TOKENS.peepingTom,
 		TOKENS.aristocrat,
 		TOKENS.introvert,
 		TOKENS.cook,
@@ -153,7 +153,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 			expect(seat.character).toEqual(expected.official);
 			expect(seat.shownCharacter ?? seat.character).toEqual(expected.shown);
 			if (expected.seatNumber === 3) {
-				expect(seat.shownCharacter).toEqual(TOKENS.altruist);
+				expect(seat.shownCharacter).toEqual(TOKENS.peepingTom);
 			} else {
 				expect(seat.shownCharacter?.id ?? seat.character?.id).toBe(
 					expected.official.id,
@@ -302,7 +302,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 				expectNoTokenOrReminderData(view);
 				const serialized = JSON.stringify(view);
 				expect(serialized).not.toContain("Alcoholic");
-				expect(serialized).not.toContain("Altruist");
+				expect(serialized).not.toContain("Peeping Tom");
 				expect(serialized).not.toContain("Red Herring");
 				expect(serialized).not.toContain("Is The Alcoholic");
 			}
@@ -403,7 +403,7 @@ describe("M1a.6 walkthrough-setup scenario: hand layout and undo", () => {
 			command("character.assign", {
 				seatNumber: 3,
 				character: TOKENS.alcoholic,
-				shownCharacter: TOKENS.altruist,
+				shownCharacter: TOKENS.peepingTom,
 			});
 
 			// Misplace a reminder on Cara, undo it, then place both reminders.

@@ -386,8 +386,8 @@ test.describe("M0.6 scenario runner and table view", () => {
 								type: "stranger",
 							},
 							shownCharacter: {
-								id: "altruist",
-								name: "Altruist",
+								id: "peeping-tom",
+								name: "Peeping Tom",
 								type: "innocent",
 							},
 						},
@@ -428,17 +428,17 @@ test.describe("M0.6 scenario runner and table view", () => {
 			await expect(prevBtn).toBeDisabled();
 			await expect(nextBtn).toBeEnabled();
 
-			// Next step: seat 1 becomes Alcoholic (shown as Altruist)
+			// Next step: seat 1 becomes Alcoholic (shown as Peeping Tom)
 			await nextBtn.click();
 			await expect(
 				stFrame.locator('[data-testid="seat"][data-seat="1"]'),
 			).toContainText("Alcoholic");
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).not.toContainText("Altruist");
+			).not.toContainText("Peeping Tom");
 			const p1Text = await p1Frame.getByTestId("board").innerText();
 			expect(p1Text).not.toContain("Alcoholic");
-			expect(p1Text).not.toContain("Altruist");
+			expect(p1Text).not.toContain("Peeping Tom");
 			await expect(nextBtn).toBeDisabled();
 			await expect(prevBtn).toBeEnabled();
 
@@ -555,8 +555,8 @@ test.describe("M0.6 scenario runner and table view", () => {
 						? {
 								...seat,
 								character: {
-									id: "altruist",
-									name: "Altruist",
+									id: "peeping-tom",
+									name: "Peeping Tom",
 									type: "innocent",
 								},
 							}
@@ -567,10 +567,10 @@ test.describe("M0.6 scenario runner and table view", () => {
 
 			await expect(
 				stFrame.locator('[data-testid="seat"][data-seat="1"]'),
-			).toContainText("Altruist", { timeout: 10_000 });
+			).toContainText("Peeping Tom", { timeout: 10_000 });
 			await expect(
 				p1Frame.locator('[data-testid="seat"][data-seat="1"]'),
-			).not.toContainText("Altruist", { timeout: 10_000 });
+			).not.toContainText("Peeping Tom", { timeout: 10_000 });
 		} finally {
 			await context.close();
 			await runner.stop();

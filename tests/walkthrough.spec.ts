@@ -61,8 +61,8 @@ const SEATS: readonly SeatInfo[] = [
 		name: "Cara",
 		officialId: "alcoholic",
 		officialName: "Alcoholic",
-		shownId: "altruist",
-		shownName: "Altruist",
+		shownId: "peeping-tom",
+		shownName: "Peeping Tom",
 	},
 	{
 		seat: 4,
@@ -782,7 +782,7 @@ test.describe("M1e.4 full walkthrough", () => {
 					}
 					await expect(
 						seatIn(frame, 3).getByTestId("token-shown"),
-					).toHaveText("Altruist");
+					).toHaveText("Peeping Tom");
 					await expect(
 						seatIn(frame, 3).getByTestId("reminder-count-badge"),
 					).toHaveText("1");

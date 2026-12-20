@@ -12,9 +12,9 @@ const CLAIRVOYANT: CharacterToken = {
 	type: "innocent",
 };
 const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
 	type: "innocent",
 };
 const ALCOHOLIC: CharacterToken = {
@@ -190,7 +190,7 @@ describe("M1b.2 assignment: random draw", () => {
 				{ name: "Bram", seat: 7 },
 			],
 		});
-		const bag = [CLAIRVOYANT, COOK, DEVIL, ALTRUIST];
+		const bag = [CLAIRVOYANT, COOK, DEVIL, PEEPING_TOM];
 		for (const character of bag) {
 			expect(
 				send(table, stToken, "bag.add", { character }),
@@ -373,29 +373,29 @@ describe("M1b.2 assignment: random draw", () => {
 			players: [{ name: "Juno", seat: 3 }],
 		});
 		expect(
-			send(table, stToken, "bag.add", { character: ALTRUIST }),
+			send(table, stToken, "bag.add", { character: PEEPING_TOM }),
 		).toMatchObject({ ok: true });
 		expect(send(table, stToken, "bag.draw", {})).toMatchObject({ ok: true });
 		let view = viewOf(table, stToken);
 		expect(seatAt(view, 3)).toMatchObject({
-			character: ALTRUIST,
-			shownCharacter: ALTRUIST,
+			character: PEEPING_TOM,
+			shownCharacter: PEEPING_TOM,
 		});
-		expect(view.setup?.bag).toEqual([ALTRUIST]);
+		expect(view.setup?.bag).toEqual([PEEPING_TOM]);
 
 		expect(
 			send(table, stToken, "character.assign", {
 				seatNumber: 3,
 				character: ALCOHOLIC,
-				shownCharacter: ALTRUIST,
+				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		view = viewOf(table, stToken);
 		expect(seatAt(view, 3)).toMatchObject({
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 		});
-		expect(view.setup?.bag).toEqual([ALTRUIST]);
+		expect(view.setup?.bag).toEqual([PEEPING_TOM]);
 		expect(view.setup?.bag.some((character) => character.id === "alcoholic")).toBe(
 			false,
 		);
@@ -403,8 +403,8 @@ describe("M1b.2 assignment: random draw", () => {
 		for (const hidden of [
 			"alcoholic",
 			"Alcoholic",
-			"altruist",
-			"Altruist",
+			"peeping-tom",
+			"Peeping Tom",
 			"officialToken",
 			"shownCharacter",
 		]) {
@@ -421,7 +421,7 @@ describe("M1b.2 assignment: random draw", () => {
 		expect(assign?.payload).toMatchObject({
 			seatNumber: 3,
 			officialToken: ALCOHOLIC,
-			shownToken: ALTRUIST,
+			shownToken: PEEPING_TOM,
 		});
 		expect(JSON.stringify(assign?.audience)).toContain("storyteller");
 	});
@@ -455,7 +455,7 @@ describe("M1b.2 assignment: seat editor", () => {
 			send(table, stToken, "character.assign", {
 				seatNumber: 3,
 				character: DEVIL,
-				shownCharacter: ALTRUIST,
+				shownCharacter: PEEPING_TOM,
 			}),
 		).toMatchObject({ ok: true });
 		expect(
@@ -491,7 +491,7 @@ describe("M1b.2 assignment: seat editor", () => {
 		expect(seatAt(reordered, 1)).toMatchObject({ character: COOK });
 		expect(seatAt(reordered, 2)).toMatchObject({
 			character: DEVIL,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 			alignment: "evil",
 			shrouded: true,
 		});
@@ -546,7 +546,7 @@ describe("M1b.2 assignment: seat editor", () => {
 		}> = [
 			{ name: "Ines", official: COOK },
 			{ name: "Teo", official: CLAIRVOYANT },
-			{ name: "Juno", official: DEVIL, shown: ALTRUIST },
+			{ name: "Juno", official: DEVIL, shown: PEEPING_TOM },
 		];
 		const occupied: number[] = [];
 		for (const expected of expectedContents) {

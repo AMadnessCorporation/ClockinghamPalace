@@ -562,7 +562,7 @@ test.describe("M1b.1 bag builder", () => {
 				for (const id of [
 					"laundry-attendant",
 					"cook",
-					"altruist",
+					"peeping-tom",
 					"clairvoyant",
 					"gravedigger",
 					"friar",

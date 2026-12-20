@@ -40,9 +40,9 @@ const ALCOHOLIC: CharacterSpec = {
 	type: "stranger",
 };
 
-const ALTRUIST: CharacterSpec = {
-	id: "altruist",
-	name: "Altruist",
+const PEEPING_TOM: CharacterSpec = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
 	type: "innocent",
 };
 
@@ -341,7 +341,7 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 					payload: {
 						seatNumber: player.seatNumber === 1 ? 2 : 1,
 						character: ALCOHOLIC,
-						shownCharacter: ALTRUIST,
+						shownCharacter: PEEPING_TOM,
 					},
 					clientMessageId: `forbidden-${player.seatNumber}`,
 				});
@@ -378,8 +378,8 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				expect(allWire).not.toContain("shownCharacter");
 				expect(allWire).not.toContain(ALCOHOLIC.name);
 				expect(allWire).not.toContain(ALCOHOLIC.id);
-				expect(allWire).not.toContain(ALTRUIST.name);
-				expect(allWire).not.toContain(ALTRUIST.id);
+				expect(allWire).not.toContain(PEEPING_TOM.name);
+				expect(allWire).not.toContain(PEEPING_TOM.id);
 
 				for (const other of playerPages) {
 					expect(
@@ -513,7 +513,7 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				host,
 				playerToken,
 				1,
-				ALTRUIST,
+				PEEPING_TOM,
 			);
 			expect(forbiddenRes.status).toBe(403);
 			const forbiddenCommand = await runWsCommand(
@@ -525,7 +525,7 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 					payload: {
 						seatNumber: 1,
 						character: ALCOHOLIC,
-						shownCharacter: ALTRUIST,
+						shownCharacter: PEEPING_TOM,
 					},
 					clientMessageId: "player-assign",
 				},
@@ -541,25 +541,25 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				forbiddenCommand.some((message) => message.type === "ack"),
 			).toBe(false);
 
-			// Storyteller assigns Official: Alcoholic, Shown: Altruist to seat 1
-			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC, ALTRUIST);
+			// Storyteller assigns Official: Alcoholic, Shown: Peeping Tom to seat 1
+			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC, PEEPING_TOM);
 			expect(okRes.status).toBe(200);
 
-			// Player sees no tokens and NEVER receives Alcoholic or Altruist on the wire or DOM
+			// Player sees no tokens and NEVER receives Alcoholic or Peeping Tom on the wire or DOM
 			const playerSeat1 = playerPage.locator(
 				'[data-testid="seat"][data-seat="1"]',
 			);
-			await expect(playerSeat1).not.toContainText(ALTRUIST.name);
+			await expect(playerSeat1).not.toContainText(PEEPING_TOM.name);
 			const playerText = await playerPage.getByTestId("board").innerText();
 			expect(playerText).not.toContain(ALCOHOLIC.name);
-			expect(playerText).not.toContain(ALTRUIST.name);
+			expect(playerText).not.toContain(PEEPING_TOM.name);
 
 			const playerWire = [
 				...playerCapture.wsFrames,
 				withoutScriptReference(playerCapture.apiBodies),
 			].join("\n");
-			expect(playerWire).not.toContain(ALTRUIST.name);
-			expect(playerWire).not.toContain(ALTRUIST.id);
+			expect(playerWire).not.toContain(PEEPING_TOM.name);
+			expect(playerWire).not.toContain(PEEPING_TOM.id);
 			expect(playerWire).not.toContain(ALCOHOLIC.name);
 			expect(playerWire).not.toContain(ALCOHOLIC.id);
 			expect(playerWire).not.toContain('"character"');
@@ -570,10 +570,10 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 			expect(stSeatId).toBeTruthy();
 			expect(playerWire).not.toContain(stSeatId);
 
-			// Storyteller sees both the Official Alcoholic and Shown Altruist tokens on seat 1
+			// Storyteller sees both the Official Alcoholic and Shown Peeping Tom tokens on seat 1
 			const stSeat1 = stPage.locator('[data-testid="seat"][data-seat="1"]');
 			await expect(stSeat1).toContainText(ALCOHOLIC.name);
-			await expect(stSeat1).toContainText(ALTRUIST.name);
+			await expect(stSeat1).toContainText(PEEPING_TOM.name);
 			expect(playerCapture.errors).toEqual([]);
 		} finally {
 			await stContext.close();

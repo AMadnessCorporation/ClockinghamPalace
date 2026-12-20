@@ -51,7 +51,7 @@ const TOKENS = {
 	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
 	devil: { id: "devil", name: "Devil", type: "boss-monster" },
 	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-	altruist: { id: "altruist", name: "Altruist", type: "innocent" },
+	peepingTom: { id: "peeping-tom", name: "Peeping Tom", type: "innocent" },
 	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "henchman" },
 	introvert: { id: "introvert", name: "Introvert", type: "stranger" },
 	cook: { id: "cook", name: "Cook", type: "innocent" },
@@ -65,7 +65,7 @@ const EXPECTED_SETUP = {
 	bag: [
 		TOKENS.clairvoyant,
 		TOKENS.devil,
-		TOKENS.altruist,
+		TOKENS.peepingTom,
 		TOKENS.aristocrat,
 		TOKENS.introvert,
 		TOKENS.cook,
@@ -188,7 +188,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 					expected.official,
 				);
 				if (expected.seatNumber === 3) {
-					await expect(seat.getByTestId("token-shown")).toHaveText("Altruist");
+					await expect(seat.getByTestId("token-shown")).toHaveText("Peeping Tom");
 				} else {
 					await expect(seat.getByTestId("token-shown")).toHaveCount(0);
 				}
@@ -199,7 +199,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			await expect(seat3.getByTestId("token-official")).toHaveText(
 				"Alcoholic",
 			);
-			await expect(seat3.getByTestId("token-shown")).toHaveText("Altruist");
+			await expect(seat3.getByTestId("token-shown")).toHaveText("Peeping Tom");
 			await expect(page.getByTestId("reminder-count-badge")).toHaveCount(2);
 			await expect(seat3.getByTestId("reminder-count-badge")).toHaveText("1");
 			await expect(seat7.getByTestId("reminder-count-badge")).toHaveText("1");
@@ -267,7 +267,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			).toEqual(TOKENS.alcoholic);
 			expect(
 				seats.find((seat) => seat.seatNumber === 3)?.shownCharacter,
-			).toEqual(TOKENS.altruist);
+			).toEqual(TOKENS.peepingTom);
 			expect(
 				seats.find((seat) => seat.seatNumber === 3)?.reminders,
 			).toMatchObject([
@@ -301,7 +301,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			const boardText = await player.page.getByTestId("board").innerText();
 			for (const hidden of [
 				"Alcoholic",
-				"Altruist",
+				"Peeping Tom",
 				"Clairvoyant",
 				"Devil",
 				"Aristocrat",
@@ -347,7 +347,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 				).toHaveText("Alcoholic");
 				await expect(
 					seatLocator(page, 3).getByTestId("token-shown"),
-				).toHaveText("Altruist");
+				).toHaveText("Peeping Tom");
 				await expect(
 					seatLocator(page, 7).getByTestId("token-official"),
 				).toHaveText("Friar");

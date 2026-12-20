@@ -189,9 +189,9 @@ test.describe("M1a.1 event log survives host restart", () => {
 				name: "Clairvoyant",
 				type: "innocent",
 			};
-			const altruist = {
-				id: "altruist",
-				name: "Altruist",
+			const peepingTom = {
+				id: "peeping-tom",
+				name: "Peeping Tom",
 				type: "innocent",
 			};
 			const assign = await request(
@@ -203,7 +203,7 @@ test.describe("M1a.1 event log survives host restart", () => {
 					body: {
 						seatNumber: 2,
 						character: clairvoyant,
-						shownCharacter: altruist,
+						shownCharacter: peepingTom,
 					},
 				},
 			);
@@ -231,7 +231,7 @@ test.describe("M1a.1 event log survives host restart", () => {
 				(seat) => seat.seatNumber === 2,
 			);
 			expect(seat2?.character?.id).toBe("clairvoyant");
-			expect(seat2?.shownCharacter?.id).toBe("altruist");
+			expect(seat2?.shownCharacter?.id).toBe("peeping-tom");
 			const inesBefore = boardBefore.participants.find(
 				(participant) => participant.name === "Ines",
 			);
@@ -302,9 +302,9 @@ test.describe("M1a.1 event log survives host restart", () => {
 			expect(playerSeat2?.shownCharacter).toBeUndefined();
 			const playerBoardWire = JSON.stringify(playerBoard);
 			expect(playerBoardWire).not.toContain("clairvoyant");
-			expect(playerBoardWire).not.toContain("altruist");
+			expect(playerBoardWire).not.toContain("peeping-tom");
 			expect(playerBoardWire).not.toContain("Clairvoyant");
-			expect(playerBoardWire).not.toContain("Altruist");
+			expect(playerBoardWire).not.toContain("Peeping Tom");
 		} finally {
 			await host.stop();
 			rmSync(dataDir, { recursive: true, force: true });

@@ -1032,8 +1032,8 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 						type: "stranger",
 					},
 					shownCharacter: {
-						id: "altruist",
-						name: "Altruist",
+						id: "peeping-tom",
+						name: "Peeping Tom",
 						type: "innocent",
 					},
 				});
@@ -1065,7 +1065,7 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				await page.getByTestId("acknowledge-character").click();
 				await expect(
 					seatLocator(page, 1).getByTestId("token-own"),
-				).toHaveText("Altruist");
+				).toHaveText("Peeping Tom");
 
 				// Setup -> night starts the game, then dawn shows the day phase.
 				await wsCommand(host, stToken, "phase.set", { phase: "night" });
