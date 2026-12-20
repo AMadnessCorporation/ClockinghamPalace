@@ -77,6 +77,7 @@ test.describe("storyteller tile envelope", () => {
 				textPanel.locator('[data-testid="text-tab"][data-tab="Rae"]'),
 			).toHaveAttribute("data-current", "true");
 			await expect(ines.page.getByTestId("text-input")).toBeFocused();
+			await expect(ines.page.getByTestId("storyteller-menu")).toHaveCount(0);
 
 			await showChatIcons(ines.page, "Quinn");
 			await storytellerTile(ines.page, "Quinn")
@@ -85,6 +86,7 @@ test.describe("storyteller tile envelope", () => {
 			await expect(
 				textPanel.locator('[data-testid="text-tab"][data-tab="Quinn"]'),
 			).toHaveAttribute("data-current", "true");
+			await expect(ines.page.getByTestId("storyteller-menu")).toHaveCount(0);
 
 			await teo.page.keyboard.press("Enter");
 			for (const name of ["Rae", "Quinn"]) {
