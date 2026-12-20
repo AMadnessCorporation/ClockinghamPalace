@@ -1167,6 +1167,10 @@ test.describe("M1j.1 disconnected players", () => {
 				}),
 			).toHaveCount(0);
 
+			const soraClaimMark = {
+				frames: sora.capture.wsFrames.length,
+				api: sora.capture.apiBodies.length,
+			};
 			await seat1Sora.getByTestId("seat-tile").click();
 			await expect(seat1Sora).toHaveAttribute("data-occupied", "true");
 			await expect(seat1Sora).toContainText("Sora");
@@ -1215,7 +1219,15 @@ test.describe("M1j.1 disconnected players", () => {
 				...sora.capture.wsFrames,
 				...sora.capture.apiBodies,
 			].join("\n");
-			expect(soraWire).not.toContain("secret whisper from Ines");
+			// Spectators read the Whispers stream, so only check that the
+			// previous player's private texts do not reach Sora as a player.
+			const soraPlayerWire = [
+				...sora.capture.wsFrames.slice(soraClaimMark.frames),
+				...sora.capture.apiBodies.slice(soraClaimMark.api),
+			].join("\n");
+			expect(soraPlayerWire).not.toContain("secret whisper from Ines");
+			expect(soraPlayerWire).not.toContain("secret storyteller thread from Ines");
+			// Spectators still get no storyteller thread text.
 			expect(soraWire).not.toContain("secret storyteller thread from Ines");
 			expect(ines.capture.errors).toEqual([]);
 			expect(teo.capture.errors).toEqual([]);

@@ -310,7 +310,7 @@ test.describe("M1f.4 text", () => {
 				{
 					role: "spectator",
 					participant: sora,
-					tabs: ["Public", "Spectators"],
+					tabs: ["Public", "Whispers", "Spectators"],
 				},
 			] as const;
 
@@ -397,7 +397,7 @@ test.describe("M1f.4 text", () => {
 		}
 	});
 
-	test("a non-recipient never receives whisper text, gets only an envelope sized by length, and the storyteller sees the stream", async ({
+	test("a non-recipient player never receives whisper text, gets only an envelope sized by length, and the storyteller and spectators read the stream", async ({
 		browser,
 	}) => {
 		test.setTimeout(60_000);
@@ -423,6 +423,7 @@ test.describe("M1f.4 text", () => {
 			]);
 			expect(await tabNames(sora.page)).toEqual([
 				"Public",
+				"Whispers",
 				"Spectators",
 			]);
 
@@ -452,7 +453,7 @@ test.describe("M1f.4 text", () => {
 			await sendText(teo.page, replyText);
 			await expect(textMessage(ines.page, replyText)).toBeVisible();
 
-			// Non-recipient players and spectators get no whisper text anywhere.
+			// Non-recipient players get no whisper text anywhere.
 			const junoWire = await expectNoLeak(
 				juno.page,
 				juno.capture,
@@ -460,15 +461,20 @@ test.describe("M1f.4 text", () => {
 				whisperText,
 				replyText,
 			);
-			const soraWire = await expectNoLeak(
-				sora.page,
-				sora.capture,
-				"Sora",
-				whisperText,
-				replyText,
-			);
 			expect(junoWire).not.toContain(replyText);
-			expect(soraWire).not.toContain(replyText);
+
+			// A spectator reads every whisper in the read-only Whispers stream.
+			await selectTextTab(sora.page, "Whispers");
+			const soraWhisper = textMessage(sora.page, whisperText);
+			await expect(soraWhisper).toBeVisible();
+			await expect(soraWhisper).toContainText("Ines");
+			await expect(soraWhisper).toContainText("Teo");
+			const soraReply = textMessage(sora.page, replyText);
+			await expect(soraReply).toBeVisible();
+			await expect(soraReply).toContainText("Teo");
+			await expect(soraReply).toContainText("Ines");
+			await expect(sora.page.getByTestId("text-input")).toHaveCount(0);
+			await expect(sora.page.getByTestId("text-send")).toHaveCount(0);
 
 			// Everyone outside the recipient gets an envelope carrying only a size.
 			for (const [label, page, capture] of [
@@ -582,12 +588,18 @@ test.describe("M1f.4 text", () => {
 			await expect(textPanel(quinn.page)).not.toContainText(inesReply);
 
 			// Other players and spectators receive no text, tab or envelope.
+			// Spectators read the Whispers stream but get no thread with a player.
 			await teo.page.waitForTimeout(200);
 			expect(wireFor(rae.capture)).not.toContain(quinnThread);
 			expect(wireFor(quinn.capture)).not.toContain(raeThread);
 			expect(wireFor(quinn.capture)).not.toContain(inesReply);
 			expect(await tabNames(teo.page)).not.toContain("Rae");
 			expect(await tabNames(teo.page)).not.toContain("Quinn");
+			expect(await tabNames(sora.page)).toEqual([
+				"Public",
+				"Whispers",
+				"Spectators",
+			]);
 			await expectNoLeak(
 				teo.page,
 				teo.capture,
@@ -657,6 +669,7 @@ test.describe("M1f.4 text", () => {
 			]);
 			expect(await tabNames(sora.page)).toEqual([
 				"Public",
+				"Whispers",
 				"Spectators",
 			]);
 
@@ -694,6 +707,9 @@ test.describe("M1f.4 text", () => {
 			await expect(textMessage(rae.page, publicText)).toBeVisible();
 			await selectTextTab(sora.page, "Public");
 			await expect(textMessage(sora.page, publicText)).toBeVisible();
+			await expect(sora.page.getByTestId("text-input")).toHaveCount(0);
+			await expect(sora.page.getByTestId("text-send")).toHaveCount(0);
+			await selectTextTab(sora.page, "Whispers");
 			await expect(sora.page.getByTestId("text-input")).toHaveCount(0);
 			await expect(sora.page.getByTestId("text-send")).toHaveCount(0);
 			await selectTextTab(sora.page, "Spectators");
