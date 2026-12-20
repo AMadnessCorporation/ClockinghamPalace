@@ -391,6 +391,63 @@ describe("remove seat", () => {
 		).toBe(false);
 	});
 
+	it("moves the marked nominee and today's nominations down when a seat above them is removed", () => {
+		vi.useFakeTimers();
+		const table = track(createTable({ name: "Thornfield", seatCount: 7 }));
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!st.ok) throw new Error("storyteller join failed");
+		for (const [name, seatNumber] of [
+			["Ines", 1],
+			["Teo", 2],
+			["Juno", 3],
+			["Bram", 5],
+			["Odile", 7],
+		] as const) {
+			const joined = table.join({ name, role: "player" });
+			if (!joined.ok) throw new Error("player join failed");
+			expect(
+				table.command(joined.token, {
+					type: "seat.claim",
+					payload: { seatNumber },
+					clientMessageId: `claim-marked-${seatNumber}`,
+				}),
+			).toMatchObject({ ok: true });
+		}
+		expect(
+			send(table, st.token, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 7,
+			}),
+		).toMatchObject({ ok: true });
+		expect(send(table, st.token, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		vi.advanceTimersByTime(4000);
+		expect(send(table, st.token, "nomination.mark")).toMatchObject({
+			ok: true,
+		});
+		const marked = table.viewFor(st.token) as unknown as {
+			dayHighest?: { nomineeSeat: number | null };
+			dayNominations?: Array<{ nomineeSeat: number }>;
+		};
+		expect(marked.dayHighest?.nomineeSeat).toBe(7);
+
+		expect(send(table, st.token, "seat.remove")).toMatchObject({ ok: true });
+		const shifted = table.viewFor(st.token) as unknown as {
+			dayHighest?: { nomineeSeat: number | null };
+			dayNominations?: Array<{ nomineeSeat: number }>;
+		};
+		expect(shifted.dayHighest?.nomineeSeat).toBe(6);
+		expect(shifted.dayNominations?.[0]?.nomineeSeat).toBe(6);
+	});
+
 	it("refuses to remove a seat when every seat is occupied and changes nothing", () => {
 		const table = track(createTable({ name: "Thornfield", seatCount: 6 }));
 		const st = table.join({
