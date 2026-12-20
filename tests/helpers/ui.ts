@@ -9,6 +9,10 @@ export function seatLocator(page: Page, seatNumber: number): Locator {
 export async function ensureGameStarted(page: Page): Promise<void> {
 	const indicator = page.getByTestId("phase-indicator");
 	if (!(await indicator.isVisible().catch(() => false))) return;
+	const storytellerControls = page.locator(
+		'[data-testid="night-button"], [data-testid="dawn-button"], [data-testid="reveal-grimoire"], [data-testid="game-result-button"]',
+	);
+	if ((await storytellerControls.count()) === 0) return;
 	const label = await indicator.innerText().catch(() => "");
 	if (!/setup/i.test(label)) return;
 	await page.keyboard.press("n");
