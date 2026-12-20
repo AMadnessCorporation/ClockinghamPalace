@@ -227,7 +227,7 @@ export function createText(ctx: TextContext) {
 				}
 			}
 		} else {
-			tabs.push("Spectators");
+			tabs.push("Whispers", "Spectators");
 		}
 		const messages: TextMessageView[] = [];
 		for (const event of state.eventLog) {
@@ -267,7 +267,10 @@ export function createText(ctx: TextContext) {
 				continue;
 			}
 			if (kind === "whisper") {
-				if (participant.role === "storyteller") {
+				if (
+					participant.role === "storyteller" ||
+					participant.role === "spectator"
+				) {
 					messages.push({ ...base, tab: "Whispers", to });
 				} else if (
 					participant.role === "player" &&

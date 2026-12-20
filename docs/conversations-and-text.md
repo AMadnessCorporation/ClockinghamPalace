@@ -43,11 +43,11 @@ Everyone uses the same collapsible text box with horizontally scrollable tabs, u
 
 - **Seated player:** `Public`, one tab per adjacent neighbour, and one tab per storyteller they have messaged. Replies default to the last whisper received.
 - **Storyteller:** `Public`, `Whispers` (unified stream of every neighbour whisper with sender, recipient, full text and timestamp), `Spectators`, and one tab per player thread.
-- **Spectator:** `Public` (read-only), and `Spectators` (read/write).
+- **Spectator:** every spectator, with or without grimoire access, has the read-only `Public` tab, the read-only `Whispers` stream with the full text of every whisper, and the read/write `Spectators` tab. Spectators get no thread with an individual player.
 
 ### Privacy and fading rules
 
-- **Neighbour whispers:** text between adjacent seats only (separate from voice conversations). Other players never see the text, only an animated envelope flying from sender to recipient. Envelope count, size and speed reflect message length (longer messages send more, larger, slower envelopes; Reduce Motion shrinks animations).
+- **Neighbour whispers:** text between adjacent seats only (separate from voice conversations). Other players never see the text, only an animated envelope flying from sender to recipient; storytellers and spectators read every whisper in their Whispers stream. Envelope count, size and speed reflect message length (longer messages send more, larger, slower envelopes; Reduce Motion shrinks animations).
 - **Storyteller messages:** completely private between that player and that specific storyteller; no envelope or indicator is shown to anyone else, and co-storytellers each keep their own separate threads with players.
 - **Fading:** on players' and spectators' screens, every text message turns grey after 30 seconds and disappears after 1 minute; on storytellers' screens every message is permanent. (Night cards do not fade; players can reopen tonight's cards with `N` until the next dusk.)
 - **Storyteller persistence:** storyteller threads and the whisper stream persist for the entire game.
