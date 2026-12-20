@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createComms } from "../packages/client/src/comms/index.js";
 
+type FakeTrackSettings = {
+	echoCancellation?: unknown;
+};
+
 type FakeTrack = {
 	kind: "audio";
 	enabled: boolean;
 	stop: () => void;
-	getSettings: () => MediaTrackSettings;
+	getSettings: () => FakeTrackSettings;
 };
 
 class FakeMediaStream {
@@ -24,7 +28,7 @@ class FakeMediaStream {
 	}
 }
 
-function fakeTrack(settings: MediaTrackSettings): FakeTrack {
+function fakeTrack(settings: FakeTrackSettings): FakeTrack {
 	return {
 		kind: "audio",
 		enabled: true,
@@ -97,7 +101,7 @@ function constraintError(): DOMException {
 
 describe("microphone echo cancellation", () => {
 	it("requests full echo cancellation with noise suppression and auto gain unchanged", async () => {
-		const track = fakeTrack({ echoCancellation: false });
+		const track = fakeTrack({ echoCancellation: "all" });
 		const { calls, saved } = installFakeBrowser(async () =>
 			(new FakeMediaStream([track]) as unknown as MediaStream),
 		);
@@ -117,7 +121,7 @@ describe("microphone echo cancellation", () => {
 			});
 			const diagnostics = await comms.getDiagnostics();
 			expect(diagnostics.hasMic).toBe(true);
-			expect(diagnostics.echoCancellation).toBe(false);
+			expect(diagnostics.echoCancellation).toBe("all");
 		} finally {
 			comms?.stop();
 			restoreFakeBrowser(saved);
