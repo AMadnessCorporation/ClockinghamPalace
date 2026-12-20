@@ -29,6 +29,7 @@ interface Workflow {
 	name?: string;
 	on?: {
 		push?: { tags?: string[]; branches?: string[] };
+		pull_request?: { paths?: string[] } | null;
 		workflow_dispatch?: unknown;
 	};
 	permissions?: Record<string, string>;
@@ -92,10 +93,14 @@ function loadInstallers(): Record<string, string> {
 }
 
 describe("release workflow", () => {
-	it("runs on version tags and by hand, and never creates tags itself", () => {
+	it("runs on version tags, release pull requests and by hand, and never creates tags itself", () => {
 		const wf = loadWorkflow();
 		expect(wf.on?.push?.tags ?? []).toContain("v*");
 		expect(wf.on?.workflow_dispatch).not.toBeUndefined();
+		expect(wf.on?.pull_request).toBeDefined();
+		expect(wf.on?.pull_request?.paths ?? []).toContain(
+			".github/workflows/release.yml",
+		);
 		const text = readWorkflowText();
 		expect(text).not.toMatch(/git\s+tag\b/);
 		expect(text).not.toMatch(/git\s+push\b[^\n]*--tags/);
