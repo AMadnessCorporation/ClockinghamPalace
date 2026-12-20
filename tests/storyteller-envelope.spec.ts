@@ -15,6 +15,11 @@ async function showChatIcons(page: Page, name: string): Promise<void> {
 		(await storytellerTile(page, name).getByTestId("whisper-envelope").count()) ===
 		0
 	) {
+		await page.evaluate(() => {
+			if (document.activeElement instanceof HTMLElement) {
+				document.activeElement.blur();
+			}
+		});
 		await page.keyboard.press("Enter");
 	}
 	await expect(
