@@ -8,5 +8,9 @@
 	"night": {
 		"other": 55
 	},
+	"instructions": {
+		"first": "No wake.",
+		"other": "If they died tonight, wake them and ask them to choose a player; tell them that player's character."
+	},
 	"officialIdHash": "af7ff8014afd638766fc2d0102715f68c7563c418a4aa71a95d1fb26b1aa455c"
 }

@@ -7,5 +7,9 @@
 		"No Ability"
 	],
 	"globalReminders": [],
+	"instructions": {
+		"first": "No wake. The first time a Townsfolk nominates them, the nominator is executed immediately; mark them No Ability when it triggers.",
+		"other": "No night action. Keep the No Ability reminder if their ability has triggered."
+	},
 	"officialIdHash": "4098e1a88ff7d1811c0b9043066c8a5df457cfac8b810cbf1d7c5105d9ed0a0b"
 }

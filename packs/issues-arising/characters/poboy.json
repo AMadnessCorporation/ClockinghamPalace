@@ -16,5 +16,9 @@
 		"first": 11,
 		"other": 7
 	},
+	"instructions": {
+		"first": "Wake. Ask them to choose a player other than themself; place the 3 Votes reminder on that player.",
+		"other": "Wake. Ask them to choose a player other than themself; place the 3 Votes reminder on that player."
+	},
 	"officialIdHash": "c576c6ee6eebf884515823f2202ede5799821db5cfae148d9fa3159445fcb2e4"
 }

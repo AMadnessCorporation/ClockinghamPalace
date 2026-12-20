@@ -4,8 +4,8 @@ Night interactions: storytellers compose and send night cards, and players read 
 
 ## Running the night
 
-- The **Night order** tab lists every wake step for First night and Other nights with the true holders under each role. It is a reference, not a strict checklist: storytellers can wake any player at any time (alive or dead), or wake multiple players at once.
-- Players see the script's full First night and Other nights order too, the same role list the storyteller sees, but never which roles are in play (no greying), who truly holds a role, or the storyteller's current position. Each player can keep several guessed names under each role, visible only to that player; the player view of the night order carries no in-play or holder data.
+- The **Night order** tab lists every wake step for First night and Other nights with the true holders under each role and the character's night instruction shown under each role for storytellers. It is a reference, not a strict checklist: storytellers can wake any player at any time (alive or dead), or wake multiple players at once.
+- Players see the script's full First night and Other nights order too, the plain role list without instructions, but never which roles are in play (no greying), who truly holds a role, or the storyteller's current position. Each player can keep several guessed names under each role, visible only to that player; the player view of the night order carries no in-play or holder data.
 - When a player is woken, nothing on the board says so; their night card is titled **"You are awoke"** (keep this exact wording through copy edits and translations). Nothing replaces the old board banner once the night card is closed.
 - Nobody except storytellers and grimoire-access spectators sees who is awake.
 

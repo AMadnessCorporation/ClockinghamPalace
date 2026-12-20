@@ -11,5 +11,9 @@
 		"first": 32,
 		"other": 56
 	},
+	"instructions": {
+		"first": "Wake. Ask them to choose a player other than themself; place the Master reminder on that player.",
+		"other": "Wake. Ask them to choose a player other than themself; place the Master reminder on that player."
+	},
 	"officialIdHash": "accb7fc4d0144dcaa760e485a8100fc977f3404d3bfdc8e589384f66ca934330"
 }
