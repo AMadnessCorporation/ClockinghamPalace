@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -148,10 +148,6 @@ async function request(
 }
 
 test.describe("M1a.1 event log survives host restart", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("kill the host process and reopen to the same board", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "clockingham-restart-"));
 		let host = await startHost(dataDir);

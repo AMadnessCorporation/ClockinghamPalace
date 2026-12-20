@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	test,
 } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 test.use({
@@ -297,10 +296,6 @@ async function closeContext(context: BrowserContext | null): Promise<void> {
 }
 
 test.describe("M1a.7 keyboard shortcuts", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the / overlay lists every key in the table and Esc closes it", async ({
 		browser,
 	}) => {

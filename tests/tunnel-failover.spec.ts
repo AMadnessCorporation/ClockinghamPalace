@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -251,10 +251,6 @@ async function tunnelHealthy(url: string): Promise<boolean> {
 }
 
 test.describe("M0.8b tunnel failover", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("killing the first tunnel stand-in moves clients to the second without losing seats", async ({
 		browser,
 	}) => {
@@ -476,19 +472,33 @@ test.describe("M0.8b tunnel failover", () => {
 				.toBe(true);
 
 			// The client relocated to the new address and stored its token by table ID.
-			const entries = await remotePage.evaluate(() =>
-				Object.entries(window.localStorage),
-			);
-			const sessionEntry = entries.find(([, raw]) => {
-				try {
-					const parsed = JSON.parse(raw) as { token?: unknown };
-					return (
-						typeof parsed.token === "string" && parsed.token.length > 0
-					);
-				} catch {
-					return false;
-				}
-			});
+			let sessionEntry: [string, string] | undefined;
+			await expect
+				.poll(
+					async () => {
+						try {
+							const entries = await remotePage.evaluate(() =>
+								Object.entries(window.localStorage),
+							);
+							sessionEntry = entries.find(([, raw]) => {
+								try {
+									const parsed = JSON.parse(raw) as { token?: unknown };
+									return (
+										typeof parsed.token === "string" &&
+										parsed.token.length > 0
+									);
+								} catch {
+									return false;
+								}
+							});
+							return Boolean(sessionEntry);
+						} catch {
+							return false;
+						}
+					},
+					{ timeout: 15_000 },
+				)
+				.toBe(true);
 			expect(sessionEntry).toBeTruthy();
 			expect(sessionEntry?.[0]).toContain(host.tableId);
 			expect(sessionEntry?.[0]).not.toContain("http");

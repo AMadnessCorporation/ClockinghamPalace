@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 test.use({
 	launchOptions: {
@@ -203,10 +202,6 @@ async function waitForDirectPeerFields(page: Page): Promise<void> {
 }
 
 test.describe("diagnostics latency stats", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the ?debug view shows candidate types, round-trip time, jitter-buffer delay, packets lost and audio latency for a direct Chromium pair", async ({
 		browser,
 	}) => {
@@ -321,19 +316,52 @@ test.describe("diagnostics latency stats", () => {
 			const diagnostics = pageA.getByTestId("diagnostics");
 			const copyButton = diagnostics.getByRole("button", { name: /copy/i });
 			await expect(copyButton).toBeVisible();
+			await pageA.evaluate(() => {
+				const capture = (event: Event) => {
+					const button = event.target;
+					if (!(button instanceof HTMLElement)) return;
+					const content = button.nextElementSibling;
+					if (!(content instanceof HTMLElement)) return;
+					const text = [...content.children]
+						.map((child) => (child.textContent ?? "").trim())
+						.filter(Boolean)
+						.join("\n");
+					(
+						window as unknown as { __debugCopySnapshot?: string }
+					).__debugCopySnapshot = text;
+				};
+				document.addEventListener("click", capture, {
+					capture: true,
+					once: true,
+				});
+			});
 			await copyButton.click();
-			const copied = await pageA.evaluate(() => navigator.clipboard.readText());
-			const stateText = await pageA
-				.getByTestId("diagnostics-audio-context")
-				.textContent();
-			const rowTexts = await pageA
-				.getByTestId("diagnostics-peer")
-				.evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ""));
+			const snapshot = await pageA.evaluate(() => {
+				const value = (
+					window as unknown as { __debugCopySnapshot?: string }
+				).__debugCopySnapshot;
+				if (value === undefined) throw new Error("copy snapshot not captured");
+				return value;
+			});
+			let copied = "";
+			await expect
+				.poll(async () => {
+					copied = await pageA.evaluate(() =>
+						navigator.clipboard.readText(),
+					);
+					return copied;
+				})
+				.toBe(snapshot);
 			expect(copied).toContain("Audio context");
-			expect(copied).toContain((stateText ?? "").trim());
-			expect(rowTexts).toHaveLength(2);
-			for (const rowText of rowTexts) {
-				expect(copied).toContain(rowText.trim());
+			const lines = copied.split("\n");
+			expect(lines).toHaveLength(3);
+			expect(lines[0]).toMatch(
+				/^Audio context: running base latency \d+(?:\.\d+)? ms output latency (?:\d+(?:\.\d+)? ms|not reported)$/,
+			);
+			for (const row of lines.slice(1)) {
+				expect(row).toMatch(
+					/^\S+ direct (?:audio\/)?(?:opus|pcm16) local (?:host|srflx|relay) remote (?:host|srflx|relay) rtt (?:\d+(?:\.\d+)? ms|not reported) jitter (?:\d+(?:\.\d+)? ms|not reported) lost \d+ last second \d+ sent \d+ received \d+ buffer \d+ ms dropped \d+$/,
+				);
 			}
 			expect(copied).not.toContain("NaN");
 			expect(copied).not.toContain("undefined");

@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -177,10 +177,6 @@ async function collectTableViewSnapshot(page: Page, seatCount: number) {
 }
 
 test.describe("M0.6 scenario runner and table view", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("seeded 5-seat game opens in table view with all seats side by side and in the exact same state every time", async ({
 		browser,
 	}) => {

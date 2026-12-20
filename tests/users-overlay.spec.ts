@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -202,10 +201,6 @@ function squash(text: string): string {
 }
 
 test.describe("M1a.8 users overlay and right tab", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("the left panel lists nobody and U or the Users button opens the overlay with rows, groups and counts", async ({
 		browser,
 	}) => {

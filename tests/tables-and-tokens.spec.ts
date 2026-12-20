@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -120,10 +120,6 @@ async function readStoredToken(page: Page): Promise<string | null> {
 }
 
 test.describe("M0.3 tables and tokens", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("player joins with a unique name, stores a seat token, and stays seated after refresh", async ({
 		page,
 	}) => {

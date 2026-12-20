@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -344,10 +343,6 @@ async function joinUnseatedPlayer(
 }
 
 test.describe("M1i.1 UI fixes", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("day background: storyteller labels and every label drawn on the board clear 4.5:1 against #f4ecdb", async ({
 		browser,
 	}) => {

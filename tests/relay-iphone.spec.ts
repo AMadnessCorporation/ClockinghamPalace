@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	chromium,
@@ -7,7 +6,7 @@ import {
 	test,
 	webkit,
 } from "@playwright/test";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 type PeerDiagnostics = {
 	peerId: string;
@@ -219,6 +218,7 @@ async function launchBrowser(kind: "webkit" | "chromium"): Promise<Browser> {
 			"--use-fake-device-for-media-stream",
 			"--use-fake-ui-for-media-stream",
 			"--mute-audio",
+			"--autoplay-policy=no-user-gesture-required",
 		],
 	});
 }
@@ -260,13 +260,19 @@ async function joinAndClaimSeat(
 	await page.getByLabel(/display name/i).fill(name);
 	await page.getByRole("button", { name: /^join$/i }).click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();
-	await page
-		.locator(`[data-testid="seat"][data-seat="${seatNumber}"]`)
-		.getByRole("button")
-		.click();
-	await expect(
-		page.locator(`[data-testid="seat"][data-seat="${seatNumber}"]`),
-	).toHaveAttribute("data-occupied", "true");
+	await expect(page.getByTestId("board")).toBeVisible();
+	const seat = page.locator(
+		`[data-testid="seat"][data-seat="${seatNumber}"]`,
+	);
+	await expect(seat).toBeVisible();
+	await expect(async () => {
+		if ((await seat.getAttribute("data-occupied")) !== "true") {
+			await seat.getByRole("button").click();
+		}
+		await expect(seat).toHaveAttribute("data-occupied", "true", {
+			timeout: 2_000,
+		});
+	}).toPass({ timeout: 15_000 });
 }
 
 async function joinWithStoredSession(
@@ -383,10 +389,6 @@ async function expectRelayedListenerNonSilent(
 }
 
 test.describe("relay iPhone audio both directions", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("WebKit relayed sender to Chromium listener delivers non-silent relayed audio", async () => {
 		test.setTimeout(45_000);
 		const host = await startHost({

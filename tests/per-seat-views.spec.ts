@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 type CharacterSpec = {
 	id: string;
@@ -206,10 +205,6 @@ async function runWsCommand(
 }
 
 test.describe("M1a.3 per-seat views and leak check", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("leak check: 5 seated players each receive no token data over WebSocket and HTTP while storyteller sees all and spectator sees none", async ({
 		browser,
 	}) => {

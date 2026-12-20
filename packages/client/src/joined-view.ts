@@ -439,7 +439,10 @@ export function renderJoinedViewInner(): void {
 			next.focus({ preventScroll: true });
 		}
 	}
-	if ((app.focusTextInput || typingBefore) && !app.suppressWhisperRefocus) {
+	if (
+		(app.focusTextInput || (typingBefore && !focusSelector)) &&
+		!app.suppressWhisperRefocus
+	) {
 		const field = table.querySelector<HTMLInputElement>(
 			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
 		);

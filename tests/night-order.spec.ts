@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -318,10 +317,6 @@ async function styleOf(step: Locator): Promise<{ color: string; opacity: string 
 }
 
 test.describe("M1c.1 night order and waking", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("night order lists First night and Other nights with true holders, greyed roles, completion markers and current step, and clicking a holder wakes them", async ({
 		browser,
 	}) => {

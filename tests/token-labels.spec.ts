@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -6,7 +5,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 type CharacterToken = {
 	id: string;
@@ -482,10 +481,6 @@ function assertLabels(
 }
 
 test.describe("token labels", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	for (const viewport of VIEWPORTS) {
 		for (const seatCount of [5, 12, 20] as const) {
 			test(`${viewport.name} ${seatCount} seats: readable wrapped labels and no overlaps`, async ({

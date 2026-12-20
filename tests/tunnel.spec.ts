@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { root } from "./helpers/host.js";
@@ -118,10 +118,6 @@ async function startTunneledHost(options: {
 }
 
 test.describe("M0.7 quick tunnel", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("host opens a quick tunnel, displays the tunnel join link, and a remote player joins and plays live over it", async ({
 		browser,
 	}) => {

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +19,7 @@ import {
 	joinStoryteller,
 	PHONE,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 const variants = [
@@ -275,10 +274,6 @@ async function openPhoneText(page: Page): Promise<void> {
 }
 
 test.describe("M1f.4 text", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("no role is delivered or shown a Table tab and Public is the default", async ({
 		browser,
 	}) => {

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -16,7 +15,7 @@ import {
 	PHONE,
 	startConversation,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.01;
@@ -41,39 +40,41 @@ async function expectInRoom(page: Page, room: string, name: string) {
 	await expect(roomRow(page, room)).toContainText(name);
 }
 
-async function tileStyles(page: Page, seatNumber: number) {
-	const tile = seatLocator(page, seatNumber).getByTestId("seat-tile");
-	return tile.evaluate((element) => {
-		const style = window.getComputedStyle(element);
-		return {
-			dimmed:
-				element.getAttribute("data-dimmed") ??
-				element.closest("[data-dimmed]")?.getAttribute("data-dimmed") ??
-				null,
-			className: element.getAttribute("class") ?? "",
-			opacity: style.opacity,
-			filter: style.filter,
-		};
-	});
+function tileStyles(page: Page, seatNumber: number): Locator {
+	return seatLocator(page, seatNumber).getByTestId("seat-tile");
 }
 
 async function expectDimmed(page: Page, seatNumber: number) {
-	const tile = await tileStyles(page, seatNumber);
-	expect(tile.dimmed, `seat ${seatNumber} data-dimmed`).toBe("true");
-	expect(
-		tile.className.match(/dim/i) !== null ||
-			Number(tile.opacity) < 1 ||
-			tile.filter !== "none",
-		`seat ${seatNumber} should look dimmed`,
-	).toBe(true);
+	const tile = tileStyles(page, seatNumber);
+	await expect(tile, `seat ${seatNumber} data-dimmed`).toHaveAttribute(
+		"data-dimmed",
+		"true",
+	);
+	await expect
+		.poll(
+			() =>
+				tile.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return (
+						/dim/i.test(element.getAttribute("class") ?? "") ||
+						Number(style.opacity) < 1 ||
+						style.filter !== "none"
+					);
+				}),
+			`seat ${seatNumber} should look dimmed`,
+		)
+		.toBe(true);
 }
 
 async function expectNotDimmed(page: Page, seatNumber: number) {
-	const tile = await tileStyles(page, seatNumber);
-	expect(tile.dimmed, `seat ${seatNumber} data-dimmed`).toBeNull();
-	expect(tile.className, `seat ${seatNumber} class`).not.toMatch(/dim/i);
-	expect(Number(tile.opacity), `seat ${seatNumber} opacity`).toBe(1);
-	expect(tile.filter, `seat ${seatNumber} filter`).toBe("none");
+	const tile = tileStyles(page, seatNumber);
+	await expect(tile, `seat ${seatNumber} data-dimmed`).not.toHaveAttribute(
+		"data-dimmed",
+		/.+/,
+	);
+	await expect(tile, `seat ${seatNumber} class`).not.toHaveClass(/dim/i);
+	await expect(tile, `seat ${seatNumber} opacity`).toHaveCSS("opacity", "1");
+	await expect(tile, `seat ${seatNumber} filter`).toHaveCSS("filter", "none");
 }
 
 async function joinApiPlayer(
@@ -558,10 +559,6 @@ async function openAudioTable(
 }
 
 test.describe("M1f.2 rooms and recall", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("pack rooms are listed, entered, left and switched with no request, and stay open", async ({
 		browser,
 	}) => {

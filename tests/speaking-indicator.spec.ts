@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import {
 	acceptRequest,
 	requestCard,
 	requestChatWithEnter,
 } from "./helpers/conversations.js";
-import { root, startHost } from "./helpers/host.js";
+import { startHost } from "./helpers/host.js";
 
 test.use({
 	launchOptions: {
@@ -143,10 +142,6 @@ async function waitForDirectPair(pageA: Page, pageB: Page): Promise<void> {
 }
 
 test.describe("M0.10 speaking indicator", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("fake-mic tone lights the speaker's amber border on both screens, holds briefly, and silence clears it", async ({
 		browser,
 	}) => {

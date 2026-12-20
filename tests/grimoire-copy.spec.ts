@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -274,7 +273,7 @@ async function closeNightCardIfOpen(page: Page): Promise<void> {
 	}
 }
 
-async function computedColors(locator: Locator): Promise<string> {
+function colorsOf(locator: Locator): Promise<string> {
 	return locator.evaluate((element) => {
 		const style = window.getComputedStyle(element);
 		return [
@@ -450,10 +449,6 @@ async function setupNightWithSpook(
 }
 
 test.describe("M1c.4 grimoire copy", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("a grimoire-flag character adds <Character>: Show Grimoire beside Player/Character/Custom and opens The Grimoire in seat order without player names plus bluffs", async ({
 		browser,
 	}) => {
@@ -610,7 +605,7 @@ test.describe("M1c.4 grimoire copy", () => {
 				'[data-testid="night-message-chip"][data-chip-label="The Grimoire"]',
 			);
 			await expect(chip).toBeVisible();
-			expect(await computedColors(chip)).toContain("180, 140, 255");
+			await expect.poll(() => colorsOf(chip)).toContain("180, 140, 255");
 
 			// Later real-board changes do not update the saved snapshot.
 			await placeToken(quinn.page, 2, "altruist");
@@ -689,7 +684,7 @@ test.describe("M1c.4 grimoire copy", () => {
 				'[data-testid="night-message-chip"][data-chip-label="The Grimoire"]',
 			);
 			await expect(chip).toBeVisible();
-			expect(await computedColors(chip)).toContain("180, 140, 255");
+			await expect.poll(() => colorsOf(chip)).toContain("180, 140, 255");
 			await expect(card.getByTestId("night-card-send")).toBeEnabled();
 
 			await card.getByTestId("night-message-clear").click();

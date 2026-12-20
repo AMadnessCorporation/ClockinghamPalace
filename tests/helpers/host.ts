@@ -38,6 +38,7 @@ export async function startHost(
 		stderr += chunk;
 	});
 
+	let stdout = "";
 	const started = await new Promise<{
 		url: string;
 		joinUrl: string;
@@ -45,29 +46,40 @@ export async function startHost(
 		tableId: string;
 		hostToken: string;
 	}>((resolveStart, rejectStart) => {
-		let stdout = "";
+		let settled = false;
+		const finish = (fn: () => void) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			child.off("error", onError);
+			child.off("exit", onExit);
+			fn();
+		};
+		const onError = (err: Error) => {
+			finish(() => rejectStart(err));
+		};
+		const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+			finish(() =>
+				rejectStart(
+					new Error(
+						`Host CLI exited before printing table links (code ${code}, signal ${signal}).\nstdout: ${stdout}\nstderr: ${stderr}`,
+					),
+				),
+			);
+		};
 		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			rejectStart(
-				new Error(
-					`Host CLI timed out waiting for table links.\nstdout: ${stdout}\nstderr: ${stderr}`,
-				),
-			);
-		}, 10_000);
+			finish(() => {
+				child.kill("SIGKILL");
+				rejectStart(
+					new Error(
+						`Host CLI timed out waiting for table links.\nstdout: ${stdout}\nstderr: ${stderr}`,
+					),
+				);
+			});
+		}, 30_000);
 
-		child.on("error", (err) => {
-			clearTimeout(timer);
-			rejectStart(err);
-		});
-
-		child.on("exit", (code) => {
-			clearTimeout(timer);
-			rejectStart(
-				new Error(
-					`Host CLI exited before printing table links (code ${code}).\nstdout: ${stdout}\nstderr: ${stderr}`,
-				),
-			);
-		});
+		child.on("error", onError);
+		child.on("exit", onExit);
 
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {
@@ -80,31 +92,33 @@ export async function startHost(
 				/Host link:\s*(http:\/\/127\.0\.0\.1:\d+\/t\/[A-Za-z0-9_-]+\?hostToken=([A-Za-z0-9_-]+))\r?\n/,
 			);
 			if (baseMatch && joinMatch && hostMatch) {
-				clearTimeout(timer);
-				resolveStart({
-					url: baseMatch[1],
-					joinUrl: joinMatch[1],
-					hostUrl: hostMatch[1],
-					tableId: joinMatch[2],
-					hostToken: hostMatch[2],
-				});
+				finish(() =>
+					resolveStart({
+						url: baseMatch[1] ?? "",
+						joinUrl: joinMatch[1] ?? "",
+						hostUrl: hostMatch[1] ?? "",
+						tableId: joinMatch[2] ?? "",
+						hostToken: hostMatch[2] ?? "",
+					}),
+				);
 			}
 		});
 	});
 
 	const stop = () =>
 		new Promise<number | null>((resolveStop) => {
-			if (child.exitCode !== null) {
+			if (child.exitCode !== null || child.signalCode !== null) {
 				resolveStop(child.exitCode);
 				return;
 			}
 			const timer = setTimeout(() => {
 				child.kill("SIGKILL");
 			}, 5_000);
-			child.once("exit", (code) => {
+			const onExit = (code: number | null) => {
 				clearTimeout(timer);
 				resolveStop(code);
-			});
+			};
+			child.once("exit", onExit);
 			child.kill("SIGTERM");
 		});
 

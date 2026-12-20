@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -627,10 +627,6 @@ async function startTunnelHost(extraArgs: string[] = []): Promise<TunnelHost> {
 }
 
 test.describe("M1j.1 disconnected players", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("marks a participant disconnected after the grace period, shows the icon on every screen without looking dead or amber, and greys Users overlay chips including spectators", async ({
 		browser,
 	}) => {

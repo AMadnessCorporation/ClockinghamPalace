@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -7,7 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 type CapturedTraffic = {
 	sent: string[];
@@ -225,10 +224,6 @@ const CHARACTER_NAMES: Record<string, string> = {
 };
 
 test.describe("M1b.2 assignment", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("key 1 opens the seat editor for storytellers only; it reorders, shuffles, adds up to 20 and removes seats", async ({
 		browser,
 	}) => {

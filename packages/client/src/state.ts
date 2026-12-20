@@ -58,6 +58,7 @@ type ClientState = {
 	setupStep: "characters" | "edition" | "rules" | "seats" | null;
 	editorState: { seat: number; slot: "official" | "shown" } | null;
 	reminderPickerSeat: number | null;
+	reminderDraft: string;
 	expandedReminderSeat: number | null;
 	reminderPopupSeat: number | null;
 	selectedReminderId: string | null;
@@ -176,6 +177,7 @@ export const app: ClientState = {
 	setupStep: null,
 	editorState: null,
 	reminderPickerSeat: null,
+	reminderDraft: "",
 	expandedReminderSeat: null,
 	reminderPopupSeat: null,
 	selectedReminderId: null,
@@ -237,6 +239,7 @@ export function resetForNewGame(): void {
 	app.setupStep = null;
 	app.editorState = null;
 	app.reminderPickerSeat = null;
+	app.reminderDraft = "";
 	app.expandedReminderSeat = null;
 	app.reminderPopupSeat = null;
 	app.selectedReminderId = null;
@@ -378,6 +381,7 @@ export function closeOpenPopup(): boolean {
 	}
 	if (app.reminderPickerSeat !== null) {
 		app.reminderPickerSeat = null;
+		app.reminderDraft = "";
 		closed = true;
 	}
 	if (app.focusTextInput) {

@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -6,7 +5,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -384,10 +383,6 @@ async function recordSweepOrder(
 }
 
 test.describe("M1d.2 vote sweep", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("Countdown sweeps from the nominee's left ending on the nominee, locks hands, shows gold hands, orange counts and purple X, and syncs co-storytellers", async ({
 		browser,
 	}) => {
@@ -461,6 +456,9 @@ test.describe("M1d.2 vote sweep", () => {
 			expect(
 				ackedCommands(ines.capture, "nomination.hand")[2]?.payload,
 			).toMatchObject({ raised: true });
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
 			await ines.page.keyboard.press("Space");
 			await expect
 				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
@@ -468,6 +466,9 @@ test.describe("M1d.2 vote sweep", () => {
 			expect(
 				ackedCommands(ines.capture, "nomination.hand")[3]?.payload,
 			).toMatchObject({ raised: false });
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-hand"),
+			).toHaveCount(0);
 			await ines.page.getByTestId("vote-hand-up").click();
 			await expect
 				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
@@ -1170,10 +1171,6 @@ test.describe("M1d.2 vote sweep", () => {
 });
 
 test.describe("M1d.3 ghost votes, multipliers and marking", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	async function joinApiPlayers(
 		host: RunningHost,
 		names: Array<[string, number]>,
@@ -1611,10 +1608,6 @@ test.describe("M1d.3 ghost votes, multipliers and marking", () => {
 
 
 test.describe("M1d.4 secret vote and exile mode", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	async function joinApiPlayers(
 		host: RunningHost,
 		names: Array<[string, number]>,

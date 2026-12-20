@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
@@ -136,10 +136,6 @@ function spyWsScript(): void {
 }
 
 test.describe("M0.8a hybrid audio", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	test("two Chromium contexts with fake mics hear each other directly using free public STUN and show solid route chips", async ({
 		browser,
 	}) => {

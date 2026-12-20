@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
 	type Browser,
 	type BrowserContext,
@@ -15,7 +14,7 @@ import {
 	requestChatWithEnter,
 	requestStorytellerChat,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 
 const AUDIBLE_THRESHOLD = 0.01;
 type Mode = "direct" | "relayed";
@@ -648,10 +647,6 @@ async function openConversationAudioTable(
 }
 
 test.describe("seated-only audio", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	for (const mode of ["direct", "relayed"] as const) {
 		test.describe(`${mode} pairs`, () => {
 			test("an unseated player's tone is never heard while they hear a seated player", async ({

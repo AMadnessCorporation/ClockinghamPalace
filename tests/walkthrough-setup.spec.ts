@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import {
 	type Browser,
@@ -136,10 +135,6 @@ async function fetchSessionTable(
 }
 
 test.describe("M1a.6 walkthrough setup", () => {
-	test.beforeAll(() => {
-		execFileSync("npm", ["run", "build"], { cwd: root, stdio: "pipe" });
-	});
-
 	const variants = [
 		{ name: "desktop", width: 1440, height: 900, phone: false },
 		{ name: "phone", width: 390, height: 844, phone: true },
