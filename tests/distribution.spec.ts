@@ -192,7 +192,6 @@ async function apiAssign(
 	body: {
 		seatNumber: number;
 		character: Record<string, unknown>;
-		shownCharacter?: Record<string, unknown>;
 	},
 ): Promise<void> {
 	const res = await fetch(
@@ -277,10 +276,6 @@ function officialSelect(page: Page, seatNumber: number): Locator {
 	);
 }
 
-function shownSelect(page: Page, seatNumber: number): Locator {
-	return setupSeatRow(page, seatNumber).getByTestId("setup-seat-shown-select");
-}
-
 async function openSetup(page: Page): Promise<Locator> {
 	await page.keyboard.press("5");
 	const setup = setupScreen(page);
@@ -301,7 +296,7 @@ async function openSeatEditor(page: Page): Promise<Locator> {
 }
 
 test.describe("M1b.3 distribution", () => {
-	test("Distribute characters locks seating, each player sees and acknowledges only their own Shown token, and leak checks pass before and after", async ({
+	test("Distribute characters locks seating, each player sees and acknowledges only their own character token, and leak checks pass before and after", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 6 });
@@ -325,10 +320,12 @@ test.describe("M1b.3 distribution", () => {
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-official"),
 			).toHaveAttribute("data-character-id", "alcoholic");
-			await shownSelect(st.page, 1).selectOption("peeping-tom");
+			await expect(
+				setupSeatRow(st.page, 1).getByTestId("setup-seat-shown-select"),
+			).toHaveCount(0);
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-shown"),
-			).toHaveAttribute("data-character-id", "peeping-tom");
+			).toHaveCount(0);
 			await officialSelect(st.page, 2).selectOption("cook");
 			await officialSelect(st.page, 3).selectOption("devil");
 			await expect(
@@ -370,10 +367,10 @@ test.describe("M1b.3 distribution", () => {
 			await distribute.click();
 			await waitForNextEvent(st.capture, mark);
 
-			// Each player is shown only their own Shown token and must acknowledge it.
+			// Each player is shown only their own character token and must acknowledge it.
 			for (const [entry, own, foreign] of [
-				[ines, "Peeping Tom", ["Alcoholic", "Cook", "Devil"]],
-				[teo, "Cook", ["Alcoholic", "Peeping Tom", "Devil"]],
+				[ines, "Alcoholic", ["Cook", "Devil"]],
+				[teo, "Cook", ["Alcoholic", "Devil"]],
 			] as const) {
 				const reveal = entry.page.getByTestId("character-reveal");
 				await expect(reveal).toBeVisible();
@@ -416,9 +413,9 @@ test.describe("M1b.3 distribution", () => {
 			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Peeping Tom");
+			).toHaveText("Alcoholic");
 			await expect(ines.page.getByTestId("your-character")).toContainText(
-				"Peeping Tom",
+				"Alcoholic",
 			);
 			await teo.page.getByTestId("acknowledge-character").click();
 			await expect(teo.page.getByTestId("character-reveal")).toHaveCount(0);
@@ -432,9 +429,8 @@ test.describe("M1b.3 distribution", () => {
 				setupSeatRow(st.page, 3).getByTestId("setup-seat-ack"),
 			).toHaveCount(0);
 
-			// Seat 1's own tile never shows the Official token, and no other seat shows a token.
+			// No other seat shows a token.
 			const inesBoard = await ines.page.getByTestId("board").innerText();
-			expect(inesBoard).not.toContain("Alcoholic");
 			expect(inesBoard).not.toContain("Cook");
 			expect(inesBoard).not.toContain("Devil");
 			for (const seatNumber of [2, 3, 4, 5, 6]) {
@@ -443,7 +439,7 @@ test.describe("M1b.3 distribution", () => {
 				).toHaveCount(0);
 			}
 
-			// Reloading still shows only the player's own Shown token, with no repeat reveal card.
+			// Reloading still shows only the player's own character token, with no repeat reveal card.
 			const reloadMark = ines.capture.received.length;
 			await ines.page.reload();
 			await expect(ines.page.getByTestId("join-screen")).toBeHidden();
@@ -451,14 +447,13 @@ test.describe("M1b.3 distribution", () => {
 			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Peeping Tom");
+			).toHaveText("Alcoholic");
 			await expect
 				.poll(() => ines.capture.received.length)
 				.toBeGreaterThan(reloadMark);
 			const reloadWire = ines.capture.received.slice(reloadMark).join("\n");
-			expect(reloadWire).toContain("Peeping Tom");
+			expect(reloadWire).toContain("Alcoholic");
 			for (const term of [
-				"Alcoholic",
 				"Cook",
 				"Devil",
 				"officialToken",
@@ -605,7 +600,7 @@ test.describe("M1b.3 distribution", () => {
 			await expect(setupScreen(st.page)).toHaveCount(0);
 			await expect(st.page.getByTestId("board")).toBeVisible();
 
-			const changeShown = async (
+			const changeCharacter = async (
 				seatNumber: number,
 				characterId: string,
 				notify: boolean,
@@ -616,11 +611,7 @@ test.describe("M1b.3 distribution", () => {
 				await menu.getByTestId("menu-change-character").click();
 				const editor = st.page.getByTestId("token-editor");
 				await expect(editor).toBeVisible();
-				await editor.getByTestId("slot-shown").click();
-				await expect(editor.getByTestId("slot-shown")).toHaveAttribute(
-					"aria-pressed",
-					"true",
-				);
+				await expect(editor.getByTestId("slot-shown")).toHaveCount(0);
 				const notifyBox = editor.getByTestId("notify-player");
 				await expect(notifyBox).toBeVisible();
 				if (notify) await notifyBox.check();
@@ -656,8 +647,8 @@ test.describe("M1b.3 distribution", () => {
 
 			const teoMark = teo.capture.received.length;
 
-			// Notify on a Shown token change: only Ines gets the notice.
-			await changeShown(1, "peeping-tom", true);
+			// Notify on a character change: only Ines gets the notice.
+			await changeCharacter(1, "peeping-tom", true);
 			const inesNotice = ines.page.getByTestId("change-notice");
 			await expect(inesNotice).toBeVisible();
 			await expect(inesNotice).toContainText("Peeping Tom");
@@ -680,7 +671,7 @@ test.describe("M1b.3 distribution", () => {
 
 			// No notify: the change is silent.
 			const silentMark = teo.capture.received.length;
-			await changeShown(1, "friar", false);
+			await changeCharacter(1, "friar", false);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
 			).toHaveText("Friar");
@@ -730,15 +721,15 @@ test.describe("M1b.3 distribution", () => {
 				| undefined;
 			expect(prevAssign).toMatchObject({
 				seatNumber: 1,
-				character: { id: "cook" },
-				shownCharacter: { id: "peeping-tom" },
+				character: { id: "peeping-tom" },
 				notify: true,
 			});
 			expect(lastAssign).toMatchObject({
 				seatNumber: 1,
-				character: { id: "cook" },
-				shownCharacter: { id: "friar" },
+				character: { id: "friar" },
 			});
+			expect(prevAssign).not.toHaveProperty("shownCharacter");
+			expect(lastAssign).not.toHaveProperty("shownCharacter");
 			expect(lastAssign?.notify === true).toBe(false);
 			const alignments = sent.filter(
 				(command) => command.command === "alignment.set",
@@ -792,8 +783,7 @@ test.describe("M1b.3 distribution", () => {
 				await apiJoin(host, "Tam", "spectator");
 				await apiAssign(host, stToken, {
 					seatNumber: 1,
-					character: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
-					shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
+					character: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 2,
@@ -840,7 +830,7 @@ test.describe("M1b.3 distribution", () => {
 					seatLocator(page, 1).getByTestId("token-own"),
 				).toHaveText("Peeping Tom");
 				const boardText = await page.getByTestId("board").innerText();
-				for (const hidden of ["Alcoholic", "Cook", "Devil", "Friar"]) {
+				for (const hidden of ["Cook", "Devil", "Friar"]) {
 					expect(boardText).not.toContain(hidden);
 				}
 				if (viewport.name === "desktop") {

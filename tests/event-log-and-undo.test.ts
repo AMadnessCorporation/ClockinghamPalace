@@ -125,7 +125,7 @@ describe("M1a.1 event log and undo", () => {
 		const gameId = table.gameId;
 
 		expect(table.addSeat(stToken).ok).toBe(true);
-		expect(table.assignCharacter(stToken, 1, TOKEN_A, TOKEN_B).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 1, TOKEN_A).ok).toBe(true);
 		table.close();
 
 		expect(eventColumns(dataDir)).toEqual(
@@ -171,8 +171,8 @@ describe("M1a.1 event log and undo", () => {
 			actorSeatId: stSeatId,
 			seatNumber: 1,
 			officialToken: { id: "clairvoyant" },
-			shownToken: { id: "peeping-tom" },
 		});
+		expect(Object.hasOwn(assign?.payload ?? {}, "shownToken")).toBe(false);
 		expect(JSON.stringify(assign?.audience)).toContain("storyteller");
 	});
 
@@ -185,7 +185,7 @@ describe("M1a.1 event log and undo", () => {
 
 		expect(table.claimSeat(ines.token, 5).ok).toBe(true);
 		expect(table.claimSeat(teo.token, 6).ok).toBe(true);
-		expect(table.assignCharacter(stToken, 5, TOKEN_A, TOKEN_B).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 5, TOKEN_A).ok).toBe(true);
 		expect(table.assignCharacter(stToken, 6, TOKEN_C).ok).toBe(true);
 		expect(table.addSeat(stToken).ok).toBe(true);
 		expect(table.assignCharacter(stToken, 7, TOKEN_A).ok).toBe(true);
@@ -377,15 +377,21 @@ describe("M1a.1 event log and undo", () => {
 		const emptySt = table.viewFor(stToken);
 		const emptyPlayer = table.viewFor(ines.token);
 
-		expect(table.assignCharacter(stToken, 2, TOKEN_A, TOKEN_B).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 2, TOKEN_A).ok).toBe(true);
 		expect(
 			table
 				.viewFor(stToken)
 				?.seats.find((seat) => seat.seatNumber === 2),
 		).toMatchObject({
 			character: { id: "clairvoyant" },
-			shownCharacter: { id: "peeping-tom" },
 		});
+		expect(
+			Object.hasOwn(
+				table.viewFor(stToken)?.seats.find((seat) => seat.seatNumber === 2) ??
+					{},
+				"shownCharacter",
+			),
+		).toBe(false);
 		const placed = latestAction(table, stToken);
 		expect(placed.type).toBe("character.assign");
 		expect(placed.actorName).toBe("Rae");
@@ -397,7 +403,7 @@ describe("M1a.1 event log and undo", () => {
 		expect(table.assignCharacter(stToken, 2, TOKEN_A).ok).toBe(true);
 		const afterPlaceSt = table.viewFor(stToken);
 		const afterPlacePlayer = table.viewFor(ines.token);
-		expect(table.assignCharacter(stToken, 2, TOKEN_B, TOKEN_C).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 2, TOKEN_B).ok).toBe(true);
 		const changed = latestAction(table, stToken);
 		expect(table.undo(stToken, changed.seq).ok).toBe(true);
 		expect(table.viewFor(stToken)).toEqual(afterPlaceSt);

@@ -89,7 +89,6 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 	"character.assign": {
 		seatNumber: 1,
 		character: TOKEN_A,
-		shownCharacter: TOKEN_B,
 	},
 	"bag.add": { character: TOKEN_A },
 	"bag.draw": {},
@@ -266,19 +265,17 @@ describe("M1a.2 command list", () => {
 			payload: {
 				seatNumber: 7,
 				character: TOKEN_A,
-				shownCharacter: TOKEN_B,
 			},
 			clientMessageId: "cmd-assign-1",
 		});
 		expect(assign.ok).toBe(true);
-		expect(
-			table
-				.viewFor(stToken)
-				?.seats.find((seat) => seat.seatNumber === 7),
-		).toMatchObject({
+		const assignedSeat = table
+			.viewFor(stToken)
+			?.seats.find((seat) => seat.seatNumber === 7);
+		expect(assignedSeat).toMatchObject({
 			character: { id: "clairvoyant" },
-			shownCharacter: { id: "peeping-tom" },
 		});
+		expect(Object.hasOwn(assignedSeat ?? {}, "shownCharacter")).toBe(false);
 
 		const remove = table.command(stToken, {
 			type: "seat.remove",
@@ -327,8 +324,8 @@ describe("M1a.2 command list", () => {
 		expect(events[1].payload).toMatchObject({
 			seatNumber: 7,
 			officialToken: { id: "clairvoyant" },
-			shownToken: { id: "peeping-tom" },
 		});
+		expect(Object.hasOwn(events[1].payload, "shownToken")).toBe(false);
 		expect(events[3].payload).toMatchObject({ revertsSeq: 2 });
 	});
 

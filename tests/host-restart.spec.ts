@@ -32,7 +32,6 @@ type SessionView = {
 	seats: Array<{
 		seatNumber: number;
 		character?: { id: string; name: string };
-		shownCharacter?: { id: string; name: string };
 	}>;
 };
 
@@ -189,11 +188,6 @@ test.describe("M1a.1 event log survives host restart", () => {
 				name: "Clairvoyant",
 				type: "townsfolk",
 			};
-			const peepingTom = {
-				id: "peeping-tom",
-				name: "Peeping Tom",
-				type: "townsfolk",
-			};
 			const assign = await request(
 				host.baseUrl,
 				"POST",
@@ -203,7 +197,6 @@ test.describe("M1a.1 event log survives host restart", () => {
 					body: {
 						seatNumber: 2,
 						character: clairvoyant,
-						shownCharacter: peepingTom,
 					},
 				},
 			);
@@ -231,7 +224,7 @@ test.describe("M1a.1 event log survives host restart", () => {
 				(seat) => seat.seatNumber === 2,
 			);
 			expect(seat2?.character?.id).toBe("clairvoyant");
-			expect(seat2?.shownCharacter?.id).toBe("peeping-tom");
+			expect(seat2).not.toHaveProperty("shownCharacter");
 			const inesBefore = boardBefore.participants.find(
 				(participant) => participant.name === "Ines",
 			);
@@ -299,7 +292,7 @@ test.describe("M1a.1 event log survives host restart", () => {
 				(seat) => seat.seatNumber === 2,
 			);
 			expect(playerSeat2?.character).toBeUndefined();
-			expect(playerSeat2?.shownCharacter).toBeUndefined();
+			expect(Object.hasOwn(playerSeat2 ?? {}, "shownCharacter")).toBe(false);
 			const playerBoardWire = JSON.stringify(playerBoard);
 			expect(playerBoardWire).not.toContain("clairvoyant");
 			expect(playerBoardWire).not.toContain("peeping-tom");

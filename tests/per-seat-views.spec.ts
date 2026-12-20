@@ -125,7 +125,6 @@ async function assignCharacter(
 	token: string,
 	seatNumber: number,
 	character: CharacterSpec | null,
-	shownCharacter?: CharacterSpec | null,
 ): Promise<Response> {
 	return fetch(`${host.url}/api/tables/${host.tableId}/seats/character`, {
 		method: "POST",
@@ -136,7 +135,6 @@ async function assignCharacter(
 		body: JSON.stringify({
 			seatNumber,
 			character,
-			...(shownCharacter !== undefined ? { shownCharacter } : {}),
 		}),
 	});
 }
@@ -341,7 +339,6 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 					payload: {
 						seatNumber: player.seatNumber === 1 ? 2 : 1,
 						character: ALCOHOLIC,
-						shownCharacter: PEEPING_TOM,
 					},
 					clientMessageId: `forbidden-${player.seatNumber}`,
 				});
@@ -525,7 +522,6 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 					payload: {
 						seatNumber: 1,
 						character: ALCOHOLIC,
-						shownCharacter: PEEPING_TOM,
 					},
 					clientMessageId: "player-assign",
 				},
@@ -541,8 +537,8 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 				forbiddenCommand.some((message) => message.type === "ack"),
 			).toBe(false);
 
-			// Storyteller assigns Official: Alcoholic, Shown: Peeping Tom to seat 1
-			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC, PEEPING_TOM);
+			// Storyteller assigns the single character token Alcoholic to seat 1
+			const okRes = await assignCharacter(host, stToken, 1, ALCOHOLIC);
 			expect(okRes.status).toBe(200);
 
 			// Player sees no tokens and NEVER receives Alcoholic or Peeping Tom on the wire or DOM
@@ -570,10 +566,10 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 			expect(stSeatId).toBeTruthy();
 			expect(playerWire).not.toContain(stSeatId);
 
-			// Storyteller sees both the Official Alcoholic and Shown Peeping Tom tokens on seat 1
+			// Storyteller sees the one Alcoholic token on seat 1
 			const stSeat1 = stPage.locator('[data-testid="seat"][data-seat="1"]');
 			await expect(stSeat1).toContainText(ALCOHOLIC.name);
-			await expect(stSeat1).toContainText(PEEPING_TOM.name);
+			await expect(stSeat1).not.toContainText(PEEPING_TOM.name);
 			expect(playerCapture.errors).toEqual([]);
 		} finally {
 			await stContext.close();

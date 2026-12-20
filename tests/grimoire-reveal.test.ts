@@ -196,10 +196,10 @@ function setup(dataDir: string) {
 		ok: true,
 	});
 	expect(
-		table.assignCharacter(st.token, 3, ALCOHOLIC, PEEPING_TOM),
+		table.assignCharacter(st.token, 3, ALCOHOLIC),
 	).toMatchObject({ ok: true });
 	expect(
-		table.assignCharacter(st.token, 4, ARISTOCRAT, COOK),
+		table.assignCharacter(st.token, 4, ARISTOCRAT),
 	).toMatchObject({ ok: true });
 	expect(table.assignCharacter(st.token, 5, FRIAR)).toMatchObject({
 		ok: true,
@@ -524,7 +524,7 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 			(seat) => seat.seatNumber === 3,
 		);
 		expect(stSeat3?.character).toEqual(ALCOHOLIC);
-		expect(stSeat3?.shownCharacter).toEqual(PEEPING_TOM);
+		expect(Object.hasOwn(stSeat3 ?? {}, "shownCharacter")).toBe(false);
 
 		advance(5000);
 		expect(viewOf(table, st.token).reveal?.revealedSeats).toEqual([
@@ -729,9 +729,9 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			seatTokens: new Map([
 				[1, { officialToken: CLAIRVOYANT }],
 				[2, { officialToken: DEVIL }],
-				[3, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
-				[4, { officialToken: ARISTOCRAT, shownToken: COOK }],
-				[5, { officialToken: FRIAR, shownToken: HERO }],
+				[3, { officialToken: ALCOHOLIC }],
+				[4, { officialToken: ARISTOCRAT }],
+				[5, { officialToken: FRIAR }],
 			]),
 			seatReminders: new Map([
 				[
@@ -876,8 +876,8 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			// The Is-the-X reminder flips each seat to the true token.
 			expect(revealed.get(3)).toEqual(ALCOHOLIC);
 			expect(revealed.get(4)).toEqual(ARISTOCRAT);
-			// A seat with no Is-the-X reminder shows its shown token.
-			expect(revealed.get(5)).toEqual(HERO);
+			// A seat with no Is-the-X reminder shows its real token.
+			expect(revealed.get(5)).toEqual(FRIAR);
 			const text = JSON.stringify(view);
 			expect(text).not.toContain("Peeping Tom");
 			expect(text).not.toContain("Cook");
@@ -905,7 +905,7 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			{ role: "player", seatId: "p-ines", seatNumber: 1 },
 		) as unknown as AnyView;
 		const seat5 = view.seats?.find((seat) => seat.seatNumber === 5);
-		expect(seat5?.revealedCharacter).toEqual(HERO);
+		expect(seat5?.revealedCharacter).toEqual(FRIAR);
 	});
 
 	it("ends grimoire-access spectators' access once the reveal begins but keeps it through the countdown and when cancelled", () => {

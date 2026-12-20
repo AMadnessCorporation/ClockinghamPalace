@@ -38,7 +38,6 @@ type ScenarioMeta = {
 type SessionSeat = {
 	seatNumber: number;
 	character?: Token;
-	shownCharacter?: Token;
 	reminders?: Array<{
 		id: string;
 		kind: string;
@@ -187,11 +186,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 				await expect(seat.getByTestId("token-official")).toHaveText(
 					expected.official,
 				);
-				if (expected.seatNumber === 3) {
-					await expect(seat.getByTestId("token-shown")).toHaveText("Peeping Tom");
-				} else {
-					await expect(seat.getByTestId("token-shown")).toHaveCount(0);
-				}
+				await expect(seat.getByTestId("token-shown")).toHaveCount(0);
 			}
 
 			const seat3 = seatLocator(page, 3);
@@ -199,7 +194,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			await expect(seat3.getByTestId("token-official")).toHaveText(
 				"Alcoholic",
 			);
-			await expect(seat3.getByTestId("token-shown")).toHaveText("Peeping Tom");
+			await expect(seat3.getByTestId("token-shown")).toHaveCount(0);
 			await expect(page.getByTestId("reminder-count-badge")).toHaveCount(2);
 			await expect(seat3.getByTestId("reminder-count-badge")).toHaveText("1");
 			await expect(seat7.getByTestId("reminder-count-badge")).toHaveText("1");
@@ -260,14 +255,14 @@ test.describe("M1a.6 walkthrough setup", () => {
 				seats.find((seat) => seat.seatNumber === 7)?.character,
 			).toEqual(TOKENS.friar);
 			expect(
-				seats.find((seat) => seat.seatNumber === 7)?.shownCharacter,
-			).toEqual(TOKENS.friar);
+				seats.find((seat) => seat.seatNumber === 7),
+			).not.toHaveProperty("shownCharacter");
 			expect(
 				seats.find((seat) => seat.seatNumber === 3)?.character,
 			).toEqual(TOKENS.alcoholic);
 			expect(
-				seats.find((seat) => seat.seatNumber === 3)?.shownCharacter,
-			).toEqual(TOKENS.peepingTom);
+				seats.find((seat) => seat.seatNumber === 3),
+			).not.toHaveProperty("shownCharacter");
 			expect(
 				seats.find((seat) => seat.seatNumber === 3)?.reminders,
 			).toMatchObject([
@@ -347,7 +342,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 				).toHaveText("Alcoholic");
 				await expect(
 					seatLocator(page, 3).getByTestId("token-shown"),
-				).toHaveText("Peeping Tom");
+				).toHaveCount(0);
 				await expect(
 					seatLocator(page, 7).getByTestId("token-official"),
 				).toHaveText("Friar");

@@ -255,25 +255,6 @@ async function placeToken(
 	await expect(page.getByTestId("token-editor")).toHaveCount(0);
 }
 
-async function setShownToken(
-	page: Page,
-	seatNumber: number,
-	characterId: string,
-): Promise<void> {
-	const menu = await openSeatMenu(page, seatNumber);
-	await menu.getByTestId("menu-change-character").click();
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await editor.getByTestId("slot-shown").click();
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${characterId}"]`,
-		)
-		.click();
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toHaveCount(0);
-}
-
 async function setBluffs(page: Page, ids: string[]): Promise<void> {
 	await page.keyboard.press("5");
 	const setup = page.getByTestId("setup-screen");
@@ -599,7 +580,6 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await placeToken(page, 2, "devil");
 			await placeToken(page, 3, "toxin-mixer");
 			await placeToken(page, 4, "spook");
-			await setShownToken(page, 3, "peeping-tom");
 			await setBluffs(page, ["hero", "bookkeeper", "swordsman"]);
 			await page.keyboard.press("n");
 			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
@@ -657,6 +637,16 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			]);
 
 			await headingButton(card, "you-are").click();
+			const characterPicker = card.getByTestId(
+				"night-card-character-picker",
+			);
+			await expect(characterPicker).toBeVisible();
+			await characterPicker
+				.locator(
+					'[data-testid="night-card-character-option"][data-character-id="peeping-tom"]',
+				)
+				.click();
+			await expect(characterPicker).toHaveCount(0);
 			chip = card.getByTestId("night-message-chip").last();
 			await expect(chip).toHaveAttribute("data-chip-label", "You are");
 			expect(await suggestionNames(chip)).toEqual(["Peeping Tom"]);
@@ -732,7 +722,14 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				{
 					kind: "card",
 					heading: "You are",
-					values: [{ kind: "character", name: "Peeping Tom" }],
+					values: [
+						{
+							kind: "character",
+							id: "peeping-tom",
+							name: "Peeping Tom",
+							type: "townsfolk",
+						},
+					],
 				},
 				{
 					kind: "card",

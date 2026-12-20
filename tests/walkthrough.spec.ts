@@ -35,9 +35,15 @@ type SeatInfo = {
 	name: string;
 	officialId: string;
 	officialName: string;
-	shownId: string;
-	shownName: string;
 };
+
+const CARD_FOR_CARA = { id: "peeping-tom", name: "Peeping Tom" } as const;
+
+function displayedToken(seat: SeatInfo): { id: string; name: string } {
+	return seat.seat === 3
+		? CARD_FOR_CARA
+		: { id: seat.officialId, name: seat.officialName };
+}
 
 const SEATS: readonly SeatInfo[] = [
 	{
@@ -45,56 +51,42 @@ const SEATS: readonly SeatInfo[] = [
 		name: "Ana",
 		officialId: "clairvoyant",
 		officialName: "Clairvoyant",
-		shownId: "clairvoyant",
-		shownName: "Clairvoyant",
 	},
 	{
 		seat: 2,
 		name: "Ben",
 		officialId: "devil",
 		officialName: "Devil",
-		shownId: "devil",
-		shownName: "Devil",
 	},
 	{
 		seat: 3,
 		name: "Cara",
 		officialId: "alcoholic",
 		officialName: "Alcoholic",
-		shownId: "peeping-tom",
-		shownName: "Peeping Tom",
 	},
 	{
 		seat: 4,
 		name: "Dev",
 		officialId: "aristocrat",
 		officialName: "Aristocrat",
-		shownId: "aristocrat",
-		shownName: "Aristocrat",
 	},
 	{
 		seat: 5,
 		name: "Eli",
 		officialId: "introvert",
 		officialName: "Introvert",
-		shownId: "introvert",
-		shownName: "Introvert",
 	},
 	{
 		seat: 6,
 		name: "Fay",
 		officialId: "cook",
 		officialName: "Cook",
-		shownId: "cook",
-		shownName: "Cook",
 	},
 	{
 		seat: 7,
 		name: "Gus",
 		officialId: "friar",
 		officialName: "Friar",
-		shownId: "friar",
-		shownName: "Friar",
 	},
 ];
 
@@ -670,21 +662,20 @@ function checkLeakChecks(
 				);
 			}
 
-			// True/Shown character tokens never leave the host to a player for a
-			// seat that is not revealed (and never another seat's token before
-			// the reveal).
+			// Hidden tokens never leave the host to a player before their seat
+			// is revealed (and never another seat's token). A player's own card
+			// character is theirs to see.
 			for (const seat of SEATS) {
+				const display = displayedToken(seat);
 				let forbidden: string[] = [];
 				if (seat.seat === ownSeatNumber) {
 					if (revealActive) {
 						if (revealed.has(seat.seat)) continue;
-						forbidden = [
-							seat.officialId,
-							seat.officialName,
-							seat.shownId,
-							seat.shownName,
-						];
-					} else if (seat.officialId !== seat.shownId) {
+						forbidden = [seat.officialId, seat.officialName];
+						if (display.id !== seat.officialId) {
+							forbidden = [seat.officialId, seat.officialName];
+						}
+					} else if (display.id !== seat.officialId) {
 						forbidden = [seat.officialId, seat.officialName];
 					}
 				} else {
@@ -692,8 +683,8 @@ function checkLeakChecks(
 					forbidden = [
 						seat.officialId,
 						seat.officialName,
-						seat.shownId,
-						seat.shownName,
+						display.id,
+						display.name,
 					];
 				}
 				for (const term of forbidden) {
@@ -782,7 +773,7 @@ test.describe("M1e.4 full walkthrough", () => {
 					}
 					await expect(
 						seatIn(frame, 3).getByTestId("token-shown"),
-					).toHaveText("Peeping Tom");
+					).toHaveCount(0);
 					await expect(
 						seatIn(frame, 3).getByTestId("reminder-count-badge"),
 					).toHaveText("1");
@@ -795,6 +786,29 @@ test.describe("M1e.4 full walkthrough", () => {
 						seatIn(panes[seat.name] ?? rae, seat.seat).getByTestId("token-own"),
 					).toHaveCount(0);
 				}
+
+				// Before distributing, send Cara the character card she believes she is.
+				await wakeViaSeatMenu(rae, 3);
+				const caraSetupCard = await openNightCard(rae, 3);
+				await headingButton(caraSetupCard, "you-are").click();
+				const setupPicker = caraSetupCard.getByTestId(
+					"night-card-character-picker",
+				);
+				await expect(setupPicker).toBeVisible();
+				await setupPicker
+					.locator(
+						'[data-testid="night-card-character-option"][data-character-id="peeping-tom"]',
+					)
+					.click();
+				await expect(
+					caraSetupCard.getByTestId("night-message-chip").last(),
+				).toContainText("Peeping Tom");
+				await sendOpenNightCard(rae, caraSetupCard);
+				const caraSetupPanel = panes.Cara?.getByTestId("player-night-card");
+				if (!caraSetupPanel) throw new Error("Missing Cara pane");
+				await expect(caraSetupPanel).toBeVisible();
+				await caraSetupPanel.getByTestId("player-night-card-close").click();
+				await expect(caraSetupPanel).toHaveCount(0);
 
 				await pressKey(rae, "5");
 				const setup = rae.getByTestId("setup-screen");
@@ -816,12 +830,14 @@ test.describe("M1e.4 full walkthrough", () => {
 					if (!frame) throw new Error(`Missing pane for ${seat.name}`);
 					const reveal = frame.getByTestId("character-reveal");
 					await expect(reveal).toBeVisible();
-					await expect(reveal).toContainText(seat.shownName);
+					await expect(reveal).toContainText(
+						displayedToken(seat).name,
+					);
 					await reveal.getByTestId("acknowledge-character").click();
 					await expect(reveal).toHaveCount(0);
 					await expect(
 						seatIn(frame, seat.seat).getByTestId("token-own"),
-					).toHaveText(seat.shownName);
+					).toHaveText(displayedToken(seat).name);
 				}
 				await expect(panes.Cara?.getByTestId("board")).not.toContainText(
 					"Alcoholic",
@@ -1436,20 +1452,21 @@ test.describe("M1e.4 full walkthrough", () => {
 					).toHaveCount(0);
 				}
 
-				// Before the reveal, player boards show only their own Shown token and no reminders.
+				// Before the reveal, player boards show only their own displayed
+				// character token and no reminders.
 				for (const seat of SEATS) {
 					const frame = panes[seat.name];
 					if (!frame) throw new Error(`Missing ${seat.name} pane`);
 					const boardText = await frame.getByTestId("board").innerText();
+					const display = displayedToken(seat);
+					expect(boardText).toContain(display.name);
+					if (display.id !== seat.officialId) {
+						expect(boardText).not.toContain(seat.officialName);
+					}
 					for (const token of SEATS) {
-						if (token.seat === seat.seat) {
-							if (token.officialId !== token.shownId) {
-								expect(boardText).not.toContain(token.officialName);
-							}
-						} else {
-							expect(boardText).not.toContain(token.officialName);
-							expect(boardText).not.toContain(token.shownName);
-						}
+						if (token.seat === seat.seat) continue;
+						expect(boardText).not.toContain(token.officialName);
+						expect(boardText).not.toContain(displayedToken(token).name);
 					}
 					for (const reminder of ["Red Herring", "Is The Alcoholic", "Safe"]) {
 						expect(boardText).not.toContain(reminder);

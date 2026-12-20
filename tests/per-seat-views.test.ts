@@ -93,7 +93,6 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			expect(view.seats[i]).toEqual({
 				seatNumber: i + 1,
 				character: FIVE_CHARACTERS[i],
-				shownCharacter: FIVE_CHARACTERS[i],
 			});
 		}
 
@@ -103,16 +102,16 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		}
 	});
 
-	it("sends no tokens to a player on a disguised seat while storyteller sees both official and shown", () => {
-		const disguisedState: FullTableState = {
+	it("sends no tokens to players before distribution while the storyteller sees one token per seat", () => {
+		const hiddenState: FullTableState = {
 			...baseState,
 			seatTokens: new Map([
-				[1, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
+				[1, { officialToken: ALCOHOLIC }],
 				[2, { officialToken: FIVE_CHARACTERS[1] }],
 			]),
 		};
 
-		const seat1View = projectTableView(disguisedState, {
+		const seat1View = projectTableView(hiddenState, {
 			role: "player",
 			seatId: "p1-secret-id",
 			seatNumber: 1,
@@ -126,26 +125,46 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(serialized).not.toContain(ALCOHOLIC.name);
 		expect(serialized).not.toContain(FIVE_CHARACTERS[1].name);
 
-		const stView = projectTableView(disguisedState, {
+		const stView = projectTableView(hiddenState, {
 			role: "storyteller",
 			seatId: "st-secret-id",
 		});
 		expect(stView.seats[0]).toEqual({
 			seatNumber: 1,
 			character: ALCOHOLIC,
-			shownCharacter: PEEPING_TOM,
 		});
 	});
 
-	it("after distribution sends each player only their own Shown token, acknowledgement, alignment and notice", () => {
+	it("after distribution sends each player only their own character, acknowledgement, alignment and notice", () => {
 		const distributedState: FullTableState = {
 			...baseState,
 			distributed: true,
 			seatingLocked: true,
 			seatTokens: new Map([
-				[1, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
+				[1, { officialToken: ALCOHOLIC }],
 				[2, { officialToken: COOK_TOKEN }],
 			]),
+			nightCards: [
+				{
+					id: "card-1",
+					nightNumber: 0,
+					recipientPlayerIds: ["p1-secret-id"],
+					message: [
+						{
+							kind: "card",
+							heading: "You are",
+							values: [
+								{
+									kind: "character",
+									id: PEEPING_TOM.id,
+									name: PEEPING_TOM.name,
+									type: PEEPING_TOM.type,
+								},
+							],
+						},
+					],
+				},
+			],
 			seatAlignments: new Map([
 				[1, "evil"],
 				[2, "good"],
@@ -231,14 +250,13 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(storytellerView.seats[0]).toEqual({
 			seatNumber: 1,
 			character: ALCOHOLIC,
-			shownCharacter: PEEPING_TOM,
 			acknowledged: true,
 			alignment: "evil",
+			cardWaiting: true,
 		});
 		expect(storytellerView.seats[1]).toEqual({
 			seatNumber: 2,
 			character: COOK_TOKEN,
-			shownCharacter: COOK_TOKEN,
 			alignment: "good",
 		});
 		expect(storytellerView.notice).toBeUndefined();
@@ -251,8 +269,8 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(beforeDistribution.seatingLocked).toBe(false);
 		expect(beforeDistribution.seats[0]).toEqual({ seatNumber: 1 });
 		expect(beforeDistribution.notice).toBeUndefined();
-		expect(JSON.stringify(beforeDistribution)).not.toContain(PEEPING_TOM.name);
 		expect(JSON.stringify(beforeDistribution)).not.toContain(ALCOHOLIC.name);
+		expect(JSON.stringify(beforeDistribution)).not.toContain(COOK_TOKEN.name);
 	});
 
 	it("sends spectators, unseated players, and public viewers zero character tokens", () => {
