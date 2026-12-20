@@ -59,6 +59,7 @@ export type CommsPeerDiagnostics = {
 export type CommsDiagnostics = {
 	peerId: string | null;
 	hasMic: boolean;
+	echoCancellation: boolean | null;
 	muted: boolean;
 	deafened: boolean;
 	audioContextState: string;
@@ -394,6 +395,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let desiredPeers: string[] = [];
 	let localTrack: MediaStreamTrack | null = null;
 	let hasMic = false;
+	let echoCancellation: boolean | null = null;
 	let muted = false;
 	let deafened = false;
 	let ready = false;
@@ -1553,22 +1555,46 @@ export function createComms(options: CommsOptions): CommsTransport {
 
 	const initLocalAudio = async (): Promise<void> => {
 		if (!options.mic) return;
-		try {
-			const stream = await navigator.mediaDevices.getUserMedia({
+		const requestMic = (mode: "all" | true) =>
+			navigator.mediaDevices.getUserMedia({
 				audio: {
 					channelCount: 1,
-					echoCancellation: true,
+					echoCancellation: mode,
 					noiseSuppression: true,
 					autoGainControl: true,
 				},
 				video: false,
-			});
+			} as MediaStreamConstraints);
+		const isEchoConstraintRejection = (error: unknown): boolean => {
+			if (error instanceof TypeError) return true;
+			const name =
+				typeof error === "object" && error !== null && "name" in error
+					? (error as { name?: unknown }).name
+					: null;
+			return (
+				name === "OverconstrainedError" ||
+				name === "ConstraintNotSatisfiedError"
+			);
+		};
+		try {
+			let stream: MediaStream;
+			try {
+				stream = await requestMic("all");
+			} catch (error) {
+				if (!isEchoConstraintRejection(error)) throw error;
+				stream = await requestMic(true);
+			}
 			if (stopped) {
 				for (const track of stream.getTracks()) track.stop();
 				return;
 			}
 			localTrack = stream.getAudioTracks()[0] ?? null;
 			hasMic = Boolean(localTrack);
+			const settings = localTrack?.getSettings?.();
+			echoCancellation =
+				typeof settings?.echoCancellation === "boolean"
+					? settings.echoCancellation
+					: null;
 			if (localTrack) localTrack.enabled = !muted;
 			if (localTrack) {
 				const meter = createMeter(new MediaStream([localTrack]));
@@ -1917,6 +1943,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			return {
 				peerId: selfPeerId,
 				hasMic,
+				echoCancellation,
 				muted,
 				deafened,
 				audioContextState: audioContext?.state ?? "none",
@@ -1957,6 +1984,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 			localTrack?.stop();
 			localTrack = null;
 			hasMic = false;
+			echoCancellation = null;
 			if (audioContext) {
 				void audioContext.close().catch(() => {});
 				audioContext = null;
