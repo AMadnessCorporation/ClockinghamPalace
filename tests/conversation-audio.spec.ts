@@ -9,6 +9,7 @@ import {
 import {
 	acceptRequest,
 	conversationRow,
+	expectInSquare,
 	requestStorytellerChat,
 	startConversation,
 } from "./helpers/conversations.js";
@@ -912,7 +913,7 @@ test.describe("M1f.5 conversation audio", () => {
 					expect(Date.now() - started).toBeLessThanOrEqual(1_000);
 					for (const page of [pageInes, pageTeo]) {
 						await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-						await expect(page.getByTestId("square-card")).toBeVisible();
+						await expectInSquare(page);
 					}
 					for (const page of pages) {
 						await expect(page.getByTestId("conversation-row")).toHaveCount(0);
@@ -1070,7 +1071,9 @@ test.describe("M1f.5 conversation audio", () => {
 					await acceptRequest(pageRae, "Ines");
 					await expect(pageInes.getByTestId("conversation-overlay")).toBeVisible();
 					await expect(pageRae.getByTestId("conversation-overlay")).toBeVisible();
-					await expect(pageInes.getByTestId("square-card")).toHaveCount(0);
+					await expect(
+						conversationRow(pageInes, ["Rae", "Ines"]),
+					).toHaveAttribute("data-current", "true");
 
 					await Promise.all([
 						expectAllowedPeers(
@@ -1124,7 +1127,7 @@ test.describe("M1f.5 conversation audio", () => {
 					await expect(pageRae.getByTestId("conversation-overlay")).toHaveCount(
 						0,
 					);
-					await expect(pageInes.getByTestId("square-card")).toBeVisible();
+					await expectInSquare(pageInes);
 					await Promise.all([
 						expectAllowedPeers(
 							pageInes,
