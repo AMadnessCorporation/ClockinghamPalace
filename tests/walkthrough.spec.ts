@@ -1040,6 +1040,12 @@ test.describe("M1e.4 full walkthrough", () => {
 					).toHaveCount(0);
 				}
 				await pressKey(ana, "Backspace");
+				await expect(ana.getByTestId("conversation-overlay")).toHaveCount(0);
+				// Fay stays in the conversation alone until she leaves too.
+				await expect(fay.getByTestId("conversation-overlay")).toBeVisible();
+				await expect(memberSquare(fay, "Fay")).toBeVisible();
+				await expect(memberSquare(fay, "Ana")).toHaveCount(0);
+				await pressKey(fay, "Backspace");
 				for (const frame of [ana, fay]) {
 					await expect(frame.getByTestId("conversation-overlay")).toHaveCount(
 						0,
@@ -1310,6 +1316,12 @@ test.describe("M1e.4 full walkthrough", () => {
 					).toHaveCount(0);
 				}
 				await pressKey(rae, "Backspace");
+				await expect(rae.getByTestId("conversation-overlay")).toHaveCount(0);
+				// Ana stays in the conversation alone until she leaves too.
+				await expect(ana.getByTestId("conversation-overlay")).toBeVisible();
+				await expect(memberSquare(ana, "Ana")).toBeVisible();
+				await expect(memberSquare(ana, "Rae")).toHaveCount(0);
+				await pressKey(ana, "Backspace");
 				for (const frame of [rae, ana]) {
 					await expect(frame.getByTestId("conversation-overlay")).toHaveCount(
 						0,

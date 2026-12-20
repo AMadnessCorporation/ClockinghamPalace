@@ -67,10 +67,34 @@ async function expectConversation(page: Page, names: string[]) {
 	);
 }
 
-async function expectOutOfConversation(page: Page) {
+async function expectAloneInConversation(page: Page, name: string) {
+	const overlay = page.getByTestId("conversation-overlay");
+	await expect(overlay).toBeVisible();
+	await expect(
+		overlay.locator('[data-testid="conversation-member"]'),
+	).toHaveCount(1);
+	await expect(memberSquare(page, name), `${name} member square`).toBeVisible();
+	await expect(conversationRow(page, [name])).toHaveAttribute(
+		"data-current",
+		"true",
+	);
+}
+
+async function expectOutOfConversation(page: Page, remaining: string[][] = []) {
 	await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
 	await expectInSquare(page);
-	await expect(page.getByTestId("conversation-row")).toHaveCount(0);
+	if (remaining.length === 0) {
+		await expect(page.getByTestId("conversation-row")).toHaveCount(0);
+		return;
+	}
+	for (const names of remaining) {
+		const row = conversationRow(page, names);
+		await expect(row, `row ${names.join(", ")}`).toBeVisible();
+		await expect(row).not.toHaveAttribute("data-current", "true");
+	}
+	await expect(page.getByTestId("conversation-row")).toHaveCount(
+		remaining.length,
+	);
 }
 
 type TileStyle = {
@@ -207,7 +231,7 @@ async function expectNoChatLeak(
 }
 
 test.describe("M1f.3 storyteller chats", () => {
-	test("a player requests a storyteller, accept opens the chat, and leave returns both to the square", async ({
+	test("a player requests a storyteller, accept opens the chat, and one member leaving leaves the other in the conversation until they leave", async ({
 		browser,
 	}) => {
 		test.setTimeout(45_000);
@@ -250,18 +274,26 @@ test.describe("M1f.3 storyteller chats", () => {
 			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
 			await expect(teo.page.getByTestId("conversation-row")).toHaveCount(0);
 
+			// Ines leaves; Rae stays in the conversation until she leaves too.
 			await ines.page.getByTestId("conversation-leave").click();
+			await expectOutOfConversation(ines.page);
+			await expectAloneInConversation(rae.page, "Rae");
+			await rae.page.getByTestId("conversation-leave").click();
 			for (const page of [ines.page, rae.page]) {
 				await expectOutOfConversation(page);
 			}
 
-			// A second cycle accepts with the button and leaves with Backspace.
+			// A second cycle accepts with the button and leaves with Backspace;
+			// here the player is the one left in the conversation.
 			await requestStorytellerChat(ines.page, "Rae");
 			await acceptRequest(rae.page, "Ines");
 			for (const page of [ines.page, rae.page]) {
 				await expectConversation(page, ["Rae", "Ines"]);
 			}
 			await rae.page.keyboard.press("Backspace");
+			await expectOutOfConversation(rae.page);
+			await expectAloneInConversation(ines.page, "Ines");
+			await ines.page.getByTestId("conversation-leave").click();
 			for (const page of [ines.page, rae.page]) {
 				await expectOutOfConversation(page);
 			}
@@ -313,6 +345,9 @@ test.describe("M1f.3 storyteller chats", () => {
 			}
 			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
 			await rae.page.keyboard.press("Backspace");
+			await expectOutOfConversation(rae.page, [["Ines"]]);
+			await expectAloneInConversation(ines.page, "Ines");
+			await ines.page.keyboard.press("Backspace");
 			for (const page of [rae.page, ines.page]) {
 				await expectOutOfConversation(page);
 			}
@@ -333,6 +368,9 @@ test.describe("M1f.3 storyteller chats", () => {
 				0,
 			);
 			await rae.page.keyboard.press("Backspace");
+			await expectOutOfConversation(rae.page, [["Teo"]]);
+			await expectAloneInConversation(teo.page, "Teo");
+			await teo.page.keyboard.press("Backspace");
 			for (const page of [rae.page, teo.page]) {
 				await expectOutOfConversation(page);
 			}
@@ -355,6 +393,9 @@ test.describe("M1f.3 storyteller chats", () => {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
 			}
 			await rae.page.keyboard.press("Backspace");
+			await expectOutOfConversation(rae.page, [["Juno"]]);
+			await expectAloneInConversation(juno.page, "Juno");
+			await juno.page.keyboard.press("Backspace");
 			for (const page of [rae.page, juno.page]) {
 				await expectOutOfConversation(page);
 			}
@@ -384,7 +425,8 @@ test.describe("M1f.3 storyteller chats", () => {
 			contexts.push(rae.context);
 
 			// Ines is in a player conversation when she requests the storyteller.
-			// Accepting opens a new chat and leaves Juno in the square.
+			// Accepting opens a new chat and leaves Juno in the old conversation
+			// alone.
 			await startConversation(ines.page, "Ines", juno.page, "Juno", 3);
 			await requestStorytellerChat(ines.page, "Rae");
 			await expect(requestCard(rae.page, "incoming", "Ines")).toBeVisible();
@@ -393,10 +435,10 @@ test.describe("M1f.3 storyteller chats", () => {
 				await expectConversation(page, ["Rae", "Ines"]);
 				await expect(memberSquare(page, "Juno")).toHaveCount(0);
 			}
-			await expectOutOfConversation(juno.page);
+			await expectAloneInConversation(juno.page, "Juno");
 
 			// Teo requests Rae while Rae is in the chat with Ines. It opens a
-			// new chat with Teo, and Ines is returned to the square, never
+			// new chat with Teo, and Ines stays in the old chat alone, never
 			// pulled into Teo's storyteller chat.
 			await requestStorytellerChat(teo.page, "Rae");
 			await expect(requestCard(rae.page, "incoming", "Teo")).toBeVisible();
@@ -405,15 +447,17 @@ test.describe("M1f.3 storyteller chats", () => {
 				await expectConversation(page, ["Rae", "Teo"]);
 				await expect(memberSquare(page, "Ines")).toHaveCount(0);
 			}
-			await expectOutOfConversation(ines.page);
+			await expectAloneInConversation(ines.page, "Ines");
+			await expectAloneInConversation(juno.page, "Juno");
+			await ines.page.keyboard.press("Backspace");
+			await expectOutOfConversation(ines.page, [["Juno"]]);
 
 			// The storyteller can start a chat from a player's seat icon; the
 			// player leaves their conversation and the storyteller does not
 			// join that old chat.
 			await rae.page.keyboard.press("Backspace");
-			for (const page of [rae.page, teo.page]) {
-				await expectOutOfConversation(page);
-			}
+			await expectOutOfConversation(rae.page, [["Juno"], ["Teo"]]);
+			await expectAloneInConversation(teo.page, "Teo");
 			await startConversation(ines.page, "Ines", juno.page, "Juno", 3);
 			await rae.page.keyboard.press("Enter");
 			const bubble = seatLocator(rae.page, 1).getByTestId("chat-bubble");
@@ -426,7 +470,7 @@ test.describe("M1f.3 storyteller chats", () => {
 				await expectConversation(page, ["Rae", "Ines"]);
 				await expect(memberSquare(page, "Juno")).toHaveCount(0);
 			}
-			await expectOutOfConversation(juno.page);
+			await expectAloneInConversation(juno.page, "Juno");
 
 			for (const participant of [ines, teo, juno, rae]) {
 				expect(participant.capture.errors).toEqual([]);
@@ -489,16 +533,18 @@ test.describe("M1f.3 storyteller chats", () => {
 			await expect(memberSquare(ines.page, "Teo")).toHaveCount(0);
 			await expect(memberSquare(teo.page, "Ines")).toHaveCount(0);
 
-			// Leaving one chat does not disturb the other.
+			// Leaving one chat does not disturb the other: the remaining member
+			// in each stays in the conversation until they leave too.
 			await ines.page.getByTestId("conversation-leave").click();
 			await expectOutOfConversation(ines.page);
-			await expectOutOfConversation(rae.page);
+			await expectAloneInConversation(rae.page, "Rae");
 			for (const page of [teo.page, quinn.page]) {
 				await expectConversation(page, ["Quinn", "Teo"]);
 			}
 			await teo.page.keyboard.press("Backspace");
 			await expectOutOfConversation(teo.page);
-			await expectOutOfConversation(quinn.page);
+			await expectAloneInConversation(quinn.page, "Quinn");
+			await expectAloneInConversation(rae.page, "Rae");
 
 			for (const participant of [ines, teo, rae, quinn]) {
 				expect(participant.capture.errors).toEqual([]);
