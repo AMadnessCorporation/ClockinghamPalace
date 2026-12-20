@@ -516,6 +516,104 @@ test.describe("M1a.8 users overlay and right tab", () => {
 		}
 	});
 
+	test("character descriptions and night order steps clear the scrollbar without clipping at desktop and phone widths", async ({
+		browser,
+	}) => {
+		for (const variant of [
+			{ name: "desktop", viewport: DESKTOP },
+			{ name: "phone", viewport: PHONE },
+		] as const) {
+			const host = await startHost({ name: "Thornfield", seats: 5 });
+			let playerContext: BrowserContext | null = null;
+			try {
+				await joinApiParticipant(host, "Rae", "storyteller");
+				const player = await joinPlayerPage(
+					browser,
+					host,
+					"Ines",
+					1,
+					variant.viewport,
+				);
+				playerContext = player.context;
+				const page = player.page;
+				if (variant.name === "phone") {
+					await page
+						.getByTestId("bottom-tabs")
+						.getByRole("button", { name: /^characters/i })
+						.click();
+				} else {
+					await page.keyboard.press("c");
+				}
+				const reference = page.getByTestId("character-reference");
+				await expect(reference).toBeVisible();
+				const entries = await reference
+					.getByTestId("character-reference-list")
+					.evaluate((list) => {
+						const listRect = list.getBoundingClientRect();
+						return Array.from(
+							list.querySelectorAll<HTMLElement>(
+								'[data-testid="reference-character"]',
+							),
+						).map((entry) => {
+							const ability = entry.querySelector<HTMLElement>(
+								".reference-character-ability",
+							);
+							const rect = entry.getBoundingClientRect();
+							return {
+								gap: listRect.right - rect.right,
+								clipped:
+									ability !== null &&
+									ability.scrollWidth > ability.clientWidth + 1,
+							};
+						});
+					});
+				expect(entries.length).toBeGreaterThan(0);
+				for (const entry of entries) {
+					expect(entry.clipped).toBe(false);
+					expect(entry.gap).toBeGreaterThanOrEqual(15);
+				}
+
+				if (variant.name === "phone") {
+					await page
+						.getByTestId("bottom-tabs")
+						.getByRole("button", { name: /^night order/i })
+						.click();
+				} else {
+					await page.keyboard.press("o");
+				}
+				const nightOrder = page.getByTestId("night-order");
+				await expect(nightOrder).toBeVisible();
+				const steps = await nightOrder.evaluate((element) => {
+					const stepsEl = element.querySelector<HTMLElement>(
+						".night-order-steps",
+					);
+					if (!stepsEl) throw new Error("night-order-steps missing");
+					const stepsRect = stepsEl.getBoundingClientRect();
+					return Array.from(
+						stepsEl.querySelectorAll<HTMLElement>(
+							'[data-testid="night-order-step"]',
+						),
+					).map((step) => {
+						const rect = step.getBoundingClientRect();
+						return {
+							gap: stepsRect.right - rect.right,
+							overflow: step.scrollWidth > step.clientWidth + 1,
+						};
+					});
+				});
+				expect(steps.length).toBeGreaterThan(0);
+				for (const step of steps) {
+					expect(step.overflow).toBe(false);
+					expect(step.gap).toBeGreaterThanOrEqual(15);
+				}
+				expect(player.capture.errors).toEqual([]);
+			} finally {
+				await playerContext?.close();
+				await host.stop();
+			}
+		}
+	});
+
 	test("on phones the panels open as bottom-tab sheets and U opens the overlay", async ({
 		browser,
 	}) => {
