@@ -131,6 +131,82 @@ describe("game state limits", () => {
 	});
 });
 
+describe("kill and resurrect", () => {
+	it("resurrecting clears the shroud and removes the used ghost vote token", () => {
+		vi.useFakeTimers();
+		const table = track(createTable({ name: "Thornfield", seatCount: 5 }));
+		const st = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!st.ok) throw new Error("storyteller join failed");
+		const tokens: string[] = [];
+		for (const [name, seatNumber] of [
+			["Ines", 1],
+			["Teo", 2],
+			["Juno", 3],
+		] as const) {
+			const joined = table.join({ name, role: "player" });
+			if (!joined.ok) throw new Error("player join failed");
+			expect(
+				table.command(joined.token, {
+					type: "seat.claim",
+					payload: { seatNumber },
+					clientMessageId: `claim-revive-${seatNumber}`,
+				}),
+			).toMatchObject({ ok: true });
+			tokens.push(joined.token);
+		}
+		expect(
+			send(table, st.token, "shroud.set", {
+				seatNumber: 1,
+				shrouded: true,
+				publish: true,
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, st.token, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		expect(send(table, st.token, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(table, tokens[0], "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		vi.advanceTimersByTime(3000);
+		expect(seatView(table, st.token, 1)).toMatchObject({
+			shrouded: true,
+			ghostVoteUsed: true,
+		});
+		expect(seatView(table, tokens[0], 1)).toMatchObject({
+			shrouded: true,
+			ghostVoteUsed: true,
+		});
+		expect(send(table, st.token, "nomination.close")).toMatchObject({
+			ok: true,
+		});
+
+		expect(
+			send(table, st.token, "shroud.set", {
+				seatNumber: 1,
+				shrouded: false,
+				publish: true,
+			}),
+		).toMatchObject({ ok: true });
+		for (const token of [st.token, tokens[0], tokens[1]]) {
+			expect(seatView(table, token, 1)?.shrouded ?? false).toBe(false);
+			expect(seatView(table, token, 1)?.ghostVoteUsed).toBeUndefined();
+		}
+	});
+});
+
 describe("remove seat", () => {
 	it("removes the highest-numbered empty seat, shifts occupied seats above it down and moves their game state", () => {
 		vi.useFakeTimers();
