@@ -3,11 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createTable,
-	listCommands,
-	type Table,
-} from "../packages/host/src/index.js";
+import { listCommands } from "../packages/host/src/commands.js";
+import { createTable } from "../packages/host/src/index.js";
+import type { Table } from "../packages/host/src/types.js";
 
 const TOKEN_A = {
 	id: "clairvoyant",

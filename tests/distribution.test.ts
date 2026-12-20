@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CharacterToken } from "../packages/engine/src/index.js";
-import { createTable, listCommands, type Table } from "../packages/host/src/index.js";
+import { listCommands } from "../packages/host/src/commands.js";
+import { createTable } from "../packages/host/src/index.js";
+import type { Table } from "../packages/host/src/types.js";
 
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",

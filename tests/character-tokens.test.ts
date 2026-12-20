@@ -8,7 +8,8 @@ import {
 	type FullTableState,
 	projectTableView,
 } from "../packages/engine/src/index.js";
-import { createTable, listCommands } from "../packages/host/src/index.js";
+import { listCommands } from "../packages/host/src/commands.js";
+import { createTable } from "../packages/host/src/index.js";
 
 const root = resolve(import.meta.dirname, "..");
 const packCharactersDir = resolve(
