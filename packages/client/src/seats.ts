@@ -11,7 +11,7 @@ import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials, seatPlayerName } from "./shared.js";
 import { app } from "./state.js";
-import { createTile, participantSpeaking } from "./tiles.js";
+import { createTile, mutedMarker, participantSpeaking } from "./tiles.js";
 import type {
 	CharacterToken,
 	PointingView,
@@ -305,6 +305,7 @@ export function renderSeatElements(
 				nameplate.append(indicator);
 			}
 			tile.append(nameplate);
+			if (occupant.muted === true) tile.append(mutedMarker());
 			if (occupant.disconnected === true) {
 				const icon = el("span", "disconnected-icon", "!");
 				icon.dataset.testid = "disconnected-icon";

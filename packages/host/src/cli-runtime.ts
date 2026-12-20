@@ -63,7 +63,12 @@ export function tableViewFor(token: string) {
 					peer.name === participant.name && peer.role === participant.role,
 			);
 			return connected
-				? { ...participant, peerId: connected.peerId, room: connected.room }
+				? {
+						...participant,
+						peerId: connected.peerId,
+						room: connected.room,
+						...(connected.muted ? { muted: true } : {}),
+					}
 				: participant;
 		}),
 		...state.conversations.chatViewFor(session),

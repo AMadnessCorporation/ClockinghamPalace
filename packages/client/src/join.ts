@@ -7,6 +7,7 @@ import {
 import {
 	closeSocket,
 	handlePeerTunnelUpdate,
+	sendPreferences,
 	stopComms,
 	subscribe,
 } from "./connection.js";
@@ -132,12 +133,19 @@ export function startJoined(
 				}
 			},
 			onUpdate: () => {
-				if (app.current && app.comms) renderJoinedView();
+				if (!app.current || !app.comms) return;
+				renderJoinedView();
+				const muted = app.comms.getSnapshot().muted;
+				if (muted !== app.lastAnnouncedMuted) {
+					app.lastAnnouncedMuted = muted;
+					sendPreferences();
+				}
 			},
 			onTunnelUpdate: (tunnels) => handlePeerTunnelUpdate(tunnels),
 		});
 		if (pushToTalkEnabled()) transport.setMuted(true);
 		app.comms = transport;
+		app.lastAnnouncedMuted = transport.getSnapshot().muted;
 		const holder = window as unknown as {
 			__clockinghamComms?: {
 				getDiagnostics: () => Promise<CommsDiagnostics>;

@@ -137,6 +137,7 @@ type ClientState = {
 	newGameDialogOpen: boolean;
 	renderedBoardPhase: BoardPhase | null;
 	boardFadeAllowed: boolean;
+	lastAnnouncedMuted: boolean;
 };
 
 export const app: ClientState = {
@@ -230,6 +231,7 @@ export const app: ClientState = {
 	newGameDialogOpen: false,
 	renderedBoardPhase: null,
 	boardFadeAllowed: false,
+	lastAnnouncedMuted: false,
 };
 
 export function resetForNewGame(): void {

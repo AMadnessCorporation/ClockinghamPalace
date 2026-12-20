@@ -163,6 +163,7 @@ server.on("upgrade", (req, socket, head) => {
 				role: session.role,
 				room: "square",
 				hearSquareQuietly: true,
+				muted: false,
 				token: record.token,
 			});
 			registerBlockedPairs(peerId, session.name);
@@ -179,6 +180,10 @@ server.on("upgrade", (req, socket, head) => {
 			if (info && typeof record.hearSquareQuietly === "boolean") {
 				info.hearSquareQuietly = record.hearSquareQuietly;
 				state.conversations.applyCommsPolicy();
+			}
+			if (info && typeof record.muted === "boolean" && info.muted !== record.muted) {
+				info.muted = record.muted;
+				broadcast();
 			}
 			return;
 		}

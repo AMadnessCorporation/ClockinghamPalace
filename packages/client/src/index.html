@@ -676,6 +676,25 @@
 			.seat-tile.occupied.speaking {
 				border-color: #f0b45a;
 			}
+			.muted-marker {
+				display: inline-block;
+				padding: 1px 4px;
+				border-radius: 999px;
+				border: 1px solid #b48cff;
+				background: #241a35;
+				color: #b4a7c7;
+				font-size: 8.5px;
+				font-weight: 700;
+				line-height: 1.2;
+				white-space: nowrap;
+				pointer-events: none;
+			}
+			.seat-tile .muted-marker {
+				position: absolute;
+				top: 2px;
+				left: 2px;
+				z-index: 7;
+			}
 			.seat-tile .disconnected-icon {
 				position: absolute;
 				top: 2px;

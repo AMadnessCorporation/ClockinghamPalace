@@ -6,6 +6,7 @@ export type PublicParticipant = {
 	role: TokenRole;
 	seatNumber: number | null;
 	disconnected?: boolean;
+	muted?: boolean;
 	peerId?: string;
 	room?: string;
 };

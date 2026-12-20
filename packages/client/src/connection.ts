@@ -115,6 +115,17 @@ export function requestLatencyPing(): void {
 	app.socket.send(JSON.stringify({ type: "ping" }));
 }
 
+export function sendPreferences(): void {
+	if (!app.socket || app.socket.readyState !== WebSocket.OPEN) return;
+	app.socket.send(
+		JSON.stringify({
+			type: "preferences",
+			hearSquareQuietly: hearSquareQuietlyEnabled(),
+			muted: app.comms?.getSnapshot().muted ?? false,
+		}),
+	);
+}
+
 export function handleSocketTunnelUpdate(tunnels: CommsTunnelAddresses): void {
 	updateTunnelCandidates(tunnels);
 	app.comms?.broadcastTunnelUpdate(tunnels);
@@ -267,12 +278,7 @@ export function subscribe(tableId: string, token: string): void {
 					if (tunnels) updateTunnelCandidates(tunnels);
 					app.socketReady = true;
 					for (const frame of app.commandQueue.splice(0)) ws.send(frame);
-					ws.send(
-						JSON.stringify({
-							type: "preferences",
-							hearSquareQuietly: hearSquareQuietlyEnabled(),
-						}),
-					);
+					sendPreferences();
 					app.pingSentAt = Date.now();
 					ws.send(JSON.stringify({ type: "ping" }));
 				}

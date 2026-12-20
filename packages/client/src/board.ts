@@ -7,7 +7,7 @@ import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
-import { createTile, participantSpeaking } from "./tiles.js";
+import { createTile, mutedMarker, participantSpeaking } from "./tiles.js";
 import type {
 	PointingView,
 	PublicParticipant,
@@ -85,6 +85,7 @@ export function renderBoard(
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
+		if (st.muted === true) stTile.append(mutedMarker());
 		if (me.role === "player") {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {

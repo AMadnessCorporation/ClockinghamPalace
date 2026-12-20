@@ -45,3 +45,10 @@ export function participantSpeaking(
 		speakingPeerIds.includes(participant.peerId ?? "")
 	);
 }
+
+export function mutedMarker(): HTMLElement {
+	const marker = el("span", "muted-marker", "Muted");
+	marker.dataset.testid = "muted-marker";
+	marker.setAttribute("aria-label", "Muted");
+	return marker;
+}
