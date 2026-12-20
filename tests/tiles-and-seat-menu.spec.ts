@@ -10,6 +10,7 @@ import {
 	attachCapture,
 	type CapturedTraffic,
 	DESKTOP,
+	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
 } from "./helpers/conversations.js";
@@ -414,6 +415,110 @@ test.describe("tiles and seat menu", () => {
 		} finally {
 			await fullContext?.close();
 			await fullHost.stop();
+		}
+	});
+
+	test("a muted player or storyteller shows a muted marker on their tile on every screen", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let teoContext: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerWithMic(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayerWithMic(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			teoContext = teo.context;
+			const errors = [
+				...attachErrors(st.page),
+				...attachErrors(ines.page),
+				...attachErrors(teo.page),
+			];
+			const pages = [st.page, ines.page, teo.page];
+
+			const inesTile = (page: Page) =>
+				seatLocator(page, 1).getByTestId("seat-tile");
+			const storytellerTile = (page: Page) =>
+				page.locator(".storyteller-tile").filter({ hasText: "Rae" });
+
+			for (const page of pages) {
+				await expect(seatLocator(page, 1).getByTestId("muted-marker")).toHaveCount(0);
+			}
+
+			await ines.page
+				.getByTestId("voice-panel")
+				.getByRole("button", { name: /^mute$/i })
+				.click();
+			for (const page of pages) {
+				const marker = seatLocator(page, 1).getByTestId("muted-marker");
+				await expect(marker).toBeVisible();
+				await expect(marker).toHaveAttribute("aria-label", /muted/i);
+			}
+			// The muted tile keeps its normal border (blue on your own tile,
+			// default for others) and is not amber or desaturated.
+			await expect(inesTile(ines.page)).toHaveCSS(
+				"border-top-color",
+				"rgb(110, 168, 255)",
+			);
+			await expect(inesTile(teo.page)).not.toHaveClass(/speaking/);
+			expect(
+				await inesTile(teo.page).evaluate(
+					(element) => window.getComputedStyle(element).filter,
+				),
+			).toBe("none");
+			const markerColor = await seatLocator(st.page, 1)
+				.getByTestId("muted-marker")
+				.evaluate((element) => window.getComputedStyle(element).color);
+			const match = markerColor.match(/rgba?\(([^)]+)\)/);
+			expect(match).not.toBeNull();
+			if (match) {
+				const parts = match[1].split(/[,\s/]+/).map(Number);
+				expect(
+					Math.abs((parts[0] ?? 0) - 240) < 45 &&
+						Math.abs((parts[1] ?? 0) - 180) < 50 &&
+						Math.abs((parts[2] ?? 0) - 90) < 50,
+				).toBe(false);
+			}
+
+			await ines.page
+				.getByTestId("voice-panel")
+				.getByRole("button", { name: /^unmute$/i })
+				.click();
+			for (const page of pages) {
+				await expect(
+					seatLocator(page, 1).getByTestId("muted-marker"),
+				).toHaveCount(0);
+			}
+
+			await st.page
+				.getByTestId("voice-panel")
+				.getByRole("button", { name: /^mute$/i })
+				.click();
+			for (const page of pages) {
+				const marker = storytellerTile(page).getByTestId("muted-marker");
+				await expect(marker).toBeVisible();
+				await expect(marker).toHaveAttribute("aria-label", /muted/i);
+			}
+			await st.page
+				.getByTestId("voice-panel")
+				.getByRole("button", { name: /^unmute$/i })
+				.click();
+			for (const page of pages) {
+				await expect(
+					storytellerTile(page).getByTestId("muted-marker"),
+				).toHaveCount(0);
+			}
+
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await teoContext?.close();
+			await host.stop();
 		}
 	});
 });
