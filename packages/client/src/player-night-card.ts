@@ -15,10 +15,10 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.id = "player-night-card";
 	panel.dataset.testid = "player-night-card";
 	panel.setAttribute("role", "dialog");
-	panel.setAttribute("aria-label", "You are awoke");
+	panel.setAttribute("aria-label", "You are awake");
 	const header = el("div", "player-night-card-header");
 	header.id = "player-night-card-header";
-	const title = el("h2", "player-night-card-title", "You are awoke");
+	const title = el("h2", "player-night-card-title", "You are awake");
 	title.id = "player-night-card-title";
 	title.dataset.testid = "player-night-card-title";
 	const close = el("button", "player-night-card-close", "×");
