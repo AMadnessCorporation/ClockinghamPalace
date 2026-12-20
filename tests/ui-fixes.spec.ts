@@ -1346,6 +1346,8 @@ test.describe("M1i.1 UI fixes", () => {
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(picker).toBeVisible();
 			await expect(picker).toHaveAttribute("role", "dialog");
+			await expect(picker.locator("h2")).toHaveCount(0);
+			await expect(picker).not.toContainText(/guess for/i);
 			const pickerLayout = await picker.evaluate((element) => ({
 				hasCharacterPicker:
 					element.querySelector(".character-picker") !== null,
@@ -1389,14 +1391,16 @@ test.describe("M1i.1 UI fixes", () => {
 					.getByTestId("night-order-guess"),
 			).toHaveText(["Bram"]);
 			await expect(
-				seatLocator(ines.page, 5).getByTestId("claim-marker"),
-			).toHaveText("claim: Clairvoyant");
+				seatLocator(ines.page, 5).getByTestId("guess-token"),
+			).toContainText("Clairvoyant");
 			await expect(
-				seatLocator(ines.page, 2).getByTestId("claim-marker"),
-			).toHaveText("claim: Clairvoyant");
+				seatLocator(ines.page, 2).getByTestId("guess-token"),
+			).toContainText("Clairvoyant");
 			await expect(
-				seatLocator(ines.page, 4).getByTestId("claim-marker"),
-			).toHaveText("claim: Toxin Mixer");
+				seatLocator(ines.page, 4).getByTestId("guess-token"),
+			).toContainText("Toxin Mixer");
+			await expect(ines.page.getByTestId("claim-marker")).toHaveCount(0);
+			await expect(ines.page.getByTestId("board")).not.toContainText("claim:");
 
 			// Guesses persist across a tab round-trip and never leave this player's view.
 			await inesOrder.getByTestId("night-order-tab-other").click();
@@ -1531,15 +1535,17 @@ test.describe("M1i.1 UI fixes", () => {
 			await teoToken.click();
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(picker).toBeVisible();
+			await expect(picker.locator("h2")).toHaveCount(0);
+			await expect(picker).not.toContainText(/guess for/i);
 			await picker
 				.locator(
 					'[data-testid="character-option"][data-character-id="peeping-tom"]',
 				)
 				.click();
 			await expect(picker).toHaveCount(0);
-			await expect(teoSeat.getByTestId("claim-marker")).toHaveText(
-				"claim: Peeping Tom",
-			);
+			await expect(teoToken).toContainText("Peeping Tom");
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
+			await expect(teoSeat).not.toContainText("claim:");
 			await expect(altStep.getByTestId("night-order-guess")).toHaveText([
 				"Teo",
 			]);
@@ -1547,15 +1553,16 @@ test.describe("M1i.1 UI fixes", () => {
 			// Tapping the token again changes the guess.
 			await teoToken.click();
 			await expect(picker).toBeVisible();
+			await expect(picker.getByTestId("remove-guess")).toHaveText("Remove");
 			await picker
 				.locator(
 					'[data-testid="character-option"][data-character-id="friar"]',
 				)
 				.click();
 			await expect(picker).toHaveCount(0);
-			await expect(teoSeat.getByTestId("claim-marker")).toHaveText(
-				"claim: Friar",
-			);
+			await expect(teoToken).toContainText("Friar");
+			await expect(teoToken).not.toContainText("Peeping Tom");
+			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
 			await expect(altStep.getByTestId("night-order-guess")).toHaveCount(0);
 			await inesOrder.getByTestId("night-order-tab-other").click();
 			await expect(
@@ -1567,8 +1574,10 @@ test.describe("M1i.1 UI fixes", () => {
 			// Tapping the token again can remove the guess.
 			await teoToken.click();
 			await expect(picker).toBeVisible();
+			await expect(picker.getByTestId("remove-guess")).toHaveText("Remove");
 			await picker.getByTestId("remove-guess").click();
 			await expect(picker).toHaveCount(0);
+			await expect(teoToken).not.toContainText("Friar");
 			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
 			await expect(
 				inesOrder.locator(
