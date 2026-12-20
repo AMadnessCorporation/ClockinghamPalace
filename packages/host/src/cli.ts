@@ -5,4 +5,9 @@ if (major < 22 || (major === 22 && minor < 5)) {
 	);
 	process.exit(1);
 }
-await import("./cli-main.js");
+import("./cli-main.js").catch((error: unknown) => {
+	process.stderr.write(
+		`${error instanceof Error ? error.message : String(error)}\n`,
+	);
+	process.exit(1);
+});

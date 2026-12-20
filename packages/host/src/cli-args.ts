@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isSeaRuntime, readSeaAssetText } from "./assets.js";
 import { type IceOptions, iceOptionsFromEnv } from "./comms.js";
 import { MAX_SEATS, MIN_SEATS } from "./index.js";
 import { resolveScenarioPath } from "./scenario.js";
@@ -109,14 +111,39 @@ export function dataDirFromArgs(): string | undefined {
 		return raw;
 	}
 	const fromEnv = process.env.DATA_DIR?.trim();
-	return fromEnv ? fromEnv : undefined;
+	if (fromEnv) return fromEnv;
+	if (isSeaRuntime()) return defaultAppDataDir();
+	return undefined;
+}
+
+function defaultAppDataDir(): string {
+	const app = "clockingham-palace";
+	if (process.platform === "darwin") {
+		return join(homedir(), "Library", "Application Support", app);
+	}
+	if (process.platform === "win32") {
+		return join(
+			process.env.APPDATA?.trim() || join(homedir(), "AppData", "Roaming"),
+			app,
+		);
+	}
+	const xdg = process.env.XDG_DATA_HOME?.trim();
+	return join(xdg || join(homedir(), ".local", "share"), app);
 }
 
 export const PACK_ROOMS: string[] = (() => {
-	const file = fileURLToPath(
-		new URL("../../../packs/issues-arising/theme/rooms.json", import.meta.url),
-	);
-	const parsed = JSON.parse(readFileSync(file, "utf8")) as {
+	const raw = isSeaRuntime()
+		? readSeaAssetText("pack/theme/rooms.json")
+		: readFileSync(
+				fileURLToPath(
+					new URL(
+						"../../../packs/issues-arising/theme/rooms.json",
+						import.meta.url,
+					),
+				),
+				"utf8",
+			);
+	const parsed = JSON.parse(raw) as {
 		rooms?: unknown;
 	};
 	return Array.isArray(parsed.rooms)

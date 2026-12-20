@@ -3,6 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	isSeaRuntime,
+	readSeaAsset,
+	seaAssetIndex,
+} from "./assets.js";
+import {
 	applyScenarioStep,
 	broadcast,
 	publicTableState,
@@ -574,6 +579,30 @@ export async function handler(
 		relative = "index.html";
 	} else {
 		relative = decoded.replace(/^\/+/, "");
+	}
+
+	if (isSeaRuntime()) {
+		const normalized = relative.replace(/\\/g, "/");
+		if (normalized.split("/").includes("..")) {
+			res.writeHead(403).end();
+			return;
+		}
+		if (!seaAssetIndex().client.includes(normalized)) {
+			res.writeHead(404).end();
+			return;
+		}
+		let body = readSeaAsset(`client/${normalized}`);
+		if (tableRoute && relative === "index.html") {
+			body = Buffer.from(
+				injectTableMeta(body.toString("utf8"), state.table),
+			);
+		}
+		res.writeHead(200, {
+			"Content-Type": types[extname(relative)] ?? "application/octet-stream",
+			"Content-Length": body.length,
+		});
+		res.end(req.method === "HEAD" ? undefined : body);
+		return;
 	}
 
 	const filePath = resolve(distDir, relative);

@@ -1,0 +1,27 @@
+name: Desktop
+
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "scripts/desktop/**"
+      - "packages/host/**"
+      - "packages/client/**"
+      - "packs/**"
+      - ".github/workflows/desktop.yml"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    env:
+      DESKTOP_SEA_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run test:desktop
