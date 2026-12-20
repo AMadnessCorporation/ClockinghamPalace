@@ -521,6 +521,14 @@ export function projectTableView(
 			}
 			if (
 				distributed &&
+				!revealHidesBoard &&
+				viewer.role !== "public" &&
+				assignment?.officialToken.type === "drifter"
+			) {
+				seat.character = cloneToken(assignment.officialToken);
+			}
+			if (
+				distributed &&
 				viewer.role === "player" &&
 				viewer.seatNumber === seatNumber
 			) {
