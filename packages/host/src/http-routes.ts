@@ -3,6 +3,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	isSeaRuntime,
+	readSeaAsset,
+	seaAssetIndex,
+} from "./assets.js";
+import {
 	applyScenarioStep,
 	broadcast,
 	publicTableState,
@@ -10,11 +15,6 @@ import {
 	tableViewFor,
 	updateTokensForClaim,
 } from "./cli-runtime.js";
-import {
-	isSeaRuntime,
-	readSeaAsset,
-	seaAssetIndex,
-} from "./assets.js";
 import { state } from "./cli-state.js";
 import type { Table, TokenRole } from "./index.js";
 import { packCharacters } from "./pack.js";
