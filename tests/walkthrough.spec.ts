@@ -828,16 +828,14 @@ test.describe("M1e.4 full walkthrough", () => {
 				for (const seat of SEATS) {
 					const frame = panes[seat.name];
 					if (!frame) throw new Error(`Missing pane for ${seat.name}`);
-					const reveal = frame.getByTestId("character-reveal");
-					await expect(reveal).toBeVisible();
-					await expect(reveal).toContainText(
-						displayedToken(seat).name,
-					);
-					await reveal.getByTestId("acknowledge-character").click();
-					await expect(reveal).toHaveCount(0);
+					await expect(frame.getByTestId("character-reveal")).toHaveCount(0);
+					await expect(frame.getByTestId("acknowledge-character")).toHaveCount(0);
 					await expect(
 						seatIn(frame, seat.seat).getByTestId("token-own"),
 					).toHaveText(displayedToken(seat).name);
+					await expect(frame.getByTestId("your-character")).toContainText(
+						displayedToken(seat).name,
+					);
 				}
 				await expect(panes.Cara?.getByTestId("board")).not.toContainText(
 					"Alcoholic",

@@ -296,7 +296,7 @@ async function openSeatEditor(page: Page): Promise<Locator> {
 }
 
 test.describe("M1b.3 distribution", () => {
-	test("Distribute characters locks seating, each player sees and acknowledges only their own character token, and leak checks pass before and after", async ({
+	test("Distribute characters locks seating, each player sees only their own character token in Your character with no acknowledgement screen, and leak checks pass before and after", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 6 });
@@ -367,14 +367,19 @@ test.describe("M1b.3 distribution", () => {
 			await distribute.click();
 			await waitForNextEvent(st.capture, mark);
 
-			// Each player is shown only their own character token and must acknowledge it.
-			for (const [entry, own, foreign] of [
-				[ines, "Alcoholic", ["Cook", "Devil"]],
-				[teo, "Cook", ["Alcoholic", "Devil"]],
+			// Each player is shown only their own character token in Your character, with no acknowledgement screen.
+			for (const [entry, own, foreign, seatNumber] of [
+				[ines, "Alcoholic", ["Cook", "Devil"], 1],
+				[teo, "Cook", ["Alcoholic", "Devil"], 2],
 			] as const) {
-				const reveal = entry.page.getByTestId("character-reveal");
-				await expect(reveal).toBeVisible();
-				await expect(reveal).toContainText(own);
+				await expect(entry.page.getByTestId("character-reveal")).toHaveCount(0);
+				await expect(entry.page.getByTestId("acknowledge-character")).toHaveCount(0);
+				await expect(
+					seatLocator(entry.page, seatNumber).getByTestId("token-own"),
+				).toHaveText(own);
+				await expect(entry.page.getByTestId("your-character")).toContainText(
+					own,
+				);
 				const domText = await entry.page.getByTestId("board").innerText();
 				expect(domText).toContain(own);
 				for (const term of foreign) {
@@ -391,7 +396,11 @@ test.describe("M1b.3 distribution", () => {
 				]) {
 					expect(wire, `wire leaked ${term}`).not.toContain(term);
 				}
-				await expect(reveal.getByTestId("acknowledge-character")).toBeVisible();
+				expect(
+					commandsSent(entry.capture).filter(
+						(command) => command.command === "character.acknowledge",
+					),
+				).toEqual([]);
 			}
 			// The spectator receives no token data at all.
 			{
@@ -408,23 +417,16 @@ test.describe("M1b.3 distribution", () => {
 				expect(wire).not.toContain("officialToken");
 			}
 
-			// Acknowledge: the reveal card disappears and the token stays on the player's own tile.
-			await ines.page.getByTestId("acknowledge-character").click();
-			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
-			await expect(
-				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Alcoholic");
+			// Nothing replaces the acknowledgement screen, and the setup screen shows no acknowledgement column.
 			await expect(ines.page.getByTestId("your-character")).toContainText(
 				"Alcoholic",
 			);
-			await teo.page.getByTestId("acknowledge-character").click();
-			await expect(teo.page.getByTestId("character-reveal")).toHaveCount(0);
-			await expect(
-				seatLocator(teo.page, 2).getByTestId("token-own"),
-			).toHaveText("Cook");
+			await expect(teo.page.getByTestId("your-character")).toContainText(
+				"Cook",
+			);
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-ack"),
-			).toContainText(/acknowledged/i);
+			).toHaveCount(0);
 			await expect(
 				setupSeatRow(st.page, 3).getByTestId("setup-seat-ack"),
 			).toHaveCount(0);
@@ -590,10 +592,14 @@ test.describe("M1b.3 distribution", () => {
 			const distributeMark = st.capture.received.length;
 			await setup.getByTestId("distribute-characters").click();
 			await waitForNextEvent(st.capture, distributeMark);
-			for (const entry of [ines, teo]) {
-				await expect(entry.page.getByTestId("character-reveal")).toBeVisible();
-				await entry.page.getByTestId("acknowledge-character").click();
+			for (const [entry, own] of [
+				[ines, "Cook"],
+				[teo, "Devil"],
+			] as const) {
 				await expect(entry.page.getByTestId("character-reveal")).toHaveCount(0);
+				await expect(entry.page.getByTestId("your-character")).toContainText(
+					own,
+				);
 			}
 			await expect(setupScreen(st.page)).toBeVisible();
 			await st.page.keyboard.press("Escape");
@@ -823,8 +829,6 @@ test.describe("M1b.3 distribution", () => {
 							message.clientMessageId === "setup-distribute",
 					),
 				).toBe(true);
-				await expect(page.getByTestId("character-reveal")).toBeVisible();
-				await page.getByTestId("acknowledge-character").click();
 				await expect(page.getByTestId("character-reveal")).toHaveCount(0);
 				await expect(
 					seatLocator(page, 1).getByTestId("token-own"),

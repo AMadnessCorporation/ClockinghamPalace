@@ -700,8 +700,8 @@ test.describe("token labels", () => {
 						clientMessageId: "distribute-own",
 					},
 				]);
-				await expect(page.getByTestId("character-reveal")).toBeVisible();
-				await page.getByTestId("acknowledge-character").click();
+				await expect(page.getByTestId("character-reveal")).toHaveCount(0);
+				await expect(page.getByTestId("acknowledge-character")).toHaveCount(0);
 				await expect(
 					seat.getByTestId("token-own"),
 				).toBeVisible();
