@@ -926,4 +926,153 @@ test.describe("tiles and seat menu", () => {
 			await host.stop();
 		}
 	});
+
+	test("On the block badge appears for the marked nominee, stays until kill or day end, and ties mark nobody", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		let soraContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [
+				["Teo", 2],
+				["Priya", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const sora = await joinSpectator(browser, host, "Sora");
+			soraContext = sora.context;
+			const page = st.page;
+			const errors = [
+				...attachErrors(page),
+				...attachErrors(ines.page),
+				...attachErrors(sora.page),
+			];
+			const stToken = authTokenOf(st.capture);
+			const inesToken = authTokenOf(ines.capture);
+			const pages = [page, ines.page, sora.page];
+
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await page.getByTestId("dawn-button").click();
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+
+			const openNomination = async (nominator: number, nominee: number) => {
+				await clickSeatTile(page, nominator);
+				const menu = page.getByTestId("seat-menu");
+				await expect(menu).toBeVisible();
+				await menu.getByTestId("menu-nominate").click();
+				await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+				await clickSeatTile(page, nominee);
+				const panel = page.getByTestId("nomination-panel");
+				await expect(panel).toBeVisible();
+				return panel;
+			};
+			const markVote = async (options: {
+				speed: number;
+				raiseHand: boolean;
+			}) => {
+				await wsCommand(host, stToken, "nomination.speed", {
+					seconds: options.speed,
+				});
+				await page.getByTestId("nomination-countdown").click();
+				await expect(page.getByTestId("vote-card")).toBeVisible();
+				if (options.raiseHand) {
+					await wsCommand(host, inesToken, "nomination.hand", {
+						raised: true,
+					});
+				}
+				await expect(page.getByTestId("vote-mark")).toBeEnabled({
+					timeout: 10_000,
+				});
+				await page.getByTestId("vote-mark").click();
+				await expect(page.getByTestId("vote-card")).toHaveAttribute(
+					"data-marked",
+					"true",
+				);
+			};
+			const badge = (target: Page, seatNumber: number) =>
+				seatLocator(target, seatNumber).getByText("On the block", {
+					exact: true,
+				});
+
+			// Day 1, first nomination: the single highest nominee gets the badge.
+			let panel = await openNomination(1, 3);
+			await markVote({ speed: 0.25, raiseHand: false });
+			for (const target of pages) {
+				await expect(badge(target, 3)).toBeVisible();
+				await expect(
+					target.getByText("On the block", { exact: true }),
+				).toHaveCount(1);
+			}
+			const card = page.getByTestId("vote-card");
+			await expect(card.getByText("Votes needed", { exact: true })).toBeVisible();
+			await expect(card.getByTestId("vote-card-majority")).toBeVisible();
+
+			// Killing the marked player removes the badge.
+			await clickSeatTile(page, 3);
+			const killMenu = page.getByTestId("seat-menu");
+			await expect(killMenu).toBeVisible();
+			await killMenu.getByTestId("menu-kill").click();
+			for (const target of pages) {
+				await expect(
+					target.getByText("On the block", { exact: true }),
+				).toHaveCount(0);
+			}
+
+			// A higher count marks its nominee until the day ends.
+			panel = await openNomination(1, 4);
+			await markVote({ speed: 1, raiseHand: true });
+			for (const target of pages) {
+				await expect(badge(target, 4)).toBeVisible();
+			}
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			for (const target of pages) {
+				await expect(
+					target.getByText("On the block", { exact: true }),
+				).toHaveCount(0);
+			}
+
+			// Day 2: two nominations tied for the highest mark nobody.
+			await page.getByTestId("dawn-button").click();
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+			panel = await openNomination(1, 2);
+			await markVote({ speed: 0.25, raiseHand: false });
+			for (const target of pages) {
+				await expect(badge(target, 2)).toBeVisible();
+			}
+			panel = await openNomination(4, 5);
+			await markVote({ speed: 0.25, raiseHand: false });
+			for (const target of pages) {
+				await expect(
+					target.getByText("On the block", { exact: true }),
+				).toHaveCount(0);
+			}
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await soraContext?.close();
+			await host.stop();
+		}
+	});
 });
