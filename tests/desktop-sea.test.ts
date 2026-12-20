@@ -236,6 +236,10 @@ describe.skipIf(!enabled)("desktop single executable", () => {
 			expect(clientJs.headers.get("content-type") ?? "").toMatch(/javascript/);
 			const font = await fetch(`${origin}/fonts/inter-latin-wght-normal.woff2`);
 			expect(font.status).toBe(200);
+			const traversal = await fetch(`${origin}/..%2fpackage.json`);
+			expect(traversal.status).toBe(403);
+			const missing = await fetch(`${origin}/not-a-client-file.js`);
+			expect(missing.status).toBe(404);
 
 			const table = (await (await fetch(`${origin}/api/table`)).json()) as {
 				name?: string;

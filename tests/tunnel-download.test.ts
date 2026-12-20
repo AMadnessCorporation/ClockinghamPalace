@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -142,6 +143,38 @@ describe("tunnel program download", () => {
 		expect(existsSync(output)).toBe(true);
 		expect(readFileSync(output).equals(fixture)).toBe(true);
 		expect(output.split(/[\\/]/).at(-1)).toMatch(/^cloudflared(\.exe)?$/);
+		if (process.platform !== "win32") {
+			expect(statSync(output).mode & 0o111).not.toBe(0);
+		}
+	});
+
+	it("extracts the executable from the macOS archive", async () => {
+		const sourceDir = tempDir();
+		const fixture = "#!/bin/sh\necho fake darwin tunnel\n";
+		writeFileSync(join(sourceDir, "cloudflared"), fixture);
+		const archive = join(sourceDir, "cloudflared-darwin-arm64.tgz");
+		execFileSync("tar", ["-czf", archive, "-C", sourceDir, "cloudflared"]);
+		const archiveBytes = readFileSync(archive);
+		const manifest: TunnelManifest = {
+			version: "2099.1.2",
+			targets: {
+				"darwin-arm64": {
+					asset: "cloudflared-darwin-arm64.tgz",
+					sha256: sha256(archiveBytes),
+				},
+			},
+		};
+		const baseUrl = await serveBytes(
+			archiveBytes,
+			"/2099.1.2/cloudflared-darwin-arm64.tgz",
+		);
+		const dest = tempDir();
+		const downloadTunnel = await loadDownloader();
+		const output = await downloadTunnel("darwin-arm64", dest, {
+			manifest,
+			baseUrl,
+		});
+		expect(readFileSync(output, "utf8")).toBe(fixture);
 		if (process.platform !== "win32") {
 			expect(statSync(output).mode & 0o111).not.toBe(0);
 		}
