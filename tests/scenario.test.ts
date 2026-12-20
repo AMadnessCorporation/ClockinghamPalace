@@ -23,28 +23,28 @@ const BASE_SCENARIO: ScenarioDefinition = {
 			character: {
 				id: "laundry-attendant",
 				name: "Laundry Attendant",
-				type: "innocent",
+				type: "townsfolk",
 			},
 		},
 		{
 			seatNumber: 2,
 			player: { name: "Teo" },
-			character: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
+			character: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
 		},
 		{
 			seatNumber: 3,
 			player: { name: "Juno" },
-			character: { id: "detective", name: "Detective", type: "innocent" },
+			character: { id: "detective", name: "Detective", type: "townsfolk" },
 		},
 		{
 			seatNumber: 4,
 			player: { name: "Bram" },
-			character: { id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
+			character: { id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
 		},
 		{
 			seatNumber: 5,
 			player: { name: "Odile" },
-			character: { id: "devil", name: "Devil", type: "boss-monster" },
+			character: { id: "devil", name: "Devil", type: "demon" },
 		},
 	],
 };
@@ -198,12 +198,12 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 							character: {
 								id: "alcoholic",
 								name: "Alcoholic",
-								type: "stranger",
+								type: "outsider",
 							},
 							shownCharacter: {
-								id: "altruist",
-								name: "Altruist",
-								type: "innocent",
+								id: "peeping-tom",
+								name: "Peeping Tom",
+								type: "townsfolk",
 							},
 						},
 					],
@@ -225,7 +225,7 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 
 		const stSeat1 = step1.table.viewFor(st.token)?.seats[0];
 		expect(stSeat1?.character?.id).toBe("alcoholic");
-		expect(stSeat1?.shownCharacter?.id).toBe("altruist");
+		expect(stSeat1?.shownCharacter?.id).toBe("peeping-tom");
 
 		const p1Seat1 = step1.table.viewFor(seat1.token)?.seats[0];
 		expect(p1Seat1?.character).toBeUndefined();
@@ -233,8 +233,8 @@ describe("M0.6 scenario runner: deterministic seeding and per-seat views", () =>
 		const p1Serialized = JSON.stringify(step1.table.viewFor(seat1.token));
 		expect(p1Serialized).not.toContain("alcoholic");
 		expect(p1Serialized).not.toContain("Alcoholic");
-		expect(p1Serialized).not.toContain("altruist");
-		expect(p1Serialized).not.toContain("Altruist");
+		expect(p1Serialized).not.toContain("peeping-tom");
+		expect(p1Serialized).not.toContain("Peeping Tom");
 
 		const reset = seedTableFromScenario(withSteps, 0);
 		expect(reset.table.viewFor(st.token)).toEqual(

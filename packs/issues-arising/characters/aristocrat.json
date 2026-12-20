@@ -1,8 +1,8 @@
 {
 	"id": "aristocrat",
 	"name": "Aristocrat",
-	"team": "henchman",
-	"ability": "There are extra Strangers in play. [+2 Strangers]",
+	"team": "minion",
+	"ability": "There are extra Outsiders in play. [+2 Outsiders]",
 	"reminders": [],
 	"globalReminders": [],
 	"setupModifier": true,

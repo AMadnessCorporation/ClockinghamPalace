@@ -34,17 +34,17 @@ export async function loadPack(tableId: string, token: string): Promise<void> {
 export const setupCharacterTypes = new Set(characterGroups.map(([type]) => type));
 
 export const setupReferenceCounts: Record<number, Record<string, number>> = {
-	5: { innocent: 3, stranger: 0, henchman: 1, "boss-monster": 1 },
-	6: { innocent: 3, stranger: 1, henchman: 1, "boss-monster": 1 },
-	7: { innocent: 5, stranger: 0, henchman: 1, "boss-monster": 1 },
-	8: { innocent: 5, stranger: 1, henchman: 1, "boss-monster": 1 },
-	9: { innocent: 5, stranger: 2, henchman: 1, "boss-monster": 1 },
-	10: { innocent: 7, stranger: 0, henchman: 2, "boss-monster": 1 },
-	11: { innocent: 7, stranger: 1, henchman: 2, "boss-monster": 1 },
-	12: { innocent: 7, stranger: 2, henchman: 2, "boss-monster": 1 },
-	13: { innocent: 9, stranger: 0, henchman: 3, "boss-monster": 1 },
-	14: { innocent: 9, stranger: 1, henchman: 3, "boss-monster": 1 },
-	15: { innocent: 9, stranger: 2, henchman: 3, "boss-monster": 1 },
+	5: { townsfolk: 3, outsider: 0, minion: 1, "demon": 1 },
+	6: { townsfolk: 3, outsider: 1, minion: 1, "demon": 1 },
+	7: { townsfolk: 5, outsider: 0, minion: 1, "demon": 1 },
+	8: { townsfolk: 5, outsider: 1, minion: 1, "demon": 1 },
+	9: { townsfolk: 5, outsider: 2, minion: 1, "demon": 1 },
+	10: { townsfolk: 7, outsider: 0, minion: 2, "demon": 1 },
+	11: { townsfolk: 7, outsider: 1, minion: 2, "demon": 1 },
+	12: { townsfolk: 7, outsider: 2, minion: 2, "demon": 1 },
+	13: { townsfolk: 9, outsider: 0, minion: 3, "demon": 1 },
+	14: { townsfolk: 9, outsider: 1, minion: 3, "demon": 1 },
+	15: { townsfolk: 9, outsider: 2, minion: 3, "demon": 1 },
 };
 
 export function referenceCountsFor(seatCount: number): Record<string, number> {
@@ -276,10 +276,10 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	typeSelect.dataset.testid = "bag-offscript-type";
 	typeSelect.setAttribute("aria-label", "Off-script character type");
 	for (const [type, label] of [
-		["innocent", "Innocent"],
-		["stranger", "Stranger"],
-		["henchman", "Henchman"],
-		["boss-monster", "Boss Monster"],
+		["townsfolk", "Townsfolk"],
+		["outsider", "Outsiders"],
+		["minion", "Minions"],
+		["demon", "Demon"],
 		["drifter", "Drifter"],
 	]) {
 		const option = document.createElement("option");
@@ -310,10 +310,10 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const expectedCounts = referenceCountsFor(state.seatCount);
 	const countRow = el("div", "setup-counts-row");
 	for (const [type, label] of [
-		["innocent", "Innocents"],
-		["stranger", "Strangers"],
-		["henchman", "Henchmen"],
-		["boss-monster", "Boss Monsters"],
+		["townsfolk", "Townsfolk"],
+		["outsider", "Outsiders"],
+		["minion", "Minions"],
+		["demon", "Demon"],
 	] as const) {
 		const selected = setup.bag.filter((token) => token.type === type).length;
 		const expected = expectedCounts[type] ?? 0;
@@ -344,13 +344,13 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	main.append(counts);
 
 	const bluffSection = el("section", "setup-bluffs");
-	bluffSection.append(el("h3", undefined, "Boss Monster bluffs"));
+	bluffSection.append(el("h3", undefined, "Demon bluffs"));
 	const bluffRow = el("div", "setup-bluff-row");
 	for (let slot = 0; slot < 3; slot += 1) {
 		const select = document.createElement("select");
 		select.dataset.testid = "bluff-select";
 		select.dataset.slot = String(slot);
-		select.setAttribute("aria-label", `Boss Monster bluff ${slot + 1}`);
+		select.setAttribute("aria-label", `Demon bluff ${slot + 1}`);
 		const empty = document.createElement("option");
 		empty.value = "";
 		empty.textContent = "None";
@@ -384,7 +384,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		el(
 			"p",
 			"muted",
-			"Picked by hand. Sent when you wake the Boss Monster.",
+			"Picked by hand. Sent when you wake the Demon.",
 		),
 	);
 	main.append(bluffSection);

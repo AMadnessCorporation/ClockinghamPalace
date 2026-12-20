@@ -233,10 +233,10 @@ export function renderTokenEditor(
 	typeSelect.dataset.testid = "off-pack-type";
 	typeSelect.setAttribute("aria-label", "Off-pack character type");
 	for (const [type, label] of [
-		["innocent", "Innocent"],
-		["stranger", "Stranger"],
-		["henchman", "Henchman"],
-		["boss-monster", "Boss Monster"],
+		["townsfolk", "Townsfolk"],
+		["outsider", "Outsiders"],
+		["minion", "Minions"],
+		["demon", "Demon"],
 		["drifter", "Drifter"],
 	]) {
 		const option = document.createElement("option");

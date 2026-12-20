@@ -1,8 +1,8 @@
 {
 	"id": "introvert",
 	"name": "Introvert",
-	"team": "stranger",
-	"ability": "You might register as evil & as a Henchman or Boss Monster, even if dead.",
+	"team": "outsider",
+	"ability": "You might register as evil & as a Minion or Demon, even if dead.",
 	"reminders": [],
 	"globalReminders": [],
 	"officialIdHash": "012733acfd21d4cb8dd220bd931df5979e35653443a0861b8e9910449648949b"

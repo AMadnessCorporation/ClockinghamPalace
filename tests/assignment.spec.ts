@@ -220,7 +220,7 @@ const CHARACTER_NAMES: Record<string, string> = {
 	clairvoyant: "Clairvoyant",
 	devil: "Devil",
 	cook: "Cook",
-	altruist: "Altruist",
+	"peeping-tom": "Peeping Tom",
 };
 
 test.describe("M1b.2 assignment", () => {
@@ -348,7 +348,7 @@ test.describe("M1b.2 assignment", () => {
 			await expect(setupSeatRow(st.page, 1)).toContainText("Ines");
 			await expect(setupSeatRow(st.page, 2)).toContainText("Teo");
 			await expect(setupSeatRow(st.page, 3)).toContainText("Juno");
-			for (const id of ["clairvoyant", "devil", "cook", "altruist"]) {
+			for (const id of ["clairvoyant", "devil", "cook", "peeping-tom"]) {
 				await addCharacter(st.page, id);
 			}
 
@@ -370,13 +370,13 @@ test.describe("M1b.2 assignment", () => {
 			const drawMark = st.capture.received.length;
 			await setup.getByTestId("draw-randomly").click();
 			await waitForNextEvent(st.capture, drawMark);
-			const bagIds = ["clairvoyant", "devil", "cook", "altruist"];
+			const bagIds = ["clairvoyant", "devil", "cook", "peeping-tom"];
 			const officialIds: string[] = [];
 			for (const seatNumber of [1, 2, 3]) {
 				const official = seatOfficial(st.page, seatNumber);
 				await expect(official).toHaveAttribute(
 					"data-character-id",
-					/^(clairvoyant|devil|cook|altruist)$/,
+					/^(clairvoyant|devil|cook|peeping-tom)$/,
 				);
 				officialIds.push(
 					(await official.getAttribute("data-character-id")) ?? "",
@@ -394,7 +394,7 @@ test.describe("M1b.2 assignment", () => {
 			// Random then edit: set one seat's Shown token apart from its Official.
 			const seat1OfficialId = officialIds[0] ?? "";
 			const otherId =
-				bagIds.find((id) => id !== seat1OfficialId) ?? "altruist";
+				bagIds.find((id) => id !== seat1OfficialId) ?? "peeping-tom";
 			await shownSelect(st.page, 1).selectOption(otherId);
 			await expect(seatOfficial(st.page, 1)).toHaveAttribute(
 				"data-character-id",
@@ -429,12 +429,12 @@ test.describe("M1b.2 assignment", () => {
 					character: {
 						id: "clairvoyant",
 						name: "Clairvoyant",
-						type: "innocent",
+						type: "townsfolk",
 					},
 				},
 				{
 					seatNumber: 2,
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				},
 			]);
 			expect(assigns.at(-1)?.payload).toMatchObject({
@@ -451,7 +451,7 @@ test.describe("M1b.2 assignment", () => {
 				"Clairvoyant",
 				"Devil",
 				"Cook",
-				"Altruist",
+				"Peeping Tom",
 			]) {
 				expect(playerTraffic).not.toContain(hidden);
 				expect(playerText).not.toContain(hidden);
@@ -481,9 +481,9 @@ test.describe("M1b.2 assignment", () => {
 			playerContext = player.context;
 
 			const setup = await openSetup(st.page);
-			await addCharacter(st.page, "altruist");
-			await bagChip(st.page, "altruist").dragTo(setupSeatRow(st.page, 3));
-			await expect(seatOfficial(st.page, 3)).toContainText("Altruist");
+			await addCharacter(st.page, "peeping-tom");
+			await bagChip(st.page, "peeping-tom").dragTo(setupSeatRow(st.page, 3));
+			await expect(seatOfficial(st.page, 3)).toContainText("Peeping Tom");
 			await expect(seatShown(st.page, 3)).toContainText("same");
 
 			// Changing Official while matching keeps Shown matching.
@@ -496,35 +496,35 @@ test.describe("M1b.2 assignment", () => {
 			await expect(seatShown(st.page, 3)).toContainText("same");
 
 			// Set Shown to the perceived token that stays in the bag.
-			await shownSelect(st.page, 3).selectOption("altruist");
+			await shownSelect(st.page, 3).selectOption("peeping-tom");
 			await expect(seatOfficial(st.page, 3)).toHaveAttribute(
 				"data-character-id",
 				"alcoholic",
 			);
 			await expect(seatShown(st.page, 3)).toHaveAttribute(
 				"data-character-id",
-				"altruist",
+				"peeping-tom",
 			);
-			await expect(seatShown(st.page, 3)).toContainText("Altruist");
+			await expect(seatShown(st.page, 3)).toContainText("Peeping Tom");
 			const note = setup.getByTestId("setup-standin-note");
 			await expect(note).toBeVisible();
 			await expect(note).toContainText(
-				"The Altruist token stands in for the Alcoholic",
+				"The Peeping Tom token stands in for the Alcoholic",
 			);
 			await expect(note).toContainText(
-				"Juno will think they are the Altruist",
+				"Juno will think they are the Peeping Tom",
 			);
-			await expect(bagChip(st.page, "altruist")).toHaveCount(1);
+			await expect(bagChip(st.page, "peeping-tom")).toHaveCount(1);
 			await expect(bagChip(st.page, "alcoholic")).toHaveCount(0);
 
 			// Matching unless set apart: picking "same" makes Shown match again.
 			await shownSelect(st.page, 3).selectOption("");
 			await expect(seatShown(st.page, 3)).toContainText("same");
 			await expect(note).toHaveCount(0);
-			await shownSelect(st.page, 3).selectOption("altruist");
+			await shownSelect(st.page, 3).selectOption("peeping-tom");
 			await expect(seatShown(st.page, 3)).toHaveAttribute(
 				"data-character-id",
-				"altruist",
+				"peeping-tom",
 			);
 
 			const assigns = commandsSent(st.capture)
@@ -533,7 +533,7 @@ test.describe("M1b.2 assignment", () => {
 			expect(assigns.at(-1)).toMatchObject({
 				seatNumber: 3,
 				character: { id: "alcoholic" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 			});
 			expect(
 				assigns.some(
@@ -548,7 +548,7 @@ test.describe("M1b.2 assignment", () => {
 			// Players receive no true or shown token data before distribution.
 			const playerTraffic = player.capture.received.join("\n");
 			const playerText = await player.page.getByTestId("board").innerText();
-			for (const hidden of ["Alcoholic", "Altruist"]) {
+			for (const hidden of ["Alcoholic", "Peeping Tom"]) {
 				expect(playerTraffic).not.toContain(hidden);
 				expect(playerText).not.toContain(hidden);
 			}
@@ -603,7 +603,7 @@ test.describe("M1b.2 assignment", () => {
 				for (const id of [
 					"laundry-attendant",
 					"cook",
-					"altruist",
+					"peeping-tom",
 					"clairvoyant",
 					"gravedigger",
 					"friar",
@@ -646,13 +646,13 @@ test.describe("M1b.2 assignment", () => {
 						id,
 					);
 				}
-				await shownSelect(page, 3).selectOption("altruist");
+				await shownSelect(page, 3).selectOption("peeping-tom");
 				await expect(seatShown(page, 3)).toHaveAttribute(
 					"data-character-id",
-					"altruist",
+					"peeping-tom",
 				);
 				await expect(setup.getByTestId("setup-standin-note")).toContainText(
-					"The Altruist token stands in for the Alcoholic",
+					"The Peeping Tom token stands in for the Alcoholic",
 				);
 
 				await page.evaluate(() => {

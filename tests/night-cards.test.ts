@@ -202,7 +202,7 @@ describe("M1c.2 night cards: command list and sending", () => {
 			{ kind: "icon", icon: "yes" },
 			{
 				kind: "card",
-				heading: "These are your Henchmen",
+				heading: "These are your Minions",
 				values: [{ kind: "player", name: "Teo" }],
 			},
 			{ kind: "text", text: "Secret card text for two" },

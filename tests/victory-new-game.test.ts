@@ -167,7 +167,7 @@ function writeTestPack(
 		JSON.stringify({
 			id: "sample",
 			name: "Sample",
-			team: "innocent",
+			team: "townsfolk",
 			note: marker,
 		}),
 	);
@@ -236,12 +236,12 @@ function setup(
 const TOKEN_HERO = {
 	id: "hero",
 	name: "Hero",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_CLAIRVOYANT = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 
 function viewOf(table: Table, token: string): TestView | null {

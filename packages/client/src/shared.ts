@@ -42,9 +42,9 @@ export function slugify(name: string): string {
 }
 
 export const characterGroups: ReadonlyArray<[string, string]> = [
-	["innocent", "Innocents"],
-	["stranger", "Strangers"],
-	["henchman", "Henchmen"],
-	["boss-monster", "Boss Monsters"],
+	["townsfolk", "Townsfolk"],
+	["outsider", "Outsiders"],
+	["minion", "Minions"],
+	["demon", "Demon"],
 	["drifter", "Drifters"],
 ];

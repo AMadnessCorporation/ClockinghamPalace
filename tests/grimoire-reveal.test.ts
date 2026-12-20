@@ -19,27 +19,27 @@ const T0 = Date.parse("2026-01-01T12:00:00.000Z");
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
-const DEVIL: CharacterToken = { id: "devil", name: "Devil", type: "boss-monster" };
+const DEVIL: CharacterToken = { id: "devil", name: "Devil", type: "demon" };
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 };
 const ARISTOCRAT: CharacterToken = {
 	id: "aristocrat",
 	name: "Aristocrat",
-	type: "henchman",
+	type: "minion",
 };
-const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
-const FRIAR: CharacterToken = { id: "friar", name: "Friar", type: "innocent" };
-const HERO: CharacterToken = { id: "hero", name: "Hero", type: "innocent" };
+const COOK: CharacterToken = { id: "cook", name: "Cook", type: "townsfolk" };
+const FRIAR: CharacterToken = { id: "friar", name: "Friar", type: "townsfolk" };
+const HERO: CharacterToken = { id: "hero", name: "Hero", type: "townsfolk" };
 
 const REVEAL_COMMANDS = [
 	"reveal.start",
@@ -196,7 +196,7 @@ function setup(dataDir: string) {
 		ok: true,
 	});
 	expect(
-		table.assignCharacter(st.token, 3, ALCOHOLIC, ALTRUIST),
+		table.assignCharacter(st.token, 3, ALCOHOLIC, PEEPING_TOM),
 	).toMatchObject({ ok: true });
 	expect(
 		table.assignCharacter(st.token, 4, ARISTOCRAT, COOK),
@@ -246,7 +246,7 @@ const EXPECTED_REVEAL: Record<number, CharacterToken> = {
 const FORBIDDEN_ALTERNATES: Record<number, CharacterToken[]> = {
 	1: [],
 	2: [],
-	3: [ALTRUIST],
+	3: [PEEPING_TOM],
 	4: [COOK],
 	5: [],
 };
@@ -255,7 +255,7 @@ const ALL_TOKENS = [
 	CLAIRVOYANT,
 	DEVIL,
 	ALCOHOLIC,
-	ALTRUIST,
+	PEEPING_TOM,
 	ARISTOCRAT,
 	COOK,
 	FRIAR,
@@ -414,7 +414,7 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 			event.type.startsWith("reveal."),
 		);
 		expect(JSON.stringify(revealEvents)).not.toMatch(
-			/clairvoyant|devil|alcoholic|altruist|aristocrat|cook|friar/i,
+			/clairvoyant|devil|alcoholic|peeping-tom|aristocrat|cook|friar/i,
 		);
 	});
 
@@ -517,14 +517,14 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 			const serialized = JSON.stringify(viewOf(table, token));
 			expect(serialized).toContain("Alcoholic");
 			expect(serialized).toContain("Aristocrat");
-			expect(serialized).not.toContain("Altruist");
+			expect(serialized).not.toContain("Peeping Tom");
 			expect(serialized).not.toContain("Cook");
 		}
 		const stSeat3 = viewOf(table, st.token).seats?.find(
 			(seat) => seat.seatNumber === 3,
 		);
 		expect(stSeat3?.character).toEqual(ALCOHOLIC);
-		expect(stSeat3?.shownCharacter).toEqual(ALTRUIST);
+		expect(stSeat3?.shownCharacter).toEqual(PEEPING_TOM);
 
 		advance(5000);
 		expect(viewOf(table, st.token).reveal?.revealedSeats).toEqual([
@@ -729,7 +729,7 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			seatTokens: new Map([
 				[1, { officialToken: CLAIRVOYANT }],
 				[2, { officialToken: DEVIL }],
-				[3, { officialToken: ALCOHOLIC, shownToken: ALTRUIST }],
+				[3, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
 				[4, { officialToken: ARISTOCRAT, shownToken: COOK }],
 				[5, { officialToken: FRIAR, shownToken: HERO }],
 			]),
@@ -838,7 +838,7 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			for (const token of [
 				DEVIL,
 				ALCOHOLIC,
-				ALTRUIST,
+				PEEPING_TOM,
 				ARISTOCRAT,
 				COOK,
 				FRIAR,
@@ -879,7 +879,7 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 			// A seat with no Is-the-X reminder shows its shown token.
 			expect(revealed.get(5)).toEqual(HERO);
 			const text = JSON.stringify(view);
-			expect(text).not.toContain("Altruist");
+			expect(text).not.toContain("Peeping Tom");
 			expect(text).not.toContain("Cook");
 		}
 	});

@@ -17,17 +17,17 @@ type StoredEvent = {
 const TOKEN_A = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_B = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 } as const;
 const TOKEN_C = {
 	id: "devil",
 	name: "Devil",
-	type: "boss-monster",
+	type: "demon",
 } as const;
 
 const tempDirs: string[] = [];
@@ -171,7 +171,7 @@ describe("M1a.1 event log and undo", () => {
 			actorSeatId: stSeatId,
 			seatNumber: 1,
 			officialToken: { id: "clairvoyant" },
-			shownToken: { id: "altruist" },
+			shownToken: { id: "peeping-tom" },
 		});
 		expect(JSON.stringify(assign?.audience)).toContain("storyteller");
 	});
@@ -384,7 +384,7 @@ describe("M1a.1 event log and undo", () => {
 				?.seats.find((seat) => seat.seatNumber === 2),
 		).toMatchObject({
 			character: { id: "clairvoyant" },
-			shownCharacter: { id: "altruist" },
+			shownCharacter: { id: "peeping-tom" },
 		});
 		const placed = latestAction(table, stToken);
 		expect(placed.type).toBe("character.assign");

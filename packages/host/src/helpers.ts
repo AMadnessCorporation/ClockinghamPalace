@@ -76,6 +76,30 @@ export function findReminder(
 }
 
 
+const legacyCharacterTypes: Record<string, CharacterType> = {
+	innocent: "townsfolk",
+	stranger: "outsider",
+	henchman: "minion",
+	"boss-monster": "demon",
+};
+
+export function normalizeCharacterToken(
+	character: CharacterToken,
+): CharacterToken {
+	if (typeof character !== "object" || character === null) return character;
+	let next = character;
+	if (next.id === "altruist" || next.name === "Altruist") {
+		next = { ...next, id: "peeping-tom", name: "Peeping Tom" };
+	}
+	const type = legacyCharacterTypes[String(next.type)];
+	if (type) next = { ...next, type };
+	return next;
+}
+
+export function normalizeSourceCharacterId(value: string): string {
+	return value === "altruist" ? "peeping-tom" : value;
+}
+
 export const reminderKinds: readonly SeatReminder["kind"][] = [
 	"character",
 	"global",
@@ -101,7 +125,11 @@ export function reminderFromPayload(value: unknown): SeatReminder | null {
 		kind: record.kind as SeatReminder["kind"],
 		text: record.text,
 		...(typeof record.sourceCharacterId === "string"
-			? { sourceCharacterId: record.sourceCharacterId }
+			? {
+					sourceCharacterId: normalizeSourceCharacterId(
+						record.sourceCharacterId,
+					),
+				}
 			: {}),
 		...(typeof record.effects === "object" &&
 		record.effects !== null &&
@@ -112,10 +140,10 @@ export function reminderFromPayload(value: unknown): SeatReminder | null {
 }
 
 const characterTypes: readonly CharacterType[] = [
-	"innocent",
-	"stranger",
-	"henchman",
-	"boss-monster",
+	"townsfolk",
+	"outsider",
+	"minion",
+	"demon",
 	"drifter",
 ];
 

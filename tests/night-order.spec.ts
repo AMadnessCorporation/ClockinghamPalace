@@ -366,8 +366,8 @@ test.describe("M1c.1 night order and waking", () => {
 			const firstStepIds = await allSteps.evaluateAll((elements) =>
 				elements.map((element) => element.getAttribute("data-step-id")),
 			);
-			expect(firstStepIds).toContain("henchman-info");
-			expect(firstStepIds).toContain("boss-monster-info");
+			expect(firstStepIds).toContain("minion-info");
+			expect(firstStepIds).toContain("demon-info");
 
 			let roleSteps: Array<{ id: string | null; inPlay?: string | null }> =
 				await roleStepsOf().evaluateAll((elements) =>
@@ -787,7 +787,7 @@ test.describe("M1c.1 night order and waking", () => {
 				await placeToken(page, 2, "toxin-mixer");
 				await placeToken(page, 3, "devil");
 				await placeToken(page, 4, "friar");
-				await placeToken(page, 5, "altruist");
+				await placeToken(page, 5, "peeping-tom");
 
 				await page.keyboard.press("n");
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(

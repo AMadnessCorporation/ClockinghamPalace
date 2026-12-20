@@ -10,12 +10,12 @@ import type { Table } from "../packages/host/src/types.js";
 const TOKEN_A = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_B = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 } as const;
 type StoredEvent = {
 	gameId: string;
@@ -277,7 +277,7 @@ describe("M1a.2 command list", () => {
 				?.seats.find((seat) => seat.seatNumber === 7),
 		).toMatchObject({
 			character: { id: "clairvoyant" },
-			shownCharacter: { id: "altruist" },
+			shownCharacter: { id: "peeping-tom" },
 		});
 
 		const remove = table.command(stToken, {
@@ -327,7 +327,7 @@ describe("M1a.2 command list", () => {
 		expect(events[1].payload).toMatchObject({
 			seatNumber: 7,
 			officialToken: { id: "clairvoyant" },
-			shownToken: { id: "altruist" },
+			shownToken: { id: "peeping-tom" },
 		});
 		expect(events[3].payload).toMatchObject({ revertsSeq: 2 });
 	});

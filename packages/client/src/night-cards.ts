@@ -38,8 +38,8 @@ export const nightHeadings: ReadonlyArray<{ slug: string; label: string }> = [
 		slug: "these-characters-are-not-in-play",
 		label: "These characters are not in play",
 	},
-	{ slug: "this-is-the-boss-monster", label: "This is the Boss Monster" },
-	{ slug: "these-are-your-henchmen", label: "These are your Henchmen" },
+	{ slug: "this-is-the-demon", label: "This is the Demon" },
+	{ slug: "these-are-your-minions", label: "These are your Minions" },
 	{ slug: "you-are", label: "You are" },
 	{ slug: "this-player-is", label: "This player is" },
 	{
@@ -77,19 +77,19 @@ export function nightHeadingValues(
 		.sort((a, b) => a.seatNumber - b.seatNumber);
 	const seatOf = (number: number) =>
 		state.seats?.find((seat) => seat.seatNumber === number);
-	if (slug === "these-are-your-henchmen") {
+	if (slug === "these-are-your-minions") {
 		return seated
 			.filter(
 				(participant) =>
-					seatOf(participant.seatNumber)?.character?.type === "henchman",
+					seatOf(participant.seatNumber)?.character?.type === "minion",
 			)
 			.map((participant) => ({ kind: "player", name: participant.name }));
 	}
-	if (slug === "this-is-the-boss-monster") {
+	if (slug === "this-is-the-demon") {
 		return seated
 			.filter(
 				(participant) =>
-					seatOf(participant.seatNumber)?.character?.type === "boss-monster",
+					seatOf(participant.seatNumber)?.character?.type === "demon",
 			)
 			.map((participant) => ({ kind: "player", name: participant.name }));
 	}
@@ -119,7 +119,7 @@ export function nightReminderWarning(reminders: Reminder[]): string | null {
 
 export function appendNightReminderText(container: HTMLElement, text: string): void {
 	const keywordPattern =
-		/\b(Boss Monsters?|Henchmen|Henchman|Innocents?|Strangers?|Drifters?)\b/g;
+		/\b(Townsfolks?|Outsiders?|Minions?|Demons?|Drifters?)\b/g;
 	let lastIndex = 0;
 	for (const match of text.matchAll(keywordPattern)) {
 		const index = match.index ?? 0;

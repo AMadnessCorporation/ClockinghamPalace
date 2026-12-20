@@ -1,8 +1,8 @@
 {
 	"id": "devil",
 	"name": "Devil",
-	"team": "boss-monster",
-	"ability": "Each night*, choose a player: they die. If you kill yourself this way, a Henchman becomes the Devil.",
+	"team": "demon",
+	"ability": "Each night*, choose a player: they die. If you kill yourself this way, a Minion becomes the Devil.",
 	"reminders": [
 		"Dead"
 	],

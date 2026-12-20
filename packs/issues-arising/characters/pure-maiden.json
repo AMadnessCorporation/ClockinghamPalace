@@ -1,8 +1,8 @@
 {
 	"id": "pure-maiden",
 	"name": "Pure Maiden",
-	"team": "innocent",
-	"ability": "The 1st time you are nominated, if the nominator is a Innocent, they are executed immediately.",
+	"team": "townsfolk",
+	"ability": "The 1st time you are nominated, if the nominator is a Townsfolk, they are executed immediately.",
 	"reminders": [
 		"No Ability"
 	],

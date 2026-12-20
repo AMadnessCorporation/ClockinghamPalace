@@ -7,29 +7,29 @@ import {
 import { createTable } from "../packages/host/src/index.js";
 
 const FIVE_CHARACTERS: readonly CharacterToken[] = [
-	{ id: "laundry-attendant", name: "Laundry Attendant", type: "innocent" },
-	{ id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
-	{ id: "detective", name: "Detective", type: "innocent" },
-	{ id: "toxin-mixer", name: "Toxin Mixer", type: "henchman" },
-	{ id: "devil", name: "Devil", type: "boss-monster" },
+	{ id: "laundry-attendant", name: "Laundry Attendant", type: "townsfolk" },
+	{ id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
+	{ id: "detective", name: "Detective", type: "townsfolk" },
+	{ id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
+	{ id: "devil", name: "Devil", type: "demon" },
 ];
 
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
 
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 };
 
 const COOK_TOKEN: CharacterToken = {
 	id: "cook",
 	name: "Cook",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 describe("M1a.3 per-seat views: engine projection", () => {
@@ -107,7 +107,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		const disguisedState: FullTableState = {
 			...baseState,
 			seatTokens: new Map([
-				[1, { officialToken: ALCOHOLIC, shownToken: ALTRUIST }],
+				[1, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
 				[2, { officialToken: FIVE_CHARACTERS[1] }],
 			]),
 		};
@@ -120,8 +120,8 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(seat1View.seats[0].character).toBeUndefined();
 		expect(seat1View.seats[0].shownCharacter).toBeUndefined();
 		const serialized = JSON.stringify(seat1View);
-		expect(serialized).not.toContain(ALTRUIST.name);
-		expect(serialized).not.toContain(ALTRUIST.id);
+		expect(serialized).not.toContain(PEEPING_TOM.name);
+		expect(serialized).not.toContain(PEEPING_TOM.id);
 		expect(serialized).not.toContain(ALCOHOLIC.id);
 		expect(serialized).not.toContain(ALCOHOLIC.name);
 		expect(serialized).not.toContain(FIVE_CHARACTERS[1].name);
@@ -133,7 +133,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(stView.seats[0]).toEqual({
 			seatNumber: 1,
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 		});
 	});
 
@@ -143,7 +143,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			distributed: true,
 			seatingLocked: true,
 			seatTokens: new Map([
-				[1, { officialToken: ALCOHOLIC, shownToken: ALTRUIST }],
+				[1, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
 				[2, { officialToken: COOK_TOKEN }],
 			]),
 			seatAlignments: new Map([
@@ -152,7 +152,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			]),
 			seatAcknowledgements: new Map([[1, true]]),
 			seatNotices: new Map([
-				[1, { kind: "character" as const, character: ALTRUIST }],
+				[1, { kind: "character" as const, character: PEEPING_TOM }],
 				[2, { kind: "alignment" as const, alignment: "good" as const }],
 			]),
 		};
@@ -166,11 +166,11 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(seat1View.seatingLocked).toBe(true);
 		expect(seat1View.notice).toEqual({
 			kind: "character",
-			character: ALTRUIST,
+			character: PEEPING_TOM,
 		});
 		expect(seat1View.seats[0]).toEqual({
 			seatNumber: 1,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 			acknowledged: true,
 			alignment: "evil",
 		});
@@ -196,8 +196,8 @@ describe("M1a.3 per-seat views: engine projection", () => {
 			alignment: "good",
 		});
 		const seat2Serialized = JSON.stringify(seat2View);
-		expect(seat2Serialized).not.toContain(ALTRUIST.id);
-		expect(seat2Serialized).not.toContain(ALTRUIST.name);
+		expect(seat2Serialized).not.toContain(PEEPING_TOM.id);
+		expect(seat2Serialized).not.toContain(PEEPING_TOM.name);
 		expect(seat2Serialized).not.toContain(ALCOHOLIC.id);
 		expect(seat2Serialized).not.toContain("evil");
 		expect(seat2Serialized).not.toContain("acknowledged");
@@ -218,7 +218,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 				expect(Object.hasOwn(seat, "acknowledged")).toBe(false);
 			}
 			const serialized = JSON.stringify(view);
-			for (const token of [ALCOHOLIC, ALTRUIST, COOK_TOKEN]) {
+			for (const token of [ALCOHOLIC, PEEPING_TOM, COOK_TOKEN]) {
 				expect(serialized).not.toContain(token.id);
 				expect(serialized).not.toContain(token.name);
 			}
@@ -231,7 +231,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(storytellerView.seats[0]).toEqual({
 			seatNumber: 1,
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 			acknowledged: true,
 			alignment: "evil",
 		});
@@ -251,7 +251,7 @@ describe("M1a.3 per-seat views: engine projection", () => {
 		expect(beforeDistribution.seatingLocked).toBe(false);
 		expect(beforeDistribution.seats[0]).toEqual({ seatNumber: 1 });
 		expect(beforeDistribution.notice).toBeUndefined();
-		expect(JSON.stringify(beforeDistribution)).not.toContain(ALTRUIST.name);
+		expect(JSON.stringify(beforeDistribution)).not.toContain(PEEPING_TOM.name);
 		expect(JSON.stringify(beforeDistribution)).not.toContain(ALCOHOLIC.name);
 	});
 

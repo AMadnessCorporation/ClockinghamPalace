@@ -325,10 +325,10 @@ test.describe("M1b.3 distribution", () => {
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-official"),
 			).toHaveAttribute("data-character-id", "alcoholic");
-			await shownSelect(st.page, 1).selectOption("altruist");
+			await shownSelect(st.page, 1).selectOption("peeping-tom");
 			await expect(
 				setupSeatRow(st.page, 1).getByTestId("setup-seat-shown"),
-			).toHaveAttribute("data-character-id", "altruist");
+			).toHaveAttribute("data-character-id", "peeping-tom");
 			await officialSelect(st.page, 2).selectOption("cook");
 			await officialSelect(st.page, 3).selectOption("devil");
 			await expect(
@@ -336,7 +336,7 @@ test.describe("M1b.3 distribution", () => {
 			).toHaveAttribute("data-character-id", "devil");
 
 			// Before Distribute: no token data in any player's DOM or wire traffic.
-			const hiddenNames = ["Alcoholic", "Altruist", "Cook", "Devil"];
+			const hiddenNames = ["Alcoholic", "Peeping Tom", "Cook", "Devil"];
 			for (const entry of [ines, teo, spectator]) {
 				const domText = await entry.page.getByTestId("board").innerText();
 				for (const term of hiddenNames) {
@@ -372,8 +372,8 @@ test.describe("M1b.3 distribution", () => {
 
 			// Each player is shown only their own Shown token and must acknowledge it.
 			for (const [entry, own, foreign] of [
-				[ines, "Altruist", ["Alcoholic", "Cook", "Devil"]],
-				[teo, "Cook", ["Alcoholic", "Altruist", "Devil"]],
+				[ines, "Peeping Tom", ["Alcoholic", "Cook", "Devil"]],
+				[teo, "Cook", ["Alcoholic", "Peeping Tom", "Devil"]],
 			] as const) {
 				const reveal = entry.page.getByTestId("character-reveal");
 				await expect(reveal).toBeVisible();
@@ -416,9 +416,9 @@ test.describe("M1b.3 distribution", () => {
 			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			await expect(ines.page.getByTestId("your-character")).toContainText(
-				"Altruist",
+				"Peeping Tom",
 			);
 			await teo.page.getByTestId("acknowledge-character").click();
 			await expect(teo.page.getByTestId("character-reveal")).toHaveCount(0);
@@ -451,12 +451,12 @@ test.describe("M1b.3 distribution", () => {
 			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			await expect
 				.poll(() => ines.capture.received.length)
 				.toBeGreaterThan(reloadMark);
 			const reloadWire = ines.capture.received.slice(reloadMark).join("\n");
-			expect(reloadWire).toContain("Altruist");
+			expect(reloadWire).toContain("Peeping Tom");
 			for (const term of [
 				"Alcoholic",
 				"Cook",
@@ -657,23 +657,23 @@ test.describe("M1b.3 distribution", () => {
 			const teoMark = teo.capture.received.length;
 
 			// Notify on a Shown token change: only Ines gets the notice.
-			await changeShown(1, "altruist", true);
+			await changeShown(1, "peeping-tom", true);
 			const inesNotice = ines.page.getByTestId("change-notice");
 			await expect(inesNotice).toBeVisible();
-			await expect(inesNotice).toContainText("Altruist");
+			await expect(inesNotice).toContainText("Peeping Tom");
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			await expect(teo.page.getByTestId("change-notice")).toHaveCount(0);
 			await expect(
-				teo.page.getByTestId("board").getByText("Altruist", { exact: false }),
+				teo.page.getByTestId("board").getByText("Peeping Tom", { exact: false }),
 			).toHaveCount(0);
 			await expect(
 				seatLocator(teo.page, 1).getByTestId("token-own"),
 			).toHaveCount(0);
 			{
 				const teoWire = teo.capture.received.slice(teoMark).join("\n");
-				expect(teoWire).not.toContain("Altruist");
+				expect(teoWire).not.toContain("Peeping Tom");
 			}
 			await inesNotice.getByTestId("dismiss-notice").click();
 			await expect(inesNotice).toHaveCount(0);
@@ -731,7 +731,7 @@ test.describe("M1b.3 distribution", () => {
 			expect(prevAssign).toMatchObject({
 				seatNumber: 1,
 				character: { id: "cook" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 				notify: true,
 			});
 			expect(lastAssign).toMatchObject({
@@ -792,20 +792,20 @@ test.describe("M1b.3 distribution", () => {
 				await apiJoin(host, "Tam", "spectator");
 				await apiAssign(host, stToken, {
 					seatNumber: 1,
-					character: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-					shownCharacter: { id: "altruist", name: "Altruist", type: "innocent" },
+					character: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
+					shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 2,
-					character: { id: "cook", name: "Cook", type: "innocent" },
+					character: { id: "cook", name: "Cook", type: "townsfolk" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 3,
-					character: { id: "devil", name: "Devil", type: "boss-monster" },
+					character: { id: "devil", name: "Devil", type: "demon" },
 				});
 				await apiAssign(host, stToken, {
 					seatNumber: 4,
-					character: { id: "friar", name: "Friar", type: "innocent" },
+					character: { id: "friar", name: "Friar", type: "townsfolk" },
 				});
 				const ines = await joinPlayerPage(
 					browser,
@@ -838,7 +838,7 @@ test.describe("M1b.3 distribution", () => {
 				await expect(page.getByTestId("character-reveal")).toHaveCount(0);
 				await expect(
 					seatLocator(page, 1).getByTestId("token-own"),
-				).toHaveText("Altruist");
+				).toHaveText("Peeping Tom");
 				const boardText = await page.getByTestId("board").innerText();
 				for (const hidden of ["Alcoholic", "Cook", "Devil", "Friar"]) {
 					expect(boardText).not.toContain(hidden);
@@ -846,7 +846,7 @@ test.describe("M1b.3 distribution", () => {
 				if (viewport.name === "desktop") {
 					await expect(page.getByTestId("right-panel")).toBeVisible();
 					await expect(page.getByTestId("your-character")).toContainText(
-						"Altruist",
+						"Peeping Tom",
 					);
 				} else {
 					await expect(page.getByTestId("right-panel")).toBeHidden();

@@ -1,7 +1,7 @@
 {
 	"id": "troubled-soul",
 	"name": "Troubled Soul",
-	"team": "innocent",
+	"team": "townsfolk",
 	"ability": "If you die at night, you are woken to choose a player: you learn their character.",
 	"reminders": [],
 	"globalReminders": [],

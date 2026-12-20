@@ -19,26 +19,26 @@ const packCharactersDir = resolve(
 	"characters",
 );
 
-const COOK: CharacterToken = { id: "cook", name: "Cook", type: "innocent" };
+const COOK: CharacterToken = { id: "cook", name: "Cook", type: "townsfolk" };
 const TOXIN_MIXER: CharacterToken = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 };
 const DEVIL: CharacterToken = {
 	id: "devil",
 	name: "Devil",
-	type: "boss-monster",
+	type: "demon",
 };
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
 	name: "Alcoholic",
-	type: "stranger",
+	type: "outsider",
 };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 };
 const BANDIT: CharacterToken = {
 	id: "bandit",
@@ -48,7 +48,7 @@ const BANDIT: CharacterToken = {
 const OFF_PACK: CharacterToken = {
 	id: "lamplighter",
 	name: "Lamplighter",
-	type: "innocent",
+	type: "townsfolk",
 };
 
 type SeedPackCharacter = {
@@ -184,7 +184,7 @@ describe("M1a.3 character tokens: command list, seed pack and duplicates", () =>
 
 		expect(packTokens).toHaveLength(27);
 		expect(new Set(packTokens.map((token) => token.type))).toEqual(
-			new Set(["innocent", "stranger", "henchman", "boss-monster", "drifter"]),
+			new Set(["townsfolk", "outsider", "minion", "demon", "drifter"]),
 		);
 		expect(packTokens).toContainEqual(BANDIT);
 
@@ -360,7 +360,7 @@ describe("M1a.3 character tokens: Official and Shown to player", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken } = storytellerTable({ seatCount: 5, dataDir });
 
-		expect(assignToken(table, stToken, 1, ALCOHOLIC, ALTRUIST)).toMatchObject({
+		expect(assignToken(table, stToken, 1, ALCOHOLIC, PEEPING_TOM)).toMatchObject({
 			ok: true,
 		});
 		expect(assignToken(table, stToken, 2, COOK)).toMatchObject({ ok: true });
@@ -370,7 +370,7 @@ describe("M1a.3 character tokens: Official and Shown to player", () => {
 			{
 				seatNumber: 1,
 				character: ALCOHOLIC,
-				shownCharacter: ALTRUIST,
+				shownCharacter: PEEPING_TOM,
 			},
 			{
 				seatNumber: 2,
@@ -380,13 +380,13 @@ describe("M1a.3 character tokens: Official and Shown to player", () => {
 		]);
 
 		// Changing Official while set apart leaves Shown alone.
-		expect(assignToken(table, stToken, 1, COOK, ALTRUIST)).toMatchObject({
+		expect(assignToken(table, stToken, 1, COOK, PEEPING_TOM)).toMatchObject({
 			ok: true,
 		});
 		expect(table.viewFor(stToken)?.seats[0]).toEqual({
 			seatNumber: 1,
 			character: COOK,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 		});
 
 		// Changing only Shown sets it apart from a matching seat.
@@ -414,7 +414,7 @@ describe("M1a.3 character tokens: Official and Shown to player", () => {
 		expect(events[0].payload).toMatchObject({
 			seatNumber: 1,
 			officialToken: ALCOHOLIC,
-			shownToken: ALTRUIST,
+			shownToken: PEEPING_TOM,
 		});
 	});
 });
@@ -422,7 +422,7 @@ describe("M1a.3 character tokens: Official and Shown to player", () => {
 describe("M1a.3 character tokens: players see no tokens yet", () => {
 	const tokenTerms = [
 		ALCOHOLIC,
-		ALTRUIST,
+		PEEPING_TOM,
 		COOK,
 		BANDIT,
 		OFF_PACK,
@@ -466,7 +466,7 @@ describe("M1a.3 character tokens: players see no tokens yet", () => {
 				},
 			],
 			seatTokens: new Map([
-				[1, { officialToken: ALCOHOLIC, shownToken: ALTRUIST }],
+				[1, { officialToken: ALCOHOLIC, shownToken: PEEPING_TOM }],
 				[2, { officialToken: COOK }],
 				[3, { officialToken: BANDIT }],
 				[4, { officialToken: OFF_PACK }],
@@ -507,7 +507,7 @@ describe("M1a.3 character tokens: players see no tokens yet", () => {
 		const serializedSt = JSON.stringify(storytellerView);
 		expect(storytellerView.seats[0]).toMatchObject({
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 		});
 		expect(storytellerView.seats[1]).toMatchObject({
 			character: COOK,
@@ -532,7 +532,7 @@ describe("M1a.3 character tokens: players see no tokens yet", () => {
 		for (let index = 0; index < players.length; index += 1) {
 			expect(table.claimSeat(players[index].token, index + 1).ok).toBe(true);
 		}
-		expect(assignToken(table, stToken, 1, ALCOHOLIC, ALTRUIST).ok).toBe(true);
+		expect(assignToken(table, stToken, 1, ALCOHOLIC, PEEPING_TOM).ok).toBe(true);
 		expect(assignToken(table, stToken, 2, COOK).ok).toBe(true);
 		expect(assignToken(table, stToken, 3, BANDIT).ok).toBe(true);
 		expect(assignToken(table, stToken, 4, OFF_PACK).ok).toBe(true);
@@ -556,7 +556,7 @@ describe("M1a.3 character tokens: players see no tokens yet", () => {
 		const stView = table.viewFor(stToken);
 		expect(stView?.seats[0]).toMatchObject({
 			character: ALCOHOLIC,
-			shownCharacter: ALTRUIST,
+			shownCharacter: PEEPING_TOM,
 		});
 		expect(stView?.seats[1]).toMatchObject({
 			character: COOK,

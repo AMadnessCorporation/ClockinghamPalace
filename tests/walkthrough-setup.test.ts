@@ -12,17 +12,17 @@ import {
 const root = resolve(import.meta.dirname, "..");
 
 const TOKENS = {
-	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-	devil: { id: "devil", name: "Devil", type: "boss-monster" },
-	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "stranger" },
-	altruist: { id: "altruist", name: "Altruist", type: "innocent" },
-	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "henchman" },
-	introvert: { id: "introvert", name: "Introvert", type: "stranger" },
-	cook: { id: "cook", name: "Cook", type: "innocent" },
-	friar: { id: "friar", name: "Friar", type: "innocent" },
-	hero: { id: "hero", name: "Hero", type: "innocent" },
-	bookkeeper: { id: "bookkeeper", name: "Bookkeeper", type: "innocent" },
-	swordsman: { id: "swordsman", name: "Swordsman", type: "innocent" },
+	clairvoyant: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+	devil: { id: "devil", name: "Devil", type: "demon" },
+	alcoholic: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
+	peepingTom: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
+	aristocrat: { id: "aristocrat", name: "Aristocrat", type: "minion" },
+	introvert: { id: "introvert", name: "Introvert", type: "outsider" },
+	cook: { id: "cook", name: "Cook", type: "townsfolk" },
+	friar: { id: "friar", name: "Friar", type: "townsfolk" },
+	hero: { id: "hero", name: "Hero", type: "townsfolk" },
+	bookkeeper: { id: "bookkeeper", name: "Bookkeeper", type: "townsfolk" },
+	swordsman: { id: "swordsman", name: "Swordsman", type: "townsfolk" },
 } as const;
 
 type Token = (typeof TOKENS)[keyof typeof TOKENS];
@@ -65,7 +65,7 @@ const EXPECTED_SEATS = [
 		seatNumber: 3,
 		player: "Cara",
 		official: TOKENS.alcoholic,
-		shown: TOKENS.altruist,
+		shown: TOKENS.peepingTom,
 	},
 	{ seatNumber: 4, player: "Dev", official: TOKENS.aristocrat, shown: TOKENS.aristocrat },
 	{ seatNumber: 5, player: "Eli", official: TOKENS.introvert, shown: TOKENS.introvert },
@@ -77,14 +77,14 @@ const EXPECTED_SETUP: WalkthroughSetup = {
 	bag: [
 		TOKENS.clairvoyant,
 		TOKENS.devil,
-		TOKENS.altruist,
+		TOKENS.peepingTom,
 		TOKENS.aristocrat,
 		TOKENS.introvert,
 		TOKENS.cook,
 		TOKENS.friar,
 	],
 	bluffs: [TOKENS.hero, TOKENS.bookkeeper, TOKENS.swordsman],
-	counts: { innocent: 3, stranger: 2, henchman: 1, "boss-monster": 1 },
+	counts: { townsfolk: 3, outsider: 2, minion: 1, "demon": 1 },
 	distributed: true,
 };
 
@@ -153,7 +153,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 			expect(seat.character).toEqual(expected.official);
 			expect(seat.shownCharacter ?? seat.character).toEqual(expected.shown);
 			if (expected.seatNumber === 3) {
-				expect(seat.shownCharacter).toEqual(TOKENS.altruist);
+				expect(seat.shownCharacter).toEqual(TOKENS.peepingTom);
 			} else {
 				expect(seat.shownCharacter?.id ?? seat.character?.id).toBe(
 					expected.official.id,
@@ -223,14 +223,14 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 				...raw,
 				setup: {
 					...setup,
-					counts: { innocent: 3, stranger: 2, henchman: 1, "boss-monster": 1, innocent2: 4 },
+					counts: { townsfolk: 3, outsider: 2, minion: 1, "demon": 1, townsfolk2: 4 },
 				},
 			}),
 		).toThrow();
 		expect(() =>
 			parseScenario({
 				...raw,
-				setup: { ...setup, counts: { innocent: -1 } },
+				setup: { ...setup, counts: { townsfolk: -1 } },
 			}),
 		).toThrow();
 		expect(() =>
@@ -302,7 +302,7 @@ describe("M1a.6 walkthrough-setup scenario: layout from docs/walkthrough.md", ()
 				expectNoTokenOrReminderData(view);
 				const serialized = JSON.stringify(view);
 				expect(serialized).not.toContain("Alcoholic");
-				expect(serialized).not.toContain("Altruist");
+				expect(serialized).not.toContain("Peeping Tom");
 				expect(serialized).not.toContain("Red Herring");
 				expect(serialized).not.toContain("Is The Alcoholic");
 			}
@@ -403,7 +403,7 @@ describe("M1a.6 walkthrough-setup scenario: hand layout and undo", () => {
 			command("character.assign", {
 				seatNumber: 3,
 				character: TOKENS.alcoholic,
-				shownCharacter: TOKENS.altruist,
+				shownCharacter: TOKENS.peepingTom,
 			});
 
 			// Misplace a reminder on Cara, undo it, then place both reminders.

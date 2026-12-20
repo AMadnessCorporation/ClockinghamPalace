@@ -6,6 +6,7 @@ import type {
 import type { StoredEvent } from "./event-store.js";
 import {
 	isCharacterToken,
+	normalizeCharacterToken,
 	parseAnswerShape,
 	reminderFromPayload,
 } from "./helpers.js";
@@ -98,8 +99,13 @@ export function applySeatEvent(
 		}
 	} else if (event.type === "character.assign") {
 		const seatNumber = Number(event.payload.seatNumber);
-		const official = event.payload.officialToken as CharacterToken | null;
-		const shown = event.payload.shownToken as CharacterToken | null;
+		const officialRaw = event.payload
+			.officialToken as CharacterToken | null;
+		const shownRaw = event.payload.shownToken as CharacterToken | null;
+		const official = officialRaw
+			? normalizeCharacterToken(officialRaw)
+			: null;
+		const shown = shownRaw ? normalizeCharacterToken(shownRaw) : null;
 		if (!official) {
 			draft.seatTokens.delete(seatNumber);
 			draft.notices.delete(seatNumber);
@@ -128,7 +134,9 @@ export function applySeatEvent(
 			}
 		}
 	} else if (event.type === "bag.add") {
-		const character = event.payload.character;
+		const character = normalizeCharacterToken(
+			event.payload.character as CharacterToken,
+		);
 		if (isCharacterToken(character)) {
 			draft.bag.push({
 				id: character.id,
@@ -150,7 +158,9 @@ export function applySeatEvent(
 				) {
 					continue;
 				}
-				const character = item.character;
+				const character = normalizeCharacterToken(
+					item.character as CharacterToken,
+				);
 				if (isCharacterToken(character)) {
 					draft.seatTokens.set(seatNumber, {
 						officialToken: {
@@ -181,7 +191,11 @@ export function applySeatEvent(
 	} else if (event.type === "bluff.set") {
 		const slot = Number(event.payload.slot);
 		if (Number.isInteger(slot) && slot >= 0 && slot <= 2) {
-			const character = event.payload.character;
+			const raw = event.payload.character;
+			const character =
+				raw === null
+					? null
+					: normalizeCharacterToken(raw as CharacterToken);
 			draft.bluffs[slot] =
 				character === null
 					? null

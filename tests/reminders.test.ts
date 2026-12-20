@@ -18,17 +18,17 @@ import {
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
 	name: "Clairvoyant",
-	type: "innocent",
+	type: "townsfolk",
 };
-const ALTRUIST: CharacterToken = {
-	id: "altruist",
-	name: "Altruist",
-	type: "innocent",
+const PEEPING_TOM: CharacterToken = {
+	id: "peeping-tom",
+	name: "Peeping Tom",
+	type: "townsfolk",
 };
 const TOXIN_MIXER: CharacterToken = {
 	id: "toxin-mixer",
 	name: "Toxin Mixer",
-	type: "henchman",
+	type: "minion",
 };
 
 type ReminderInput = {
@@ -454,7 +454,7 @@ describe("M1a.4 reminders: command list and storage", () => {
 				payload: {
 					seatNumber: 1,
 					character: CLAIRVOYANT,
-					shownCharacter: ALTRUIST,
+					shownCharacter: PEEPING_TOM,
 				},
 				clientMessageId: "assign-1",
 			}),

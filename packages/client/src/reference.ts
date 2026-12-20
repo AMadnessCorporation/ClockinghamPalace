@@ -189,8 +189,8 @@ export function renderNightOrder(
 	steps.append(fixedStep("dusk", "Dusk"));
 	if (selected === "first") {
 		steps.append(
-			fixedStep("henchman-info", "Henchman info"),
-			fixedStep("boss-monster-info", "Boss Monster info"),
+			fixedStep("minion-info", "Minion info"),
+			fixedStep("demon-info", "Demon info"),
 		);
 	}
 	const roles = app.referenceCharacters

@@ -1,7 +1,7 @@
 {
 	"id": "gravedigger",
 	"name": "Gravedigger",
-	"team": "innocent",
+	"team": "townsfolk",
 	"ability": "Each night*, you learn which character died by execution today.",
 	"reminders": [
 		"Died Today"

@@ -13,12 +13,12 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 const TOKEN_A = {
 	id: "laundry-attendant",
 	name: "Laundry Attendant",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 const TOKEN_B = {
 	id: "bookkeeper",
 	name: "Bookkeeper",
-	type: "innocent",
+	type: "townsfolk",
 } as const;
 
 type JsonMessage = Record<string, unknown> & { type?: string };

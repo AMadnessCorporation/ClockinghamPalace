@@ -731,8 +731,8 @@ test.describe("M1j.1 disconnected players", () => {
 
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "altruist", name: "Altruist", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 1,
@@ -753,7 +753,7 @@ test.describe("M1j.1 disconnected players", () => {
 			});
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 			await expect(
@@ -783,7 +783,7 @@ test.describe("M1j.1 disconnected players", () => {
 			);
 			expect(seat1).toMatchObject({
 				character: { id: "clairvoyant" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 				shrouded: true,
 			});
 			expect(
@@ -802,7 +802,7 @@ test.describe("M1j.1 disconnected players", () => {
 			);
 			await expect(
 				seatLocator(back, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			await waitForDisconnected(host, rae.token, "Ines", false);
 			await back.waitForTimeout(2300);
 			expect((await sessionOf(host, rae.token)).session).not.toBeNull();
@@ -1020,8 +1020,8 @@ test.describe("M1j.1 disconnected players", () => {
 
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "altruist", name: "Altruist", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 1,
@@ -1034,8 +1034,8 @@ test.describe("M1j.1 disconnected players", () => {
 			});
 			await stSocket.command("character.assign", {
 				seatNumber: 2,
-				character: { id: "cook", name: "Cook", type: "innocent" },
-				shownCharacter: { id: "cook", name: "Cook", type: "innocent" },
+				character: { id: "cook", name: "Cook", type: "townsfolk" },
+				shownCharacter: { id: "cook", name: "Cook", type: "townsfolk" },
 			});
 			await stSocket.command("reminder.add", {
 				seatNumber: 2,
@@ -1135,7 +1135,7 @@ test.describe("M1j.1 disconnected players", () => {
 				stAfterRemoval.table.seats?.find((seat) => seat.seatNumber === 1),
 			).toMatchObject({
 				character: { id: "clairvoyant" },
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 				shrouded: true,
 			});
 			expect(
@@ -1171,7 +1171,7 @@ test.describe("M1j.1 disconnected players", () => {
 			await seat1Sora.getByTestId("seat-tile").click();
 			await expect(seat1Sora).toHaveAttribute("data-occupied", "true");
 			await expect(seat1Sora).toContainText("Sora");
-			await expect(seat1Sora.getByTestId("token-own")).toHaveText("Altruist");
+			await expect(seat1Sora.getByTestId("token-own")).toHaveText("Peeping Tom");
 			await sora.page.reload();
 			await expect(seatLocator(sora.page, 1)).toHaveAttribute(
 				"data-occupied",
@@ -1179,7 +1179,7 @@ test.describe("M1j.1 disconnected players", () => {
 			);
 			await expect(
 				seatLocator(sora.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			const soraToken = await waitForToken(sora.page, host.tableId);
 			const soraSession = await sessionOf(host, soraToken);
 			expect(participantIn(soraSession.table, "Sora")).toMatchObject({
@@ -1189,7 +1189,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect(
 				soraSession.table.seats?.find((seat) => seat.seatNumber === 1),
 			).toMatchObject({
-				shownCharacter: { id: "altruist" },
+				shownCharacter: { id: "peeping-tom" },
 				shrouded: true,
 			});
 			expect(
@@ -1247,14 +1247,14 @@ test.describe("M1j.1 disconnected players", () => {
 			contexts.push(ines.context);
 			await stSocket.command("character.assign", {
 				seatNumber: 1,
-				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
-				shownCharacter: { id: "altruist", name: "Altruist", type: "innocent" },
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+				shownCharacter: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },
 			});
 			await stSocket.command("distribute");
 			await acknowledgeCharacter(ines.page);
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("token-own"),
-			).toHaveText("Altruist");
+			).toHaveText("Peeping Tom");
 			const oldToken = await waitForToken(ines.page, host.tableId);
 
 			await ines.page.close();
@@ -1282,7 +1282,7 @@ test.describe("M1j.1 disconnected players", () => {
 			await seat1.getByTestId("seat-tile").click();
 			await expect(seat1).toHaveAttribute("data-occupied", "true");
 			await expect(seat1).toContainText("Ines");
-			await expect(seat1.getByTestId("token-own")).toHaveText("Altruist");
+			await expect(seat1.getByTestId("token-own")).toHaveText("Peeping Tom");
 			expect(
 				await expectSocketRejected(
 					wsUrlFor(host.url, host.tableId),
@@ -1424,11 +1424,11 @@ test.describe("M1j.1 disconnected players", () => {
 		for (const [seatNumber, id, name] of [
 			[2, "cook", "Cook"],
 			[3, "clairvoyant", "Clairvoyant"],
-			[4, "altruist", "Altruist"],
+			[4, "peeping-tom", "Peeping Tom"],
 		] as const) {
 			await stSocket.command("character.assign", {
 				seatNumber,
-				character: { id, name, type: "innocent" },
+				character: { id, name, type: "townsfolk" },
 			});
 		}
 		if (options.storytellerPage) {

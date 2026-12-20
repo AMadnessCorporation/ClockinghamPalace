@@ -608,10 +608,10 @@ test.describe("M1c.4 grimoire copy", () => {
 			await expect.poll(() => colorsOf(chip)).toContain("180, 140, 255");
 
 			// Later real-board changes do not update the saved snapshot.
-			await placeToken(quinn.page, 2, "altruist");
+			await placeToken(quinn.page, 2, "peeping-tom");
 			await expect(
 				seatLocator(quinn.page, 2).getByTestId("token-official"),
-			).toHaveAttribute("data-character-id", "altruist");
+			).toHaveAttribute("data-character-id", "peeping-tom");
 			await iconButton(card, "got-it").click();
 			await expect(chip).toBeVisible();
 			await card.getByTestId("night-card-send").click();
@@ -648,7 +648,7 @@ test.describe("M1c.4 grimoire copy", () => {
 			for (const name of ["Ines", "Juno", "Teo", "Bram", "Rae", "Quinn"]) {
 				expect(snapshotText).not.toContain(name);
 			}
-			expect(snapshotText).not.toContain("altruist");
+			expect(snapshotText).not.toContain("peeping-tom");
 			expect(snapshotText).not.toContain("devil");
 			expect(rae.capture.errors).toEqual([]);
 			expect(quinn.capture.errors).toEqual([]);
@@ -1004,7 +1004,7 @@ test.describe("M1c.4 grimoire copy", () => {
 				await placeToken(page, 2, "toxin-mixer");
 				await placeToken(page, 3, "devil");
 				await placeToken(page, 4, "clairvoyant");
-				await placeToken(page, 5, "altruist");
+				await placeToken(page, 5, "peeping-tom");
 				await addReminder(page, 2, "Poisoned");
 				await addReminder(page, 3, "Dead");
 				await setBluffs(page, ["hero", "bookkeeper", "swordsman"]);
@@ -1075,7 +1075,7 @@ test.describe("M1c.4 grimoire copy", () => {
 				await placeToken(st.page, 2, "toxin-mixer");
 				await placeToken(st.page, 3, "devil");
 				await placeToken(st.page, 4, "clairvoyant");
-				await placeToken(st.page, 5, "altruist");
+				await placeToken(st.page, 5, "peeping-tom");
 				await addReminder(st.page, 2, "Poisoned");
 				await addReminder(st.page, 3, "Dead");
 				await setBluffs(st.page, ["hero", "bookkeeper", "swordsman"]);

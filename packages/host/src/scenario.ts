@@ -1,5 +1,9 @@
 import { resolve, sep } from "node:path";
 import type { CharacterToken, CharacterType } from "@clockingham/palace-engine";
+import {
+	normalizeCharacterToken,
+	normalizeSourceCharacterId,
+} from "./helpers.js";
 import { createTable, MAX_SEATS, MIN_SEATS, type Table } from "./index.js";
 
 export type ScenarioCharacter = CharacterToken;
@@ -67,10 +71,10 @@ export type SeededScenario = {
 };
 
 const characterTypes: readonly CharacterType[] = [
-	"innocent",
-	"stranger",
-	"henchman",
-	"boss-monster",
+	"townsfolk",
+	"outsider",
+	"minion",
+	"demon",
 	"drifter",
 ];
 
@@ -126,17 +130,18 @@ function parseCharacter(raw: unknown, label: string): ScenarioCharacter {
 	if (!isNonEmptyString(raw.name)) {
 		throw new Error(`${label}.name must be a non-empty string`);
 	}
-	if (
-		typeof raw.type !== "string" ||
-		!characterTypes.includes(raw.type as CharacterType)
-	) {
+	if (typeof raw.type !== "string") {
 		throw new Error(`${label}.type is not valid`);
 	}
-	return {
+	const normalized = normalizeCharacterToken({
 		id: raw.id.trim(),
 		name: raw.name.trim(),
 		type: raw.type as CharacterType,
-	};
+	});
+	if (!characterTypes.includes(normalized.type)) {
+		throw new Error(`${label}.type is not valid`);
+	}
+	return normalized;
 }
 
 function parseReminder(raw: unknown, label: string): ScenarioReminder {
@@ -159,7 +164,9 @@ function parseReminder(raw: unknown, label: string): ScenarioReminder {
 		if (!isNonEmptyString(raw.sourceCharacterId)) {
 			throw new Error(`${label}.sourceCharacterId must be a non-empty string`);
 		}
-		sourceCharacterId = raw.sourceCharacterId.trim();
+		sourceCharacterId = normalizeSourceCharacterId(
+			raw.sourceCharacterId.trim(),
+		);
 	}
 	let effects: Record<string, unknown> | undefined;
 	if (raw.effects !== undefined) {

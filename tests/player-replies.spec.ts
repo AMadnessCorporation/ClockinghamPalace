@@ -407,16 +407,16 @@ test.describe("M1c.3 player replies and card history", () => {
 			const characterOptions = panel.getByTestId(
 				"player-night-character-option",
 			);
-			const altruist = panel.locator(
-				'[data-testid="player-night-character-option"][data-name="Altruist"]',
+			const peepingTom = panel.locator(
+				'[data-testid="player-night-character-option"][data-name="Peeping Tom"]',
 			);
-			await expect(altruist).toBeVisible();
+			await expect(peepingTom).toBeVisible();
 			await expect(characterOptions.first()).toBeVisible();
-			await altruist.click();
+			await peepingTom.click();
 			await expect(
 				panel
 					.getByTestId("player-night-response-chip")
-					.filter({ hasText: "Altruist" }),
+					.filter({ hasText: "Peeping Tom" }),
 			).toBeVisible();
 			await panel.getByTestId("player-night-response-clear").click();
 

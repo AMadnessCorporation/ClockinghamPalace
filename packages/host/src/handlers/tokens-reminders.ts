@@ -1,5 +1,5 @@
 import type { CharacterToken, SeatReminder } from "@clockingham/palace-engine";
-import { isCharacterToken, reminderKinds } from "../helpers.js";
+import { isCharacterToken, normalizeCharacterToken, reminderKinds } from "../helpers.js";
 
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
@@ -19,14 +19,12 @@ export function createTokensRemindersHandlers(ctx: HandlerContext): Pick<Command
 						message: "That seat does not exist.",
 					};
 				}
-				const officialToken = payload.character as
-					| CharacterToken
-					| null
-					| undefined;
-				const shownToken = payload.shownCharacter as
-					| CharacterToken
-					| null
-					| undefined;
+				const officialToken = normalizeCharacterToken(
+					payload.character as CharacterToken,
+				) as CharacterToken | null | undefined;
+				const shownToken = normalizeCharacterToken(
+					payload.shownCharacter as CharacterToken,
+				) as CharacterToken | null | undefined;
 				const notify = payload.notify === true;
 				if (officialToken === null) {
 					recordEvent(

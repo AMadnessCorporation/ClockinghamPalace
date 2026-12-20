@@ -1,5 +1,5 @@
 import type { CharacterToken } from "@clockingham/palace-engine";
-import { isCharacterToken } from "../helpers.js";
+import { isCharacterToken, normalizeCharacterToken } from "../helpers.js";
 
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
@@ -7,7 +7,9 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 	const { state, recordEvent, withClientMessageId } = ctx;
 	return {
 			"bag.add": (participant, payload, clientMessageId) => {
-				const character = payload.character;
+				const character = normalizeCharacterToken(
+					payload.character as CharacterToken,
+				);
 				if (!isCharacterToken(character)) {
 					return {
 						ok: false,
@@ -86,11 +88,19 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 					};
 				}
 				const raw = payload.character;
+				const normalized =
+					raw === null
+						? null
+						: normalizeCharacterToken(raw as CharacterToken);
 				let character: CharacterToken | null;
-				if (raw === null) {
+				if (normalized === null) {
 					character = null;
-				} else if (isCharacterToken(raw)) {
-					character = { id: raw.id, name: raw.name, type: raw.type };
+				} else if (isCharacterToken(normalized)) {
+					character = {
+						id: normalized.id,
+						name: normalized.name,
+						type: normalized.type,
+					};
 				} else {
 					return {
 						ok: false,

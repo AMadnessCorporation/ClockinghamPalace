@@ -787,7 +787,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 				.getByTestId("board")
 				.innerText();
 			expect(playerBoard).toContain("Alcoholic");
-			expect(playerBoard).not.toContain("Altruist");
+			expect(playerBoard).not.toContain("Peeping Tom");
 			expect(st.capture.errors).toEqual([]);
 			expect(player.capture.errors).toEqual([]);
 		} finally {

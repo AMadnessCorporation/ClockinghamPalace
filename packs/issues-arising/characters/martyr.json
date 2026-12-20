@@ -1,7 +1,7 @@
 {
 	"id": "martyr",
 	"name": "Martyr",
-	"team": "stranger",
+	"team": "outsider",
 	"ability": "If you die by execution, your team loses.",
 	"reminders": [],
 	"globalReminders": [],

@@ -8,7 +8,7 @@ A seven-player game of Issues Arising that later chunks replay as one scenario. 
 | --- | --- | --- | --- |
 | 1 | Ana | Clairvoyant | |
 | 2 | Ben | Devil | |
-| 3 | Cara | Alcoholic | Official token Alcoholic, Shown to player Altruist |
+| 3 | Cara | Alcoholic | Official token Alcoholic, Shown to player Peeping Tom |
 | 4 | Dev | Aristocrat | |
 | 5 | Eli | Introvert | |
 | 6 | Fay | Cook | |
@@ -16,13 +16,13 @@ A seven-player game of Issues Arising that later chunks replay as one scenario. 
 
 Bluffs: Hero, Bookkeeper and Swordsman.
 
-The Aristocrat's setup gives 3 Innocents, 2 Strangers, 1 Henchman and 1 Boss Monster.
+The Aristocrat's setup gives 3 Townsfolk, 2 Outsiders, 1 Minion and 1 Demon.
 
 ## Setup
 
-1. The bag holds Clairvoyant, Devil, Altruist, Aristocrat, Introvert, Cook and Friar.
+1. The bag holds Clairvoyant, Devil, Peeping Tom, Aristocrat, Introvert, Cook and Friar.
 2. Assign characters by hand.
-3. On seat 3 (Cara), set the Official token to Alcoholic and leave Shown to player as Altruist.
+3. On seat 3 (Cara), set the Official token to Alcoholic and leave Shown to player as Peeping Tom.
 4. Place the Clairvoyant's `Red Herring` reminder on Gus and the `Is The Alcoholic` reminder on Cara.
 5. Distribute.
 
@@ -30,9 +30,9 @@ The Aristocrat's setup gives 3 Innocents, 2 Strangers, 1 Henchman and 1 Boss Mon
 
 Rae and Quinn split the night.
 
-1. Rae wakes Dev (seat 4) and sends `This is the Boss Monster` pointing to Ben (seat 2).
-2. Rae wakes Ben (seat 2) and sends `These are your Henchmen` pointing to Dev (seat 4) and `These characters are not in play` with the bluffs (Hero, Bookkeeper and Swordsman).
-3. At the same time, Quinn wakes Fay (seat 6, Cook) and sends `0`, and wakes Cara (seat 3, Altruist) and sends `0`.
+1. Rae wakes Dev (seat 4) and sends `This is the Demon` pointing to Ben (seat 2).
+2. Rae wakes Ben (seat 2) and sends `These are your Minions` pointing to Dev (seat 4) and `These characters are not in play` with the bluffs (Hero, Bookkeeper and Swordsman).
+3. At the same time, Quinn wakes Fay (seat 6, Cook) and sends `0`, and wakes Cara (seat 3, Peeping Tom) and sends `0`.
 4. Rae wakes Ana (seat 1, Clairvoyant). Ana picks Eli (seat 5) and Gus (seat 7). Rae sends `Yes`.
 5. Everyone replies `Got it`.
 
@@ -54,7 +54,7 @@ Nominations:
 
 - Gus (Friar) picks Ana; Rae places the protection reminder (`Safe`).
 - Ben (Devil) picks Fay; Rae shrouds Fay, visible to storytellers only.
-- Cara (Altruist) is sent `1`.
+- Cara (Peeping Tom) is sent `1`.
 - Ana (Clairvoyant) picks Ben and Dev; Rae sends `Yes`.
 - At dawn, Fay's shroud shows to everyone.
 - Also on night 2, Rae has a private voice chat with Ana and leaves the chat before dawn.

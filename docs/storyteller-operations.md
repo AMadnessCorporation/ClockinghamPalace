@@ -7,13 +7,13 @@ Storytellers run the game through manual table operations. The software never ad
 - Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters).
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
 - Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived token in the bag and setting the true token at assignment.
-- Storytellers pick three Boss Monster bluffs here or later from any characters.
+- Storytellers pick three Demon bluffs here or later from any characters.
 - Drifters pick from the Drifter list; the storyteller sets their alignment privately.
 
 ## Assigning characters
 
 - Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor).
-- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Altruist).
+- Every seat has two independent tokens: **Official token** (storyteller board) and **Shown to player** (what the player sees). They match unless set apart (e.g., Official: Alcoholic, Shown: Peeping Tom).
 - **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically.
 - Each player privately sees and acknowledges their shown token.
 - Storytellers can change either token or a player's alignment at any time during play and choose whether to notify the player.
@@ -67,10 +67,10 @@ Separate from the grimoire reveal (can be shown before, during or after it, and 
 
 | Type | Color |
 | --- | --- |
-| Innocent | blue |
-| Stranger | light blue |
-| Henchman | red |
-| Boss Monster | red |
+| Townsfolk | blue |
+| Outsiders | light blue |
+| Minions | red |
+| Demon | red |
 | Drifter | split blue and red |
 | Storyteller-side rule characters (V2) | gold |
 
@@ -78,7 +78,7 @@ Themes may adjust shades, not this color mapping.
 
 ## Small games (5–6 players)
 
-- First-night Henchman/Boss Monster info steps remain in the night order at every player count; storytellers choose whether to skip or run them.
+- First-night Minion/Demon info steps remain in the night order at every player count; storytellers choose whether to skip or run them.
 - Seat tiles and tokens scale up to fill the board comfortably at 5–6 seats.
 - Public day actions (claims, pointing countdowns, rock-paper-scissors hand icons, storyteller visits) all work in audio-only mode.
 
