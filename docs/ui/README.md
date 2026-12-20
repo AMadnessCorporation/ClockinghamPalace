@@ -151,7 +151,7 @@ Grimoire reveal, halted. G starts a short cancellable countdown, then seats reve
 
 Picture: `victory.png`
 
-Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can start only while a grimoire reveal is running or after one has finished.
+Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can only be started once a grimoire reveal has started (from its countdown onwards) or after it has finished.
 
 ## Settings, storyteller scripts tab
 

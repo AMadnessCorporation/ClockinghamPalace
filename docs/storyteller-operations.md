@@ -64,7 +64,7 @@ Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 
 
 ## Victory reveal
 
-Separate from the grimoire reveal (dismissable, and shown during or after it). It can be started only while a grimoire reveal is running or after one has finished; before that the **Game result** button and `W` do nothing and the host refuses the command. Triggered by a storyteller hotkey or the **Game result** button, showing a full-board **Good Wins** (blue) or **Evil Wins** (red) banner. Packs can customize wording, not colors.
+Separate from the grimoire reveal (dismissable, and shown during or after it). It can only be started once a grimoire reveal has started (from its countdown onwards); before that, or if a reveal is cancelled, the **Game result** button and `W` key do nothing and the host refuses the command. Triggered by a storyteller hotkey or the **Game result** button, showing a full-board **Good Wins** (blue) or **Evil Wins** (red) banner. Packs can customize wording, not colors.
 
 ## Team colors
 
