@@ -12,7 +12,7 @@ V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Drif
 
 ### Issues Arising roster
 
-- **Townsfolk (13):** Laundry Attendant, Bookkeeper, Detective, Cook, Peeping Tom, Clairvoyant, Gravedigger, Friar, Troubled Soul, Pure Maiden, Hero, Swordsman, Councilmember
+- **Townsfolk (13):** Laundry Attendant, Bookkeeper, Detective, Cook, Peeping Tom, Clairvoyant, Gravedigger, Friar, Troubled Soul, Unwed Youth, Hero, Swordsman, Councilmember
 - **Outsiders (4):** Majordomo, Alcoholic, Introvert, Martyr
 - **Minions (4):** Toxin Mixer, Spook, Adulterer, Aristocrat
 - **Demon (1):** Devil
