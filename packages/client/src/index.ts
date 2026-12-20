@@ -1,6 +1,5 @@
 import {
 	BOARD_THEME,
-	type BoardPhase,
 	boardPhaseForState,
 } from "./board-theme.js";
 import {
@@ -8,7 +7,6 @@ import {
 	type CommsDiagnostics,
 	type CommsIceServer,
 	type CommsSignal,
-	type CommsTransport,
 	type CommsTunnelAddresses,
 	createComms,
 	parseTunnelAddresses,
@@ -19,276 +17,32 @@ import {
 	KEY_BINDINGS,
 	type KeymapAction,
 } from "./keymap.js";
+import { app, clearTable, closeOpenPopup, resetForNewGame, table } from "./state.js";
+import type {
+	CardChip,
+	CharacterToken,
+	ChatConversationView,
+	GrimoireSeat,
+	GrimoireSnapshot,
+	NightCardView,
+	NominationRequestView,
+	PointingView,
+	ProjectedSeat,
+	PublicParticipant,
+	PublicTableState,
+	ReferenceCharacter,
+	Reminder,
+	RevealView,
+	SeatNotice,
+	Session,
+	StoredSession,
+	TextView,
+	TimerView,
+	TokenRole,
+	VictoryView,
+} from "./types.js";
 
 export const packageName = "@clockingham/palace-client";
-
-type TokenRole = "storyteller" | "player" | "spectator";
-
-type PublicParticipant = {
-	name: string;
-	pronouns?: string;
-	role: TokenRole;
-	seatNumber: number | null;
-	disconnected?: boolean;
-	peerId?: string;
-	room?: string;
-};
-
-type CharacterToken = {
-	id: string;
-	name: string;
-	type: string;
-	reminders?: string[];
-	globalReminders?: string[];
-	reminderEffects?: Record<string, Record<string, unknown>>;
-	flags?: string[];
-	setupModifier?: boolean;
-	bagDisabled?: boolean;
-};
-
-type SetupState = {
-	bag: CharacterToken[];
-	bluffs: Array<CharacterToken | null>;
-};
-
-type ReferenceCharacter = {
-	id: string;
-	name: string;
-	type: string;
-	ability: string;
-	night?: { first?: number; other?: number };
-};
-
-type Reminder = {
-	id: string;
-	kind: "character" | "global" | "custom";
-	text: string;
-	sourceCharacterId?: string;
-	effects?: Record<string, unknown>;
-};
-
-type SeatNotice =
-	| { kind: "character"; character: CharacterToken }
-	| { kind: "alignment"; alignment: "good" | "evil" | null };
-
-type ProjectedSeat = {
-	seatNumber: number;
-	character?: CharacterToken;
-	shownCharacter?: CharacterToken;
-	revealedCharacter?: CharacterToken;
-	acknowledged?: boolean;
-	reminders?: Reminder[];
-	shrouded?: boolean;
-	ghostVoteUsed?: boolean;
-	alignment?: "good" | "evil";
-	awake?: true;
-	wokenBy?: string;
-	cardWaiting?: boolean;
-	cardReplied?: boolean;
-	claimable?: true;
-};
-
-type GrimoireToken = { id: string; name: string; type: string };
-
-type GrimoireReminder = { text: string; kind: string };
-
-type GrimoireSeat = {
-	seatNumber: number;
-	character: GrimoireToken | null;
-	reminders: GrimoireReminder[];
-};
-
-type GrimoireSnapshot = {
-	seats: GrimoireSeat[];
-	bluffs: GrimoireToken[];
-};
-
-type CardChip =
-	| { kind: "icon"; icon: string }
-	| { kind: "card"; heading: string; values: CardChip[] }
-	| { kind: "player"; name: string }
-	| { kind: "character"; name: string }
-	| { kind: "text"; text: string }
-	| { kind: "grimoire"; snapshot: GrimoireSnapshot };
-
-type NightCardView = {
-	id: string;
-	nightNumber: number;
-	message: CardChip[];
-	status?: "sent" | "opened" | "answered";
-	answerShape?: { pickCount?: number; notYourself?: boolean };
-	answers?: Array<{ id: string; name: string; message: CardChip[] }>;
-	recipients?: Array<{ name: string; seatNumber: number | null }>;
-};
-
-type ChatMemberView = {
-	name: string;
-	role: TokenRole;
-	seatNumber: number | null;
-};
-
-type ChatConversationView = {
-	id: string;
-	members: ChatMemberView[];
-	current?: boolean;
-	listening?: boolean;
-};
-
-type ChatRequestView = {
-	id: string;
-	direction: "incoming" | "outgoing";
-	name: string;
-	expiresAt: number;
-};
-
-type TextMessageView = {
-	id: string;
-	tab: string;
-	kind: string;
-	from: string;
-	to?: string;
-	text: string;
-	timestamp: number;
-};
-
-type TextView = {
-	tabs: string[];
-	messages: TextMessageView[];
-};
-
-type VoteSeatView = {
-	raised: boolean;
-	counted: boolean;
-	count?: number;
-};
-
-type NominationView = {
-	nominatorSeat: number | null;
-	nomineeSeat: number;
-	noNominator: boolean;
-	majority: number;
-	locked: boolean;
-	sweepSeat?: number;
-	turnSeat?: number | null;
-	paused?: boolean;
-	complete?: boolean;
-	marked?: boolean;
-	yesCount?: number;
-	secret?: boolean;
-	exile?: boolean;
-	ineligibleSeats?: number[];
-	votes?: Record<number, VoteSeatView>;
-};
-
-type DayNominationView = {
-	nominatorSeat: number | null;
-	nomineeSeat: number;
-	votes?: number;
-	marked: boolean;
-	secret?: boolean;
-};
-
-type DayHighestView = {
-	count?: number;
-	nomineeSeat: number | null;
-};
-
-type NominationRequestView = {
-	id: string;
-	nominatorSeat: number;
-	nomineeSeat: number;
-};
-
-type TimerView = {
-	title?: string;
-	durationMs: number;
-	startedAt: number;
-	endsAt: number | null;
-	remainingMs: number;
-	status: "running" | "paused" | "finished";
-	sound: boolean;
-	pauseDuringNominations: boolean;
-};
-
-type PointingCountdownView = {
-	durationMs: number;
-	startedAt: number;
-	endsAt: number;
-	remainingMs: number;
-	seconds: number;
-	status: "running" | "frozen";
-};
-
-type PointingView = {
-	eligibleSeats: number[];
-	points: Array<{ seatNumber: number; targetSeat: number }>;
-	currentSelection: number[];
-	startedBy: string;
-	countdown?: PointingCountdownView;
-	chosenSeats?: number[];
-};
-
-type VictoryView = {
-	winner: "good" | "evil";
-	title: string;
-	announcedBy: string;
-};
-
-type RevealView = {
-	phase: "countdown" | "revealing" | "halted" | "complete";
-	countdownMs: number;
-	startedAt: number;
-	endsAt: number;
-	revealedSeats: number[];
-};
-
-type PublicTableState = {
-	tableId: string;
-	gameId?: string;
-	name: string;
-	scriptName: string;
-	storytellerName: string | null;
-	seatCount: number;
-	phase?: "day" | "night";
-	gameStarted?: boolean;
-	locked?: boolean;
-	grimoireAccess?: "ask" | "yes" | "no";
-	distributed?: boolean;
-	seatingLocked?: boolean;
-	notice?: SeatNotice;
-	nightType?: "first" | "other";
-	youAreAwake?: boolean;
-	lastWokenSeat?: number;
-	nightNumber?: number;
-	nightCards?: NightCardView[];
-	nomination?: NominationView;
-	nominationRequests?: NominationRequestView[];
-	timer?: TimerView;
-	pointing?: PointingView;
-	votingSpeed?: number;
-	victory?: VictoryView;
-	dayNominations?: DayNominationView[];
-	dayHighest?: DayHighestView;
-	reveal?: RevealView;
-	participants: PublicParticipant[];
-	seats?: ProjectedSeat[];
-	setup?: SetupState;
-	joinUrl?: string;
-	conversations?: ChatConversationView[];
-	requests?: ChatRequestView[];
-	rooms?: string[];
-	text?: TextView;
-};
-
-type Session = PublicParticipant & { tableId: string; seatId: string };
-
-type StoredSession = {
-	tableId: string;
-	token: string;
-	name: string;
-	pronouns: string;
-	mic: boolean;
-};
 
 const scenarioMode =
 	new URLSearchParams(window.location.search).get("scenario") === "1";
@@ -338,7 +92,7 @@ function startDiagnosticsView(): void {
 	});
 	container.append(copyButton, content);
 	const refresh = async () => {
-		const diagnostics = comms ? await comms.getDiagnostics() : null;
+		const diagnostics = app.comms ? await app.comms.getDiagnostics() : null;
 		const state = document.createElement("div");
 		state.dataset.testid = "diagnostics-audio-context";
 		state.dataset.state = diagnostics?.audioContextState ?? "none";
@@ -489,9 +243,9 @@ function pointingAngle(
 }
 
 function handleNominationSeatPick(seatNumber: number): boolean {
-	if (!nominationPick) return false;
-	const pick = nominationPick;
-	nominationPick = null;
+	if (!app.nominationPick) return false;
+	const pick = app.nominationPick;
+	app.nominationPick = null;
 	if (pick.kind === "nominate") {
 		sendCommand("nomination.open", {
 			nominatorSeat: pick.nominatorSeat,
@@ -510,182 +264,6 @@ function seatSummary(state: PublicTableState): string {
 	const seated = seatedCount(state);
 	if (seated === 0) return `Empty table — ${state.seatCount} seats open`;
 	return `${seated} seated · ${state.seatCount - seated} seats open`;
-}
-
-const table = document.createElement("div");
-table.dataset.testid = "table";
-table.setAttribute("aria-label", "Table");
-
-let current: {
-	state: PublicTableState;
-	token: string;
-	name: string;
-	role: TokenRole;
-} | null = null;
-let comms: CommsTransport | null = null;
-let socket: WebSocket | null = null;
-let reconnectTimer: number | null = null;
-let reconnectAttempt = 0;
-let tunnelCandidates: string[] = [];
-let candidateCursor = 0;
-let currentBase: string | null = null;
-let reconnectImmediately: (() => void) | null = null;
-let redirecting = false;
-let boardObserver: ResizeObserver | null = null;
-let sidebarHidden = false;
-let sheetOpen = false;
-let voiceTab: "voice" | "text" = "voice";
-let rightPanelOpen = false;
-let rightPanelTab: "characters" | "night-order" = "night-order";
-let nightOrderTab: "first" | "other" | null = null;
-let usersOpen = false;
-let toolbarMoreOpen = false;
-let referenceCharacters: ReferenceCharacter[] = [];
-let referenceLoaded = false;
-let referenceLoading = false;
-let playerNightGuesses: Record<string, Record<string, string[]>> = {};
-let guessPickerSeat: number | null = null;
-let latencyMs: number | null = null;
-let pingSentAt: number | null = null;
-let copyFeedback = false;
-let copyTimer: number | null = null;
-let notice: string | null = null;
-let noticeTimer: number | null = null;
-let mutating = false;
-let socketReady = false;
-let pendingCommandId: string | null = null;
-let commandQueue: string[] = [];
-let commandCounter = 0;
-let packCharacters: CharacterToken[] = [];
-let setupStep: "characters" | "edition" | "rules" | "seats" | null = null;
-let editorState: { seat: number; slot: "official" | "shown" } | null = null;
-let reminderPickerSeat: number | null = null;
-let expandedReminderSeat: number | null = null;
-let reminderPopupSeat: number | null = null;
-let selectedReminderId: string | null = null;
-let seatMenuSeat: number | null = null;
-let ghostVotesSeat: number | null = null;
-let nominationsOpen = false;
-let storytellerMenuName: string | null = null;
-let nominationPick:
-	| { kind: "nominate"; nominatorSeat: number }
-	| { kind: "nominator" }
-	| { kind: "nominee" }
-	| null = null;
-let majorityEditing = false;
-let alignmentPickerSeat: number | null = null;
-let unseatConfirmSeat: number | null = null;
-let undoAction: {
-	seq: number;
-	actorName: string;
-	description: string;
-} | null = null;
-let nightCardDialog: {
-	seatNumber: number;
-	recipients: Array<{ name: string; seatNumber: number }>;
-	message: CardChip[];
-	pickerOpen: boolean;
-} | null = null;
-let grimoireCopyEditor: {
-	snapshot: GrimoireSnapshot;
-	picker:
-		| { kind: "seat"; seatIndex: number }
-		| { kind: "bluff"; index: number }
-		| null;
-} | null = null;
-let playerGrimoireCopy: {
-	snapshot: GrimoireSnapshot;
-	nightNumber: number;
-} | null = null;
-let pendingNightCardSendId: string | null = null;
-let pendingPlayerNightReplyId: string | null = null;
-let playerNightPanelOpen = false;
-let playerNightResponse: CardChip[] = [];
-let playerNightPickMode = false;
-let playerNightCharacterPickerOpen = false;
-let playerNightCustomOpen = false;
-let playerNightKnownCardIds = new Set<string>();
-let playerNightOpenRequested = new Set<string>();
-let pendingPlayerNightOpen = new Map<string, string[]>();
-let shortcutsOpen = false;
-let leaveConfirm = false;
-let pushToTalkTimer: number | null = null;
-let pushToTalkHeld = false;
-let chatIconsOpen = false;
-let activeTextTab: string | null = null;
-let textTabChosen = false;
-let textDraft = "";
-let focusTextInput = false;
-let textUnread: Record<string, number> = {};
-let seenTextMessageIds = new Set<string>();
-let conversationAddMenuOpen = false;
-let recallActive = false;
-let recallTimer: number | null = null;
-let timerDialog: {
-	minutes: string;
-	title: string;
-	sound: boolean;
-	pauseDuringNominations: boolean;
-} | null = null;
-let timerBeepedKey: string | null = null;
-let renderingJoinedView = false;
-let suppressWhisperRefocus = false;
-let typingFocusOverride: boolean | null = null;
-let lastTypingFocus = false;
-let victoryPanelOpen = false;
-let newGameDialogOpen = false;
-let renderedBoardPhase: BoardPhase | null = null;
-let boardFadeAllowed = false;
-
-function resetForNewGame(): void {
-	packCharacters = [];
-	referenceCharacters = [];
-	referenceLoaded = false;
-	referenceLoading = false;
-	playerNightGuesses = {};
-	guessPickerSeat = null;
-	setupStep = null;
-	editorState = null;
-	reminderPickerSeat = null;
-	expandedReminderSeat = null;
-	reminderPopupSeat = null;
-	selectedReminderId = null;
-	seatMenuSeat = null;
-	storytellerMenuName = null;
-	nominationPick = null;
-	majorityEditing = false;
-	alignmentPickerSeat = null;
-	unseatConfirmSeat = null;
-	undoAction = null;
-	nightCardDialog = null;
-	grimoireCopyEditor = null;
-	playerGrimoireCopy = null;
-	pendingNightCardSendId = null;
-	pendingPlayerNightReplyId = null;
-	playerNightPanelOpen = false;
-	playerNightResponse = [];
-	playerNightPickMode = false;
-	playerNightCharacterPickerOpen = false;
-	playerNightCustomOpen = false;
-	playerNightKnownCardIds = new Set();
-	playerNightOpenRequested = new Set();
-	pendingPlayerNightOpen = new Map();
-	shortcutsOpen = false;
-	leaveConfirm = false;
-	chatIconsOpen = false;
-	conversationAddMenuOpen = false;
-	timerDialog = null;
-	victoryPanelOpen = false;
-	newGameDialogOpen = false;
-	usersOpen = false;
-	toolbarMoreOpen = false;
-	rightPanelOpen = false;
-	sheetOpen = false;
-	recallActive = false;
-	if (recallTimer !== null) {
-		window.clearTimeout(recallTimer);
-		recallTimer = null;
-	}
 }
 
 function pushToTalkEnabled(): boolean {
@@ -719,17 +297,17 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 		);
 		if (!res.ok) return;
 		const body = (await res.json()) as { characters?: CharacterToken[] };
-		if (current?.role !== "storyteller") return;
-		packCharacters = Array.isArray(body.characters) ? body.characters : [];
+		if (app.current?.role !== "storyteller") return;
+		app.packCharacters = Array.isArray(body.characters) ? body.characters : [];
 		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
 		if (
-			editorState ||
-			reminderPickerSeat !== null ||
-			setupStep !== null ||
-			nightCardDialog !== null ||
-			seatMenuSeat !== null ||
-			(current?.state.nomination !== undefined &&
-				current.state.nomination.locked !== true)
+			app.editorState ||
+			app.reminderPickerSeat !== null ||
+			app.setupStep !== null ||
+			app.nightCardDialog !== null ||
+			app.seatMenuSeat !== null ||
+			(app.current?.state.nomination !== undefined &&
+				app.current.state.nomination.locked !== true)
 		)
 			renderJoinedView();
 	} catch {
@@ -738,10 +316,10 @@ async function loadPack(tableId: string, token: string): Promise<void> {
 }
 
 function ensureReferenceLoaded(): void {
-	if (!current || referenceLoaded || referenceLoading) return;
-	referenceLoading = true;
-	const tableId = current.state.tableId;
-	const token = current.token;
+	if (!app.current || app.referenceLoaded || app.referenceLoading) return;
+	app.referenceLoading = true;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
 	void (async () => {
 		try {
 			const res = await fetch(
@@ -752,37 +330,31 @@ function ensureReferenceLoaded(): void {
 			const body = (await res.json()) as {
 				characters?: ReferenceCharacter[];
 			};
-			if (current?.state.tableId !== tableId) return;
-			referenceCharacters = Array.isArray(body.characters)
+			if (app.current?.state.tableId !== tableId) return;
+			app.referenceCharacters = Array.isArray(body.characters)
 				? body.characters
 				: [];
-			referenceLoaded = true;
+			app.referenceLoaded = true;
 			if (
-				current &&
-				(nightCardDialog !== null ||
-					playerNightCharacterPickerOpen ||
-					guessPickerSeat !== null ||
-					(rightPanelTab === "characters" || rightPanelTab === "night-order"))
+				app.current &&
+				(app.nightCardDialog !== null ||
+					app.playerNightCharacterPickerOpen ||
+					app.guessPickerSeat !== null ||
+					(app.rightPanelTab === "characters" || app.rightPanelTab === "night-order"))
 			) {
 				renderJoinedView();
 			}
 		} catch {
 			// The reference loads again the next time Characters is opened.
 		} finally {
-			referenceLoading = false;
+			app.referenceLoading = false;
 		}
 	})();
 }
 
-function clearTable(): void {
-	boardObserver?.disconnect();
-	boardObserver = null;
-	table.replaceChildren();
-}
-
 function stopComms(): void {
-	const previous = comms;
-	comms = null;
+	const previous = app.comms;
+	app.comms = null;
 	if (!previous) return;
 	previous.stop();
 	const holder = window as unknown as {
@@ -792,13 +364,13 @@ function stopComms(): void {
 }
 
 function closeSocket(): void {
-	if (reconnectTimer !== null) {
-		window.clearTimeout(reconnectTimer);
-		reconnectTimer = null;
+	if (app.reconnectTimer !== null) {
+		window.clearTimeout(app.reconnectTimer);
+		app.reconnectTimer = null;
 	}
-	socketReady = false;
-	const previous = socket;
-	socket = null;
+	app.socketReady = false;
+	const previous = app.socket;
+	app.socket = null;
 	if (previous) {
 		previous.onopen = null;
 		previous.onmessage = null;
@@ -836,7 +408,7 @@ function localWsUrl(tableId: string): string {
 }
 
 function updateTunnelCandidates(tunnels: CommsTunnelAddresses): string[] {
-	const previous = tunnelCandidates;
+	const previous = app.tunnelCandidates;
 	const next = [tunnels.cloudflare, tunnels.localhostRun].filter(
 		(candidate, index, list): candidate is string =>
 			Boolean(candidate) && list.indexOf(candidate) === index,
@@ -844,57 +416,57 @@ function updateTunnelCandidates(tunnels: CommsTunnelAddresses): string[] {
 	const changed =
 		next.length !== previous.length ||
 		next.some((candidate, index) => candidate !== previous[index]);
-	tunnelCandidates = next;
+	app.tunnelCandidates = next;
 	if (changed) {
-		const currentOrigin = currentBase ?? window.location.origin;
+		const currentOrigin = app.currentBase ?? window.location.origin;
 		const nextIndex = next.findIndex((candidate) => candidate !== currentOrigin);
-		candidateCursor = Math.max(nextIndex, 0);
+		app.candidateCursor = Math.max(nextIndex, 0);
 	}
 	return previous;
 }
 
 function pickCandidate(): string | undefined {
-	if (tunnelCandidates.length === 0) return undefined;
-	for (let offset = 0; offset < tunnelCandidates.length; offset += 1) {
-		const index = (candidateCursor + offset) % tunnelCandidates.length;
-		const candidate = tunnelCandidates[index];
-		if (candidate !== currentBase || tunnelCandidates.length === 1) {
-			candidateCursor = (index + 1) % tunnelCandidates.length;
+	if (app.tunnelCandidates.length === 0) return undefined;
+	for (let offset = 0; offset < app.tunnelCandidates.length; offset += 1) {
+		const index = (app.candidateCursor + offset) % app.tunnelCandidates.length;
+		const candidate = app.tunnelCandidates[index];
+		if (candidate !== app.currentBase || app.tunnelCandidates.length === 1) {
+			app.candidateCursor = (index + 1) % app.tunnelCandidates.length;
 			return candidate;
 		}
 	}
-	return tunnelCandidates[0];
+	return app.tunnelCandidates[0];
 }
 
 function reconnectIfSocketNotOpen(): void {
-	if (!current) return;
-	if (socket && socket.readyState === WebSocket.OPEN) return;
-	reconnectImmediately?.();
+	if (!app.current) return;
+	if (app.socket && app.socket.readyState === WebSocket.OPEN) return;
+	app.reconnectImmediately?.();
 }
 
 function requestLatencyPing(): void {
-	if (!socket || socket.readyState !== WebSocket.OPEN) return;
-	pingSentAt = Date.now();
-	socket.send(JSON.stringify({ type: "ping" }));
+	if (!app.socket || app.socket.readyState !== WebSocket.OPEN) return;
+	app.pingSentAt = Date.now();
+	app.socket.send(JSON.stringify({ type: "ping" }));
 }
 
 function handleSocketTunnelUpdate(tunnels: CommsTunnelAddresses): void {
 	updateTunnelCandidates(tunnels);
-	comms?.broadcastTunnelUpdate(tunnels);
+	app.comms?.broadcastTunnelUpdate(tunnels);
 	reconnectIfSocketNotOpen();
 }
 
 function handlePeerTunnelUpdate(tunnels: CommsTunnelAddresses): void {
 	const previous = updateTunnelCandidates(tunnels);
-	if (!current) return;
-	const socketOpen = socket?.readyState === WebSocket.OPEN;
+	if (!app.current) return;
+	const socketOpen = app.socket?.readyState === WebSocket.OPEN;
 	if (
 		!socketOpen &&
-		!redirecting &&
+		!app.redirecting &&
 		previous.includes(window.location.origin)
 	) {
-		redirecting = true;
-		const url = `${tunnels.cloudflare}/t/${encodeURIComponent(current.state.tableId)}#token=${encodeURIComponent(current.token)}`;
+		app.redirecting = true;
+		const url = `${tunnels.cloudflare}/t/${encodeURIComponent(app.current.state.tableId)}#token=${encodeURIComponent(app.current.token)}`;
 		window.location.replace(url);
 		return;
 	}
@@ -903,20 +475,20 @@ function handlePeerTunnelUpdate(tunnels: CommsTunnelAddresses): void {
 
 function subscribe(tableId: string, token: string): void {
 	closeSocket();
-	tunnelCandidates = [];
-	candidateCursor = 0;
-	currentBase = null;
+	app.tunnelCandidates = [];
+	app.candidateCursor = 0;
+	app.currentBase = null;
 	const connect = (base?: string) => {
 		const tunnelUrl = base ? wsUrlForBase(base, tableId) : null;
-		currentBase = tunnelUrl ? (base ?? null) : null;
+		app.currentBase = tunnelUrl ? (base ?? null) : null;
 		const ws = new WebSocket(tunnelUrl ?? localWsUrl(tableId));
-		socket = ws;
+		app.socket = ws;
 		ws.onopen = () => {
-			if (socket !== ws) return;
+			if (app.socket !== ws) return;
 			ws.send(JSON.stringify({ type: "auth", token }));
 		};
 		ws.onmessage = (event) => {
-			if (socket !== ws || !current) return;
+			if (app.socket !== ws || !app.current) return;
 			try {
 				const message = JSON.parse(String(event.data)) as {
 					type?: string;
@@ -945,17 +517,17 @@ function subscribe(tableId: string, token: string): void {
 					if (
 						message.type === "ack" &&
 						typeof message.token === "string" &&
-						current
+						app.current
 					) {
-						current.token = message.token;
+						app.current.token = message.token;
 						if (message.participant?.role) {
-							current.role = message.participant.role;
+							app.current.role = message.participant.role;
 						}
-						const stored = readStored(current.state.tableId);
-						writeStored(current.state.tableId, {
-							tableId: current.state.tableId,
+						const stored = readStored(app.current.state.tableId);
+						writeStored(app.current.state.tableId, {
+							tableId: app.current.state.tableId,
 							token: message.token,
-							name: current.name,
+							name: app.current.name,
 							pronouns: stored?.pronouns ?? "",
 							mic: stored?.mic ?? false,
 						});
@@ -964,45 +536,45 @@ function subscribe(tableId: string, token: string): void {
 					let playerNightReplyAcked = false;
 					if (
 						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === pendingCommandId
+						message.clientMessageId === app.pendingCommandId
 					) {
-						pendingCommandId = null;
-						mutating = false;
+						app.pendingCommandId = null;
+						app.mutating = false;
 					}
 					if (
 						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === pendingNightCardSendId
+						message.clientMessageId === app.pendingNightCardSendId
 					) {
-						pendingNightCardSendId = null;
+						app.pendingNightCardSendId = null;
 						if (message.type === "ack") {
-							nightCardDialog = null;
+							app.nightCardDialog = null;
 							nightCardAcked = true;
 						}
 					}
 					if (typeof message.clientMessageId === "string") {
-						const openCards = pendingPlayerNightOpen.get(
+						const openCards = app.pendingPlayerNightOpen.get(
 							message.clientMessageId,
 						);
 						if (openCards) {
-							pendingPlayerNightOpen.delete(message.clientMessageId);
+							app.pendingPlayerNightOpen.delete(message.clientMessageId);
 							if (message.type === "reject") {
 								for (const cardId of openCards) {
-									playerNightOpenRequested.delete(cardId);
+									app.playerNightOpenRequested.delete(cardId);
 								}
 							}
 						}
 					}
 					if (
 						typeof message.clientMessageId === "string" &&
-						message.clientMessageId === pendingPlayerNightReplyId
+						message.clientMessageId === app.pendingPlayerNightReplyId
 					) {
-						pendingPlayerNightReplyId = null;
+						app.pendingPlayerNightReplyId = null;
 						if (message.type === "ack") {
-							playerNightPanelOpen = false;
-							playerNightResponse = [];
-							playerNightPickMode = false;
-							playerNightCharacterPickerOpen = false;
-							playerNightCustomOpen = false;
+							app.playerNightPanelOpen = false;
+							app.playerNightResponse = [];
+							app.playerNightPickMode = false;
+							app.playerNightCharacterPickerOpen = false;
+							app.playerNightCustomOpen = false;
 							playerNightReplyAcked = true;
 						}
 					}
@@ -1012,56 +584,56 @@ function subscribe(tableId: string, token: string): void {
 								? message.message
 								: "That action could not be completed.",
 						);
-					} else if (notice || nightCardAcked || playerNightReplyAcked) {
-						if (notice) clearNotice();
+					} else if (app.notice || nightCardAcked || playerNightReplyAcked) {
+						if (app.notice) clearNotice();
 						renderJoinedView();
 					}
 					return;
 				}
 				if (message.type === "new_game") {
 					resetForNewGame();
-					if (current?.role === "storyteller") {
-						void loadPack(current.state.tableId, current.token);
+					if (app.current?.role === "storyteller") {
+						void loadPack(app.current.state.tableId, app.current.token);
 					}
 					return;
 				}
 				if (message.type === "welcome") {
 					const tunnels = parseTunnelAddresses(message.tunnels);
 					if (tunnels) updateTunnelCandidates(tunnels);
-					socketReady = true;
-					for (const frame of commandQueue.splice(0)) ws.send(frame);
+					app.socketReady = true;
+					for (const frame of app.commandQueue.splice(0)) ws.send(frame);
 					ws.send(
 						JSON.stringify({
 							type: "preferences",
 							hearSquareQuietly: hearSquareQuietlyEnabled(),
 						}),
 					);
-					pingSentAt = Date.now();
+					app.pingSentAt = Date.now();
 					ws.send(JSON.stringify({ type: "ping" }));
 				}
 				if (message.type === "recall") {
-					recallActive = true;
-					if (recallTimer !== null) window.clearTimeout(recallTimer);
-					recallTimer = window.setTimeout(() => {
-						recallTimer = null;
-						recallActive = false;
-						if (current) renderJoinedView();
+					app.recallActive = true;
+					if (app.recallTimer !== null) window.clearTimeout(app.recallTimer);
+					app.recallTimer = window.setTimeout(() => {
+						app.recallTimer = null;
+						app.recallActive = false;
+						if (app.current) renderJoinedView();
 					}, 4000);
 					renderJoinedView();
 					return;
 				}
 				if (message.type === "pong") {
-					if (pingSentAt !== null) {
-						latencyMs = Math.max(0, Math.round(Date.now() - pingSentAt));
-						pingSentAt = null;
-						if (current && usersOpen) {
+					if (app.pingSentAt !== null) {
+						app.latencyMs = Math.max(0, Math.round(Date.now() - app.pingSentAt));
+						app.pingSentAt = null;
+						if (app.current && app.usersOpen) {
 							const connection = table.querySelector<HTMLElement>(
 								".users-connection",
 							);
 							if (connection) {
 								connection.replaceChildren(
 									el("span", "connection-dot"),
-									`Connected · ${latencyMs} ms`,
+									`Connected · ${app.latencyMs} ms`,
 								);
 							}
 						}
@@ -1084,22 +656,22 @@ function subscribe(tableId: string, token: string): void {
 				}
 				if (
 					message.type === "comms_welcome" &&
-					comms &&
+					app.comms &&
 					typeof message.peerId === "string"
 				) {
-					comms.handleWelcome({
+					app.comms.handleWelcome({
 						peerId: message.peerId,
 						iceServers: message.iceServers ?? [],
 						peers: message.peers ?? [],
 					});
 					return;
 				}
-				if (message.type === "comms_peers" && comms) {
-					comms.handlePeers(message.peers ?? []);
+				if (message.type === "comms_peers" && app.comms) {
+					app.comms.handlePeers(message.peers ?? []);
 					return;
 				}
-				if (message.type === "comms_policy" && comms) {
-					comms.handlePolicy(
+				if (message.type === "comms_policy" && app.comms) {
+					app.comms.handlePolicy(
 						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
 						Array.isArray(message.sendPeers) ? message.sendPeers : undefined,
 						Array.isArray(message.quietPeers) ? message.quietPeers : undefined,
@@ -1108,18 +680,18 @@ function subscribe(tableId: string, token: string): void {
 				}
 				if (
 					message.type === "comms_signal" &&
-					comms &&
+					app.comms &&
 					typeof message.from === "string"
 				) {
-					comms.handleSignal(message.from, message.signal);
+					app.comms.handleSignal(message.from, message.signal);
 					return;
 				}
 				if (
 					message.type === "comms_audio" &&
-					comms &&
+					app.comms &&
 					typeof message.from === "string"
 				) {
-					comms.handleAudio(message.from, {
+					app.comms.handleAudio(message.from, {
 						codec: message.codec,
 						sampleRate: message.sampleRate,
 						data: message.data,
@@ -1128,12 +700,12 @@ function subscribe(tableId: string, token: string): void {
 				}
 				if (
 					(message.type === "welcome" || message.type === "event") &&
-					message.view?.tableId === current.state.tableId
+					message.view?.tableId === app.current.state.tableId
 				) {
-					reconnectAttempt = 0;
-					if (JSON.stringify(current.state) !== JSON.stringify(message.view)) {
-						boardFadeAllowed = message.type === "event";
-						current.state = message.view;
+					app.reconnectAttempt = 0;
+					if (JSON.stringify(app.current.state) !== JSON.stringify(message.view)) {
+						app.boardFadeAllowed = message.type === "event";
+						app.current.state = message.view;
 						syncIncomingText(message.view.text);
 						renderJoinedView();
 					}
@@ -1143,26 +715,26 @@ function subscribe(tableId: string, token: string): void {
 			}
 		};
 		ws.onclose = (event) => {
-			if (socket !== ws) return;
-			socket = null;
-			socketReady = false;
-			if (pendingCommandId !== null) {
-				pendingCommandId = null;
-				mutating = false;
+			if (app.socket !== ws) return;
+			app.socket = null;
+			app.socketReady = false;
+			if (app.pendingCommandId !== null) {
+				app.pendingCommandId = null;
+				app.mutating = false;
 			}
-			pendingNightCardSendId = null;
-			pendingPlayerNightReplyId = null;
-			for (const cardIds of pendingPlayerNightOpen.values()) {
+			app.pendingNightCardSendId = null;
+			app.pendingPlayerNightReplyId = null;
+			for (const cardIds of app.pendingPlayerNightOpen.values()) {
 				for (const cardId of cardIds) {
-					playerNightOpenRequested.delete(cardId);
+					app.playerNightOpenRequested.delete(cardId);
 				}
 			}
-			pendingPlayerNightOpen = new Map();
-			if (!current || current.state.tableId !== tableId) return;
+			app.pendingPlayerNightOpen = new Map();
+			if (!app.current || app.current.state.tableId !== tableId) return;
 			if (event.code === 4401) {
-				const leaving = current;
-				current = null;
-				reconnectImmediately = null;
+				const leaving = app.current;
+				app.current = null;
+				app.reconnectImmediately = null;
 				stopComms();
 				renderJoinScreen(leaving.state, readStored(tableId), null);
 				return;
@@ -1172,10 +744,10 @@ function subscribe(tableId: string, token: string): void {
 					"online",
 					() => {
 						if (
-							current?.state.tableId === tableId &&
-							(!socket || socket.readyState !== WebSocket.OPEN)
+							app.current?.state.tableId === tableId &&
+							(!app.socket || app.socket.readyState !== WebSocket.OPEN)
 						) {
-							reconnectAttempt = 0;
+							app.reconnectAttempt = 0;
 							connect(pickCandidate());
 						}
 					},
@@ -1184,18 +756,18 @@ function subscribe(tableId: string, token: string): void {
 				return;
 			}
 			const delay =
-				Math.min(5000, 250 * 2 ** Math.min(reconnectAttempt, 5)) +
+				Math.min(5000, 250 * 2 ** Math.min(app.reconnectAttempt, 5)) +
 				Math.random() * 250;
-			reconnectAttempt += 1;
-			reconnectTimer = window.setTimeout(() => {
-				reconnectTimer = null;
-				if (current?.state.tableId === tableId) connect(pickCandidate());
+			app.reconnectAttempt += 1;
+			app.reconnectTimer = window.setTimeout(() => {
+				app.reconnectTimer = null;
+				if (app.current?.state.tableId === tableId) connect(pickCandidate());
 			}, delay);
 		};
 	};
-	reconnectImmediately = () => {
+	app.reconnectImmediately = () => {
 		closeSocket();
-		if (!current || current.state.tableId !== tableId) return;
+		if (!app.current || app.current.state.tableId !== tableId) return;
 		connect(pickCandidate());
 	};
 	connect();
@@ -1209,107 +781,107 @@ function startJoined(
 	mic: boolean,
 ): void {
 	stopComms();
-	current = { state, token, name, role };
-	packCharacters = [];
-	setupStep = null;
-	editorState = null;
-	reminderPickerSeat = null;
-	expandedReminderSeat = null;
-	reminderPopupSeat = null;
-	selectedReminderId = null;
-	seatMenuSeat = null;
-	ghostVotesSeat = null;
-	nominationsOpen = false;
-	storytellerMenuName = null;
-	alignmentPickerSeat = null;
-	unseatConfirmSeat = null;
-	undoAction = null;
-	nightCardDialog = null;
-	grimoireCopyEditor = null;
-	playerGrimoireCopy = null;
-	pendingNightCardSendId = null;
-	pendingPlayerNightReplyId = null;
-	playerNightResponse = [];
-	playerNightPickMode = false;
-	playerNightCharacterPickerOpen = false;
-	playerNightCustomOpen = false;
-	playerNightKnownCardIds = new Set(
+	app.current = { state, token, name, role };
+	app.packCharacters = [];
+	app.setupStep = null;
+	app.editorState = null;
+	app.reminderPickerSeat = null;
+	app.expandedReminderSeat = null;
+	app.reminderPopupSeat = null;
+	app.selectedReminderId = null;
+	app.seatMenuSeat = null;
+	app.ghostVotesSeat = null;
+	app.nominationsOpen = false;
+	app.storytellerMenuName = null;
+	app.alignmentPickerSeat = null;
+	app.unseatConfirmSeat = null;
+	app.undoAction = null;
+	app.nightCardDialog = null;
+	app.grimoireCopyEditor = null;
+	app.playerGrimoireCopy = null;
+	app.pendingNightCardSendId = null;
+	app.pendingPlayerNightReplyId = null;
+	app.playerNightResponse = [];
+	app.playerNightPickMode = false;
+	app.playerNightCharacterPickerOpen = false;
+	app.playerNightCustomOpen = false;
+	app.playerNightKnownCardIds = new Set(
 		(state.nightCards ?? []).map((card) => card.id),
 	);
-	playerNightOpenRequested = new Set();
-	pendingPlayerNightOpen = new Map();
-	playerNightPanelOpen =
+	app.playerNightOpenRequested = new Set();
+	app.pendingPlayerNightOpen = new Map();
+	app.playerNightPanelOpen =
 		role === "player" &&
 		(state.nightCards ?? []).some(
 			(card) => card.nightNumber === (state.nightNumber ?? 0),
 		);
-	shortcutsOpen = false;
-	leaveConfirm = false;
-	chatIconsOpen = false;
-	victoryPanelOpen = false;
-	newGameDialogOpen = false;
-	activeTextTab = null;
-	textTabChosen = false;
-	textDraft = "";
-	focusTextInput = false;
-	textUnread = {};
-	seenTextMessageIds = new Set(
+	app.shortcutsOpen = false;
+	app.leaveConfirm = false;
+	app.chatIconsOpen = false;
+	app.victoryPanelOpen = false;
+	app.newGameDialogOpen = false;
+	app.activeTextTab = null;
+	app.textTabChosen = false;
+	app.textDraft = "";
+	app.focusTextInput = false;
+	app.textUnread = {};
+	app.seenTextMessageIds = new Set(
 		(state.text?.messages ?? []).map((message) => message.id),
 	);
-	conversationAddMenuOpen = false;
-	recallActive = false;
-	if (recallTimer !== null) {
-		window.clearTimeout(recallTimer);
-		recallTimer = null;
+	app.conversationAddMenuOpen = false;
+	app.recallActive = false;
+	if (app.recallTimer !== null) {
+		window.clearTimeout(app.recallTimer);
+		app.recallTimer = null;
 	}
-	sidebarHidden = false;
-	sheetOpen = false;
-	voiceTab = "voice";
-	rightPanelOpen = false;
-	rightPanelTab = "night-order";
-	nightOrderTab = null;
-	usersOpen = false;
-	toolbarMoreOpen = false;
-	referenceCharacters = [];
-	referenceLoaded = false;
-	referenceLoading = false;
-	playerNightGuesses = {};
-	guessPickerSeat = null;
-	latencyMs = null;
-	pingSentAt = null;
-	copyFeedback = false;
-	if (copyTimer !== null) window.clearTimeout(copyTimer);
-	copyTimer = null;
-	notice = null;
-	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
-	noticeTimer = null;
-	mutating = false;
-	socketReady = false;
-	pendingCommandId = null;
-	commandQueue = [];
+	app.sidebarHidden = false;
+	app.sheetOpen = false;
+	app.voiceTab = "voice";
+	app.rightPanelOpen = false;
+	app.rightPanelTab = "night-order";
+	app.nightOrderTab = null;
+	app.usersOpen = false;
+	app.toolbarMoreOpen = false;
+	app.referenceCharacters = [];
+	app.referenceLoaded = false;
+	app.referenceLoading = false;
+	app.playerNightGuesses = {};
+	app.guessPickerSeat = null;
+	app.latencyMs = null;
+	app.pingSentAt = null;
+	app.copyFeedback = false;
+	if (app.copyTimer !== null) window.clearTimeout(app.copyTimer);
+	app.copyTimer = null;
+	app.notice = null;
+	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
+	app.noticeTimer = null;
+	app.mutating = false;
+	app.socketReady = false;
+	app.pendingCommandId = null;
+	app.commandQueue = [];
 	if (!scenarioMode) {
 		const transport = createComms({
 			mic,
 			sendSignal: (to: string, signal: CommsSignal) => {
-				if (socket?.readyState === WebSocket.OPEN) {
-					socket.send(JSON.stringify({ type: "comms_signal", to, signal }));
+				if (app.socket?.readyState === WebSocket.OPEN) {
+					app.socket.send(JSON.stringify({ type: "comms_signal", to, signal }));
 				}
 			},
 			sendAudio: (to: string, frame: CommsAudioFrame) => {
 				if (
-					socket?.readyState === WebSocket.OPEN &&
-					socket.bufferedAmount <= 65536
+					app.socket?.readyState === WebSocket.OPEN &&
+					app.socket.bufferedAmount <= 65536
 				) {
-					socket.send(JSON.stringify({ type: "comms_audio", to, ...frame }));
+					app.socket.send(JSON.stringify({ type: "comms_audio", to, ...frame }));
 				}
 			},
 			onUpdate: () => {
-				if (current && comms) renderJoinedView();
+				if (app.current && app.comms) renderJoinedView();
 			},
 			onTunnelUpdate: (tunnels) => handlePeerTunnelUpdate(tunnels),
 		});
 		if (pushToTalkEnabled()) transport.setMuted(true);
-		comms = transport;
+		app.comms = transport;
 		const holder = window as unknown as {
 			__clockinghamComms?: {
 				getDiagnostics: () => Promise<CommsDiagnostics>;
@@ -1502,25 +1074,25 @@ function renderJoinScreen(
 }
 
 function showNotice(message: string): void {
-	notice = message;
-	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
-	noticeTimer = window.setTimeout(() => {
-		noticeTimer = null;
-		notice = null;
-		if (current) renderJoinedView();
+	app.notice = message;
+	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
+	app.noticeTimer = window.setTimeout(() => {
+		app.noticeTimer = null;
+		app.notice = null;
+		if (app.current) renderJoinedView();
 	}, 4000);
 	renderJoinedView();
 }
 
 function clearNotice(): void {
-	notice = null;
-	if (noticeTimer !== null) window.clearTimeout(noticeTimer);
-	noticeTimer = null;
+	app.notice = null;
+	if (app.noticeTimer !== null) window.clearTimeout(app.noticeTimer);
+	app.noticeTimer = null;
 }
 
 function nextClientMessageId(): string {
-	commandCounter += 1;
-	return `${Date.now().toString(36)}-${commandCounter}-${Math.random()
+	app.commandCounter += 1;
+	return `${Date.now().toString(36)}-${app.commandCounter}-${Math.random()
 		.toString(36)
 		.slice(2, 8)}`;
 }
@@ -1529,7 +1101,7 @@ function seatAction(
 	command: "seat.add" | "seat.remove" | "seat.claim",
 	payload: Record<string, unknown> = {},
 ): void {
-	if (!current || mutating) return;
+	if (!app.current || app.mutating) return;
 	const clientMessageId = nextClientMessageId();
 	const frame = JSON.stringify({
 		type: "command",
@@ -1537,12 +1109,12 @@ function seatAction(
 		payload,
 		clientMessageId,
 	});
-	mutating = true;
-	pendingCommandId = clientMessageId;
-	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
-		socket.send(frame);
+	app.mutating = true;
+	app.pendingCommandId = clientMessageId;
+	if (app.socket && app.socket.readyState === WebSocket.OPEN && app.socketReady) {
+		app.socket.send(frame);
 	} else {
-		commandQueue.push(frame);
+		app.commandQueue.push(frame);
 	}
 }
 
@@ -1551,17 +1123,17 @@ function sendCommand(
 	payload: Record<string, unknown>,
 ): string {
 	const clientMessageId = nextClientMessageId();
-	if (!current) return clientMessageId;
+	if (!app.current) return clientMessageId;
 	const frame = JSON.stringify({
 		type: "command",
 		command,
 		payload,
 		clientMessageId,
 	});
-	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
-		socket.send(frame);
+	if (app.socket && app.socket.readyState === WebSocket.OPEN && app.socketReady) {
+		app.socket.send(frame);
 	} else {
-		commandQueue.push(frame);
+		app.commandQueue.push(frame);
 	}
 	return clientMessageId;
 }
@@ -1572,7 +1144,7 @@ function assignTokenToSeat(
 	token: CharacterToken,
 	notify: boolean | null = null,
 ): void {
-	const seatData = current?.state.seats?.find(
+	const seatData = app.current?.state.seats?.find(
 		(seat) => seat.seatNumber === seatNumber,
 	);
 	const official = seatData?.character;
@@ -1641,39 +1213,39 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 function sendRoom(room: string): void {
-	if (socket?.readyState === WebSocket.OPEN) {
-		socket.send(JSON.stringify({ type: "set_room", room }));
+	if (app.socket?.readyState === WebSocket.OPEN) {
+		app.socket.send(JSON.stringify({ type: "set_room", room }));
 	}
 }
 
 function sendChat(action: string, payload: Record<string, unknown> = {}): void {
-	if (!current) return;
+	if (!app.current) return;
 	const frame = JSON.stringify({ type: "chat", action, ...payload });
-	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
-		socket.send(frame);
+	if (app.socket && app.socket.readyState === WebSocket.OPEN && app.socketReady) {
+		app.socket.send(frame);
 	} else {
-		commandQueue.push(frame);
+		app.commandQueue.push(frame);
 	}
 }
 
 function sendTextFrame(payload: Record<string, unknown>): void {
-	if (!current) return;
+	if (!app.current) return;
 	const frame = JSON.stringify({ type: "text", action: "send", ...payload });
-	if (socket && socket.readyState === WebSocket.OPEN && socketReady) {
-		socket.send(frame);
+	if (app.socket && app.socket.readyState === WebSocket.OPEN && app.socketReady) {
+		app.socket.send(frame);
 	} else {
-		commandQueue.push(frame);
+		app.commandQueue.push(frame);
 	}
 }
 
 function syncIncomingText(nextText: TextView | undefined): void {
-	if (!current || !nextText) return;
+	if (!app.current || !nextText) return;
 	for (const message of nextText.messages) {
-		if (seenTextMessageIds.has(message.id)) continue;
-		seenTextMessageIds.add(message.id);
-		if (message.from === current.name) continue;
-		if (message.tab !== activeTextTab) {
-			textUnread[message.tab] = (textUnread[message.tab] ?? 0) + 1;
+		if (app.seenTextMessageIds.has(message.id)) continue;
+		app.seenTextMessageIds.add(message.id);
+		if (message.from === app.current.name) continue;
+		if (message.tab !== app.activeTextTab) {
+			app.textUnread[message.tab] = (app.textUnread[message.tab] ?? 0) + 1;
 		}
 	}
 }
@@ -1718,9 +1290,9 @@ function spawnEnvelopeAnimation(
 	to: string,
 	size: number,
 ): void {
-	if (!current) return;
+	if (!app.current) return;
 	const seatOf = (name: string): number | null =>
-		current?.state.participants.find(
+		app.current?.state.participants.find(
 			(participant) =>
 				participant.role === "player" &&
 				participant.name === name &&
@@ -1890,9 +1462,9 @@ function renderConversationNodes(state: PublicTableState): HTMLElement[] {
 			),
 		);
 		row.addEventListener("click", () => {
-			if (current?.role === "storyteller") {
+			if (app.current?.role === "storyteller") {
 				sendChat("join", { conversationId: conversation.id });
-			} else if (current?.role === "spectator") {
+			} else if (app.current?.role === "spectator") {
 				sendChat("listen", { conversationId: conversation.id });
 			}
 		});
@@ -1905,7 +1477,7 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	const shell = el("aside", "voice-panel");
 	const panel = el("div", "voice-content");
 	panel.dataset.testid = "voice-panel";
-	const audioSnapshot = comms?.getSnapshot() ?? {
+	const audioSnapshot = app.comms?.getSnapshot() ?? {
 		hasMic: false,
 		muted: false,
 		deafened: false,
@@ -1925,8 +1497,8 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 	hide.dataset.action = "hide-panel";
 	hide.setAttribute("aria-label", "Hide panel");
 	hide.addEventListener("click", () => {
-		sidebarHidden = true;
-		sheetOpen = false;
+		app.sidebarHidden = true;
+		app.sheetOpen = false;
 		renderJoinedView();
 	});
 	header.append(hide);
@@ -1944,8 +1516,8 @@ function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLE
 		mute.dataset.action = "toggle-mute";
 		mute.setAttribute("aria-pressed", String(audioSnapshot.muted));
 		mute.addEventListener("click", () => {
-			const snapshot = comms?.getSnapshot();
-			if (snapshot) comms?.setMuted(!snapshot.muted);
+			const snapshot = app.comms?.getSnapshot();
+			if (snapshot) app.comms?.setMuted(!snapshot.muted);
 		});
 		panel.append(mute);
 	}
@@ -2009,16 +1581,16 @@ function renderTextPanel(
 	panel.append(panelTitle);
 	const textState = state.text;
 	const tabs = textState?.tabs ?? [];
-	if (activeTextTab === null) {
+	if (app.activeTextTab === null) {
 		const preferred =
 			me.role === "player"
 				? lastReceivedWhisperTab(state, me.name)
 				: null;
-		activeTextTab =
+		app.activeTextTab =
 			preferred ??
 			(tabs.includes("Public") ? "Public" : (tabs[0] ?? null));
 	}
-	const active = activeTextTab;
+	const active = app.activeTextTab;
 	const tabRow = el("div", "text-tabs");
 	for (const name of tabs) {
 		const tab = el("button", "text-tab", name);
@@ -2026,17 +1598,17 @@ function renderTextPanel(
 		tab.dataset.testid = "text-tab";
 		tab.dataset.tab = name;
 		if (name === active) tab.dataset.current = "true";
-		const unread = textUnread[name] ?? 0;
+		const unread = app.textUnread[name] ?? 0;
 		if (unread > 0) {
 			tab.dataset.unread = String(unread);
 			tab.append(el("span", "text-tab-unread", String(unread)));
 		}
 		tab.addEventListener("click", () => {
-			activeTextTab = name;
-			textTabChosen = true;
-			textDraft = "";
-			delete textUnread[name];
-			focusTextInput = true;
+			app.activeTextTab = name;
+			app.textTabChosen = true;
+			app.textDraft = "";
+			delete app.textUnread[name];
+			app.focusTextInput = true;
 			renderJoinedView();
 		});
 		tabRow.append(tab);
@@ -2118,24 +1690,24 @@ function renderTextPanel(
 		input.dataset.testid = "text-input";
 		input.placeholder = recipient ? `Message ${recipient}` : `Message ${active}`;
 		input.setAttribute("aria-label", labelText);
-		input.value = textDraft;
+		input.value = app.textDraft;
 		input.addEventListener("input", () => {
-			textDraft = input.value;
+			app.textDraft = input.value;
 		});
 		const send = el("button", "primary text-send", "Send");
 		send.type = "button";
 		send.dataset.testid = "text-send";
 		const submit = () => {
 			const value = input.value;
-			if (!value.trim() || activeTextTab === null) return;
-			if (activeTextTab === "Public") {
+			if (!value.trim() || app.activeTextTab === null) return;
+			if (app.activeTextTab === "Public") {
 				sendTextFrame({ channel: "public", text: value });
-			} else if (activeTextTab === "Spectators") {
+			} else if (app.activeTextTab === "Spectators") {
 				sendTextFrame({ channel: "spectators", text: value });
 			} else {
-				sendTextFrame({ to: activeTextTab, text: value });
+				sendTextFrame({ to: app.activeTextTab, text: value });
 			}
-			textDraft = "";
+			app.textDraft = "";
 			input.value = "";
 		};
 		send.addEventListener("click", submit);
@@ -2198,7 +1770,7 @@ function renderConversationOverlay(
 	add.type = "button";
 	add.dataset.testid = "conversation-add-player";
 	add.addEventListener("click", () => {
-		conversationAddMenuOpen = !conversationAddMenuOpen;
+		app.conversationAddMenuOpen = !app.conversationAddMenuOpen;
 		renderJoinedView();
 	});
 	const leave = el(
@@ -2209,12 +1781,12 @@ function renderConversationOverlay(
 	leave.type = "button";
 	leave.dataset.testid = "conversation-leave";
 	leave.addEventListener("click", () => {
-		conversationAddMenuOpen = false;
+		app.conversationAddMenuOpen = false;
 		sendChat("leave", {});
 	});
 	actions.append(add, leave);
 	overlay.append(actions);
-	if (conversationAddMenuOpen) {
+	if (app.conversationAddMenuOpen) {
 		const menu = el("div", "conversation-add-menu");
 		menu.dataset.testid = "conversation-add-menu";
 		const memberNames = new Set(
@@ -2234,7 +1806,7 @@ function renderConversationOverlay(
 			button.dataset.testid = "conversation-add-option";
 			button.dataset.name = option.name;
 			button.addEventListener("click", () => {
-				conversationAddMenuOpen = false;
+				app.conversationAddMenuOpen = false;
 				sendChat("request", { toName: option.name });
 				renderJoinedView();
 			});
@@ -2260,7 +1832,7 @@ function renderCharacterReference(state: PublicTableState): HTMLElement {
 		group.dataset.testid = "reference-group";
 		group.dataset.type = type;
 		group.append(el("h3", "reference-group-heading", headingText));
-		for (const character of referenceCharacters.filter(
+		for (const character of app.referenceCharacters.filter(
 			(candidate) => candidate.type === type,
 		)) {
 			const entry = el("article", "reference-character");
@@ -2299,7 +1871,7 @@ function guessedCharacterForSeat(
 	me: PublicParticipant,
 	occupantName: string,
 ): string | null {
-	const tableGuesses = playerNightGuesses[guessStoreKey(state, me)];
+	const tableGuesses = app.playerNightGuesses[guessStoreKey(state, me)];
 	if (!tableGuesses) return null;
 	for (const [characterId, names] of Object.entries(tableGuesses)) {
 		if (names.includes(occupantName)) return characterId;
@@ -2312,7 +1884,7 @@ function clearGuessForSeat(
 	me: PublicParticipant,
 	occupantName: string,
 ): void {
-	const tableGuesses = playerNightGuesses[guessStoreKey(state, me)];
+	const tableGuesses = app.playerNightGuesses[guessStoreKey(state, me)];
 	if (!tableGuesses) return;
 	for (const [id, names] of Object.entries(tableGuesses)) {
 		const index = names.indexOf(occupantName);
@@ -2329,10 +1901,10 @@ function setGuessForSeat(
 ): void {
 	clearGuessForSeat(state, me, occupantName);
 	const key = guessStoreKey(state, me);
-	let tableGuesses = playerNightGuesses[key];
+	let tableGuesses = app.playerNightGuesses[key];
 	if (!tableGuesses) {
 		tableGuesses = {};
-		playerNightGuesses[key] = tableGuesses;
+		app.playerNightGuesses[key] = tableGuesses;
 	}
 	let names = tableGuesses[characterId];
 	if (!names) {
@@ -2349,7 +1921,7 @@ function renderNightOrder(
 	const reference = el("section", "night-order");
 	reference.dataset.testid = "night-order";
 	const selected =
-		nightOrderTab ?? (state.nightType === "other" ? "other" : "first");
+		app.nightOrderTab ?? (state.nightType === "other" ? "other" : "first");
 	const header = el("div", "night-order-header");
 	header.append(el("h2", "night-order-title", "Night order"));
 	const tabs = el("div", "night-order-tabs");
@@ -2363,7 +1935,7 @@ function renderNightOrder(
 		button.dataset.testid = testid;
 		button.setAttribute("aria-pressed", String(selected === value));
 		button.addEventListener("click", () => {
-			nightOrderTab = value;
+			app.nightOrderTab = value;
 			renderJoinedView();
 		});
 		return button;
@@ -2392,7 +1964,7 @@ function renderNightOrder(
 			fixedStep("boss-monster-info", "Boss Monster info"),
 		);
 	}
-	const roles = referenceCharacters
+	const roles = app.referenceCharacters
 		.filter((character) => {
 			const number = character.night?.[selected];
 			return typeof number === "number" && number > 0;
@@ -2409,10 +1981,10 @@ function renderNightOrder(
 		step.append(el("span", "night-order-role", character.name));
 		if (isPlayer) {
 			// shortcut: guesses live in client memory keyed by table and seat; move to saved personal-board storage later.
-			let tableGuesses = playerNightGuesses[guessKey];
+			let tableGuesses = app.playerNightGuesses[guessKey];
 			if (!tableGuesses) {
 				tableGuesses = {};
-				playerNightGuesses[guessKey] = tableGuesses;
+				app.playerNightGuesses[guessKey] = tableGuesses;
 			}
 			for (const guess of tableGuesses[character.id] ?? []) {
 				const item = el("span", "night-order-guess", guess);
@@ -2509,7 +2081,7 @@ function renderRightPanel(
 	const tabButton = (label: string, tab: "characters" | "night-order") => {
 		const button = el(
 			"button",
-			rightPanelTab === tab ? "right-tab active" : "right-tab",
+			app.rightPanelTab === tab ? "right-tab active" : "right-tab",
 		);
 		button.type = "button";
 		button.dataset.tab = tab;
@@ -2517,10 +2089,10 @@ function renderRightPanel(
 			el("span", undefined, label),
 			el("span", "key-hint", tab === "characters" ? "C" : "O"),
 		);
-		button.setAttribute("aria-pressed", String(rightPanelTab === tab));
+		button.setAttribute("aria-pressed", String(app.rightPanelTab === tab));
 		button.addEventListener("click", () => {
-			rightPanelTab = tab;
-			rightPanelOpen = true;
+			app.rightPanelTab = tab;
+			app.rightPanelOpen = true;
 			if (tab === "characters") ensureReferenceLoaded();
 			renderJoinedView();
 		});
@@ -2532,7 +2104,7 @@ function renderRightPanel(
 	);
 	header.append(tabs);
 	panel.append(header);
-	if (rightPanelTab === "characters") {
+	if (app.rightPanelTab === "characters") {
 		panel.append(renderCharacterReference(state));
 	} else {
 		panel.append(renderNightOrder(state, me));
@@ -2545,7 +2117,7 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	overlay.dataset.testid = "users-overlay";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "Users");
-	const storyteller = current?.role === "storyteller";
+	const storyteller = app.current?.role === "storyteller";
 	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
 
 	const header = el("div", "users-overlay-header");
@@ -2554,7 +2126,7 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	close.type = "button";
 	close.append("Close ", el("span", "key-hint", "Esc"));
 	close.addEventListener("click", () => {
-		usersOpen = false;
+		app.usersOpen = false;
 		renderJoinedView();
 	});
 	header.append(close);
@@ -2619,7 +2191,7 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	const connectionValue = el("span", "users-connection");
 	connectionValue.append(
 		el("span", "connection-dot"),
-		latencyMs === null ? "Connected · measuring" : `Connected · ${latencyMs} ms`,
+		app.latencyMs === null ? "Connected · measuring" : `Connected · ${app.latencyMs} ms`,
 	);
 	details.append(
 		detailRow([
@@ -2658,12 +2230,12 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 		);
 		group.append(heading);
 		const chips = el("div", "users-chips");
-		const relayed = comms?.getSnapshot()?.relayedPeerIds ?? [];
+		const relayed = app.comms?.getSnapshot()?.relayedPeerIds ?? [];
 		for (const member of members) {
 			const chip = el("span", "chip", member.name);
 			chip.dataset.testid = "users-chip";
 			const isSelf =
-				current?.name === member.name && current?.role === member.role;
+				app.current?.name === member.name && app.current?.role === member.role;
 			if (member.disconnected === true) {
 				chip.dataset.disconnected = "true";
 				chip.title = "Disconnected";
@@ -2940,7 +2512,7 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 	menu.dataset.seat = String(seatNumber);
 	menu.setAttribute("role", "menu");
 	const close = () => {
-		seatMenuSeat = null;
+		app.seatMenuSeat = null;
 	};
 	const item = (
 		label: string,
@@ -2966,16 +2538,16 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		close();
 		renderJoinedView();
 	};
-	const pointingCharacter = packCharacters.find(
+	const pointingCharacter = app.packCharacters.find(
 		(character) =>
 			character.flags?.includes("pointing") === true &&
 			character.id ===
-				current?.state.seats?.find(
+				app.current?.state.seats?.find(
 					(seat) => seat.seatNumber === seatNumber,
 				)?.character?.id,
 	);
-	if (current?.role === "player") {
-		const target = current.state.participants.find(
+	if (app.current?.role === "player") {
+		const target = app.current.state.participants.find(
 			(participant) =>
 				participant.role === "player" &&
 				participant.seatNumber === seatNumber,
@@ -2998,7 +2570,7 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		);
 		return menu;
 	}
-	if (pointingCharacter && !current?.state.pointing) {
+	if (pointingCharacter && !app.current?.state.pointing) {
 		menu.append(
 			item(
 				`${pointingCharacter.name}: Choose player`,
@@ -3016,12 +2588,12 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		}),
 		item("Change character", "menu-change-character", false, () => {
 			close();
-			editorState = { seat: seatNumber, slot: "official" };
+			app.editorState = { seat: seatNumber, slot: "official" };
 			renderJoinedView();
 		}),
 		item("Change alignment", "menu-change-alignment", false, () => {
 			close();
-			alignmentPickerSeat = seatNumber;
+			app.alignmentPickerSeat = seatNumber;
 			renderJoinedView();
 		}),
 		item("Follow player", "menu-follow-player", false, () => {
@@ -3030,31 +2602,31 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		}),
 		item("Add reminder", "menu-add-reminder", false, () => {
 			close();
-			reminderPickerSeat = seatNumber;
-			selectedReminderId = null;
+			app.reminderPickerSeat = seatNumber;
+			app.selectedReminderId = null;
 			renderJoinedView();
 		}),
 		item("Ghost votes", "menu-ghost-votes", false, () => {
 			close();
-			ghostVotesSeat = seatNumber;
+			app.ghostVotesSeat = seatNumber;
 			renderJoinedView();
 		}),
 		item("Message", "menu-message", false, () => {
-			const target = current?.state.participants.find(
+			const target = app.current?.state.participants.find(
 				(participant) =>
 					participant.role === "player" &&
 					participant.seatNumber === seatNumber,
 			);
 			if (!target) return;
 			close();
-			activeTextTab = target.name;
-			textTabChosen = true;
-			textDraft = "";
-			focusTextInput = true;
+			app.activeTextTab = target.name;
+			app.textTabChosen = true;
+			app.textDraft = "";
+			app.focusTextInput = true;
 			if (isPhoneViewport()) {
-				sheetOpen = true;
-				voiceTab = "text";
-				sidebarHidden = false;
+				app.sheetOpen = true;
+				app.voiceTab = "text";
+				app.sidebarHidden = false;
 			}
 			renderJoinedView();
 		}),
@@ -3067,7 +2639,7 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 		item("Unseat", "menu-unseat", false, () => {
 			if (gameStarted) {
 				close();
-				unseatConfirmSeat = seatNumber;
+				app.unseatConfirmSeat = seatNumber;
 				renderJoinedView();
 			} else {
 				act("seat.unseat", { seatNumber });
@@ -3080,11 +2652,11 @@ function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement 
 			act("seat.empty", { seatNumber });
 		}),
 	);
-	if ((current?.state.phase ?? "day") !== "night") {
+	if ((app.current?.state.phase ?? "day") !== "night") {
 		menu.append(
 			item("Nominate", "menu-nominate", false, () => {
 				close();
-				nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
+				app.nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
 				renderJoinedView();
 			}),
 		);
@@ -3103,7 +2675,7 @@ function storytellerMenuElement(name: string): HTMLElement {
 	request.addEventListener("click", (event) => {
 		event.stopPropagation();
 		sendChat("request", { toName: name });
-		storytellerMenuName = null;
+		app.storytellerMenuName = null;
 		renderJoinedView();
 	});
 	menu.append(request);
@@ -3121,7 +2693,7 @@ function renderAlignmentPicker(seatNumber: number): HTMLElement {
 	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
 	picker.append(header);
 	const notify =
-		current?.state.distributed === true ? notifyToggle() : null;
+		app.current?.state.distributed === true ? notifyToggle() : null;
 	if (notify) picker.append(notify.label);
 	const option = (
 		label: string,
@@ -3137,7 +2709,7 @@ function renderAlignmentPicker(seatNumber: number): HTMLElement {
 				alignment,
 				...(notify ? { notify: notify.input.checked } : {}),
 			});
-			alignmentPickerSeat = null;
+			app.alignmentPickerSeat = null;
 			renderJoinedView();
 		});
 		return button;
@@ -3209,14 +2781,14 @@ function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	cancel.type = "button";
 	cancel.dataset.testid = "cancel-unseat";
 	cancel.addEventListener("click", () => {
-		unseatConfirmSeat = null;
+		app.unseatConfirmSeat = null;
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Unseat");
 	confirm.type = "button";
 	confirm.dataset.testid = "confirm-unseat";
 	confirm.addEventListener("click", () => {
-		unseatConfirmSeat = null;
+		app.unseatConfirmSeat = null;
 		sendCommand("seat.unseat", { seatNumber });
 		renderJoinedView();
 	});
@@ -3227,15 +2799,15 @@ function renderUnseatConfirm(seatNumber: number): HTMLElement {
 }
 
 async function requestUndo(): Promise<void> {
-	if (current?.role !== "storyteller") return;
-	const tableId = current.state.tableId;
-	const token = current.token;
+	if (app.current?.role !== "storyteller") return;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
 	try {
 		const res = await fetch(
 			`/api/tables/${encodeURIComponent(tableId)}/undo`,
 			{ headers: { Authorization: `Bearer ${token}` } },
 		);
-		if (!current || current.state.tableId !== tableId) return;
+		if (!app.current || app.current.state.tableId !== tableId) return;
 		if (!res.ok) {
 			showNotice("Could not check the last action.");
 			return;
@@ -3251,7 +2823,7 @@ async function requestUndo(): Promise<void> {
 			showNotice("There is nothing to undo.");
 			return;
 		}
-		undoAction = body.action;
+		app.undoAction = body.action;
 		renderJoinedView();
 	} catch {
 		showNotice("Could not check the last action.");
@@ -3259,11 +2831,11 @@ async function requestUndo(): Promise<void> {
 }
 
 function confirmUndo(): void {
-	if (!current || !undoAction) return;
-	const { seq } = undoAction;
-	const tableId = current.state.tableId;
-	const token = current.token;
-	undoAction = null;
+	if (!app.current || !app.undoAction) return;
+	const { seq } = app.undoAction;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
+	app.undoAction = null;
 	renderJoinedView();
 	void (async () => {
 		try {
@@ -3292,8 +2864,8 @@ function confirmUndo(): void {
 				return;
 			}
 			const body = (await res.json()) as { table?: PublicTableState };
-			if (body.table && current?.state.tableId === tableId) {
-				current.state = body.table;
+			if (body.table && app.current?.state.tableId === tableId) {
+				app.current.state = body.table;
 				renderJoinedView();
 			}
 		} catch {
@@ -3322,7 +2894,7 @@ function renderUndoConfirm(action: {
 	cancel.type = "button";
 	cancel.dataset.testid = "cancel-undo";
 	cancel.addEventListener("click", () => {
-		undoAction = null;
+		app.undoAction = null;
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Undo");
@@ -3396,7 +2968,7 @@ function renderGuessPicker(
 	const close = el("button", "token-editor-close", "Close");
 	close.type = "button";
 	close.addEventListener("click", () => {
-		guessPickerSeat = null;
+		app.guessPickerSeat = null;
 		renderJoinedView();
 	});
 	header.append(close);
@@ -3407,15 +2979,15 @@ function renderGuessPicker(
 		remove.dataset.testid = "remove-guess";
 		remove.addEventListener("click", () => {
 			clearGuessForSeat(state, me, occupant.name);
-			guessPickerSeat = null;
+			app.guessPickerSeat = null;
 			renderJoinedView();
 		});
 		picker.append(remove);
 	}
 	picker.append(
-		characterPicker(referenceCharacters, (character) => {
+		characterPicker(app.referenceCharacters, (character) => {
 			if (occupant) setGuessForSeat(state, me, occupant.name, character.id);
-			guessPickerSeat = null;
+			app.guessPickerSeat = null;
 			renderJoinedView();
 		}),
 	);
@@ -3441,13 +3013,13 @@ function renderTokenEditor(
 	close.dataset.testid = "close-token-editor";
 	close.setAttribute("aria-label", "Close token editor");
 	close.addEventListener("click", () => {
-		editorState = null;
+		app.editorState = null;
 		renderJoinedView();
 	});
 	header.append(close);
 	editor.append(header);
 
-	const seatData = current?.state.seats?.find(
+	const seatData = app.current?.state.seats?.find(
 		(seat) => seat.seatNumber === seatNumber,
 	);
 	const official = seatData?.character;
@@ -3475,7 +3047,7 @@ function renderTokenEditor(
 			);
 		}
 		button.addEventListener("click", () => {
-			editorState = { seat: seatNumber, slot };
+			app.editorState = { seat: seatNumber, slot };
 			renderJoinedView();
 		});
 		return button;
@@ -3486,7 +3058,7 @@ function renderTokenEditor(
 	);
 	editor.append(slots);
 	const notify =
-		current?.state.distributed === true ? notifyToggle() : null;
+		app.current?.state.distributed === true ? notifyToggle() : null;
 	if (notify) editor.append(notify.label);
 
 	const remove = el("button", "secondary token-remove", "Remove tokens");
@@ -3498,7 +3070,7 @@ function renderTokenEditor(
 	editor.append(remove);
 
 	editor.append(
-		characterPicker(packCharacters, (character) => {
+		characterPicker(app.packCharacters, (character) => {
 			assignTokenToSeat(
 				seatNumber,
 				activeSlot,
@@ -3574,7 +3146,7 @@ function referenceCountsFor(seatCount: number): Record<string, number> {
 }
 
 function allowedSetupCharacters(): CharacterToken[] {
-	return packCharacters.filter((character) =>
+	return app.packCharacters.filter((character) =>
 		setupCharacterTypes.has(character.type),
 	);
 }
@@ -3586,9 +3158,9 @@ function toCharacterToken(character: CharacterToken): CharacterToken {
 function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const screen = el("main", "setup-screen");
 	screen.dataset.testid = "setup-screen";
-	screen.dataset.step = setupStep ?? "characters";
+	screen.dataset.step = app.setupStep ?? "characters";
 
-	if (setupStep === "edition") {
+	if (app.setupStep === "edition") {
 		const panel = el("section", "setup-step-panel");
 		panel.append(
 			el("h2", undefined, "Select edition"),
@@ -3602,7 +3174,7 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		return screen;
 	}
 
-	if (setupStep === "rules") {
+	if (app.setupStep === "rules") {
 		const panel = el("section", "setup-step-panel");
 		panel.append(
 			el("h2", undefined, "Read the rules"),
@@ -3626,7 +3198,7 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 		return screen;
 	}
 
-	if (setupStep === "seats") {
+	if (app.setupStep === "seats") {
 		const editor = el("div", "seat-editor");
 		editor.dataset.testid = "seat-editor";
 		const header = el("div", "seat-editor-header");
@@ -3918,7 +3490,7 @@ function renderSetupScreen(state: PublicTableState): HTMLElement {
 			const official = seatData?.character;
 			const shown = seatData?.shownCharacter ?? official;
 			if (!official || !shown || shown.id === official.id) continue;
-			const packCharacter = packCharacters.find(
+			const packCharacter = app.packCharacters.find(
 				(candidate) => candidate.id === official.id,
 			);
 			if (packCharacter?.bagDisabled !== true) continue;
@@ -4131,7 +3703,7 @@ function reminderChipElement(
 	chip.dataset.reminderText = reminder.text;
 	const sourceCharacter =
 		reminder.kind !== "custom" && reminder.sourceCharacterId
-			? packCharacters.find(
+			? app.packCharacters.find(
 					(character) => character.id === reminder.sourceCharacterId,
 				)
 			: undefined;
@@ -4158,8 +3730,8 @@ function reminderChipElement(
 	}
 	chip.addEventListener("click", (event) => {
 		event.stopPropagation();
-		selectedReminderId = reminder.id;
-		if (!isPhoneViewport()) expandedReminderSeat = seatNumber;
+		app.selectedReminderId = reminder.id;
+		if (!isPhoneViewport()) app.expandedReminderSeat = seatNumber;
 		renderJoinedView();
 	});
 	return chip;
@@ -4184,8 +3756,8 @@ function seatRemindersElement(
 	add.setAttribute("aria-label", `Add reminder to seat ${seatNumber}`);
 	add.addEventListener("click", (event) => {
 		event.stopPropagation();
-		reminderPickerSeat = seatNumber;
-		selectedReminderId = null;
+		app.reminderPickerSeat = seatNumber;
+		app.selectedReminderId = null;
 		renderJoinedView();
 	});
 	controls.append(add);
@@ -4203,13 +3775,13 @@ function seatRemindersElement(
 		);
 		badge.addEventListener("click", (event) => {
 			event.stopPropagation();
-			selectedReminderId = null;
+			app.selectedReminderId = null;
 			if (isPhoneViewport()) {
-				reminderPopupSeat =
-					reminderPopupSeat === seatNumber ? null : seatNumber;
+				app.reminderPopupSeat =
+					app.reminderPopupSeat === seatNumber ? null : seatNumber;
 			} else {
-				expandedReminderSeat =
-					expandedReminderSeat === seatNumber ? null : seatNumber;
+				app.expandedReminderSeat =
+					app.expandedReminderSeat === seatNumber ? null : seatNumber;
 			}
 			renderJoinedView();
 		});
@@ -4272,7 +3844,7 @@ function renderReminderActions(
 			reminderId: reminder.id,
 			seatNumber: Number(select.value),
 		});
-		selectedReminderId = null;
+		app.selectedReminderId = null;
 		renderJoinedView();
 	});
 	const remove = el("button", "secondary", "Remove");
@@ -4280,7 +3852,7 @@ function renderReminderActions(
 	remove.dataset.testid = "reminder-remove";
 	remove.addEventListener("click", () => {
 		sendCommand("reminder.remove", { reminderId: reminder.id });
-		selectedReminderId = null;
+		app.selectedReminderId = null;
 		renderJoinedView();
 	});
 	panel.append(select, move, remove);
@@ -4305,7 +3877,7 @@ function renderReminderPicker(
 	close.dataset.testid = "close-reminder-picker";
 	close.setAttribute("aria-label", "Close reminder picker");
 	close.addEventListener("click", () => {
-		reminderPickerSeat = null;
+		app.reminderPickerSeat = null;
 		renderJoinedView();
 	});
 	header.append(close);
@@ -4342,12 +3914,12 @@ function renderReminderPicker(
 					...(effects ? { effects } : {}),
 				},
 			});
-			reminderPickerSeat = null;
+			app.reminderPickerSeat = null;
 			renderJoinedView();
 		});
 		container.append(option);
 	};
-	for (const character of packCharacters) {
+	for (const character of app.packCharacters) {
 		const characterReminders = inPlay.has(character.id)
 			? (character.reminders ?? [])
 			: [];
@@ -4399,7 +3971,7 @@ function renderReminderPicker(
 			seatNumber,
 			reminder: { kind: "custom", text },
 		});
-		reminderPickerSeat = null;
+		app.reminderPickerSeat = null;
 		renderJoinedView();
 	});
 	custom.append(input, addCustom);
@@ -4588,9 +4160,9 @@ function renderGrimoireCopyOverlay(
 	panel.append(title);
 	let subtitle = "Changes here never touch the real grimoire.";
 	if (editor) {
-		const recipient = nightCardDialog?.recipients[0];
+		const recipient = app.nightCardDialog?.recipients[0];
 		const recipientSeat = recipient
-			? current?.state.seats?.find(
+			? app.current?.state.seats?.find(
 					(seat) => seat.seatNumber === recipient.seatNumber,
 				)
 			: undefined;
@@ -4601,7 +4173,7 @@ function renderGrimoireCopyOverlay(
 			subtitle = `Copy for ${recipient.name}. Changes here never touch the real grimoire.`;
 		}
 	} else {
-		const storyteller = current?.state.storytellerName ?? "the storyteller";
+		const storyteller = app.current?.state.storytellerName ?? "the storyteller";
 		subtitle = `Sent by ${storyteller}, night ${playerInfo?.nightNumber ?? 1}. Read only.`;
 	}
 	panel.append(el("p", "grimoire-copy-subtitle", subtitle));
@@ -4720,7 +4292,7 @@ function renderGrimoireCopyOverlay(
 		picker.dataset.testid = "grimoire-copy-picker";
 		picker.append(el("h3", undefined, "Choose character"));
 		const options = el("div", "grimoire-copy-options");
-		for (const character of packCharacters) {
+		for (const character of app.packCharacters) {
 			const option = el(
 				"button",
 				"grimoire-copy-character-option",
@@ -4741,7 +4313,7 @@ function renderGrimoireCopyOverlay(
 						const previous = seat.character;
 						const staleReminders = new Set(
 							previous
-								? (packCharacters.find(
+								? (app.packCharacters.find(
 										(character) => character.id === previous.id,
 									)?.reminders ?? [])
 								: [],
@@ -4839,13 +4411,13 @@ function renderGrimoireCopyOverlay(
 					});
 					reminderOptions.append(option);
 				};
-				for (const character of packCharacters) {
+				for (const character of app.packCharacters) {
 					if (!inPlay.has(character.id)) continue;
 					for (const reminder of character.reminders ?? []) {
 						addReminderOption("character", reminder);
 					}
 				}
-				for (const character of packCharacters) {
+				for (const character of app.packCharacters) {
 					for (const reminder of character.globalReminders ?? []) {
 						addReminderOption("global", reminder);
 					}
@@ -4864,19 +4436,19 @@ function renderGrimoireCopyOverlay(
 		save.type = "button";
 		save.dataset.testid = "grimoire-copy-save";
 		save.addEventListener("click", () => {
-			if (!nightCardDialog || !grimoireCopyEditor) return;
-			nightCardDialog.message.push({
+			if (!app.nightCardDialog || !app.grimoireCopyEditor) return;
+			app.nightCardDialog.message.push({
 				kind: "grimoire",
-				snapshot: grimoireCopyEditor.snapshot,
+				snapshot: app.grimoireCopyEditor.snapshot,
 			});
-			grimoireCopyEditor = null;
+			app.grimoireCopyEditor = null;
 			renderJoinedView();
 		});
 		const cancel = el("button", "secondary grimoire-copy-cancel", "Cancel");
 		cancel.type = "button";
 		cancel.dataset.testid = "grimoire-copy-cancel";
 		cancel.addEventListener("click", () => {
-			grimoireCopyEditor = null;
+			app.grimoireCopyEditor = null;
 			renderJoinedView();
 		});
 		footer.append(save, cancel);
@@ -4885,7 +4457,7 @@ function renderGrimoireCopyOverlay(
 		close.type = "button";
 		close.dataset.testid = "grimoire-copy-close";
 		close.addEventListener("click", () => {
-			playerGrimoireCopy = null;
+			app.playerGrimoireCopy = null;
 			renderJoinedView();
 		});
 		footer.append(close);
@@ -4908,8 +4480,8 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	close.dataset.testid = "player-night-card-close";
 	close.setAttribute("aria-label", "Close");
 	close.addEventListener("click", () => {
-		playerNightPanelOpen = false;
-		playerNightPickMode = false;
+		app.playerNightPanelOpen = false;
+		app.playerNightPickMode = false;
 		renderJoinedView();
 	});
 	header.append(title, close);
@@ -4928,7 +4500,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		if (isGrimoire && node instanceof HTMLButtonElement) {
 			node.type = "button";
 			node.addEventListener("click", () => {
-				playerGrimoireCopy = {
+				app.playerGrimoireCopy = {
 					snapshot: chip.snapshot,
 					nightNumber: card.nightNumber,
 				};
@@ -5019,23 +4591,23 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		button.type = "button";
 		button.dataset.testid = "player-night-reply";
 		button.dataset.reply = def.reply;
-		if (def.reply === "player" && playerNightPickMode) {
+		if (def.reply === "player" && app.playerNightPickMode) {
 			button.dataset.active = "true";
 		}
 		button.addEventListener("click", () => {
 			if (def.reply === "got-it" || def.reply === "yes" || def.reply === "no") {
-				playerNightResponse.push({ kind: "icon", icon: def.reply });
+				app.playerNightResponse.push({ kind: "icon", icon: def.reply });
 			} else if (def.reply === "player") {
-				playerNightPickMode = !playerNightPickMode;
+				app.playerNightPickMode = !app.playerNightPickMode;
 			} else if (def.reply === "character") {
-				playerNightCharacterPickerOpen = !playerNightCharacterPickerOpen;
-				if (playerNightCharacterPickerOpen) {
-					playerNightCustomOpen = false;
+				app.playerNightCharacterPickerOpen = !app.playerNightCharacterPickerOpen;
+				if (app.playerNightCharacterPickerOpen) {
+					app.playerNightCustomOpen = false;
 					ensureReferenceLoaded();
 				}
 			} else if (def.reply === "custom") {
-				playerNightCustomOpen = !playerNightCustomOpen;
-				if (playerNightCustomOpen) playerNightCharacterPickerOpen = false;
+				app.playerNightCustomOpen = !app.playerNightCustomOpen;
+				if (app.playerNightCustomOpen) app.playerNightCharacterPickerOpen = false;
 			}
 			renderJoinedView();
 		});
@@ -5043,7 +4615,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	}
 	panel.append(palette);
 
-	if (playerNightPickMode) {
+	if (app.playerNightPickMode) {
 		const pickRow = el("div", "player-night-pick-row");
 		const hint = el(
 			"span",
@@ -5055,16 +4627,16 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		cancel.type = "button";
 		cancel.dataset.testid = "player-night-pick-cancel";
 		cancel.addEventListener("click", () => {
-			playerNightPickMode = false;
+			app.playerNightPickMode = false;
 			renderJoinedView();
 		});
 		pickRow.append(hint, cancel);
 		panel.append(pickRow);
 	}
 
-	if (playerNightCharacterPickerOpen) {
+	if (app.playerNightCharacterPickerOpen) {
 		const options = el("div", "player-night-character-options");
-		for (const character of referenceCharacters) {
+		for (const character of app.referenceCharacters) {
 			const option = el(
 				"button",
 				"player-night-character-option",
@@ -5074,8 +4646,8 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 			option.dataset.testid = "player-night-character-option";
 			option.dataset.name = character.name;
 			option.addEventListener("click", () => {
-				playerNightResponse.push({ kind: "character", name: character.name });
-				playerNightCharacterPickerOpen = false;
+				app.playerNightResponse.push({ kind: "character", name: character.name });
+				app.playerNightCharacterPickerOpen = false;
 				renderJoinedView();
 			});
 			options.append(option);
@@ -5083,7 +4655,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		panel.append(options);
 	}
 
-	if (playerNightCustomOpen) {
+	if (app.playerNightCustomOpen) {
 		const custom = el("div", "player-night-custom");
 		const input = el("input", "player-night-custom-input") as HTMLInputElement;
 		input.type = "text";
@@ -5095,8 +4667,8 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		add.addEventListener("click", () => {
 			const text = input.value.trim();
 			if (!text) return;
-			playerNightResponse.push({ kind: "text", text });
-			playerNightCustomOpen = false;
+			app.playerNightResponse.push({ kind: "text", text });
+			app.playerNightCustomOpen = false;
 			renderJoinedView();
 		});
 		custom.append(input, add);
@@ -5107,7 +4679,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	responseRow.dataset.testid = "player-night-response";
 	const responseLabel = el("span", "player-night-response-label", "Response");
 	responseRow.append(responseLabel);
-	for (const chip of playerNightResponse) {
+	for (const chip of app.playerNightResponse) {
 		const label = nightChipLabel(chip);
 		const node = el("span", "player-night-response-chip", label);
 		node.dataset.testid = "player-night-response-chip";
@@ -5121,7 +4693,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	clear.dataset.testid = "player-night-response-clear";
 	clear.setAttribute("aria-label", "Clear response");
 	clear.addEventListener("click", () => {
-		playerNightResponse = [];
+		app.playerNightResponse = [];
 		renderJoinedView();
 	});
 	responseRow.append(clear);
@@ -5132,20 +4704,20 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	send.type = "button";
 	send.dataset.testid = "player-night-send";
 	send.disabled =
-		playerNightResponse.length === 0 || pendingPlayerNightReplyId !== null;
+		app.playerNightResponse.length === 0 || app.pendingPlayerNightReplyId !== null;
 	send.addEventListener("click", () => {
 		const allCards = state.nightCards ?? [];
 		const latest = allCards[allCards.length - 1];
 		if (
 			!latest ||
-			playerNightResponse.length === 0 ||
-			pendingPlayerNightReplyId !== null
+			app.playerNightResponse.length === 0 ||
+			app.pendingPlayerNightReplyId !== null
 		) {
 			return;
 		}
-		pendingPlayerNightReplyId = sendCommand("night-card.reply", {
+		app.pendingPlayerNightReplyId = sendCommand("night-card.reply", {
 			cardId: latest.id,
-			message: playerNightResponse,
+			message: app.playerNightResponse,
 		});
 		send.disabled = true;
 	});
@@ -5155,7 +4727,7 @@ function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 }
 
 function renderNightCard(state: PublicTableState): HTMLElement {
-	const dialog = nightCardDialog;
+	const dialog = app.nightCardDialog;
 	const overlay = el("div", "night-card-overlay");
 	if (!dialog) return overlay;
 	const card = el("section", "night-card");
@@ -5183,8 +4755,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	addRecipient.dataset.testid = "night-card-add-recipient";
 	addRecipient.setAttribute("aria-label", "Add recipient");
 	addRecipient.addEventListener("click", () => {
-		if (!nightCardDialog) return;
-		nightCardDialog.pickerOpen = !nightCardDialog.pickerOpen;
+		if (!app.nightCardDialog) return;
+		app.nightCardDialog.pickerOpen = !app.nightCardDialog.pickerOpen;
 		renderJoinedView();
 	});
 	headingGroup.append(addRecipient);
@@ -5193,8 +4765,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	close.dataset.testid = "night-card-close";
 	close.setAttribute("aria-label", "Close night card");
 	close.addEventListener("click", () => {
-		nightCardDialog = null;
-		grimoireCopyEditor = null;
+		app.nightCardDialog = null;
+		app.grimoireCopyEditor = null;
 		renderJoinedView();
 	});
 	header.append(headingGroup, close);
@@ -5226,12 +4798,12 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 			option.dataset.testid = "night-card-recipient-option";
 			option.dataset.seat = String(candidate.seatNumber);
 			option.addEventListener("click", () => {
-				if (!nightCardDialog) return;
-				nightCardDialog.recipients.push({
+				if (!app.nightCardDialog) return;
+				app.nightCardDialog.recipients.push({
 					name: candidate.name,
 					seatNumber: candidate.seatNumber,
 				});
-				nightCardDialog.pickerOpen = false;
+				app.nightCardDialog.pickerOpen = false;
 				renderJoinedView();
 			});
 			picker.append(option);
@@ -5244,7 +4816,7 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	);
 	const official = seatData?.character;
 	const packCharacter = official
-		? packCharacters.find((character) => character.id === official.id)
+		? app.packCharacters.find((character) => character.id === official.id)
 		: undefined;
 	const reminderLabels = [
 		...(packCharacter?.reminders ?? []),
@@ -5361,8 +4933,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 				remove.dataset.testid = "night-card-suggestion-remove";
 				remove.setAttribute("aria-label", `Remove ${value.name}`);
 				remove.addEventListener("click", () => {
-					if (!nightCardDialog) return;
-					const target = nightCardDialog.message[chipIndex];
+					if (!app.nightCardDialog) return;
+					const target = app.nightCardDialog.message[chipIndex];
 					if (target?.kind !== "card") return;
 					target.values.splice(valueIndex, 1);
 					renderJoinedView();
@@ -5378,8 +4950,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	clear.dataset.testid = "night-message-clear";
 	clear.setAttribute("aria-label", "Clear message");
 	clear.addEventListener("click", () => {
-		if (!nightCardDialog) return;
-		nightCardDialog.message = [];
+		if (!app.nightCardDialog) return;
+		app.nightCardDialog.message = [];
 		renderJoinedView();
 	});
 	messageRow.append(chips, clear);
@@ -5393,8 +4965,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 		button.dataset.icon = icon.id;
 		button.setAttribute("aria-label", icon.label);
 		button.addEventListener("click", () => {
-			if (!nightCardDialog) return;
-			nightCardDialog.message.push({ kind: "icon", icon: icon.id });
+			if (!app.nightCardDialog) return;
+			app.nightCardDialog.message.push({ kind: "icon", icon: icon.id });
 			renderJoinedView();
 		});
 		iconRow.append(button);
@@ -5410,7 +4982,7 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 		showGrimoire.type = "button";
 		showGrimoire.dataset.testid = "night-show-grimoire";
 		showGrimoire.addEventListener("click", () => {
-			grimoireCopyEditor = {
+			app.grimoireCopyEditor = {
 				snapshot: grimoireSnapshotFromTable(state),
 				picker: null,
 			};
@@ -5426,8 +4998,8 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 		button.dataset.testid = "night-card-heading";
 		button.dataset.heading = heading.slug;
 		button.addEventListener("click", () => {
-			if (!nightCardDialog) return;
-			nightCardDialog.message.push({
+			if (!app.nightCardDialog) return;
+			app.nightCardDialog.message.push({
 				kind: "card",
 				heading: heading.label,
 				values: nightHeadingValues(
@@ -5447,20 +5019,20 @@ function renderNightCard(state: PublicTableState): HTMLElement {
 	send.type = "button";
 	send.dataset.testid = "night-card-send";
 	send.disabled =
-		dialog.message.length === 0 || pendingNightCardSendId !== null;
+		dialog.message.length === 0 || app.pendingNightCardSendId !== null;
 	send.addEventListener("click", () => {
 		if (
-			!nightCardDialog ||
-			nightCardDialog.message.length === 0 ||
-			pendingNightCardSendId !== null
+			!app.nightCardDialog ||
+			app.nightCardDialog.message.length === 0 ||
+			app.pendingNightCardSendId !== null
 		) {
 			return;
 		}
-		pendingNightCardSendId = sendCommand("night-card.send", {
-			recipientNames: nightCardDialog.recipients.map(
+		app.pendingNightCardSendId = sendCommand("night-card.send", {
+			recipientNames: app.nightCardDialog.recipients.map(
 				(recipient) => recipient.name,
 			),
-			message: nightCardDialog.message,
+			message: app.nightCardDialog.message,
 		});
 		send.disabled = true;
 	});
@@ -5524,8 +5096,8 @@ function updateTimerDisplayElement(display: HTMLElement): void {
 		display.dataset.sound === "true"
 	) {
 		const key = display.dataset.timerKey ?? "";
-		if (timerBeepedKey !== key) {
-			timerBeepedKey = key;
+		if (app.timerBeepedKey !== key) {
+			app.timerBeepedKey = key;
 			playTimerBeep();
 		}
 	}
@@ -5578,7 +5150,7 @@ function renderTimerDisplay(timer: TimerView): HTMLElement {
 }
 
 function renderTimerDialog(state: PublicTableState): HTMLElement {
-	const dialogState = timerDialog;
+	const dialogState = app.timerDialog;
 	const overlay = el("div", "token-editor-overlay");
 	if (!dialogState) return overlay;
 	const dialog = el("section", "token-editor timer-dialog");
@@ -5599,7 +5171,7 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 	minutesInput.dataset.testid = "timer-minutes";
 	minutesInput.value = dialogState.minutes;
 	minutesInput.addEventListener("input", () => {
-		if (timerDialog) timerDialog.minutes = minutesInput.value;
+		if (app.timerDialog) app.timerDialog.minutes = minutesInput.value;
 	});
 	minutesLabel.append(minutesInput);
 	dialog.append(minutesLabel);
@@ -5611,7 +5183,7 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 	titleInput.dataset.testid = "timer-title";
 	titleInput.value = dialogState.title;
 	titleInput.addEventListener("input", () => {
-		if (timerDialog) timerDialog.title = titleInput.value;
+		if (app.timerDialog) app.timerDialog.title = titleInput.value;
 	});
 	titleLabel.append(titleInput);
 	dialog.append(titleLabel);
@@ -5622,7 +5194,7 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 	soundInput.dataset.testid = "timer-sound";
 	soundInput.checked = dialogState.sound;
 	soundInput.addEventListener("change", () => {
-		if (timerDialog) timerDialog.sound = soundInput.checked;
+		if (app.timerDialog) app.timerDialog.sound = soundInput.checked;
 	});
 	soundLabel.append(soundInput, document.createTextNode(" Sound at zero"));
 	dialog.append(soundLabel);
@@ -5633,8 +5205,8 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 	pauseInput.dataset.testid = "timer-pause-during-nominations";
 	pauseInput.checked = dialogState.pauseDuringNominations;
 	pauseInput.addEventListener("change", () => {
-		if (timerDialog) {
-			timerDialog.pauseDuringNominations = pauseInput.checked;
+		if (app.timerDialog) {
+			app.timerDialog.pauseDuringNominations = pauseInput.checked;
 		}
 	});
 	pauseLabel.append(
@@ -5648,19 +5220,19 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 	start.type = "button";
 	start.dataset.testid = "start-timer";
 	start.addEventListener("click", () => {
-		if (!timerDialog) return;
-		const minutes = Number(timerDialog.minutes);
+		if (!app.timerDialog) return;
+		const minutes = Number(app.timerDialog.minutes);
 		if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 60) return;
 		const durationSeconds = Math.round(minutes * 60);
 		if (durationSeconds < 1) return;
-		const title = timerDialog.title.trim();
+		const title = app.timerDialog.title.trim();
 		sendCommand("timer.start", {
 			durationSeconds,
 			...(title ? { title } : {}),
-			sound: timerDialog.sound,
-			pauseDuringNominations: timerDialog.pauseDuringNominations,
+			sound: app.timerDialog.sound,
+			pauseDuringNominations: app.timerDialog.pauseDuringNominations,
 		});
-		timerDialog = null;
+		app.timerDialog = null;
 		renderJoinedView();
 	});
 	actions.append(start);
@@ -5670,7 +5242,7 @@ function renderTimerDialog(state: PublicTableState): HTMLElement {
 		cancel.dataset.testid = "cancel-timer";
 		cancel.addEventListener("click", () => {
 			sendCommand("timer.cancel", {});
-			timerDialog = null;
+			app.timerDialog = null;
 			renderJoinedView();
 		});
 		actions.append(cancel);
@@ -5882,7 +5454,7 @@ function renderPointingPanel(
 }
 
 function renderGhostVotesPanel(seatNumber: number): HTMLElement {
-	const state = current?.state;
+	const state = app.current?.state;
 	const panel = el("section", "users-overlay ghost-votes-panel");
 	panel.dataset.testid = "ghost-votes-panel";
 	panel.dataset.seat = String(seatNumber);
@@ -5893,14 +5465,14 @@ function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 	const closeButton = el("button", "users-close", "Close");
 	closeButton.type = "button";
 	closeButton.addEventListener("click", () => {
-		ghostVotesSeat = null;
+		app.ghostVotesSeat = null;
 		renderJoinedView();
 	});
 	header.append(closeButton);
 	panel.append(header);
 	const closeAndSend = (payload: Record<string, unknown>) => {
 		sendCommand("ghost-votes", payload);
-		ghostVotesSeat = null;
+		app.ghostVotesSeat = null;
 		renderJoinedView();
 	};
 	const returnButton = el("button", "primary", "Return ghost vote");
@@ -5959,7 +5531,7 @@ function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	const closeButton = el("button", "users-close", "Close");
 	closeButton.type = "button";
 	closeButton.addEventListener("click", () => {
-		nominationsOpen = false;
+		app.nominationsOpen = false;
 		renderJoinedView();
 	});
 	header.append(closeButton);
@@ -6086,7 +5658,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 			nomination.nominatorSeat,
 			"nomination-change-nominator",
 			() => {
-				nominationPick = { kind: "nominator" };
+				app.nominationPick = { kind: "nominator" };
 				renderJoinedView();
 			},
 		),
@@ -6096,7 +5668,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 			nomination.nomineeSeat,
 			"nomination-change-nominee",
 			() => {
-				nominationPick = { kind: "nominee" };
+				app.nominationPick = { kind: "nominee" };
 				renderJoinedView();
 			},
 		),
@@ -6130,7 +5702,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 		label.append(input, document.createTextNode(labelText));
 		panel.append(label);
 	};
-	if (packCharacters.some((character) => character.flags?.includes("secret-vote"))) {
+	if (app.packCharacters.some((character) => character.flags?.includes("secret-vote"))) {
 		addToggle("Secret vote", "nomination-secret", nomination.secret === true, "nomination.secret");
 	}
 	addToggle("Exile mode", "nomination-exile", nomination.exile === true, "nomination.exile");
@@ -6143,9 +5715,9 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 	);
 	majority.dataset.testid = "nomination-majority";
 	majorityRow.append(majority);
-	if (nomination.locked || !majorityEditing) {
+	if (nomination.locked || !app.majorityEditing) {
 		const edit = button("Edit", "nomination-majority-edit", () => {
-			majorityEditing = true;
+			app.majorityEditing = true;
 			renderJoinedView();
 		});
 		edit.disabled = nomination.locked;
@@ -6159,7 +5731,7 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 		input.dataset.testid = "nomination-majority-input";
 		const save = button("Save", "nomination-majority-save", () => {
 			const majorityValue = Number(input.value);
-			majorityEditing = false;
+			app.majorityEditing = false;
 			if (Number.isInteger(majorityValue) && majorityValue > 0) {
 				sendCommand("nomination.majority", { majority: majorityValue });
 			}
@@ -6176,8 +5748,8 @@ function renderNominationPanel(state: PublicTableState): HTMLElement {
 	countdown.classList.add("primary");
 	countdown.disabled = nomination.locked;
 	const close = button("Close", "nomination-close", () => {
-		nominationPick = null;
-		majorityEditing = false;
+		app.nominationPick = null;
+		app.majorityEditing = false;
 		sendCommand("nomination.close", {});
 		renderJoinedView();
 	});
@@ -6250,8 +5822,8 @@ function renderVoteCard(
 		});
 		mark.disabled = nomination.complete !== true;
 		const close = voteButton("Close", "vote-close", () => {
-			nominationPick = null;
-			majorityEditing = false;
+			app.nominationPick = null;
+			app.majorityEditing = false;
 			sendCommand("nomination.close", {});
 			renderJoinedView();
 		});
@@ -6352,7 +5924,7 @@ function renderGameResultPanel(): HTMLElement {
 			winner === "good" ? "victory-good" : "victory-evil";
 		button.addEventListener("click", () => {
 			sendCommand("victory.show", { winner });
-			victoryPanelOpen = false;
+			app.victoryPanelOpen = false;
 			renderJoinedView();
 		});
 		actions.append(button);
@@ -6386,7 +5958,7 @@ function renderNewGameDialog(): HTMLElement {
 	cancel.type = "button";
 	cancel.dataset.testid = "cancel-new-game";
 	cancel.addEventListener("click", () => {
-		newGameDialogOpen = false;
+		app.newGameDialogOpen = false;
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Start new game");
@@ -6394,7 +5966,7 @@ function renderNewGameDialog(): HTMLElement {
 	confirm.dataset.testid = "confirm-new-game";
 	confirm.addEventListener("click", () => {
 		sendCommand("game.new", { packId: select.value });
-		newGameDialogOpen = false;
+		app.newGameDialogOpen = false;
 		renderJoinedView();
 	});
 	actions.append(cancel, confirm);
@@ -6461,82 +6033,82 @@ function renderRevealPanel(
 }
 
 function renderJoinedViewInner(): void {
-	if (!current) return;
-	const state = current.state;
+	if (!app.current) return;
+	const state = app.current.state;
 	const pointing = state.pointing;
 	if (!state.nomination) {
-		if (nominationPick && nominationPick.kind !== "nominate") {
-			nominationPick = null;
+		if (app.nominationPick && app.nominationPick.kind !== "nominate") {
+			app.nominationPick = null;
 		}
-		majorityEditing = false;
+		app.majorityEditing = false;
 	} else if (state.nomination.locked) {
-		if (nominationPick && nominationPick.kind !== "nominate") {
-			nominationPick = null;
+		if (app.nominationPick && app.nominationPick.kind !== "nominate") {
+			app.nominationPick = null;
 		}
-		majorityEditing = false;
+		app.majorityEditing = false;
 	}
 	const me =
 		state.participants.find(
-			(p) => p.name === current?.name && p.role === current?.role,
+			(p) => p.name === app.current?.name && p.role === app.current?.role,
 		) ?? {
-			name: current.name,
-			role: current.role,
+			name: app.current.name,
+			role: app.current.role,
 			seatNumber: null,
 		};
 	if (me.role === "player") {
 		const cards = state.nightCards ?? [];
 		let hasNewCard = false;
 		for (const card of cards) {
-			if (!playerNightKnownCardIds.has(card.id)) {
-				playerNightKnownCardIds.add(card.id);
+			if (!app.playerNightKnownCardIds.has(card.id)) {
+				app.playerNightKnownCardIds.add(card.id);
 				hasNewCard = true;
 			}
 		}
-		if (hasNewCard) playerNightPanelOpen = true;
-		if (playerNightPanelOpen) {
+		if (hasNewCard) app.playerNightPanelOpen = true;
+		if (app.playerNightPanelOpen) {
 			const unopened = cards
 				.filter(
 					(card) =>
 						card.nightNumber === (state.nightNumber ?? 0) &&
 						card.status === "sent" &&
-						!playerNightOpenRequested.has(card.id),
+						!app.playerNightOpenRequested.has(card.id),
 				)
 				.map((card) => card.id);
 			if (unopened.length > 0) {
 				for (const cardId of unopened) {
-					playerNightOpenRequested.add(cardId);
+					app.playerNightOpenRequested.add(cardId);
 				}
 				const clientMessageId = sendCommand("night-card.open", {
 					cardIds: unopened,
 				});
-				pendingPlayerNightOpen.set(clientMessageId, unopened);
+				app.pendingPlayerNightOpen.set(clientMessageId, unopened);
 			}
 		}
 	}
-	const audioSnapshot = comms?.getSnapshot();
+	const audioSnapshot = app.comms?.getSnapshot();
 	const speakingPeerIds = audioSnapshot?.speakingPeerIds ?? [];
 	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
 	const currentConversation =
 		state.conversations?.find((conversation) => conversation.current) ?? null;
-	if (!currentConversation) conversationAddMenuOpen = false;
+	if (!currentConversation) app.conversationAddMenuOpen = false;
 	const focusSelector = focusSelectorFor(document.activeElement);
 	const typingBefore =
-		typingFocusOverride !== null
-			? typingFocusOverride
+		app.typingFocusOverride !== null
+			? app.typingFocusOverride
 			: isTypingTarget(document.activeElement);
 
 	clearTable();
-	const setupOpen = me.role === "storyteller" && setupStep !== null;
+	const setupOpen = me.role === "storyteller" && app.setupStep !== null;
 	const view = el("div", "table-view");
-	if (sidebarHidden) view.classList.add("sidebar-hidden");
-	if (sheetOpen) view.classList.add("sheet-open");
-	if (sheetOpen && voiceTab === "text") view.classList.add("sheet-text");
+	if (app.sidebarHidden) view.classList.add("sidebar-hidden");
+	if (app.sheetOpen) view.classList.add("sheet-open");
+	if (app.sheetOpen && app.voiceTab === "text") view.classList.add("sheet-text");
 	if (setupOpen) view.classList.add("setup-view");
-	if (rightPanelOpen) view.classList.add("right-sheet-open");
+	if (app.rightPanelOpen) view.classList.add("right-sheet-open");
 	if (
-		(nightCardDialog !== null && me.role === "storyteller") ||
-		(me.role === "player" && playerNightCharacterPickerOpen) ||
-		(rightPanelTab === "characters" || rightPanelTab === "night-order")
+		(app.nightCardDialog !== null && me.role === "storyteller") ||
+		(me.role === "player" && app.playerNightCharacterPickerOpen) ||
+		(app.rightPanelTab === "characters" || app.rightPanelTab === "night-order")
 	) {
 		ensureReferenceLoaded();
 	}
@@ -6550,7 +6122,7 @@ function renderJoinedViewInner(): void {
 		restore.dataset.action = "show-panel";
 		restore.setAttribute("aria-label", "Show panel");
 		restore.addEventListener("click", () => {
-			sidebarHidden = false;
+			app.sidebarHidden = false;
 			renderJoinedView();
 		});
 		view.append(restore);
@@ -6620,30 +6192,30 @@ function renderJoinedViewInner(): void {
 			);
 			more.type = "button";
 			more.dataset.testid = "toolbar-more";
-			more.setAttribute("aria-expanded", String(toolbarMoreOpen));
+			more.setAttribute("aria-expanded", String(app.toolbarMoreOpen));
 			more.addEventListener("click", () => {
-				toolbarMoreOpen = !toolbarMoreOpen;
+				app.toolbarMoreOpen = !app.toolbarMoreOpen;
 				renderJoinedView();
 			});
 			right.append(more);
-			if (toolbarMoreOpen) {
+			if (app.toolbarMoreOpen) {
 				moreMenu = el("div", "toolbar-more-menu");
 				moreMenu.dataset.testid = "toolbar-more-menu";
 				moreMenu.addEventListener("click", (event) => {
 					if (
 						!(event.target instanceof Element) ||
 						!event.target.closest("button") ||
-						!toolbarMoreOpen
+						!app.toolbarMoreOpen
 					) {
 						return;
 					}
-					toolbarMoreOpen = false;
+					app.toolbarMoreOpen = false;
 					renderJoinedView();
 				});
 				actionTarget = moreMenu;
 			}
 		}
-		if (!phoneStoryteller || toolbarMoreOpen) {
+		if (!phoneStoryteller || app.toolbarMoreOpen) {
 			if (!pointing) {
 				const pointingButton = el(
 					"button",
@@ -6665,7 +6237,7 @@ function renderJoinedViewInner(): void {
 			revealButton.type = "button";
 			revealButton.dataset.testid = "reveal-grimoire";
 			revealButton.addEventListener("click", () => {
-				const reveal = current?.state.reveal;
+				const reveal = app.current?.state.reveal;
 				if (reveal?.phase === "countdown") {
 					sendCommand("reveal.cancel", {});
 				} else if (!reveal) {
@@ -6734,8 +6306,8 @@ function renderJoinedViewInner(): void {
 			gameResult.type = "button";
 			gameResult.dataset.testid = "game-result-button";
 			gameResult.addEventListener("click", () => {
-				victoryPanelOpen = !victoryPanelOpen;
-				newGameDialogOpen = false;
+				app.victoryPanelOpen = !app.victoryPanelOpen;
+				app.newGameDialogOpen = false;
 				renderJoinedView();
 			});
 			actionTarget.append(gameResult);
@@ -6743,8 +6315,8 @@ function renderJoinedViewInner(): void {
 			newGame.type = "button";
 			newGame.dataset.testid = "new-game-button";
 			newGame.addEventListener("click", () => {
-				newGameDialogOpen = !newGameDialogOpen;
-				victoryPanelOpen = false;
+				app.newGameDialogOpen = !app.newGameDialogOpen;
+				app.victoryPanelOpen = false;
 				renderJoinedView();
 			});
 			actionTarget.append(newGame);
@@ -6752,12 +6324,12 @@ function renderJoinedViewInner(): void {
 	}
 	if (
 		(me.role === "storyteller" || state.joinUrl) &&
-		(!phoneStoryteller || toolbarMoreOpen)
+		(!phoneStoryteller || app.toolbarMoreOpen)
 	) {
 		const copy = el(
 			"button",
 			"topbar-button",
-			copyFeedback ? "Copied join link" : "Copy join link",
+			app.copyFeedback ? "Copied join link" : "Copy join link",
 		);
 		copy.type = "button";
 		copy.dataset.action = "copy-link";
@@ -6769,23 +6341,23 @@ function renderJoinedViewInner(): void {
 					// Clipboard blocked; the link stays available in the address bar.
 				});
 			}
-			copyFeedback = true;
-			if (copyTimer !== null) window.clearTimeout(copyTimer);
-			copyTimer = window.setTimeout(() => {
-				copyTimer = null;
-				copyFeedback = false;
-				if (current) renderJoinedView();
+			app.copyFeedback = true;
+			if (app.copyTimer !== null) window.clearTimeout(app.copyTimer);
+			app.copyTimer = window.setTimeout(() => {
+				app.copyTimer = null;
+				app.copyFeedback = false;
+				if (app.current) renderJoinedView();
 			}, 2000);
 			renderJoinedView();
 		});
 		actionTarget.append(copy);
 	}
-	if (!phoneStoryteller || toolbarMoreOpen) {
+	if (!phoneStoryteller || app.toolbarMoreOpen) {
 		const users = el("button", "topbar-button", "Users");
 		users.type = "button";
 		users.dataset.testid = "open-users";
 		users.addEventListener("click", () => {
-			usersOpen = true;
+			app.usersOpen = true;
 			requestLatencyPing();
 			renderJoinedView();
 		});
@@ -6798,29 +6370,29 @@ function renderJoinedViewInner(): void {
 
 	if (setupOpen) {
 		view.append(renderSetupScreen(state));
-		if (timerDialog !== null && me.role === "storyteller") {
+		if (app.timerDialog !== null && me.role === "storyteller") {
 			view.append(renderTimerDialog(state));
 		}
-		if (victoryPanelOpen && me.role === "storyteller") {
+		if (app.victoryPanelOpen && me.role === "storyteller") {
 			view.append(renderGameResultPanel());
 		}
-		if (newGameDialogOpen && me.role === "storyteller") {
+		if (app.newGameDialogOpen && me.role === "storyteller") {
 			view.append(renderNewGameDialog());
 		}
-		if (recallActive) view.append(renderRecallIndicator());
+		if (app.recallActive) view.append(renderRecallIndicator());
 		table.append(view);
 		return;
 	}
 
 	const boardPhase = boardPhaseForState(state);
-	const previousBoardPhase = renderedBoardPhase;
+	const previousBoardPhase = app.renderedBoardPhase;
 	const fadeBoard =
-		boardFadeAllowed &&
+		app.boardFadeAllowed &&
 		previousBoardPhase !== null &&
 		previousBoardPhase !== boardPhase &&
 		!(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-	boardFadeAllowed = false;
-	renderedBoardPhase = boardPhase;
+	app.boardFadeAllowed = false;
+	app.renderedBoardPhase = boardPhase;
 	const board = el("main", "board");
 	board.dataset.testid = "board";
 	board.dataset.phase = boardPhase;
@@ -6850,7 +6422,7 @@ function renderJoinedViewInner(): void {
 			);
 		}
 	}
-	if (me.role === "player" && playerGrimoireCopy !== null) board.hidden = true;
+	if (me.role === "player" && app.playerGrimoireCopy !== null) board.hidden = true;
 	if (state.victory) board.append(renderVictoryBanner(state.victory, me.role));
 
 	const storytellers = state.participants.filter(
@@ -6868,9 +6440,9 @@ function renderJoinedViewInner(): void {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
 				event.stopPropagation();
-				seatMenuSeat = null;
-				storytellerMenuName =
-					storytellerMenuName === st.name ? null : st.name;
+				app.seatMenuSeat = null;
+				app.storytellerMenuName =
+					app.storytellerMenuName === st.name ? null : st.name;
 				renderJoinedView();
 			});
 		}
@@ -6989,15 +6561,15 @@ function renderJoinedViewInner(): void {
 						: `Edit tokens for seat ${seatNumber}`,
 				);
 				tile.addEventListener("click", () => {
-					storytellerMenuName = null;
+					app.storytellerMenuName = null;
 					if (revealInProgress && !revealed) {
-						seatMenuSeat = null;
+						app.seatMenuSeat = null;
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
 					if (handleNominationSeatPick(seatNumber)) return;
-					seatMenuSeat =
-						seatMenuSeat === seatNumber ? null : seatNumber;
+					app.seatMenuSeat =
+						app.seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 			} else if (me.role === "player" && occupant.name !== me.name) {
@@ -7018,15 +6590,15 @@ function renderJoinedViewInner(): void {
 						}
 						return;
 					}
-					if (playerNightPickMode && playerNightPanelOpen) {
-						const index = playerNightResponse.findIndex(
+					if (app.playerNightPickMode && app.playerNightPanelOpen) {
+						const index = app.playerNightResponse.findIndex(
 							(chip) =>
 								chip.kind === "player" && chip.name === occupant.name,
 						);
 						if (index >= 0) {
-							playerNightResponse.splice(index, 1);
+							app.playerNightResponse.splice(index, 1);
 						} else {
-							playerNightResponse.push({
+							app.playerNightResponse.push({
 								kind: "player",
 								name: occupant.name,
 							});
@@ -7034,9 +6606,9 @@ function renderJoinedViewInner(): void {
 						renderJoinedView();
 						return;
 					}
-					storytellerMenuName = null;
-					seatMenuSeat =
-						seatMenuSeat === seatNumber ? null : seatNumber;
+					app.storytellerMenuName = null;
+					app.seatMenuSeat =
+						app.seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 			} else if (me.role === "player" && occupant.name === me.name) {
@@ -7061,14 +6633,14 @@ function renderJoinedViewInner(): void {
 						}
 						return;
 					}
-					playerNightPanelOpen = true;
+					app.playerNightPanelOpen = true;
 					renderJoinedView();
 				});
 			}
 			const isMine = occupant.name === me.name && me.role === "player";
 			if (
 				me.role === "player" &&
-				playerNightResponse.some(
+				app.playerNightResponse.some(
 					(chip) => chip.kind === "player" && chip.name === occupant.name,
 				)
 			) {
@@ -7111,7 +6683,7 @@ function renderJoinedViewInner(): void {
 					occupant.name,
 				);
 				const guessedName = guessedId
-					? (referenceCharacters.find(
+					? (app.referenceCharacters.find(
 							(character) => character.id === guessedId,
 						)?.name ?? guessedId)
 					: null;
@@ -7142,14 +6714,14 @@ function renderJoinedViewInner(): void {
 						!pointingFrozen(pointing);
 					if (
 						pointingOwn ||
-						(playerNightPickMode && playerNightPanelOpen)
+						(app.playerNightPickMode && app.playerNightPanelOpen)
 					) {
 						return;
 					}
 					event.stopPropagation();
 					event.preventDefault();
-					seatMenuSeat = null;
-					guessPickerSeat = seatNumber;
+					app.seatMenuSeat = null;
+					app.guessPickerSeat = seatNumber;
 					ensureReferenceLoaded();
 					renderJoinedView();
 				});
@@ -7194,7 +6766,7 @@ function renderJoinedViewInner(): void {
 				icon.title = "Disconnected";
 				tile.append(icon);
 			}
-			if (chatIconsOpen && me.role !== "spectator" && !isMine) {
+			if (app.chatIconsOpen && me.role !== "spectator" && !isMine) {
 				const addIcon = (
 					testid: string,
 					label: string,
@@ -7224,7 +6796,7 @@ function renderJoinedViewInner(): void {
 					"chat-bubble",
 					() => {
 						sendChat("request", { toName: occupant.name });
-						chatIconsOpen = false;
+						app.chatIconsOpen = false;
 						renderJoinedView();
 					},
 				);
@@ -7240,15 +6812,15 @@ function renderJoinedViewInner(): void {
 						"Whisper",
 						"whisper-envelope",
 						() => {
-							chatIconsOpen = false;
-							activeTextTab = occupant.name;
-							textTabChosen = true;
-							textDraft = "";
-							focusTextInput = true;
+							app.chatIconsOpen = false;
+							app.activeTextTab = occupant.name;
+							app.textTabChosen = true;
+							app.textDraft = "";
+							app.focusTextInput = true;
 							if (isPhoneViewport()) {
-								sheetOpen = true;
-								voiceTab = "text";
-								sidebarHidden = false;
+								app.sheetOpen = true;
+								app.voiceTab = "text";
+								app.sidebarHidden = false;
 							}
 							renderJoinedView();
 						},
@@ -7270,8 +6842,8 @@ function renderJoinedViewInner(): void {
 					eyeButton.addEventListener("click", (event) => {
 						event.stopPropagation();
 						event.preventDefault();
-						seatMenuSeat = null;
-						nightCardDialog = {
+						app.seatMenuSeat = null;
+						app.nightCardDialog = {
 							seatNumber,
 							recipients: [{ name: occupant.name, seatNumber }],
 							message: [],
@@ -7318,7 +6890,7 @@ function renderJoinedViewInner(): void {
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", (event) => {
-					if (playerNightPickMode && playerNightPanelOpen) {
+					if (app.playerNightPickMode && app.playerNightPanelOpen) {
 						event.preventDefault();
 						event.stopPropagation();
 						return;
@@ -7348,15 +6920,15 @@ function renderJoinedViewInner(): void {
 				);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
-					storytellerMenuName = null;
+					app.storytellerMenuName = null;
 					if (revealInProgress && !revealed) {
-						seatMenuSeat = null;
+						app.seatMenuSeat = null;
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
 					if (handleNominationSeatPick(seatNumber)) return;
-					seatMenuSeat =
-						seatMenuSeat === seatNumber ? null : seatNumber;
+					app.seatMenuSeat =
+						app.seatMenuSeat === seatNumber ? null : seatNumber;
 					renderJoinedView();
 				});
 				seat.append(tile);
@@ -7479,7 +7051,7 @@ function renderJoinedViewInner(): void {
 			seat.append(replied);
 		}
 		if (me.role === "storyteller") {
-			if (expandedReminderSeat === seatNumber) {
+			if (app.expandedReminderSeat === seatNumber) {
 				seat.classList.add("reminder-open");
 			}
 			seat.append(
@@ -7525,25 +7097,25 @@ function renderJoinedViewInner(): void {
 	}
 
 	if (me.role === "storyteller") {
-		if (reminderPopupSeat !== null) {
+		if (app.reminderPopupSeat !== null) {
 			const popupSeat = state.seats?.find(
-				(seat) => seat.seatNumber === reminderPopupSeat,
+				(seat) => seat.seatNumber === app.reminderPopupSeat,
 			);
 			const popupReminders = popupSeat?.reminders ?? [];
 			if (popupReminders.length > 0) {
 				board.append(
 					renderReminderPopup(
 						state,
-						reminderPopupSeat,
+						app.reminderPopupSeat,
 						popupReminders,
 					),
 				);
 			}
 		}
-		if (selectedReminderId) {
+		if (app.selectedReminderId) {
 			for (const seat of state.seats ?? []) {
 				const reminder = seat.reminders?.find(
-					(candidate) => candidate.id === selectedReminderId,
+					(candidate) => candidate.id === app.selectedReminderId,
 				);
 				if (reminder) {
 					view.append(
@@ -7555,23 +7127,23 @@ function renderJoinedViewInner(): void {
 		}
 	}
 
-	if (editorState && me.role === "storyteller") {
+	if (app.editorState && me.role === "storyteller") {
 		view.append(
-			renderTokenEditor(editorState.seat, editorState.slot),
+			renderTokenEditor(app.editorState.seat, app.editorState.slot),
 		);
 	}
 
-	if (reminderPickerSeat !== null && me.role === "storyteller") {
-		view.append(renderReminderPicker(state, reminderPickerSeat));
+	if (app.reminderPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderReminderPicker(state, app.reminderPickerSeat));
 	}
-	if (alignmentPickerSeat !== null && me.role === "storyteller") {
-		view.append(renderAlignmentPicker(alignmentPickerSeat));
+	if (app.alignmentPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderAlignmentPicker(app.alignmentPickerSeat));
 	}
-	if (unseatConfirmSeat !== null && me.role === "storyteller") {
-		view.append(renderUnseatConfirm(unseatConfirmSeat));
+	if (app.unseatConfirmSeat !== null && me.role === "storyteller") {
+		view.append(renderUnseatConfirm(app.unseatConfirmSeat));
 	}
-	if (undoAction !== null && me.role === "storyteller") {
-		view.append(renderUndoConfirm(undoAction));
+	if (app.undoAction !== null && me.role === "storyteller") {
+		view.append(renderUndoConfirm(app.undoAction));
 	}
 	if (me.role === "player") {
 		const ownSeat =
@@ -7585,45 +7157,45 @@ function renderJoinedViewInner(): void {
 	}
 	if (
 		me.role === "player" &&
-		playerNightPanelOpen &&
+		app.playerNightPanelOpen &&
 		(state.nightCards?.length ?? 0) > 0
 	) {
 		view.append(renderPlayerNightCard(state));
 	}
-	if (nightCardDialog !== null && me.role === "storyteller") {
+	if (app.nightCardDialog !== null && me.role === "storyteller") {
 		view.append(renderNightCard(state));
 	}
-	if (timerDialog !== null && me.role === "storyteller") {
+	if (app.timerDialog !== null && me.role === "storyteller") {
 		view.append(renderTimerDialog(state));
 	}
-	if (grimoireCopyEditor !== null && me.role === "storyteller") {
+	if (app.grimoireCopyEditor !== null && me.role === "storyteller") {
 		view.append(
-			renderGrimoireCopyOverlay(grimoireCopyEditor.snapshot, grimoireCopyEditor),
+			renderGrimoireCopyOverlay(app.grimoireCopyEditor.snapshot, app.grimoireCopyEditor),
 		);
 	}
-	if (me.role === "player" && playerGrimoireCopy !== null) {
+	if (me.role === "player" && app.playerGrimoireCopy !== null) {
 		view.append(
-			renderGrimoireCopyOverlay(playerGrimoireCopy.snapshot, null, {
-				nightNumber: playerGrimoireCopy.nightNumber,
+			renderGrimoireCopyOverlay(app.playerGrimoireCopy.snapshot, null, {
+				nightNumber: app.playerGrimoireCopy.nightNumber,
 			}),
 		);
 	}
-	if (me.role === "player" && guessPickerSeat !== null) {
-		view.append(renderGuessPicker(state, me, guessPickerSeat));
+	if (me.role === "player" && app.guessPickerSeat !== null) {
+		view.append(renderGuessPicker(state, me, app.guessPickerSeat));
 	}
-	if (victoryPanelOpen && me.role === "storyteller") {
+	if (app.victoryPanelOpen && me.role === "storyteller") {
 		view.append(renderGameResultPanel());
 	}
-	if (newGameDialogOpen && me.role === "storyteller") {
+	if (app.newGameDialogOpen && me.role === "storyteller") {
 		view.append(renderNewGameDialog());
 	}
-	if (shortcutsOpen) view.append(renderShortcutsOverlay());
-	if (leaveConfirm) view.append(renderLeaveConfirm());
-	if (usersOpen) view.append(renderUsersOverlay(state));
-	if (ghostVotesSeat !== null && me.role === "storyteller") {
-		view.append(renderGhostVotesPanel(ghostVotesSeat));
+	if (app.shortcutsOpen) view.append(renderShortcutsOverlay());
+	if (app.leaveConfirm) view.append(renderLeaveConfirm());
+	if (app.usersOpen) view.append(renderUsersOverlay(state));
+	if (app.ghostVotesSeat !== null && me.role === "storyteller") {
+		view.append(renderGhostVotesPanel(app.ghostVotesSeat));
 	}
-	if (nominationsOpen) view.append(renderNominationsPanel(state));
+	if (app.nominationsOpen) view.append(renderNominationsPanel(state));
 	if (
 		me.role === "player" &&
 		state.nomination?.locked === true &&
@@ -7642,16 +7214,16 @@ function renderJoinedViewInner(): void {
 	const tabs = el("nav", "bottom-tabs");
 	tabs.dataset.testid = "bottom-tabs";
 	const tabDefs: Array<[string, boolean]> = [
-		["Board", !sheetOpen && !rightPanelOpen],
-		["Voice", sheetOpen && voiceTab === "voice"],
-		["Text", sheetOpen && voiceTab === "text"],
+		["Board", !app.sheetOpen && !app.rightPanelOpen],
+		["Voice", app.sheetOpen && app.voiceTab === "voice"],
+		["Text", app.sheetOpen && app.voiceTab === "text"],
 		[
 			"Characters",
-			rightPanelOpen && rightPanelTab === "characters",
+			app.rightPanelOpen && app.rightPanelTab === "characters",
 		],
 		[
 			"Night order",
-			rightPanelOpen && rightPanelTab === "night-order",
+			app.rightPanelOpen && app.rightPanelTab === "night-order",
 		],
 	];
 	for (const [label, active] of tabDefs) {
@@ -7660,34 +7232,34 @@ function renderJoinedViewInner(): void {
 		tab.dataset.tab = label;
 		tab.addEventListener("click", () => {
 			if (label === "Board") {
-				sheetOpen = false;
-				rightPanelOpen = false;
+				app.sheetOpen = false;
+				app.rightPanelOpen = false;
 			} else if (label === "Voice") {
-				sheetOpen = true;
-				voiceTab = "voice";
-				rightPanelOpen = false;
-				sidebarHidden = false;
+				app.sheetOpen = true;
+				app.voiceTab = "voice";
+				app.rightPanelOpen = false;
+				app.sidebarHidden = false;
 			} else if (label === "Text") {
-				sheetOpen = true;
-				voiceTab = "text";
-				rightPanelOpen = false;
-				sidebarHidden = false;
-				if (me.role === "player" && !textTabChosen) {
+				app.sheetOpen = true;
+				app.voiceTab = "text";
+				app.rightPanelOpen = false;
+				app.sidebarHidden = false;
+				if (me.role === "player" && !app.textTabChosen) {
 					const preferred = lastReceivedWhisperTab(state, me.name);
 					if (preferred) {
-						activeTextTab = preferred;
-						delete textUnread[preferred];
+						app.activeTextTab = preferred;
+						delete app.textUnread[preferred];
 					}
 				}
 			} else if (label === "Characters") {
-				sheetOpen = false;
-				rightPanelOpen = true;
-				rightPanelTab = "characters";
+				app.sheetOpen = false;
+				app.rightPanelOpen = true;
+				app.rightPanelTab = "characters";
 				ensureReferenceLoaded();
 			} else if (label === "Night order") {
-				sheetOpen = false;
-				rightPanelOpen = true;
-				rightPanelTab = "night-order";
+				app.sheetOpen = false;
+				app.rightPanelOpen = true;
+				app.rightPanelTab = "night-order";
 			}
 			renderJoinedView();
 		});
@@ -7695,12 +7267,12 @@ function renderJoinedViewInner(): void {
 	}
 	view.append(tabs);
 
-	if (notice) {
-		const toast = el("div", "notice", notice);
+	if (app.notice) {
+		const toast = el("div", "notice", app.notice);
 		toast.setAttribute("role", "alert");
 		view.append(toast);
 	}
-	if (recallActive) view.append(renderRecallIndicator());
+	if (app.recallActive) view.append(renderRecallIndicator());
 
 	table.append(view);
 	const currentTextTab = table.querySelector<HTMLElement>(
@@ -7721,23 +7293,23 @@ function renderJoinedViewInner(): void {
 	layoutSeats(board, seatElements);
 	if (
 		(me.role === "storyteller" || me.role === "player") &&
-		seatMenuSeat !== null &&
-		seatElements[seatMenuSeat - 1]
+		app.seatMenuSeat !== null &&
+		seatElements[app.seatMenuSeat - 1]
 	) {
-		const menu = seatMenuElement(seatMenuSeat, gameStarted);
+		const menu = seatMenuElement(app.seatMenuSeat, gameStarted);
 		view.append(menu);
-		positionPopupMenu(menu, seatElements[seatMenuSeat - 1]);
+		positionPopupMenu(menu, seatElements[app.seatMenuSeat - 1]);
 	}
-	if (me.role === "player" && storytellerMenuName) {
-		const anchor = storytellerTiles.get(storytellerMenuName);
+	if (me.role === "player" && app.storytellerMenuName) {
+		const anchor = storytellerTiles.get(app.storytellerMenuName);
 		if (anchor) {
-			const menu = storytellerMenuElement(storytellerMenuName);
+			const menu = storytellerMenuElement(app.storytellerMenuName);
 			view.append(menu);
 			positionPopupMenu(menu, anchor);
 		}
 	}
-	boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
-	boardObserver.observe(board);
+	app.boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
+	app.boardObserver.observe(board);
 	if (focusSelector) {
 		let next = table.querySelector<HTMLElement>(focusSelector);
 		if (!next && focusSelector === '[data-action="hide-panel"]') {
@@ -7749,23 +7321,23 @@ function renderJoinedViewInner(): void {
 			next.focus({ preventScroll: true });
 		}
 	}
-	if ((focusTextInput || typingBefore) && !suppressWhisperRefocus) {
+	if ((app.focusTextInput || typingBefore) && !app.suppressWhisperRefocus) {
 		const field = table.querySelector<HTMLInputElement>(
 			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
 		);
 		field?.focus();
-		focusTextInput = false;
+		app.focusTextInput = false;
 	}
 }
 
 function renderJoinedView(): void {
-	if (!current || renderingJoinedView) return;
-	renderingJoinedView = true;
+	if (!app.current || app.renderingJoinedView) return;
+	app.renderingJoinedView = true;
 	try {
 		renderJoinedViewInner();
 	} finally {
-		lastTypingFocus = isTypingTarget(document.activeElement);
-		renderingJoinedView = false;
+		app.lastTypingFocus = isTypingTarget(document.activeElement);
+		app.renderingJoinedView = false;
 	}
 }
 
@@ -7812,7 +7384,7 @@ function renderLeaveConfirm(): HTMLElement {
 	cancel.type = "button";
 	cancel.dataset.testid = "cancel-leave";
 	cancel.addEventListener("click", () => {
-		leaveConfirm = false;
+		app.leaveConfirm = false;
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Leave");
@@ -7826,10 +7398,10 @@ function renderLeaveConfirm(): HTMLElement {
 }
 
 function leaveSession(): void {
-	if (!current) return;
-	const state = current.state;
-	leaveConfirm = false;
-	shortcutsOpen = false;
+	if (!app.current) return;
+	const state = app.current.state;
+	app.leaveConfirm = false;
+	app.shortcutsOpen = false;
 	closeSocket();
 	stopComms();
 	try {
@@ -7837,7 +7409,7 @@ function leaveSession(): void {
 	} catch {
 		// Storage may be unavailable.
 	}
-	current = null;
+	app.current = null;
 	renderJoinScreen(
 		state,
 		null,
@@ -7866,129 +7438,13 @@ function firstVisibleTextField(): HTMLElement | null {
 	);
 }
 
-function closeOpenPopup(): boolean {
-	let closed = false;
-	if (setupStep !== null) {
-		setupStep = null;
-		closed = true;
-	}
-	if (newGameDialogOpen) {
-		newGameDialogOpen = false;
-		closed = true;
-	}
-	if (victoryPanelOpen) {
-		victoryPanelOpen = false;
-		closed = true;
-	}
-	if (usersOpen) {
-		usersOpen = false;
-		closed = true;
-	}
-	if (toolbarMoreOpen) {
-		toolbarMoreOpen = false;
-		closed = true;
-	}
-	if (leaveConfirm) {
-		leaveConfirm = false;
-		closed = true;
-	}
-	if (shortcutsOpen) {
-		shortcutsOpen = false;
-		closed = true;
-	}
-	if (seatMenuSeat !== null) {
-		seatMenuSeat = null;
-		closed = true;
-	}
-	if (ghostVotesSeat !== null) {
-		ghostVotesSeat = null;
-		closed = true;
-	}
-	if (nominationsOpen) {
-		nominationsOpen = false;
-		closed = true;
-	}
-	if (storytellerMenuName !== null) {
-		storytellerMenuName = null;
-		closed = true;
-	}
-	if (nominationPick !== null) {
-		nominationPick = null;
-		majorityEditing = false;
-		closed = true;
-	}
-	if (editorState) {
-		editorState = null;
-		closed = true;
-	}
-	if (guessPickerSeat !== null) {
-		guessPickerSeat = null;
-		closed = true;
-	}
-	if (alignmentPickerSeat !== null) {
-		alignmentPickerSeat = null;
-		closed = true;
-	}
-	if (unseatConfirmSeat !== null) {
-		unseatConfirmSeat = null;
-		closed = true;
-	}
-	if (nightCardDialog !== null) {
-		nightCardDialog = null;
-		grimoireCopyEditor = null;
-		closed = true;
-	}
-	if (timerDialog !== null) {
-		timerDialog = null;
-		closed = true;
-	}
-	if (playerGrimoireCopy !== null) {
-		playerGrimoireCopy = null;
-		closed = true;
-	}
-	if (selectedReminderId !== null) {
-		selectedReminderId = null;
-		closed = true;
-	}
-	if (reminderPopupSeat !== null) {
-		reminderPopupSeat = null;
-		closed = true;
-	}
-	if (expandedReminderSeat !== null) {
-		expandedReminderSeat = null;
-		closed = true;
-	}
-	if (reminderPickerSeat !== null) {
-		reminderPickerSeat = null;
-		closed = true;
-	}
-	if (focusTextInput) {
-		focusTextInput = false;
-		closed = true;
-	}
-	if (conversationAddMenuOpen) {
-		conversationAddMenuOpen = false;
-		closed = true;
-	}
-	if (chatIconsOpen) {
-		chatIconsOpen = false;
-		closed = true;
-	}
-	if (!closed && playerNightPanelOpen) {
-		playerNightPanelOpen = false;
-		playerNightPickMode = false;
-		closed = true;
-	}
-	return closed;
-}
-
 function handleKeymapAction(
 	action: KeymapAction,
 	event: KeyboardEvent,
 ): void {
-	if (!current) return;
+	if (!app.current) return;
 	const acceptWaitingRequest = (index: number): boolean => {
-		const incoming = (current?.state.requests ?? []).filter(
+		const incoming = (app.current?.state.requests ?? []).filter(
 			(request) => request.direction === "incoming",
 		);
 		const request = incoming[index];
@@ -7998,17 +7454,17 @@ function handleKeymapAction(
 	};
 	switch (action) {
 		case "raise-hand": {
-			const nomination = current.state.nomination;
+			const nomination = app.current.state.nomination;
 			if (!nomination?.locked || !nomination.votes) return;
-			if (current.role === "player") {
-				const participant = current.state.participants.find(
+			if (app.current.role === "player") {
+				const participant = app.current.state.participants.find(
 					(candidate) =>
-						candidate.name === current?.name &&
-						candidate.role === current?.role,
+						candidate.name === app.current?.name &&
+						candidate.role === app.current?.role,
 				);
 				const seatNumber = participant?.seatNumber ?? null;
 				if (seatNumber === null) return;
-				const seatData = current.state.seats?.find(
+				const seatData = app.current.state.seats?.find(
 					(seat) => seat.seatNumber === seatNumber,
 				);
 				if (
@@ -8023,7 +7479,7 @@ function handleKeymapAction(
 				sendCommand("nomination.hand", { raised: !vote.raised });
 				return;
 			}
-			if (current.role === "storyteller") {
+			if (app.current.role === "storyteller") {
 				if (nomination.complete === true) {
 					event.preventDefault();
 					if (nomination.marked !== true) {
@@ -8047,9 +7503,9 @@ function handleKeymapAction(
 			return;
 		}
 		case "open-chat":
-			if (current.role === "spectator") return;
+			if (app.current.role === "spectator") return;
 			event.preventDefault();
-			chatIconsOpen = !chatIconsOpen;
+			app.chatIconsOpen = !app.chatIconsOpen;
 			renderJoinedView();
 			return;
 		case "accept-request-1":
@@ -8067,7 +7523,7 @@ function handleKeymapAction(
 		case "leave-chat": {
 			event.preventDefault();
 			if (
-				current.state.conversations?.some(
+				app.current.state.conversations?.some(
 					(conversation) => conversation.current === true,
 				)
 			) {
@@ -8077,7 +7533,7 @@ function handleKeymapAction(
 		}
 		case "show-square": {
 			const inConversation =
-				current.state.conversations?.some(
+				app.current.state.conversations?.some(
 					(conversation) => conversation.current === true,
 				) ?? false;
 			if (inConversation) {
@@ -8088,69 +7544,69 @@ function handleKeymapAction(
 			return;
 		}
 		case "gather-players":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
 			if (acceptWaitingRequest(0)) return;
-			setupStep = "seats";
+			app.setupStep = "seats";
 			renderJoinedView();
 			return;
 		case "select-characters":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			setupStep = "characters";
+			app.setupStep = "characters";
 			renderJoinedView();
 			return;
 		case "select-edition":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			if (acceptWaitingRequest(1)) {
 				event.preventDefault();
 				return;
 			}
 			event.preventDefault();
-			setupStep = "edition";
+			app.setupStep = "edition";
 			renderJoinedView();
 			return;
 		case "read-rules":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			if (acceptWaitingRequest(2)) {
 				event.preventDefault();
 				return;
 			}
 			event.preventDefault();
-			setupStep = "rules";
+			app.setupStep = "rules";
 			renderJoinedView();
 			return;
 		case "toggle-phase": {
 			const next =
-				(current.state.phase ?? "day") === "night" ? "day" : "night";
+				(app.current.state.phase ?? "day") === "night" ? "day" : "night";
 			sendCommand("phase.set", { phase: next });
 			return;
 		}
 		case "show-night-info": {
-			if (current.role !== "player") return;
-			const nightsCards = (current.state.nightCards ?? []).filter(
+			if (app.current.role !== "player") return;
+			const nightsCards = (app.current.state.nightCards ?? []).filter(
 				(card) =>
-					card.nightNumber === (current?.state.nightNumber ?? 0),
+					card.nightNumber === (app.current?.state.nightNumber ?? 0),
 			);
 			if (nightsCards.length === 0) return;
 			event.preventDefault();
-			playerNightPanelOpen = true;
+			app.playerNightPanelOpen = true;
 			renderJoinedView();
 			return;
 		}
 		case "victory": {
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			victoryPanelOpen = !victoryPanelOpen;
-			newGameDialogOpen = false;
+			app.victoryPanelOpen = !app.victoryPanelOpen;
+			app.newGameDialogOpen = false;
 			renderJoinedView();
 			return;
 		}
 		case "timer":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			timerDialog =
-				timerDialog === null
+			app.timerDialog =
+				app.timerDialog === null
 					? {
 							minutes: "5",
 							title: "",
@@ -8161,14 +7617,14 @@ function handleKeymapAction(
 			renderJoinedView();
 			return;
 		case "recall":
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
 			sendCommand("recall.gong", {});
 			return;
 		case "reveal-grimoire": {
-			if (current.role !== "storyteller") return;
+			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			const reveal = current.state.reveal;
+			const reveal = app.current.state.reveal;
 			if (reveal?.phase === "countdown") {
 				sendCommand("reveal.cancel", {});
 			} else if (!reveal) {
@@ -8178,40 +7634,40 @@ function handleKeymapAction(
 		}
 		case "shortcuts": {
 			event.preventDefault();
-			shortcutsOpen = !shortcutsOpen;
+			app.shortcutsOpen = !app.shortcutsOpen;
 			renderJoinedView();
 			return;
 		}
 		case "users": {
-			usersOpen = !usersOpen;
-			if (usersOpen) requestLatencyPing();
+			app.usersOpen = !app.usersOpen;
+			if (app.usersOpen) requestLatencyPing();
 			renderJoinedView();
 			return;
 		}
 		case "characters": {
-			rightPanelTab = "characters";
-			rightPanelOpen = true;
-			sheetOpen = false;
+			app.rightPanelTab = "characters";
+			app.rightPanelOpen = true;
+			app.sheetOpen = false;
 			ensureReferenceLoaded();
 			renderJoinedView();
 			return;
 		}
 		case "night-order": {
-			rightPanelTab = "night-order";
-			rightPanelOpen = true;
-			sheetOpen = false;
+			app.rightPanelTab = "night-order";
+			app.rightPanelOpen = true;
+			app.sheetOpen = false;
 			renderJoinedView();
 			return;
 		}
 		case "nominations": {
 			event.preventDefault();
-			nominationsOpen = !nominationsOpen;
+			app.nominationsOpen = !app.nominationsOpen;
 			renderJoinedView();
 			return;
 		}
 		case "close-popup": {
 			const cancelReveal =
-				current.state.reveal?.phase === "countdown";
+				app.current.state.reveal?.phase === "countdown";
 			if (cancelReveal) sendCommand("reveal.cancel", {});
 			const closed = closeOpenPopup();
 			if (!closed && !cancelReveal) return;
@@ -8227,26 +7683,26 @@ function handleKeymapAction(
 			return;
 		}
 		case "mute": {
-			if (!comms) return;
+			if (!app.comms) return;
 			if (pushToTalkEnabled()) {
-				if (pushToTalkTimer !== null) {
-					window.clearTimeout(pushToTalkTimer);
-					pushToTalkTimer = null;
+				if (app.pushToTalkTimer !== null) {
+					window.clearTimeout(app.pushToTalkTimer);
+					app.pushToTalkTimer = null;
 				}
-				pushToTalkHeld = true;
-				comms.setMuted(false);
+				app.pushToTalkHeld = true;
+				app.comms.setMuted(false);
 			} else {
-				comms.setMuted(!comms.getSnapshot().muted);
+				app.comms.setMuted(!app.comms.getSnapshot().muted);
 			}
 			return;
 		}
 		case "deafen": {
-			if (!comms) return;
-			comms.setDeafened(!comms.getSnapshot().deafened);
+			if (!app.comms) return;
+			app.comms.setDeafened(!app.comms.getSnapshot().deafened);
 			return;
 		}
 		case "leave": {
-			leaveConfirm = true;
+			app.leaveConfirm = true;
 			renderJoinedView();
 			return;
 		}
@@ -8273,49 +7729,49 @@ async function boot(): Promise<void> {
 	}, 250);
 	window.setInterval(updateTextFades, 1000);
 	document.addEventListener("keydown", (event) => {
-		if (!current) return;
-		const binding = bindingForEvent(event, current.role);
+		if (!app.current) return;
+		const binding = bindingForEvent(event, app.current.role);
 		if (binding) handleKeymapAction(binding.action, event);
 	});
 	document.addEventListener("keyup", (event) => {
-		if (event.code !== "Period" || !pushToTalkHeld) return;
-		pushToTalkHeld = false;
-		if (!comms) return;
-		if (pushToTalkTimer !== null) window.clearTimeout(pushToTalkTimer);
-		pushToTalkTimer = window.setTimeout(() => {
-			pushToTalkTimer = null;
-			comms?.setMuted(true);
+		if (event.code !== "Period" || !app.pushToTalkHeld) return;
+		app.pushToTalkHeld = false;
+		if (!app.comms) return;
+		if (app.pushToTalkTimer !== null) window.clearTimeout(app.pushToTalkTimer);
+		app.pushToTalkTimer = window.setTimeout(() => {
+			app.pushToTalkTimer = null;
+			app.comms?.setMuted(true);
 		}, 250);
 	});
 	document.addEventListener("focusin", (event) => {
-		if (renderingJoinedView) return;
-		if (current?.role !== "player") return;
-		if (!current.state.nomination?.locked) return;
+		if (app.renderingJoinedView) return;
+		if (app.current?.role !== "player") return;
+		if (!app.current.state.nomination?.locked) return;
 		if (!isTypingTarget(event.target)) return;
-		if (lastTypingFocus) return;
-		lastTypingFocus = true;
-		typingFocusOverride = true;
+		if (app.lastTypingFocus) return;
+		app.lastTypingFocus = true;
+		app.typingFocusOverride = true;
 		try {
 			renderJoinedView();
 		} finally {
-			typingFocusOverride = null;
+			app.typingFocusOverride = null;
 		}
 	});
 	document.addEventListener("focusout", (event) => {
-		if (renderingJoinedView) return;
-		if (current?.role !== "player") return;
-		if (!current.state.nomination?.locked) return;
+		if (app.renderingJoinedView) return;
+		if (app.current?.role !== "player") return;
+		if (!app.current.state.nomination?.locked) return;
 		if (!isTypingTarget(event.target)) return;
 		const next = isTypingTarget((event as FocusEvent).relatedTarget);
-		if (next === lastTypingFocus) return;
-		lastTypingFocus = next;
-		typingFocusOverride = next;
-		suppressWhisperRefocus = true;
+		if (next === app.lastTypingFocus) return;
+		app.lastTypingFocus = next;
+		app.typingFocusOverride = next;
+		app.suppressWhisperRefocus = true;
 		try {
 			renderJoinedView();
 		} finally {
-			suppressWhisperRefocus = false;
-			typingFocusOverride = null;
+			app.suppressWhisperRefocus = false;
+			app.typingFocusOverride = null;
 		}
 	});
 
