@@ -116,7 +116,7 @@ function patchPersisted(oldEl: HTMLElement, newEl: HTMLElement): HTMLElement {
 	return oldEl;
 }
 
-function mountTableView(view: HTMLElement): void {
+function mountTableView(view: HTMLElement): HTMLElement {
 	const existing = new Set<Node>();
 	const positions = new Map<string, number>();
 	for (const scroller of table.querySelectorAll<HTMLElement>(
@@ -129,11 +129,8 @@ function mountTableView(view: HTMLElement): void {
 	const oldView = table.querySelector<HTMLElement>(
 		":scope > [data-persist='table-view']",
 	);
-	if (oldView) {
-		patchPersisted(oldView, view);
-	} else {
-		table.replaceChildren(view);
-	}
+	const mountedView = oldView ? patchPersisted(oldView, view) : view;
+	if (!oldView) table.replaceChildren(view);
 	for (const scroller of table.querySelectorAll<HTMLElement>(
 		"[data-scroll-key]",
 	)) {
@@ -143,6 +140,7 @@ function mountTableView(view: HTMLElement): void {
 			: undefined;
 		if (saved) scroller.scrollTop = saved;
 	}
+	return mountedView;
 }
 
 export function renderJoinedViewInner(): void {
@@ -520,7 +518,7 @@ export function renderJoinedViewInner(): void {
 			view.append(storytellerMenu);
 		}
 	}
-	mountTableView(view);
+	const mountedView = mountTableView(view);
 	const currentTextTab = table.querySelector<HTMLElement>(
 		'[data-testid="text-panel"] [data-testid="text-tab"][data-current="true"]',
 	);
@@ -538,10 +536,16 @@ export function renderJoinedViewInner(): void {
 	}
 	layoutSeats(board, seatElements);
 	if (seatMenu && seatMenuAnchor) {
-		positionPopupMenu(seatMenu, seatMenuAnchor);
+		const liveSeatMenu =
+			mountedView.querySelector<HTMLElement>('[data-testid="seat-menu"]') ??
+			seatMenu;
+		positionPopupMenu(liveSeatMenu, seatMenuAnchor);
 	}
 	if (storytellerMenu && storytellerAnchor) {
-		positionPopupMenu(storytellerMenu, storytellerAnchor);
+		const liveStorytellerMenu =
+			mountedView.querySelector<HTMLElement>('[data-testid="storyteller-menu"]') ??
+			storytellerMenu;
+		positionPopupMenu(liveStorytellerMenu, storytellerAnchor);
 	}
 	app.boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
 	app.boardObserver.observe(board);
