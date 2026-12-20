@@ -170,7 +170,7 @@ test.describe("M0.7 quick tunnel", () => {
 				});
 			}
 
-			// Host opens the local host link, joins as Storyteller, and sees + copies the tunnel join link.
+			// Host opens the local host link, joins as Storyteller, and sees a Copy join link button with no link text beside it.
 			await hostPage.goto(host.hostUrl);
 			await hostPage.getByLabel(/display name/i).fill("Rae");
 			await hostPage
@@ -178,13 +178,13 @@ test.describe("M0.7 quick tunnel", () => {
 				.click();
 			await expect(hostPage.getByTestId("join-screen")).toBeHidden();
 
-			const joinLinkDisplay = hostPage.getByTestId("join-link");
-			await expect(joinLinkDisplay).toBeVisible();
-			await expect(joinLinkDisplay).toContainText(host.joinUrl);
-
+			await expect(hostPage.getByTestId("join-link")).toHaveCount(0);
+			const topbar = hostPage.locator(".topbar");
+			await expect(topbar).not.toContainText(host.joinUrl);
 			const copyButton = hostPage.getByRole("button", {
 				name: /copy join link/i,
 			});
+			await expect(copyButton).toBeVisible();
 			await expect(copyButton).toHaveAttribute("data-join-url", host.joinUrl);
 			await copyButton.click();
 			const copied = await hostPage.evaluate(() =>
