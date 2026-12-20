@@ -52,7 +52,7 @@ The engineer removed the Voice panel's town-square status card (day and night ve
 
 Picture: `characters-reference.png`
 
-Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Townsfolk, Outsiders, Minions, Demon, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows the script's full First night and Other nights order to every role: storytellers see true holders, in-play greying, completion marks and the current step; players see the same plain list with only their own guessed names under the roles, never in-play, holder or current-step data. A player guesses by tapping another player's token and choosing a character; the guessed name appears under that role (several guesses per role, visible only to that player) and on the guessed character token on that seat, visible only to that player. Tapping the token again changes or removes the guess.
+Characters reference. The right edge is one tab with a Characters / Night order toggle: `C` opens Characters and `O` opens Night order. The reference lists the script's characters grouped by type (Townsfolk, Outsiders, Minions, Demon, then Drifters), each with its icon, name and ability, scrolling through every type. Night order shows the script's full First night and Other nights order to every role: storytellers see each character's instruction under the role, true holders, in-play greying, completion marks and the current step; players see the same plain list without instructions, with only their own guessed names under the roles, never in-play, holder or current-step data. A player guesses by tapping another player's token and choosing a character; the guessed name appears under that role (several guesses per role, visible only to that player) and on the guessed character token on that seat, visible only to that player. Tapping the token again changes or removes the guess.
 
 The engineer removed the "Scroll for every type, then Drifters" hint on purpose.
 
@@ -145,13 +145,13 @@ Player viewing a grimoire copy (new). The card's Received row holds a "The Grimo
 
 Picture: `reveal.png`
 
-Grimoire reveal, halted. G starts a short cancellable countdown, then seats reveal one at a time clockwise from the top seat at about one per second. Seats the storyteller already clicked stay revealed and are skipped. The storyteller can halt, reveal seats by hand, resume or reveal all. The sidebar shortcuts are the same as on the night view.
+Grimoire reveal, halted. G starts a short cancellable countdown, then seats reveal one at a time clockwise from the top seat at about one per second. During the reveal every token is face down for everyone, storytellers included, with reminders hidden. Clicking a seat turns its token over for everyone; clicked seats stay revealed and are skipped. The storyteller can halt, reveal seats by hand, resume or reveal all. The sidebar shortcuts are the same as on the night view.
 
 ## Victory reveal
 
 Picture: `victory.png`
 
-Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can start only while a grimoire reveal is running or after one has finished.
+Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can only be started once a grimoire reveal has started (from its countdown onwards) or after it has finished.
 
 ## Settings, storyteller scripts tab
 

@@ -214,6 +214,16 @@ export function renderNightOrder(
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
 		step.append(el("span", "night-order-role", character.name));
+		const instruction = character.instructions?.[selected];
+		if (
+			me.role === "storyteller" &&
+			typeof instruction === "string" &&
+			instruction.length > 0
+		) {
+			const note = el("p", "night-order-instruction", instruction);
+			note.dataset.testid = "night-order-instruction";
+			step.append(note);
+		}
 		if (isPlayer) {
 			// shortcut: guesses live in client memory keyed by table and seat; move to saved personal-board storage later.
 			let tableGuesses = app.playerNightGuesses[guessKey];

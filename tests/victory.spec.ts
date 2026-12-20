@@ -390,9 +390,20 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			).toBe(spectatorCommandMark);
 
 			// Victory is refused before a grimoire reveal has started.
+			const noVictoryMark = sentMessagesOfType(st.capture, "command").filter(
+				(message) => message.command === "victory.show",
+			).length;
+			await st.page.getByTestId("game-result-button").click();
+			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
 			await st.page.keyboard.press("w");
 			await st.page.waitForTimeout(150);
 			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
+			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
+			expect(
+				sentMessagesOfType(st.capture, "command").filter(
+					(message) => message.command === "victory.show",
+				).length,
+			).toBe(noVictoryMark);
 			await startGameAndReveal(host, authTokenOf(st.capture));
 			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
@@ -405,6 +416,8 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await st.page.keyboard.press("Escape");
 			await expect(panel).toHaveCount(0);
 			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
+			// Escape also cancels the reveal countdown; wait for that before starting again.
+			await expect(st.page.getByTestId("reveal-panel")).toHaveCount(0);
 			await startGameAndReveal(host, authTokenOf(st.capture));
 			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
@@ -421,10 +434,18 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				await expect(banner).not.toContainText("Rae");
 				await expect(banner).not.toContainText("Announced by");
 			}
-			const boardBox = await st.page.getByTestId("board").boundingBox();
-			const bannerBox = await st.page
-				.getByTestId("victory-banner")
-				.boundingBox();
+			const { boardBox, bannerBox } = await st.page.evaluate(() => {
+				const rect = (selector: string) => {
+					const element = document.querySelector(selector);
+					if (!element) return null;
+					const box = element.getBoundingClientRect();
+					return { x: box.x, y: box.y, width: box.width, height: box.height };
+				};
+				return {
+					boardBox: rect('[data-testid="board"]'),
+					bannerBox: rect('[data-testid="victory-banner"]'),
+				};
+			});
 			expect(boardBox).toBeTruthy();
 			expect(bannerBox).toBeTruthy();
 			if (boardBox && bannerBox) {

@@ -238,6 +238,44 @@ describe("M1c.1 seed pack night order data", () => {
 			}
 		}
 	});
+
+	it("ships a first-night and other-nights instruction for all 27 characters", () => {
+		const characters = readdirSync(packCharactersDir)
+			.filter((file) => file.endsWith(".json"))
+			.sort()
+			.map(
+				(file) =>
+					JSON.parse(
+						readFileSync(join(packCharactersDir, file), "utf8"),
+					) as {
+						id: string;
+						ability?: string;
+						instructions?: { first?: unknown; other?: unknown };
+					},
+			);
+		expect(characters).toHaveLength(27);
+		for (const character of characters) {
+			const first = character.instructions?.first;
+			const other = character.instructions?.other;
+			expect(typeof first, `${character.id} first instruction`).toBe("string");
+			expect(typeof other, `${character.id} other instruction`).toBe("string");
+			expect(
+				(first as string).trim().length,
+				`${character.id} first instruction length`,
+			).toBeGreaterThan(3);
+			expect(
+				(other as string).trim().length,
+				`${character.id} other instruction length`,
+			).toBeGreaterThan(3);
+			expect(first, `${character.id} instruction repeats ability`).not.toBe(
+				character.ability,
+			);
+		}
+		const cook = characters.find((character) => character.id === "cook");
+		expect(String(cook?.instructions?.first)).toMatch(
+			/number of evil pairs/i,
+		);
+	});
 });
 
 describe("M1c.1 night order and waking: command list and private awake state", () => {

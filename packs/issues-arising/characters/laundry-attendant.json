@@ -11,5 +11,9 @@
 	"night": {
 		"first": 26
 	},
+	"instructions": {
+		"first": "Wake. Point to two players, one of whom is a particular Townsfolk, and tell them which character it is; place the Townsfolk reminder on them and the Wrong reminder on the other.",
+		"other": "No wake."
+	},
 	"officialIdHash": "ca77c61f2ce0b1628f689dc280b2d0132ef933045338e744c8a5366feaa48407"
 }

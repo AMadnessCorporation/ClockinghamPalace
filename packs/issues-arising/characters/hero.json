@@ -10,5 +10,9 @@
 	"flags": [
 		"pointing"
 	],
+	"instructions": {
+		"first": "No wake. Once per game by day they may publicly choose a player; if that player is the Demon, they die.",
+		"other": "No night action. If the Hero has used their ability, the No Ability reminder stays on them."
+	},
 	"officialIdHash": "6061913f881d4dca9a230e3e86a75a412cf26487501a9e6a25873dcfde6d5dcc"
 }

@@ -39,12 +39,6 @@ export function seatTokenElement(
 	return token;
 }
 
-export function revealTokenForSeatData(
-	seatData: ProjectedSeat | undefined,
-): CharacterToken | undefined {
-	return seatData?.character;
-}
-
 export function appendStorytellerTokens(
 	tile: HTMLElement,
 	seatData: ProjectedSeat | undefined,
@@ -540,19 +534,6 @@ export function renderSeatElements(
 				seat.append(faceDown);
 			}
 		}
-		if (
-			me.role === "storyteller" &&
-			revealInProgress &&
-			!revealed &&
-			seatData?.character
-		) {
-			const peekToken = revealTokenForSeatData(seatData);
-			if (peekToken) {
-				const peek = el("div", "reveal-peek", peekToken.name);
-				peek.dataset.testid = "reveal-peek";
-				seat.append(peek);
-			}
-		}
 		if (seatData?.shrouded) {
 			const shroud = el("div", "shroud");
 			shroud.dataset.testid = "shroud";
@@ -594,7 +575,7 @@ export function renderSeatElements(
 			replied.setAttribute("aria-label", "Night card replied");
 			seat.append(replied);
 		}
-		if (me.role === "storyteller") {
+		if (me.role === "storyteller" && !revealInProgress) {
 			if (app.expandedReminderSeat === seatNumber) {
 				seat.classList.add("reminder-open");
 			}

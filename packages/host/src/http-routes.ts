@@ -46,6 +46,7 @@ type PackCharacter = {
 	setupModifier?: boolean;
 	bagDisabled?: boolean;
 	night?: { first?: number; other?: number };
+	instructions?: { first?: string; other?: string };
 };
 let cachedPackCharacters: PackCharacter[] | null = null;
 
@@ -70,12 +71,32 @@ function packCharacters(): PackCharacter[] {
 				setupModifier?: unknown;
 				bagDisabled?: unknown;
 				night?: unknown;
+				instructions?: unknown;
 			};
 			const night =
 				typeof raw.night === "object" &&
 				raw.night !== null &&
 				!Array.isArray(raw.night)
 					? (raw.night as { first?: number; other?: number })
+					: undefined;
+			const rawInstructions =
+				typeof raw.instructions === "object" &&
+				raw.instructions !== null &&
+				!Array.isArray(raw.instructions)
+					? (raw.instructions as { first?: unknown; other?: unknown })
+					: undefined;
+			const instructions =
+				rawInstructions &&
+				(typeof rawInstructions.first === "string" ||
+					typeof rawInstructions.other === "string")
+					? {
+							...(typeof rawInstructions.first === "string"
+								? { first: rawInstructions.first }
+								: {}),
+							...(typeof rawInstructions.other === "string"
+								? { other: rawInstructions.other }
+								: {}),
+						}
 					: undefined;
 			return {
 				id: raw.id,
@@ -112,6 +133,7 @@ function packCharacters(): PackCharacter[] {
 				...(raw.setupModifier === true ? { setupModifier: true } : {}),
 				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
 				...(night ? { night } : {}),
+				...(instructions ? { instructions } : {}),
 			};
 		});
 	return cachedPackCharacters;
@@ -417,12 +439,15 @@ export async function handler(
 				}
 				sendJson(res, 200, {
 					characters: packCharacters().map(
-						({ id, name, type, ability, night }) => ({
+						({ id, name, type, ability, night, instructions }) => ({
 							id,
 							name,
 							type,
 							ability,
 							...(night ? { night } : {}),
+							...(session.role === "storyteller" && instructions
+								? { instructions }
+								: {}),
 						}),
 					),
 				});

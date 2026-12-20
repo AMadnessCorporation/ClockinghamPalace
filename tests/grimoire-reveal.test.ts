@@ -278,7 +278,7 @@ function expectNoLeak(
 				(candidate) => candidate.seatNumber === seatNumber,
 			);
 			expect(seat, `seat ${seatNumber}`).toBeDefined();
-			if (revealedSeats.includes(seatNumber)) {
+			if ((revealedSeats as readonly number[]).includes(seatNumber)) {
 				expect(
 					seat?.revealedCharacter,
 					`revealed seat ${seatNumber}`,
@@ -526,7 +526,8 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 		const stSeat3 = viewOf(table, st.token).seats?.find(
 			(seat) => seat.seatNumber === 3,
 		);
-		expect(stSeat3?.character).toEqual(ALCOHOLIC);
+		expect(stSeat3?.revealedCharacter).toEqual(ALCOHOLIC);
+		expect(Object.hasOwn(stSeat3 ?? {}, "character")).toBe(false);
 		expect(Object.hasOwn(stSeat3 ?? {}, "shownCharacter")).toBe(false);
 
 		advance(5000);
@@ -605,6 +606,36 @@ describe("M1e.2 grimoire reveal: commands and countdown", () => {
 		expect(viewOf(table, st.token).reveal?.revealedSeats).toEqual([
 			1, 2, 3, 4, 5,
 		]);
+		table.close();
+	});
+
+	it("turns a token over by hand while the automatic reveal is running", () => {
+		useClock();
+		const dataDir = tempDataDir();
+		const { table, st, players, spectator } = setup(dataDir);
+		const viewerTokens = [...players.map((p) => p.token), spectator.token];
+
+		expect(send(table, st.token, "reveal.start")).toMatchObject({ ok: true });
+		advance(3000);
+		expect(viewOf(table, st.token).reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1],
+		});
+
+		expect(
+			send(table, st.token, "reveal.seat", { seatNumber: 5 }),
+		).toMatchObject({ ok: true });
+		expect(viewOf(table, st.token).reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1, 5],
+		});
+		expectNoLeak(table, [1, 5], viewerTokens);
+
+		advance(1000);
+		expect(viewOf(table, st.token).reveal?.revealedSeats).toEqual([
+			1, 2, 5,
+		]);
+		expectNoLeak(table, [1, 2, 5], viewerTokens);
 		table.close();
 	});
 
@@ -977,5 +1008,66 @@ describe("M1e.2 grimoire reveal: engine projection", () => {
 		expect(
 			stView.seats?.find((seat) => seat.seatNumber === 1)?.awake,
 		).toBe(true);
+	});
+
+	it("shows the storyteller the same face-down tokens and hides all reminders and notes during the reveal", () => {
+		const base = baseState();
+		const state: FullTableState = {
+			...base,
+			seatReminders: new Map([
+				...(base.seatReminders ?? []),
+				[
+					5,
+					[
+						{
+							id: "rem-note",
+							kind: "custom" as const,
+							text: "Check here",
+						},
+					],
+				],
+			]),
+		};
+		for (const [phase, revealedSeats] of [
+			["revealing", [1]],
+			["halted", [1, 2]],
+			["complete", [1, 2, 3, 4, 5]],
+		] as const) {
+			const view = projectTableView(
+				withReveal(state, revealState(phase, [...revealedSeats])),
+				{ role: "storyteller", seatId: "st-rae" },
+			) as unknown as AnyView;
+			const text = JSON.stringify(view);
+			for (let seatNumber = 1; seatNumber <= 5; seatNumber += 1) {
+				const seat = view.seats?.find(
+					(candidate) => candidate.seatNumber === seatNumber,
+				);
+				expect(seat, `${phase} seat ${seatNumber}`).toBeDefined();
+				expect(Object.hasOwn(seat ?? {}, "character")).toBe(false);
+				expect(Object.hasOwn(seat ?? {}, "shownCharacter")).toBe(false);
+				expect(Object.hasOwn(seat ?? {}, "reminders")).toBe(false);
+				if ((revealedSeats as readonly number[]).includes(seatNumber)) {
+					expect(seat?.revealedCharacter).toEqual(
+						EXPECTED_REVEAL[seatNumber],
+					);
+				} else {
+					expect(seat?.revealedCharacter).toBeUndefined();
+					const token = EXPECTED_REVEAL[seatNumber] as CharacterToken;
+					expect(text, `${phase} leaked seat ${seatNumber}`).not.toContain(
+						token.name,
+					);
+					expect(text, `${phase} leaked seat ${seatNumber}`).not.toContain(
+						token.id,
+					);
+				}
+			}
+			for (const reminderText of [
+				"Is The Alcoholic",
+				"Marked",
+				"Check here",
+			]) {
+				expect(text, `${phase} leaked reminder`).not.toContain(reminderText);
+			}
+		}
 	});
 });

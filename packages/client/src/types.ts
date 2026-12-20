@@ -34,6 +34,7 @@ export type ReferenceCharacter = {
 	type: string;
 	ability: string;
 	night?: { first?: number; other?: number };
+	instructions?: { first?: string; other?: string };
 };
 
 export type Reminder = {

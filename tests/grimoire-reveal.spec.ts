@@ -566,7 +566,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 		}
 	});
 
-	test("halt, hover peek, click reveal in any order and resume clockwise skipping revealed seats", async ({
+	test("halt, click reveal in any order and resume clockwise skipping revealed seats", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -648,16 +648,16 @@ test.describe("M1e.2 grimoire reveal", () => {
 			expect(faceDownStyles.length).toBeGreaterThan(0);
 			expect(new Set(faceDownStyles).size).toBe(1);
 			await expect(ines.page.getByTestId("reveal-peek")).toHaveCount(0);
+			await expect(st.page.getByTestId("reveal-peek")).toHaveCount(0);
 
 			const seat5 = seatLocator(st.page, 5);
-			const peek = seat5.getByTestId("reveal-peek");
-			await expect(peek).toBeHidden();
-			await seat5.hover();
-			await expect(peek).toBeVisible();
-			await expect(peek).toContainText("Friar");
 			await expect(seat5).toHaveAttribute("data-revealed", "false");
+			await seat5.hover();
+			await expect(st.page.getByTestId("reveal-peek")).toHaveCount(0);
+			expect(await st.page.getByTestId("board").innerText()).not.toContain(
+				"Friar",
+			);
 			await st.page.mouse.move(1, 1);
-			await expect(peek).toBeHidden();
 
 			await expect(
 				seatLocator(ines.page, 5).getByTestId("token-reveal"),
@@ -726,7 +726,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 		}
 	});
 
-	test("reveal all reveals every seat at once and an Is The X reminder shows the true token", async ({
+	test("all tokens are face down for everyone during the reveal, clicking turns one over for everyone at once, and reveal all finishes the real tokens", async ({
 		browser,
 	}) => {
 		const { host, meta } = await startScenarioHost();
@@ -767,6 +767,43 @@ test.describe("M1e.2 grimoire reveal", () => {
 			await expect(panel).toHaveAttribute("data-phase", "revealing", {
 				timeout: 12_000,
 			});
+
+			// Tokens are face down for everyone, reminders are hidden, and the
+			// storyteller has no name, team colour or hover preview.
+			await expect(st.page.getByTestId("reminder-count-badge")).toHaveCount(0);
+			await expect(st.page.getByTestId("reminder-chip")).toHaveCount(0);
+			await expect(st.page.getByTestId("reveal-peek")).toHaveCount(0);
+			await expect(st.page.getByTestId("token-official")).toHaveCount(0);
+			for (const page of [st.page, player.page]) {
+				await expect(
+					seatLocator(page, 5).getByTestId("token-face-down"),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 5).getByTestId("token-reveal"),
+				).toHaveCount(0);
+			}
+			const faceDownStyles = await st.page
+				.getByTestId("token-face-down")
+				.evaluateAll((elements) =>
+					elements.map((element) => {
+						const style = window.getComputedStyle(element);
+						return `${element.className}|${style.backgroundColor}|${style.borderColor}|${style.color}`;
+					}),
+				);
+			expect(faceDownStyles.length).toBeGreaterThan(0);
+			expect(new Set(faceDownStyles).size).toBe(1);
+			expect(await st.page.getByTestId("board").innerText()).not.toContain(
+				"Introvert",
+			);
+			await seatLocator(st.page, 5).hover();
+			await expect(st.page.getByTestId("reveal-peek")).toHaveCount(0);
+
+			// Clicking a token while the automatic reveal runs flips it for everyone at once.
+			await clickSeatTile(st.page, 5);
+			await expectTokenRevealed(st.page, 5, "introvert", "Introvert");
+			await expectTokenRevealed(player.page, 5, "introvert", "Introvert");
+			await expect(st.page.getByTestId("reminder-count-badge")).toHaveCount(0);
+
 			await panel.getByTestId("reveal-all").click();
 			await expect(panel).toHaveAttribute("data-phase", "complete");
 			for (const page of [st.page, player.page]) {

@@ -11,5 +11,9 @@
 		"first": 31,
 		"other": 53
 	},
+	"instructions": {
+		"first": "Wake. Ask them to choose two players; answer Yes if either is the Demon, counting your Red Herring player as the Demon.",
+		"other": "Wake. Ask them to choose two players; answer Yes if either is the Demon, counting your Red Herring player as the Demon."
+	},
 	"officialIdHash": "632544cda191a6215794ad9978120443e708a7f08a696fd9533b5df59eb0e7a9"
 }
