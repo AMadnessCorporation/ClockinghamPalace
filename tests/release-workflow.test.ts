@@ -38,22 +38,18 @@ interface Workflow {
 const expectedTargets = {
 	"macos-arm64": {
 		target: "aarch64-apple-darwin",
-		updater: "darwin-aarch64",
 		runner: /^(?:macos-15|macos-26|macos-latest)$/,
 	},
 	"macos-x64": {
 		target: "x86_64-apple-darwin",
-		updater: "darwin-x86_64",
 		runner: /^(?:macos-15-intel|macos-26-intel)$/,
 	},
 	"windows-x64": {
 		target: "x86_64-pc-windows-msvc",
-		updater: "windows-x86_64",
 		runner: /^(?:windows-latest|windows-2025|windows-2022)$/,
 	},
 	"linux-x64": {
 		target: "x86_64-unknown-linux-gnu",
-		updater: "linux-x86_64",
 		runner: /^(?:ubuntu-22\.04|ubuntu-24\.04|ubuntu-latest)$/,
 	},
 } as const;
@@ -116,7 +112,6 @@ describe("release workflow", () => {
 			const entry = entries.find((item) => item.platform === platform);
 			expect(entry, platform).toBeDefined();
 			expect(entry?.target, platform).toBe(expected.target);
-			expect(entry?.updater, platform).toBe(expected.updater);
 			const os = String(entry?.os ?? "");
 			expect(os, platform).toMatch(expected.runner);
 			expect(os, platform).not.toMatch(/large|self-hosted|xlarge/i);

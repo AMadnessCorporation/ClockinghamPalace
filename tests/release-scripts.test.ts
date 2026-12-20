@@ -77,30 +77,22 @@ describe("collect-release script", () => {
 			platform: "windows-x64",
 			files: {
 				"nsis/Clockingham Palace_1.2.3_x64-setup.exe": "setup-exe",
-				"nsis/Clockingham Palace_1.2.3_x64-setup.nsis.zip": "nsis-zip",
-				"nsis/Clockingham Palace_1.2.3_x64-setup.nsis.zip.sig":
-					"sig-nsis-zip",
+				"nsis/Clockingham Palace_1.2.3_x64-setup.exe.sig": "sig-setup-exe",
 			},
 			outputs: {
 				[installers["windows-x64"]]: "setup-exe",
-				"clockingham-palace_windows-x64-setup.nsis.zip": "nsis-zip",
-				"clockingham-palace_windows-x64-setup.nsis.zip.sig": "sig-nsis-zip",
+				"clockingham-palace_windows-x64.exe.sig": "sig-setup-exe",
 			},
 		},
 		{
 			platform: "linux-x64",
 			files: {
 				"appimage/clockingham-palace_1.2.3_amd64.AppImage": "appimage",
-				"appimage/clockingham-palace_1.2.3_amd64.AppImage.tar.gz":
-					"appimage-tar",
-				"appimage/clockingham-palace_1.2.3_amd64.AppImage.tar.gz.sig":
-					"sig-appimage-tar",
+				"appimage/clockingham-palace_1.2.3_amd64.AppImage.sig": "sig-appimage",
 			},
 			outputs: {
 				[installers["linux-x64"]]: "appimage",
-				"clockingham-palace_linux-x64.AppImage.tar.gz": "appimage-tar",
-				"clockingham-palace_linux-x64.AppImage.tar.gz.sig":
-					"sig-appimage-tar",
+				"clockingham-palace_linux-x64.AppImage.sig": "sig-appimage",
 			},
 		},
 	];
@@ -159,8 +151,8 @@ describe("collect-release script", () => {
 const updaterFiles: Record<string, string> = {
 	"darwin-aarch64": "clockingham-palace_macos-arm64.app.tar.gz",
 	"darwin-x86_64": "clockingham-palace_macos-x64.app.tar.gz",
-	"windows-x86_64": "clockingham-palace_windows-x64-setup.nsis.zip",
-	"linux-x86_64": "clockingham-palace_linux-x64.AppImage.tar.gz",
+	"windows-x86_64": "clockingham-palace_windows-x64.exe",
+	"linux-x86_64": "clockingham-palace_linux-x64.AppImage",
 };
 
 describe("latest-json script", () => {
@@ -217,11 +209,11 @@ describe("latest-json script", () => {
 			},
 			"windows-x86_64": {
 				signature: "sig-windows",
-				url: `${base}/clockingham-palace_windows-x64-setup.nsis.zip`,
+				url: `${base}/clockingham-palace_windows-x64.exe`,
 			},
 			"linux-x86_64": {
 				signature: "sig-linux",
-				url: `${base}/clockingham-palace_linux-x64.AppImage.tar.gz`,
+				url: `${base}/clockingham-palace_linux-x64.AppImage`,
 			},
 		});
 	});
