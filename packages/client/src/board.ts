@@ -7,6 +7,7 @@ import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
+import { createTile, participantSpeaking } from "./tiles.js";
 import type {
 	PointingView,
 	PublicParticipant,
@@ -72,7 +73,14 @@ export function renderBoard(
 	const stRow = el("div", "storyteller-row");
 	const storytellerTiles = new Map<string, HTMLElement>();
 	for (const st of storytellers) {
-		const stTile = el("div", "storyteller-tile");
+		const stTile = createTile("div", "storyteller-tile", {
+			speaking: participantSpeaking(
+				st,
+				me,
+				selfSpeaking,
+				speakingPeerIds,
+			),
+		});
 		const square = el("div", "storyteller-square", initials(st.name));
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");

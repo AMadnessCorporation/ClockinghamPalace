@@ -11,6 +11,7 @@ import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials, seatPlayerName } from "./shared.js";
 import { app } from "./state.js";
+import { createTile, participantSpeaking } from "./tiles.js";
 import type {
 	CharacterToken,
 	PointingView,
@@ -108,13 +109,33 @@ export function renderSeatElements(
 		if (state.seatCount >= 14) seat.classList.add("dense");
 
 		if (occupant) {
-			const tile =
-				me.role === "storyteller"
-					? el("button", "seat-tile occupied")
-					: el("div", "seat-tile occupied");
+			const isMine = occupant.name === me.name && me.role === "player";
+			const tile = createTile(
+				me.role === "storyteller" ? "button" : "div",
+				"seat-tile occupied",
+				{
+					speaking: participantSpeaking(
+						occupant,
+						me,
+						selfSpeaking,
+						speakingPeerIds,
+					),
+					mine: isMine,
+					picked:
+						me.role === "player" &&
+						app.playerNightResponse.some(
+							(chip) =>
+								chip.kind === "player" &&
+								chip.name === occupant.name,
+						),
+					dimmed:
+						occupant.disconnected !== true &&
+						Boolean(occupant.room) &&
+						occupant.room !== "square",
+				},
+			);
 			tile.dataset.testid = "seat-tile";
 			if (tile instanceof HTMLButtonElement) {
-				tile.type = "button";
 				tile.setAttribute(
 					"aria-label",
 					revealInProgress
@@ -200,26 +221,6 @@ export function renderSeatElements(
 					renderJoinedView();
 				});
 			}
-			const isMine = occupant.name === me.name && me.role === "player";
-			if (
-				me.role === "player" &&
-				app.playerNightResponse.some(
-					(chip) => chip.kind === "player" && chip.name === occupant.name,
-				)
-			) {
-				tile.dataset.picked = "true";
-			}
-			if (isMine) {
-				tile.classList.add("mine");
-			}
-			if (
-				occupant.disconnected !== true &&
-				occupant.room &&
-				occupant.room !== "square"
-			) {
-				tile.dataset.dimmed = "true";
-				tile.classList.add("dimmed");
-			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			if (me.role === "storyteller") {
 				appendStorytellerTokens(
@@ -304,15 +305,6 @@ export function renderSeatElements(
 				nameplate.append(indicator);
 			}
 			tile.append(nameplate);
-			if (
-				occupant.disconnected !== true &&
-				((isMine && selfSpeaking) ||
-					(!isMine &&
-						Boolean(occupant.peerId) &&
-						speakingPeerIds.includes(occupant.peerId ?? "")))
-			) {
-				tile.classList.add("speaking");
-			}
 			if (occupant.disconnected === true) {
 				const icon = el("span", "disconnected-icon", "!");
 				icon.dataset.testid = "disconnected-icon";
