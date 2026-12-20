@@ -166,6 +166,7 @@ function readPackCharacters(): Array<PackCharacter & { team: string }> {
 function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 	return readPackCharacters()
 		.filter((character) => {
+			if (character.team === "drifter") return false;
 			const instruction = character.instructions?.[type];
 			return typeof instruction === "string" && instruction.trim().length > 0;
 		})
@@ -1165,8 +1166,8 @@ test.describe("M1i.1 UI fixes", () => {
 
 			const first = expectedNightOrder("first");
 			const other = expectedNightOrder("other");
-			expect(first.length).toBeGreaterThan(10);
-			expect(other.length).toBeGreaterThan(10);
+			expect(first.length).toBe(9);
+			expect(other.length).toBe(10);
 
 			const firstIds = async (page: Page) => {
 				const nightOrder = page

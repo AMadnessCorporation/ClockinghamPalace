@@ -43,11 +43,19 @@ function readPack(): PackCharacter[] {
 		);
 }
 
-function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
+function expectedNightOrder(
+	type: "first" | "other",
+	presentDrifterIds: readonly string[] = [],
+): PackCharacter[] {
 	return readPack()
 		.filter((character) => {
 			const instruction = character.instructions?.[type];
-			return typeof instruction === "string" && instruction.trim().length > 0;
+			const hasAction =
+				typeof instruction === "string" && instruction.trim().length > 0;
+			const inPlayDrifter =
+				character.team !== "drifter" ||
+				presentDrifterIds.includes(character.id);
+			return hasAction && inPlayDrifter;
 		})
 		.sort((a, b) => {
 			const diff =
@@ -1089,7 +1097,7 @@ test.describe("M1c.1 night order and waking", () => {
 		}
 	});
 
-	test("every character in the pack is listed on a night if and only if it has an instruction for that night", async ({
+	test("every character in the pack is listed on a night if and only if it has an instruction for that night, except Drifters who are listed only when in play", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -1120,7 +1128,13 @@ test.describe("M1c.1 night order and waking", () => {
 								`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
 							),
 							`${character.id} ${night}`,
-						).toHaveCount(hasInstruction ? 1 : 0);
+						).toHaveCount(
+							character.team === "drifter"
+								? 0
+								: hasInstruction
+									? 1
+									: 0,
+						);
 					}
 				}
 			}
