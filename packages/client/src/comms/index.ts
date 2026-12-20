@@ -59,7 +59,7 @@ export type CommsPeerDiagnostics = {
 export type CommsDiagnostics = {
 	peerId: string | null;
 	hasMic: boolean;
-	echoCancellation: boolean | null;
+	echoCancellation: boolean | string | null;
 	muted: boolean;
 	deafened: boolean;
 	audioContextState: string;
@@ -395,7 +395,7 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let desiredPeers: string[] = [];
 	let localTrack: MediaStreamTrack | null = null;
 	let hasMic = false;
-	let echoCancellation: boolean | null = null;
+	let echoCancellation: boolean | string | null = null;
 	let muted = false;
 	let deafened = false;
 	let ready = false;
@@ -1591,9 +1591,11 @@ export function createComms(options: CommsOptions): CommsTransport {
 			localTrack = stream.getAudioTracks()[0] ?? null;
 			hasMic = Boolean(localTrack);
 			const settings = localTrack?.getSettings?.();
+			const rawEchoCancellation: unknown = settings?.echoCancellation;
 			echoCancellation =
-				typeof settings?.echoCancellation === "boolean"
-					? settings.echoCancellation
+				typeof rawEchoCancellation === "boolean" ||
+				typeof rawEchoCancellation === "string"
+					? rawEchoCancellation
 					: null;
 			if (localTrack) localTrack.enabled = !muted;
 			if (localTrack) {
