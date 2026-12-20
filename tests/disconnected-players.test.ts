@@ -239,6 +239,7 @@ function giveSeatOneGameState(table: Table, stToken: string, inesToken: string) 
 		}),
 	).toMatchObject({ ok: true });
 	expect(cmd(table, stToken, "nomination.start")).toMatchObject({ ok: true });
+	vi.advanceTimersByTime(3000);
 	expect(
 		cmd(table, inesToken, "nomination.hand", { raised: true }),
 	).toMatchObject({ ok: true });

@@ -257,6 +257,66 @@ describe("M1d.2 vote sweep", () => {
 		});
 	});
 
+	it("shows a 3-second countdown before the sweep starts and lets hands move during the countdown", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, teoToken } = setup({ dataDir });
+
+		expect(
+			cmd(table, stToken, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+
+		// One second into the 3-second countdown the sweep has not started,
+		// but a hand can still move.
+		vi.advanceTimersByTime(1000);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 2,
+			turnSeat: 3,
+			yesCount: 0,
+		});
+		expect(
+			cmd(table, teoToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[3]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
+		expect(
+			cmd(table, teoToken, "nomination.hand", { raised: false }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, teoToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+
+		// Countdown is 3 seconds, then the first seat locks one voting speed later.
+		vi.advanceTimersByTime(2249);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 2,
+			turnSeat: 3,
+			yesCount: 0,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]?.counted).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(nominationOf(table, stToken)).toMatchObject({
+			sweepSeat: 3,
+			turnSeat: 4,
+			yesCount: 1,
+		});
+		expect(nominationOf(table, stToken).votes?.[3]).toEqual({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+	});
+
 	it("sweeps clockwise from the seat to the nominee's left to the nominee, locks hands when reached and counts raised hands", () => {
 		const dataDir = tempDataDir();
 		const {
@@ -298,6 +358,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(nominationOf(table, stToken)).toMatchObject({
 			locked: true,
 			sweepSeat: 2,
@@ -463,6 +524,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		vi.advanceTimersByTime(249);
 		expect(nominationOf(reopened, stToken).votes?.[3]?.counted).toBe(false);
 		vi.advanceTimersByTime(1);
@@ -487,6 +549,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		vi.advanceTimersByTime(250);
 		expect(nominationOf(reopened, stToken).votes?.[3]?.counted).toBe(false);
 		vi.advanceTimersByTime(750);
@@ -524,6 +587,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		vi.advanceTimersByTime(250);
 		expect(nominationOf(table, stToken)).toMatchObject({
 			sweepSeat: 3,
@@ -657,6 +721,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -756,6 +821,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -799,6 +865,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 
 		for (let index = 0; index < 4; index += 1) {
 			vi.advanceTimersByTime(50);
@@ -847,6 +914,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, stToken, "nomination.turn-hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -947,6 +1015,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1009,6 +1078,7 @@ describe("M1d.2 vote sweep", () => {
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(viewOf(reopened, stToken).nomination?.yesCount).toBe(0);
 		expect(viewOf(reopened, stToken).nomination?.votes?.[4]).toEqual({
 			raised: false,
@@ -1057,6 +1127,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1108,6 +1179,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(reopened, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: false, code: "GHOST_VOTE_USED" });
@@ -1156,6 +1228,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1222,6 +1295,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1312,6 +1386,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1376,6 +1451,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -1428,6 +1504,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(nominationOf(table, stToken).majority).toBe(3);
 		expect(nominationOf(table, inesToken).majority).toBe(3);
 
@@ -1591,6 +1668,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 			expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 				ok: true,
 			});
+			vi.advanceTimersByTime(3000);
 			for (const token of raisers) {
 				expect(
 					cmd(table, token, "nomination.hand", { raised: true }),
@@ -1747,6 +1825,7 @@ describe("M1d.3 ghost votes, multipliers and marking", () => {
 			expect(
 				cmd(afterDusk, stToken, "nomination.start"),
 			).toMatchObject({ ok: true });
+			vi.advanceTimersByTime(3000);
 			expect(
 				cmd(afterDusk, teoToken, "nomination.hand", { raised: true }),
 			).toMatchObject({ ok: true });
@@ -1848,6 +1927,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		for (const type of ["nomination.secret", "nomination.exile"]) {
 			expect(cmd(table, stToken, type, { enabled: false })).toMatchObject({
 				ok: false,
@@ -2063,6 +2143,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2130,6 +2211,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2159,6 +2241,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: false, code: "GHOST_VOTE_USED" });
@@ -2211,6 +2294,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2245,6 +2329,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2283,6 +2368,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2321,6 +2407,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2350,6 +2437,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2381,6 +2469,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2463,6 +2552,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(viewOf(reopened, stToken).nomination?.yesCount).toBe(0);
 	});
 
@@ -2519,6 +2609,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2581,6 +2672,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
@@ -2603,6 +2695,7 @@ describe("M1d.4 secret vote and exile mode", () => {
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
+		vi.advanceTimersByTime(3000);
 		expect(
 			cmd(table, inesToken, "nomination.hand", { raised: true }),
 		).toMatchObject({ ok: true });
