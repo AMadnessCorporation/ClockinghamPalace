@@ -49,6 +49,7 @@ export type TableParticipantState = {
 	pronouns?: string;
 	role: Exclude<ViewerRole, "public">;
 	seatNumber: number | null;
+	disconnected?: boolean;
 };
 
 export type SeatNotice =
@@ -316,6 +317,7 @@ export type ProjectedParticipant = {
 	pronouns?: string;
 	role: Exclude<ViewerRole, "public">;
 	seatNumber: number | null;
+	disconnected?: boolean;
 };
 
 export type ProjectedSeat = {
@@ -332,6 +334,7 @@ export type ProjectedSeat = {
 	wokenBy?: string;
 	cardWaiting?: true;
 	cardReplied?: true;
+	claimable?: true;
 };
 
 export type ProjectedTableView = {
@@ -551,6 +554,7 @@ export function projectTableView(
 				...(p.pronouns ? { pronouns: p.pronouns } : {}),
 				role: p.role,
 				seatNumber: p.seatNumber,
+				...(p.disconnected ? { disconnected: true } : {}),
 			})),
 		seats,
 		nightNumber: state.nightNumber ?? 0,
