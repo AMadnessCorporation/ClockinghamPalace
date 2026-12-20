@@ -6,7 +6,7 @@ const MAX_OUTPUT_CHARS = 16 * 1024;
 const TRYCLOUDFLARE_URL =
 	/https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?(?![a-z0-9.-])/i;
 const LOCALHOST_RUN_URL =
-	/https:\/\/[a-z0-9-]+\.lhr\.life\/?(?![a-z0-9.-])/i;
+	/https:\/\/(?:[a-z0-9-]+\.)+lhr\.life\/?(?![a-z0-9.-])/i;
 const LOCAL_BOXED_URL =
 	/\|\s*(https?:\/\/(?:127\.0\.0\.1|localhost):\d+)\/?\s*\|/i;
 const LOCAL_TUNNEL_URL =
