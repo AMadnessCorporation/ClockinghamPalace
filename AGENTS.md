@@ -15,6 +15,6 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 - For each chunk: restate its check; write the tests; run them and confirm they fail for the expected reason; commit them ("test: <chunk> ..."); write the least code that passes; clean up; commit ("feat: <chunk> ...").
 - Run `npm test` before saying anything passes. Never claim a result you did not run.
 - Never create or update screenshot baselines without saying so. The engineer approves them.
-- Interface work follows docs/ui/README.md and the screen pictures the chunk names. The notes and docs win where a picture disagrees; never copy markup from the design tool.
+- Interface work follows docs/ui/README.md. Its notes are the design reference; never copy markup from the design tool.
 - If a chunk will not fit in one session, stop and propose a split.
 - End every chunk with the one command the engineer runs to see it working, and what to look for.

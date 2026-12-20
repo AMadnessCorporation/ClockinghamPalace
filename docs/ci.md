@@ -36,7 +36,7 @@ Triggered on version tags: builds universal macOS `.dmg` and Windows x64 `.msi`/
 
 ## Visual baselines and repository settings
 
-- **Visual baselines:** compared only on Linux inside the same Playwright Docker image CI uses so font rendering matches. A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved. To regenerate them, run the `Baselines` workflow by hand on the branch, download the artifact, review the pictures against `docs/ui`, and commit the files exactly as produced. Never generate baselines on a developer machine.
+- **Visual baselines:** compared only on Linux inside the same Playwright Docker image CI uses so font rendering matches. A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved. To regenerate them, run the `Baselines` workflow by hand on the branch, download the artifact, review the pictures against the notes in `docs/ui/README.md`, and commit the files exactly as produced. Never generate baselines on a developer machine.
 - **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
 - **Intentionally left out of CI for now:** the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
 
