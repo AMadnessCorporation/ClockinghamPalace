@@ -11,7 +11,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { assignCharacterOnBoard, clickSeatTile } from "./helpers/ui.js";
+import { assignCharacterOnBoard } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
