@@ -14,6 +14,7 @@ import {
 } from "./board-reminders.js";
 import { renderGuessPicker, renderTokenEditor } from "./board-tokens.js";
 import { sendCommand } from "./commands.js";
+import { updateVoteSounds } from "./comms/vote-sound.js";
 import { el, focusSelectorFor, positionPopupMenu } from "./dom.js";
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
 import { renderLeaveConfirm } from "./join.js";
@@ -27,6 +28,7 @@ import {
 	renderNominationsPanel,
 	renderPointingPanel,
 	renderVoteCard,
+	renderVoteTally,
 } from "./nominations.js";
 import { renderPlayerNightCard } from "./player-night-card.js";
 import {
@@ -39,7 +41,10 @@ import {
 	renderNewGameDialog,
 } from "./reveal-victory.js";
 import { renderSetupScreen } from "./setup.js";
-import { renderShortcutsOverlay } from "./shortcuts.js";
+import {
+	renderSettingsPanel,
+	renderShortcutsOverlay,
+} from "./shortcuts.js";
 import { app, table } from "./state.js";
 import { lastReceivedWhisperTab } from "./text.js";
 import {
@@ -146,6 +151,7 @@ function mountTableView(view: HTMLElement): HTMLElement {
 export function renderJoinedViewInner(): void {
 	if (!app.current) return;
 	const state = app.current.state;
+	updateVoteSounds(state);
 	const pointing = state.pointing;
 	if (!state.nomination) {
 		if (app.nominationPick && app.nominationPick.kind !== "nominate") {
@@ -282,6 +288,8 @@ export function renderJoinedViewInner(): void {
 	);
 	if (state.nomination) {
 		board.append(renderNominationClock(state, me));
+		const tally = renderVoteTally(state, me);
+		if (tally) board.append(tally);
 	}
 	if (currentConversation) {
 		board.append(
@@ -412,6 +420,7 @@ export function renderJoinedViewInner(): void {
 		view.append(renderNewGameDialog());
 	}
 	if (app.shortcutsOpen) view.append(renderShortcutsOverlay());
+	if (app.settingsOpen) view.append(renderSettingsPanel());
 	if (app.leaveConfirm) view.append(renderLeaveConfirm());
 	if (app.usersOpen) view.append(renderUsersOverlay(state));
 	if (app.ghostVotesSeat !== null && me.role === "storyteller") {

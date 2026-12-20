@@ -23,6 +23,27 @@ export function isPhoneViewport(): boolean {
 	return window.innerWidth <= 768;
 }
 
+export function voteSoundsEnabled(): boolean {
+	try {
+		return (
+			window.localStorage.getItem("clockingham:vote-sounds") !== "false"
+		);
+	} catch {
+		return true;
+	}
+}
+
+export function setVoteSoundsEnabled(enabled: boolean): void {
+	try {
+		window.localStorage.setItem(
+			"clockingham:vote-sounds",
+			enabled ? "true" : "false",
+		);
+	} catch {
+		// Storage can be unavailable; the toggle still works for this render.
+	}
+}
+
 export function notifyToggle(): { label: HTMLLabelElement; input: HTMLInputElement } {
 	const label = el("label", "notify-player-toggle");
 	const input = document.createElement("input");

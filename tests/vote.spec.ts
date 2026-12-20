@@ -2384,3 +2384,974 @@ test.describe("M1d.4 secret vote and exile mode", () => {
 		}
 	});
 });
+
+test.describe("M1n.1 vote clock feel", () => {
+	const desktop = { width: 1440, height: 900 };
+	const phone = { width: 390, height: 844 };
+
+	type HandMeasure = {
+		hasSvg: boolean;
+		length: number;
+		ringDistance: number;
+		mainTag: string | null;
+		tapered: boolean;
+		rounded: boolean;
+		colourMatches: boolean;
+	};
+
+	type ClockMeasure = {
+		hands: Record<"short" | "long", HandMeasure>;
+		hubOk: boolean;
+	} | null;
+
+	type MotionLog = {
+		handReplaced: boolean;
+		steps: Array<{ from: string; to: string; at: number }>;
+		handAnimations: Array<{ duration: number; easing: string }>;
+		markerAnimations: Array<{
+			seat: number;
+			testid: string;
+			duration: number;
+			easing: string;
+		}>;
+		arcSamples: number[];
+		arcStyle: {
+			stroke: string;
+			strokeOpacity: number;
+			opacity: number;
+		} | null;
+		angles: number[];
+	};
+
+	async function joinStorytellerWithOptions(
+		browser: Browser,
+		host: RunningHost,
+		options: {
+			reducedMotion?: "reduce";
+			initScript?: () => void;
+		} = {},
+	) {
+		const context = await browser.newContext({
+			viewport: desktop,
+			...(options.reducedMotion
+				? { reducedMotion: options.reducedMotion }
+				: {}),
+		});
+		const page = await context.newPage();
+		if (options.initScript) await page.addInitScript(options.initScript);
+		await page.goto(host.hostUrl);
+		await page.getByLabel(/display name/i).fill("Rae");
+		await page
+			.getByRole("button", { name: /join as storyteller/i })
+			.click();
+		await expect(page.getByTestId("join-screen")).toBeHidden();
+		await expect(page.getByTestId("board")).toBeVisible();
+		return { context, page };
+	}
+
+	async function apiPlayers(
+		host: RunningHost,
+		names: Array<[string, number]>,
+	): Promise<Record<number, string>> {
+		const tokens: Record<number, string> = {};
+		for (const [name, seatNumber] of names) {
+			const token = await apiJoin(host, { name, role: "player" });
+			await apiClaim(host, token, seatNumber);
+			tokens[seatNumber] = token;
+		}
+		return tokens;
+	}
+
+	async function sendHand(
+		host: RunningHost,
+		token: string,
+		raised = true,
+	): Promise<void> {
+		const client = await WsClient.connect(host, token);
+		try {
+			await client.command("nomination.hand", { raised });
+		} finally {
+			client.close();
+		}
+	}
+
+	async function measureClock(page: Page): Promise<ClockMeasure> {
+		return page.evaluate(() => {
+			const ellipse = document.querySelector(".ellipse");
+			const clock = document.querySelector<HTMLElement>(
+				'[data-testid="nomination-clock"]',
+			);
+			if (!ellipse || !clock) return null;
+			const eRect = ellipse.getBoundingClientRect();
+			const rx = eRect.width / 2;
+			const ry = eRect.height / 2;
+			const seatCount =
+				document.querySelectorAll('[data-testid="seat"]').length;
+			const normalise = (value: string) => value.replace(/\s+/g, "");
+			const readHand = (kind: "short" | "long") => {
+				const hand = document.querySelector<HTMLElement>(
+					`[data-testid="clock-hand-${kind}"]`,
+				);
+				if (!hand) {
+					return {
+						hasSvg: false,
+						length: 0,
+						ringDistance: 0,
+						mainTag: null,
+						tapered: false,
+						rounded: false,
+						colourMatches: false,
+					};
+				}
+				const seatNumber = Number(hand.dataset.seat);
+				const angle = ((seatNumber - 1) / seatCount) * Math.PI * 2;
+				const sin = Math.sin(angle);
+				const cos = Math.cos(angle);
+				const ringDistance =
+					1 / Math.sqrt((sin / rx) ** 2 + (cos / ry) ** 2);
+				const svg = hand.matches("svg")
+					? (hand as unknown as SVGSVGElement)
+					: hand.querySelector("svg");
+				if (!svg) {
+					return {
+						hasSvg: false,
+						length: 0,
+						ringDistance,
+						mainTag: null,
+						tapered: false,
+						rounded: false,
+						colourMatches: false,
+					};
+				}
+				const box = svg.getBBox();
+				const ctm = svg.getScreenCTM();
+				const scaleX = ctm ? Math.hypot(ctm.a, ctm.c) : 1;
+				const scaleY = ctm ? Math.hypot(ctm.b, ctm.d) : 1;
+				const length = Math.max(box.height * scaleY, box.width * scaleX);
+				const shapes = [
+					...svg.querySelectorAll<SVGGeometryElement>(
+						"path, polygon, rect, circle, ellipse, polyline",
+					),
+				];
+				const boxes = shapes
+					.map((shape) => ({ shape, box: shape.getBBox() }))
+					.filter((entry) => entry.box.width > 0 && entry.box.height > 0)
+					.sort(
+						(a, b) =>
+							b.box.width * b.box.height -
+							a.box.width * a.box.height,
+					);
+				const main = boxes[0] ?? null;
+				let tapered = false;
+				if (main && typeof main.shape.isPointInFill === "function") {
+					const b = main.box;
+					const vertical = b.height >= b.width;
+					const widthAt = (fraction: number) => {
+						let min = Number.POSITIVE_INFINITY;
+						let max = Number.NEGATIVE_INFINITY;
+						for (let step = 0; step <= 60; step += 1) {
+							const along = -0.05 + (1.1 * step) / 60;
+							const x = vertical
+								? b.x + along * b.width
+								: b.x + fraction * b.width;
+							const y = vertical
+								? b.y + fraction * b.height
+								: b.y + along * b.height;
+							if (!main.shape.isPointInFill(new DOMPoint(x, y))) {
+								continue;
+							}
+							const value = vertical ? x : y;
+							min = Math.min(min, value);
+							max = Math.max(max, value);
+						}
+						return Number.isFinite(min) ? max - min : 0;
+					};
+					const near = widthAt(0.15);
+					const far = widthAt(0.85);
+					if (near > 0 && far > 0) {
+						tapered =
+							Math.min(near, far) < Math.max(near, far) * 0.82;
+					}
+				}
+				const expected = normalise(
+					kind === "short"
+						? "rgb(110, 168, 255)"
+						: "rgb(240, 180, 90)",
+				);
+				let colourMatches = false;
+				let rounded = false;
+				for (const { shape } of boxes) {
+					const style = getComputedStyle(shape);
+					if (
+						normalise(style.fill) === expected ||
+						normalise(style.stroke) === expected
+					) {
+						colourMatches = true;
+					}
+					if (
+						style.strokeLinecap === "round" ||
+						style.strokeLinejoin === "round"
+					) {
+						rounded = true;
+					}
+				}
+				if (main) {
+					const d = main.shape.getAttribute("d") ?? "";
+					if (/[CQASTcqast]/.test(d)) rounded = true;
+				}
+				return {
+					hasSvg: true,
+					length,
+					ringDistance,
+					mainTag: main ? main.shape.tagName.toLowerCase() : null,
+					tapered,
+					rounded,
+					colourMatches,
+				};
+			};
+			let hubOk = false;
+			const hubElement = clock.querySelector<HTMLElement>(
+				'[data-testid="clock-hub"]',
+			);
+			const cRect = clock.getBoundingClientRect();
+			if (hubElement) {
+				const hRect = hubElement.getBoundingClientRect();
+				const dx = Math.abs(
+					hRect.left +
+						hRect.width / 2 -
+						(cRect.left + cRect.width / 2),
+				);
+				const dy = Math.abs(
+					hRect.top +
+						hRect.height / 2 -
+						(cRect.top + cRect.height / 2),
+				);
+				hubOk =
+					hRect.width >= 4 &&
+					hRect.width <= 28 &&
+					hRect.height >= 4 &&
+					hRect.height <= 28 &&
+					dx <= 2 &&
+					dy <= 2;
+			} else {
+				const before = getComputedStyle(clock, "::before");
+				const width = Number.parseFloat(before.width);
+				const height = Number.parseFloat(before.height);
+				hubOk =
+					before.content !== "none" &&
+					before.content !== "normal" &&
+					width >= 4 &&
+					width <= 28 &&
+					height >= 4 &&
+					height <= 28;
+			}
+			return {
+				hands: { short: readHand("short"), long: readHand("long") },
+				hubOk,
+			};
+		});
+	}
+
+	async function startMotionWatcher(page: Page): Promise<void> {
+		await page.evaluate(() => {
+			const log = {
+				handReplaced: false,
+				steps: [] as Array<{ from: string; to: string; at: number }>,
+				handAnimations: [] as Array<{ duration: number; easing: string }>,
+				markerAnimations: [] as Array<{
+					seat: number;
+					testid: string;
+					duration: number;
+					easing: string;
+				}>,
+				arcSamples: [] as number[],
+				arcStyle: null as {
+					stroke: string;
+					strokeOpacity: number;
+					opacity: number;
+				} | null,
+				angles: [] as number[],
+			};
+			(window as unknown as { __motionLog: typeof log }).__motionLog = log;
+			let lastHand: Element | null = null;
+			let lastSeat: string | null = null;
+			let lastArc = Number.NaN;
+			let lastAngle = Number.NaN;
+			const seenHandAnimations = new WeakSet<Animation>();
+			const seenMarkerAnimations = new WeakSet<Animation>();
+			const started = performance.now();
+			const tick = () => {
+				const hand = document.querySelector<HTMLElement>(
+					'[data-testid="clock-hand-long"]',
+				);
+				if (hand) {
+					if (lastHand && hand !== lastHand) log.handReplaced = true;
+					lastHand = hand;
+					const seat = hand.getAttribute("data-seat");
+					if (seat !== null) {
+						if (lastSeat !== null && seat !== lastSeat) {
+							log.steps.push({
+								from: lastSeat,
+								to: seat,
+								at: performance.now() - started,
+							});
+						}
+						lastSeat = seat;
+					}
+					for (const animation of hand.getAnimations()) {
+						if (seenHandAnimations.has(animation)) continue;
+						seenHandAnimations.add(animation);
+						const timing = animation.effect?.getTiming();
+						const duration =
+							typeof timing?.duration === "number" ? timing.duration : 0;
+						log.handAnimations.push({
+							duration,
+							easing: String(timing?.easing ?? ""),
+						});
+					}
+					const transformSource =
+						getComputedStyle(hand).transform !== "none"
+							? hand
+							: (hand.querySelector("svg") ?? hand);
+					const transform = getComputedStyle(transformSource).transform;
+					if (transform && transform !== "none") {
+						const match = transform.match(/matrix\(([^)]+)\)/);
+						if (match) {
+							const [a, b] = match[1].split(",").map(Number);
+							const angle = (Math.atan2(b, a) * 180) / Math.PI;
+							if (
+								Number.isNaN(lastAngle) ||
+								Math.abs(angle - lastAngle) > 0.05
+							) {
+								lastAngle = angle;
+								log.angles.push(Math.round(angle * 10) / 10);
+							}
+						}
+					}
+				}
+				for (const marker of document.querySelectorAll<HTMLElement>(
+					'[data-testid="seat-vote-count"], [data-testid="seat-vote-x"], [data-testid="seat-vote-hand"]',
+				)) {
+					for (const animation of marker.getAnimations()) {
+						if (seenMarkerAnimations.has(animation)) continue;
+						seenMarkerAnimations.add(animation);
+						const timing = animation.effect?.getTiming();
+						const duration =
+							typeof timing?.duration === "number" ? timing.duration : 0;
+						const seat = Number(
+							marker
+								.closest('[data-testid="seat"]')
+								?.getAttribute("data-seat"),
+						);
+						log.markerAnimations.push({
+							seat,
+							testid: marker.getAttribute("data-testid") ?? "",
+							duration,
+							easing: String(timing?.easing ?? ""),
+						});
+					}
+				}
+				const arc = document.querySelector(
+					'[data-testid="vote-progress-arc"]',
+				);
+				if (arc instanceof SVGGeometryElement) {
+					const style = getComputedStyle(arc);
+					if (!log.arcStyle) {
+						log.arcStyle = {
+							stroke: style.stroke,
+							strokeOpacity: Number.parseFloat(style.strokeOpacity),
+							opacity: Number.parseFloat(style.opacity),
+						};
+					}
+					const total = arc.getTotalLength();
+					const dash = style.strokeDasharray;
+					const offset = Number.parseFloat(style.strokeDashoffset) || 0;
+					let visible = total;
+					if (dash && dash !== "none") {
+						const parts = dash
+							.split(/[ ,]+/)
+							.map(Number)
+							.filter((value) => Number.isFinite(value));
+						const dashLength = parts[0] ?? total;
+						visible = Math.max(0, Math.min(total, dashLength - offset));
+					}
+					if (
+						Number.isNaN(lastArc) ||
+						Math.abs(visible - lastArc) > 0.5
+					) {
+						lastArc = visible;
+						log.arcSamples.push(Math.round(visible * 10) / 10);
+					}
+				}
+				if (performance.now() - started < 30_000) {
+					requestAnimationFrame(tick);
+				}
+			};
+			requestAnimationFrame(tick);
+		});
+	}
+
+	async function readMotionLog(page: Page): Promise<MotionLog> {
+		return page.evaluate(
+			() =>
+				(window as unknown as { __motionLog?: MotionLog }).__motionLog ?? {
+					handReplaced: false,
+					steps: [],
+					handAnimations: [],
+					markerAnimations: [],
+					arcSamples: [],
+					arcStyle: null,
+					angles: [],
+				},
+		);
+	}
+
+	type TallyInfo = {
+		text: string;
+		color: string;
+		fontSize: number;
+		inBoard: boolean;
+		x: number;
+		y: number;
+		centreX: number | null;
+		centreY: number | null;
+	} | null;
+
+	async function readTally(page: Page): Promise<TallyInfo> {
+		return page.evaluate(() => {
+			const tally = document.querySelector<HTMLElement>(
+				'[data-testid="vote-tally"]',
+			);
+			if (!tally) return null;
+			const board = document.querySelector('[data-testid="board"]');
+			const ellipse = document.querySelector(".ellipse");
+			const rect = tally.getBoundingClientRect();
+			const eRect = ellipse?.getBoundingClientRect();
+			const style = getComputedStyle(tally);
+			return {
+				text: (tally.textContent ?? "").trim(),
+				color: style.color,
+				fontSize: Number.parseFloat(style.fontSize),
+				inBoard: Boolean(board?.contains(tally)),
+				x: rect.left + rect.width / 2,
+				y: rect.top + rect.height / 2,
+				centreX: eRect ? eRect.left + eRect.width / 2 : null,
+				centreY: eRect ? eRect.top + eRect.height / 2 : null,
+			};
+		});
+	}
+
+	function parseColour(
+		value: string,
+	): { r: number; g: number; b: number; a: number } | null {
+		const match = value.match(/rgba?\(([^)]+)\)/);
+		if (!match) return null;
+		const parts = match[1]
+			.split(/[ ,/]+/)
+			.map(Number)
+			.filter((part) => Number.isFinite(part));
+		if (parts.length < 3) return null;
+		return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] ?? 1 };
+	}
+
+	function isGold(value: string): boolean {
+		const colour = parseColour(value);
+		if (!colour) return false;
+		return (
+			Math.abs(colour.r - 240) <= 24 &&
+			Math.abs(colour.g - 180) <= 24 &&
+			Math.abs(colour.b - 90) <= 30
+		);
+	}
+
+	function isFaintGold(style: {
+		stroke: string;
+		strokeOpacity: number;
+		opacity: number;
+	}): boolean {
+		const colour = parseColour(style.stroke);
+		if (!colour) return false;
+		const goldish =
+			colour.r >= 200 &&
+			colour.g >= 140 &&
+			colour.g <= 215 &&
+			colour.b <= 150;
+		const alpha =
+			(colour.a ?? 1) *
+			(Number.isFinite(style.strokeOpacity) ? style.strokeOpacity : 1) *
+			(Number.isFinite(style.opacity) ? style.opacity : 1);
+		return goldish && alpha > 0.04 && alpha <= 0.75;
+	}
+
+	function installVoteSoundSpy(): void {
+		const scope = window as unknown as {
+			__voteSound?: Array<{ freq: number; when: number | null }>;
+		};
+		scope.__voteSound = [];
+		const constructors: Array<typeof AudioContext> = [];
+		const standard = window.AudioContext;
+		const webkit = (
+			window as unknown as { webkitAudioContext?: typeof AudioContext }
+		).webkitAudioContext;
+		if (standard) constructors.push(standard);
+		if (webkit && webkit !== standard) constructors.push(webkit);
+		for (const Ctor of constructors) {
+			const originalCreate = Ctor.prototype.createOscillator;
+			Ctor.prototype.createOscillator = function (this: AudioContext) {
+				const oscillator = originalCreate.call(this);
+				const frequency = oscillator.frequency as unknown as Record<
+					string,
+					unknown
+				> & { value: number };
+				let intended: number | null = null;
+				for (const methodName of [
+					"setValueAtTime",
+					"linearRampToValueAtTime",
+					"exponentialRampToValueAtTime",
+				]) {
+					const originalMethod = frequency[methodName];
+					if (typeof originalMethod !== "function") continue;
+					frequency[methodName] = (value: number, ...rest: unknown[]) => {
+						intended = value;
+						return (
+							originalMethod as (
+								this: unknown,
+								value: number,
+								...args: unknown[]
+							) => unknown
+						).call(frequency, value, ...rest);
+					};
+				}
+				const originalStart = oscillator.start.bind(oscillator);
+				(
+					oscillator as unknown as { start: (when?: number) => void }
+				).start = (when?: number) => {
+					scope.__voteSound?.push({
+						freq: intended ?? frequency.value,
+						when: when ?? null,
+					});
+					originalStart(when);
+				};
+				return oscillator;
+			};
+		}
+	}
+
+	async function readVoteSounds(
+		page: Page,
+	): Promise<Array<{ freq: number; when: number | null }>> {
+		return page.evaluate(
+			() =>
+				(
+					window as unknown as {
+						__voteSound?: Array<{ freq: number; when: number | null }>;
+					}
+				).__voteSound ?? [],
+		);
+	}
+
+	test("Hand lengths scale with the table at 5 and 20 seats, on desktop and on phone", async ({
+		browser,
+	}) => {
+		test.setTimeout(180_000);
+		const failures: string[] = [];
+		for (const seats of [5, 20]) {
+			for (const [layout, viewport] of [
+				["desktop", desktop],
+				["phone", phone],
+			] as const) {
+				const host = await startHost({ name: "Thornfield", seats });
+				let context: BrowserContext | null = null;
+				try {
+					await seededTable(host, [
+						["Ines", 1],
+						["Priya", 2],
+					]);
+					const st = await joinStorytellerPage(browser, host, { viewport });
+					context = st.context;
+					await expect(st.page.getByTestId("seat")).toHaveCount(seats);
+					await openNomination(st.page, 1, 2);
+					const geometry = await measureClock(st.page);
+					expect(geometry, `${seats} ${layout}: clock`).not.toBeNull();
+					if (!geometry) continue;
+					const label = `${seats} seats ${layout}`;
+					expect(geometry.hubOk, `${label}: centre hub`).toBe(true);
+					for (const kind of ["short", "long"] as const) {
+						const hand = geometry.hands[kind];
+						expect(hand.hasSvg, `${label}: ${kind} hand is SVG`).toBe(true);
+						expect(
+							hand.mainTag,
+							`${label}: ${kind} hand shape`,
+						).not.toBeNull();
+						expect(hand.tapered, `${label}: ${kind} hand tapered`).toBe(
+							true,
+						);
+						expect(hand.rounded, `${label}: ${kind} hand rounded tip`).toBe(
+							true,
+						);
+						expect(
+							hand.colourMatches,
+							`${label}: ${kind} hand colour`,
+						).toBe(true);
+						const ratio = hand.length / hand.ringDistance;
+						const expected = kind === "short" ? 0.55 : 0.85;
+						expect(
+							Math.abs(ratio - expected),
+							`${label}: ${kind} ratio ${ratio.toFixed(3)}`,
+						).toBeLessThanOrEqual(0.1);
+					}
+					expect(geometry.hands.long.length).toBeGreaterThan(
+						geometry.hands.short.length * 1.3,
+					);
+				} catch (error) {
+					failures.push(
+						`${seats} seats ${layout}: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				} finally {
+					await context?.close();
+					await host.stop();
+				}
+			}
+		}
+		expect(failures).toEqual([]);
+	});
+
+	test("The tally counts correctly and turns gold when the majority is reached", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const tokens = await apiPlayers(host, [
+				["Priya", 2],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayerPage(browser, host, "Teo", 3);
+			contexts.push(teo.context);
+			await setVotingSpeed(host, rae.page, 2);
+			const panel = await openNomination(rae.page, 1, 2);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await teo.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(teo.capture, "nomination.hand").length)
+				.toBe(1);
+			await sendHand(host, tokens[4] ?? "");
+			for (const seat of [1, 3, 4]) {
+				await expect(
+					seatLocator(rae.page, seat).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+			}
+
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await expect(rae.page.getByTestId("nomination-countdown-display")).toBeVisible();
+			await expect(rae.page.getByTestId("vote-card")).toBeVisible();
+			await expect(ines.page.getByTestId("vote-card")).toBeVisible();
+			await startMotionWatcher(rae.page);
+
+			const raeTally = rae.page.getByTestId("vote-tally");
+			const inesTally = ines.page.getByTestId("vote-tally");
+			await Promise.all([
+				expect(raeTally).toHaveText("0 of 3", { timeout: 10_000 }),
+				expect(inesTally).toHaveText("0 of 3", { timeout: 10_000 }),
+			]);
+			const zero = await readTally(rae.page);
+			expect(zero).not.toBeNull();
+			if (zero) {
+				expect(zero.inBoard).toBe(true);
+				expect(zero.fontSize).toBeGreaterThanOrEqual(20);
+				expect(zero.centreX).not.toBeNull();
+				expect(Math.abs(zero.x - (zero.centreX ?? 0))).toBeLessThanOrEqual(80);
+				expect(Math.abs(zero.y - (zero.centreY ?? 0))).toBeLessThanOrEqual(180);
+				expect(isGold(zero.color)).toBe(false);
+			}
+
+			await expect(raeTally).toHaveText("1 of 3", { timeout: 10_000 });
+			await expect(inesTally).toHaveText("1 of 3", { timeout: 10_000 });
+			await expect(raeTally).toHaveText("2 of 3", { timeout: 10_000 });
+			await expect(inesTally).toHaveText("2 of 3", { timeout: 10_000 });
+			const two = await readTally(rae.page);
+			expect(two).not.toBeNull();
+			if (two) expect(isGold(two.color)).toBe(false);
+			await expect(raeTally).toHaveText("3 of 3", { timeout: 10_000 });
+			await expect(inesTally).toHaveText("3 of 3", { timeout: 10_000 });
+			const three = await readTally(rae.page);
+			const threePlayer = await readTally(ines.page);
+			expect(three).not.toBeNull();
+			expect(threePlayer).not.toBeNull();
+			if (three) expect(isGold(three.color)).toBe(true);
+			if (threePlayer) expect(isGold(threePlayer.color)).toBe(true);
+
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveText(
+					"3 votes · on the block",
+					{ timeout: 15_000 },
+				);
+			}
+
+			const log = await readMotionLog(rae.page);
+			expect(log.steps.length).toBeGreaterThanOrEqual(4);
+			expect(log.handReplaced).toBe(false);
+			expect(log.handAnimations.length).toBeGreaterThanOrEqual(4);
+			const easeOut =
+				/(ease-out|cubic-bezier\(\s*0\s*,\s*0\s*,\s*0?\.58\s*,\s*1\s*\)|cubic-bezier\(\s*0\s*,\s*0\s*,\s*1\s*,\s*1\s*\))/;
+			for (const animation of log.handAnimations) {
+				expect(animation.duration).toBeGreaterThanOrEqual(100);
+				expect(animation.duration).toBeLessThanOrEqual(250);
+				expect(animation.easing).toMatch(easeOut);
+			}
+			const distinctAngles = new Set(
+				log.angles.map((angle) => Math.round(angle * 2) / 2),
+			);
+			expect(distinctAngles.size).toBeGreaterThan(log.steps.length + 1);
+
+			const lockedPulses = log.markerAnimations.filter(
+				(animation) =>
+					animation.testid === "seat-vote-count" ||
+					animation.testid === "seat-vote-x",
+			);
+			for (let seat = 1; seat <= 5; seat += 1) {
+				const pulses = lockedPulses.filter(
+					(animation) => animation.seat === seat,
+				);
+				expect(pulses.length, `seat ${seat} lock pulse`).toBeGreaterThanOrEqual(1);
+				expect(pulses.length, `seat ${seat} lock pulse once`).toBeLessThanOrEqual(2);
+				for (const pulse of pulses) {
+					expect(pulse.duration).toBeGreaterThanOrEqual(80);
+					expect(pulse.duration).toBeLessThanOrEqual(600);
+				}
+			}
+			expect(lockedPulses.some((pulse) => pulse.testid === "seat-vote-count")).toBe(true);
+			expect(lockedPulses.some((pulse) => pulse.testid === "seat-vote-x")).toBe(true);
+
+			expect(log.arcStyle, "progress arc style").not.toBeNull();
+			if (log.arcStyle) expect(isFaintGold(log.arcStyle)).toBe(true);
+			const arcSamples = log.arcSamples;
+			expect(arcSamples.length).toBeGreaterThanOrEqual(3);
+			expect(arcSamples[arcSamples.length - 1]).toBeGreaterThan(
+				arcSamples[0] ?? 0,
+			);
+			let rises = 0;
+			for (let i = 1; i < arcSamples.length; i += 1) {
+				if (arcSamples[i] > arcSamples[i - 1]) rises += 1;
+			}
+			expect(rises).toBeGreaterThanOrEqual(3);
+
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test('Both end texts: "N votes · on the block" and "N votes · not enough"', async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const tokens = await apiPlayers(host, [
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			await setVotingSpeed(host, rae.page, 0.5);
+
+			let panel = await openNomination(rae.page, 1, 2);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(1);
+			await sendHand(host, tokens[3] ?? "");
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await expect(
+				seatLocator(rae.page, 3).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveText(
+					"2 votes · not enough",
+					{ timeout: 15_000 },
+				);
+			}
+			await rae.page.waitForTimeout(400);
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveText(
+					"2 votes · not enough",
+				);
+			}
+			await rae.page.getByTestId("vote-close").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveCount(0);
+			}
+
+			panel = await openNomination(rae.page, 1, 2);
+			await ines.page.getByTestId("vote-hand-up").click();
+			await expect
+				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
+				.toBe(2);
+			await sendHand(host, tokens[3] ?? "");
+			await sendHand(host, tokens[4] ?? "");
+			for (const seat of [1, 3, 4]) {
+				await expect(
+					seatLocator(rae.page, seat).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+			}
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(2);
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveText(
+					"3 votes · on the block",
+					{ timeout: 15_000 },
+				);
+			}
+			await rae.page.getByTestId("vote-close").click();
+			await expect(rae.page.getByTestId("vote-card")).toHaveCount(0);
+			for (const page of [rae.page, ines.page]) {
+				await expect(page.getByTestId("vote-tally")).toHaveCount(0);
+			}
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("Reduced motion removes the animations", async ({ browser }) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			const tokens = await apiPlayers(host, [
+				["Ines", 1],
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStorytellerWithOptions(browser, host, {
+				reducedMotion: "reduce",
+			});
+			context = st.context;
+			const page = st.page;
+			await setVotingSpeed(host, page, 0.5);
+			const panel = await openNomination(page, 1, 2);
+			await sendHand(host, tokens[3] ?? "");
+			await expect(
+				seatLocator(page, 3).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await panel.getByTestId("nomination-countdown").click();
+			await expect(page.getByTestId("vote-card")).toBeVisible();
+			await startMotionWatcher(page);
+			await expect(page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 20_000,
+			});
+			const log = await readMotionLog(page);
+			expect(log.steps.length).toBeGreaterThanOrEqual(4);
+			expect(log.handAnimations).toEqual([]);
+			expect(log.markerAnimations).toEqual([]);
+			expect(log.arcStyle, "progress arc still shown").not.toBeNull();
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("The sound toggle silences the tones", async ({ browser }) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const st = await joinStorytellerWithOptions(browser, host, {
+				initScript: installVoteSoundSpy,
+			});
+			context = st.context;
+			const page = st.page;
+			await page.keyboard.press("q");
+			const settings = page.getByTestId("settings-panel");
+			await expect(settings).toBeVisible();
+			await expect(settings).toContainText("Vote sounds");
+			const toggle = page.getByLabel("Vote sounds");
+			await expect(toggle).toBeVisible();
+			await expect(toggle).toBeChecked();
+			await page.keyboard.press("Escape");
+			await expect(settings).toBeHidden();
+
+			await setVotingSpeed(host, page, 0.25);
+			let panel = await openNomination(page, 1, 2);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect(page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 20_000,
+			});
+			const onEvents = await readVoteSounds(page);
+			expect(onEvents.length).toBeGreaterThanOrEqual(6);
+			const counts = new Map<number, number>();
+			for (const event of onEvents) {
+				const key = Math.round(event.freq);
+				counts.set(key, (counts.get(key) ?? 0) + 1);
+			}
+			const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+			expect(sorted[0]?.[1] ?? 0).toBeGreaterThanOrEqual(5);
+			expect(sorted.length).toBeGreaterThanOrEqual(2);
+			expect(
+				Math.round(onEvents[onEvents.length - 1]?.freq ?? 0),
+			).not.toBe(sorted[0]?.[0]);
+
+			await page.getByTestId("vote-close").click();
+			await expect(page.getByTestId("vote-card")).toHaveCount(0);
+			await page.keyboard.press("q");
+			await expect(settings).toBeVisible();
+			await page.getByLabel("Vote sounds").uncheck();
+			await expect(page.getByLabel("Vote sounds")).not.toBeChecked();
+			await page.keyboard.press("Escape");
+			await expect(settings).toBeHidden();
+			await page.evaluate(() => {
+				(window as unknown as { __voteSound?: unknown[] }).__voteSound = [];
+			});
+			panel = await openNomination(page, 1, 2);
+			await panel.getByTestId("nomination-countdown").click();
+			await expect(page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 20_000,
+			});
+			expect(await readVoteSounds(page)).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+});

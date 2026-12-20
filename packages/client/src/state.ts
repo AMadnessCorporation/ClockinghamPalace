@@ -109,6 +109,7 @@ type ClientState = {
 	playerNightOpenRequested: Set<string>;
 	pendingPlayerNightOpen: Map<string, string[]>;
 	shortcutsOpen: boolean;
+	settingsOpen: boolean;
 	leaveConfirm: boolean;
 	pushToTalkTimer: number | null;
 	pushToTalkHeld: boolean;
@@ -208,6 +209,7 @@ export const app: ClientState = {
 	playerNightOpenRequested: new Set<string>(),
 	pendingPlayerNightOpen: new Map<string, string[]>(),
 	shortcutsOpen: false,
+	settingsOpen: false,
 	leaveConfirm: false,
 	pushToTalkTimer: null,
 	pushToTalkHeld: false,
@@ -321,6 +323,10 @@ export function closeOpenPopup(): boolean {
 	}
 	if (app.shortcutsOpen) {
 		app.shortcutsOpen = false;
+		closed = true;
+	}
+	if (app.settingsOpen) {
+		app.settingsOpen = false;
 		closed = true;
 	}
 	if (app.seatMenuSeat !== null) {
