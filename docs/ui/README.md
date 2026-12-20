@@ -145,7 +145,7 @@ Player viewing a grimoire copy (new). The card's Received row holds a "The Grimo
 
 Picture: `reveal.png`
 
-Grimoire reveal, halted. G starts a short cancellable countdown, then seats reveal one at a time clockwise from the top seat at about one per second. Seats the storyteller already clicked stay revealed and are skipped. The storyteller can halt, reveal seats by hand, resume or reveal all. The sidebar shortcuts are the same as on the night view.
+Grimoire reveal, halted. G starts a short cancellable countdown, then seats reveal one at a time clockwise from the top seat at about one per second. During the reveal every token is face down for everyone, storytellers included, with reminders hidden. Clicking a seat turns its token over for everyone; clicked seats stay revealed and are skipped. The storyteller can halt, reveal seats by hand, resume or reveal all. The sidebar shortcuts are the same as on the night view.
 
 ## Victory reveal
 

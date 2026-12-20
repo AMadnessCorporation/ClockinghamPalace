@@ -459,8 +459,9 @@ export function projectTableView(
 	const revealedSeats = new Set<number>(
 		revealVisible ? (reveal?.revealedSeats ?? []) : [],
 	);
-	const hideOwnCharacter =
+	const revealHidesBoard =
 		reveal !== undefined && reveal.phase !== "countdown";
+	const hideOwnCharacter = revealHidesBoard;
 	const grimoireOpen =
 		(state.grimoireAccess === "yes" || viewer.grimoireAccess === true) &&
 		!(reveal !== undefined && reveal.phase !== "countdown");
@@ -537,14 +538,14 @@ export function projectTableView(
 			continue;
 		}
 		const seat: ProjectedSeat = { seatNumber };
-		if (assignment) {
+		if (!revealHidesBoard && assignment) {
 			seat.character = cloneToken(assignment.officialToken);
 		}
 		if (state.seatAcknowledgements?.get(seatNumber) === true) {
 			seat.acknowledged = true;
 		}
 		const reminders = state.seatReminders?.get(seatNumber);
-		if (reminders && reminders.length > 0) {
+		if (!revealHidesBoard && reminders && reminders.length > 0) {
 			seat.reminders = reminders.map(cloneReminder);
 		}
 		if (shroud?.shrouded === true) seat.shrouded = true;

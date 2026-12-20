@@ -56,8 +56,9 @@ Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to
 Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable). It can be started only during a game: outside a game (during setup and between games) the button and `G` do nothing and the host refuses the command.
 
 - Pressing `G` again or `Esc` during the countdown cancels it and exposes nothing.
+- Once the countdown finishes and the reveal begins, every token is face down for everyone, storytellers included: no character names, team colours or hover preview, and reminders and notes are hidden.
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
-- Storytellers can **halt** at any point, reveal seats in any order by clicking them (hovering peeks), **resume** clockwise reveal (`Remaining players`), or reveal all at once.
+- Storytellers can **halt** at any point, reveal seats in any order by clicking them, **resume** clockwise reveal (`Remaining players`), or reveal all at once. Clicking a token turns it over for everyone at the same moment, and stays available while the automatic reveal runs.
 - **Close** on the reveal card ends the reveal at any point: during the countdown (exposing nothing), while seats are revealing, or after it has halted or completed.
 - Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals always use the seat's true token.
 
