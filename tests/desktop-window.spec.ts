@@ -138,6 +138,21 @@ async function invoked(page: Page): Promise<string[]> {
 	);
 }
 
+async function startTableArgs(page: Page): Promise<unknown> {
+	const args = await page.evaluate(
+		() =>
+			(
+				window as unknown as {
+					__desktopMock: {
+						calls: Array<{ cmd: string; args: unknown }>;
+					};
+				}
+			).__desktopMock.calls.find((call) => call.cmd === "start_table")?.args ??
+			null,
+	);
+	return args;
+}
+
 async function closeRequested(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		(
@@ -242,6 +257,101 @@ test("Start table and Stop table call into the app", async ({ page }) => {
 
 	await setState(page, stoppedState);
 	await expect(page.getByTestId("start-table")).toBeEnabled();
+});
+
+test("passes the typed table name to Start table and shows it while running", async ({
+	page,
+}) => {
+	await openWindow(page, stoppedState);
+	const field = page.getByTestId("table-name-input");
+	await expect(field).toBeVisible();
+	await expect(field).toBeEditable();
+	await expect(field).toHaveValue("");
+
+	await field.fill("Friday Table");
+	await page.getByTestId("start-table").click();
+	await expect.poll(() => startTableArgs(page)).toEqual({
+		name: "Friday Table",
+	});
+
+	await setState(page, runningState);
+	await expect(page.getByTestId("table-name")).toHaveText("Friday Table");
+	await expect(field).toHaveValue("Friday Table");
+});
+
+test("leaves the name out when the field is empty so the host uses its default name", async ({
+	page,
+}) => {
+	await openWindow(page, stoppedState);
+	await expect(page.getByTestId("table-name-input")).toHaveValue("");
+
+	await page.getByTestId("start-table").click();
+	await expect
+		.poll(async () => (await invoked(page)).includes("start_table"))
+		.toBe(true);
+	const args = (await startTableArgs(page)) as { name?: string } | null;
+	expect((args?.name ?? "").trim()).toBe("");
+});
+
+test("remembers the last table name typed for the next time the window opens", async ({
+	page,
+}) => {
+	await openWindow(page, stoppedState);
+	await page.getByTestId("table-name-input").fill("Friday Table");
+
+	await page.reload();
+	await expect(page.getByTestId("table-name-input")).toHaveValue(
+		"Friday Table",
+	);
+});
+
+test("keeps the table name read-only while a table runs and editable again after Stop table", async ({
+	page,
+}) => {
+	await openWindow(page, runningState);
+	const field = page.getByTestId("table-name-input");
+	await expect(field).toBeVisible();
+	await expect(field).not.toBeEditable();
+
+	await setState(page, stoppedState);
+	await expect(field).toBeEditable();
+	await field.fill("Saturday Table");
+	await expect(field).toHaveValue("Saturday Table");
+});
+
+test("shows both links with their Copy buttons as soon as the host provides them after Start table", async ({
+	page,
+}) => {
+	if (!runningState.info) throw new Error("Running fixture has info");
+	await openWindow(page, stoppedState);
+	await page.getByTestId("start-table").click();
+	await setState(page, {
+		...runningState,
+		info: {
+			...runningState.info,
+			joinUrl: null,
+			storytellerUrl: null,
+			tunnel: { primary: null, backup: null },
+		},
+	});
+	await expect(page.getByTestId("join-row")).toBeHidden();
+	await expect(page.getByTestId("storyteller-row")).toBeHidden();
+
+	await setState(page, runningState);
+	await expect(page.getByTestId("join-row")).toBeVisible();
+	await expect(page.getByTestId("storyteller-row")).toBeVisible();
+	await expect(page.getByTestId("join-link")).toHaveText(
+		runningState.info.joinUrl ?? "",
+	);
+	await expect(page.getByTestId("storyteller-link")).toHaveText(
+		runningState.info.storytellerUrl ?? "",
+	);
+	await expect(page.getByTestId("copy-join")).toBeVisible();
+	await expect(page.getByTestId("copy-storyteller")).toBeVisible();
+	await expect(page.getByTestId("log-output")).toBeHidden();
+
+	await page.waitForTimeout(400);
+	await expect(page.getByTestId("storyteller-row")).toBeVisible();
 });
 
 test("closing the window while a table is running asks first", async ({
