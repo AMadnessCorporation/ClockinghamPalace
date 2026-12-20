@@ -10,6 +10,7 @@ import {
 	attachCapture,
 	type CapturedTraffic,
 	DESKTOP,
+	joinSpectator,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
@@ -252,6 +253,102 @@ test.describe("tiles and seat menu", () => {
 			await stContext?.close();
 			await playerContext?.close();
 			await host.stop();
+		}
+	});
+
+	test("desktop left and right panels each close with a visible control and reopen with a visible control", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			const viewer = await joinSpectator(browser, host, "Mo");
+			context = viewer.context;
+			const page = viewer.page;
+			const errors = attachErrors(page);
+			const voicePanel = page.getByTestId("voice-panel");
+			const rightPanel = page.getByTestId("right-panel");
+			await expect(voicePanel).toBeVisible();
+			await expect(rightPanel).toBeVisible();
+
+			await voicePanel.getByRole("button", { name: /hide/i }).click();
+			await expect(voicePanel).toBeHidden();
+			const restoreLeft = page.getByRole("button", {
+				name: /show panel/i,
+			});
+			await expect(restoreLeft).toBeVisible();
+			await restoreLeft.click();
+			await expect(voicePanel).toBeVisible();
+
+			await rightPanel.getByRole("button", { name: /hide/i }).click();
+			await expect(rightPanel).toBeHidden();
+			const restoreRight = page.getByRole("button", {
+				name: /show panel/i,
+			});
+			await expect(restoreRight).toBeVisible();
+			await restoreRight.click();
+			await expect(rightPanel).toBeVisible();
+
+			expect(errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("desktop player tiles are larger at 5, 12 and 20 seats and never overlap", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const viewport = { width: 1280, height: 800 };
+		const minimums: Array<[number, number]> = [
+			[5, 96],
+			[12, 76],
+			[20, 64],
+		];
+		type Box = { x: number; y: number; width: number; height: number };
+		for (const [seatCount, minimum] of minimums) {
+			const host = await startHost({ name: "Thornfield", seats: seatCount });
+			let context: BrowserContext | null = null;
+			try {
+				const viewer = await joinSpectator(browser, host, "Mo", viewport);
+				context = viewer.context;
+				const tiles = viewer.page.getByTestId("seat-tile");
+				await expect(tiles).toHaveCount(seatCount);
+				const boxes: Box[] = [];
+				for (let index = 0; index < seatCount; index += 1) {
+					const box = await tiles.nth(index).boundingBox();
+					expect(box, `seat ${index + 1} box`).not.toBeNull();
+					if (!box) continue;
+					expect(
+						box.width,
+						`${seatCount} seats: seat ${index + 1} tile width`,
+					).toBeGreaterThanOrEqual(minimum);
+					expect(box.x).toBeGreaterThanOrEqual(0);
+					expect(box.y).toBeGreaterThanOrEqual(0);
+					expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+					expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+					boxes.push(box);
+				}
+				for (let i = 0; i < boxes.length; i += 1) {
+					for (let j = i + 1; j < boxes.length; j += 1) {
+						const a = boxes[i];
+						const b = boxes[j];
+						const overlap =
+							a.x < b.x + b.width - 1 &&
+							a.x + a.width - 1 > b.x &&
+							a.y < b.y + b.height - 1 &&
+							a.y + a.height - 1 > b.y;
+						expect(
+							overlap,
+							`${seatCount} seats: tiles ${i + 1} and ${j + 1} overlap`,
+						).toBe(false);
+					}
+				}
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
 		}
 	});
 });
