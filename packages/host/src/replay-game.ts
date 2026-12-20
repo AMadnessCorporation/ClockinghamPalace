@@ -597,6 +597,7 @@ export function applyGameEvent(
 	} else if (event.type === "pointing.close") {
 		draft.pointing = null;
 	} else if (event.type === "victory.show") {
+		draft.resultShown = true;
 		const winner = event.payload.winner;
 		const actorName =
 			typeof event.payload.actorName === "string"

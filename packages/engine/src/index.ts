@@ -307,6 +307,7 @@ export type FullTableState = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	resultShown?: boolean;
 	dayNominations?: DayNominationView[];
 	dayHighest?: DayHighestView;
 	reveal?: RevealState;
@@ -365,6 +366,7 @@ export type ProjectedTableView = {
 	pointing?: PointingView;
 	votingSpeed?: number;
 	victory?: VictoryView;
+	resultShown?: true;
 	dayNominations?: ProjectedDayNominationView[];
 	dayHighest?: ProjectedDayHighestView;
 	reveal?: RevealState;
@@ -564,6 +566,9 @@ export function projectTableView(
 			: {}),
 		...(state.timer ? { timer: { ...state.timer } } : {}),
 		...(state.victory ? { victory: { ...state.victory } } : {}),
+		...(viewer.role === "storyteller" && state.resultShown === true
+			? { resultShown: true }
+			: {}),
 		...(state.pointing
 			? {
 					pointing: {

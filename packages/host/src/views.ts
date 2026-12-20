@@ -95,6 +95,7 @@ export function createViews(ctx: ViewsContext) {
 					? { pointing: projectPointing(state.pointing, Date.now()) }
 					: {}),
 				...(state.victory ? { victory: state.victory } : {}),
+				resultShown: state.resultShown,
 				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
 			};
 			const view = projectTableView(fullState, {

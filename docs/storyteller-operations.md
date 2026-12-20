@@ -90,7 +90,7 @@ Themes may adjust shades, not this color mapping.
 
 ## New game
 
-A table outlives individual games. Clicking **New game** (optionally picking a different script/pack):
+A table outlives individual games. **New game** appears only after the storyteller has shown the win result. Clicking **New game** (optionally picking a different script/pack):
 
 1. Archives the finished game's event log to compressed replays.
 2. Creates a new `gameId` at sequence `0`, resetting tokens, reminders, shrouds, ghost votes, night cards and timers.

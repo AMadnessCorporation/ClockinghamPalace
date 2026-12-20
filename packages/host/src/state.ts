@@ -86,6 +86,7 @@ export type TableState = {
 	timerHeld: boolean;
 	pointing: PointingState | null;
 	victory: VictoryView | null;
+	resultShown?: boolean;
 	reveal: RevealState | null;
 	revealTimer: TimerHandle | null;
 	changeListeners: Set<() => void>;
