@@ -19,12 +19,12 @@ jobs:
             os: macos-15
             target: aarch64-apple-darwin
             asset: clockingham-palace_macos-arm64.dmg
-            bundles: dmg
+            bundles: app,dmg
           - platform: macos-x64
             os: macos-15-intel
             target: x86_64-apple-darwin
             asset: clockingham-palace_macos-x64.dmg
-            bundles: dmg
+            bundles: app,dmg
           - platform: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -48,28 +48,31 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential curl wget file libxdo-dev libssl-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf libssl-dev libayatana-appindicator3-dev build-essential curl wget file
       - run: npm ci
+      - name: Install Tauri CLI
+        run: npm install --no-save --package-lock=false @tauri-apps/cli@^2
       - run: npm run build
-      - run: npm run desktop:build
+      - run: node scripts/desktop/prepare.mjs
       - name: Ad-hoc sign host and tunnel
         if: runner.os == 'macOS'
         run: |
-          codesign --force --sign - dist/desktop/clockingham-palace
-          codesign --force --sign - dist/desktop/cloudflared
+          codesign --force --sign - desktop/src-tauri/binaries/clockingham-palace-${{ matrix.target }}
+          codesign --force --sign - desktop/src-tauri/binaries/cloudflared-${{ matrix.target }}
       - name: Build Tauri app
+        working-directory: desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --target ${{ matrix.target }} --config desktop/tauri.release.conf.json --bundles ${{ matrix.bundles }}
+        run: npx tauri build --target ${{ matrix.target }} --config ../desktop/tauri.release.conf.json --bundles ${{ matrix.bundles }}
       - name: Ad-hoc sign app bundle
         if: runner.os == 'macOS'
         run: |
-          for APP in src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app; do
+          for APP in desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app; do
             codesign --force --deep --sign - "$APP"
           done
       - name: Collect release files
-        run: node scripts/desktop/collect-release.mjs --platform ${{ matrix.platform }} --bundle-dir src-tauri/target/${{ matrix.target }}/release/bundle --out release
+        run: node scripts/desktop/collect-release.mjs --platform ${{ matrix.platform }} --bundle-dir desktop/src-tauri/target/${{ matrix.target }}/release/bundle --out release
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
