@@ -147,11 +147,6 @@ export function renderBoard(
 	if (me.role === "storyteller" && state.reveal) {
 		board.append(renderRevealPanel(state.reveal, state.seatCount));
 	}
-	if (me.role === "player" && state.youAreAwake === true) {
-		const banner = el("div", "woke-banner", "You are a woke");
-		banner.dataset.testid = "woke-banner";
-		board.append(banner);
-	}
 	const seatElements = renderSeatElements(
 		board,
 		state,

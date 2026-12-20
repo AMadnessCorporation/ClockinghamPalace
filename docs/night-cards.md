@@ -6,7 +6,7 @@ Night interactions: storytellers compose and send night cards, and players read 
 
 - The **Night order** tab lists every wake step for First night and Other nights with the true holders under each role. It is a reference, not a strict checklist: storytellers can wake any player at any time (alive or dead), or wake multiple players at once.
 - Players see the script's full First night and Other nights order too, the same role list the storyteller sees, but never which roles are in play (no greying), who truly holds a role, or the storyteller's current position. Each player can keep several guessed names under each role, visible only to that player; the player view of the night order carries no in-play or holder data.
-- When a player is woken, their screen shows a banner reading **"You are a woke"** (an intentional Easter egg — keep this exact wording through copy edits and translations).
+- When a player is woken, nothing on the board says so; their night card is titled **"You are awoke"** (keep this exact wording through copy edits and translations). Nothing replaces the old board banner once the night card is closed.
 - Nobody except storytellers and grimoire-access spectators sees who is awake.
 
 ## Shared night card model
@@ -31,7 +31,7 @@ Night interactions: storytellers compose and send night cards, and players read 
 3. **Pre-fill and pickers:** certain headings auto-fill suggested chips that the storyteller can edit before sending (`These are your Minions` pre-selects Minion seats, `This is the Demon` selects the Demon seat, `These characters are not in play` fills from the bluffs). `You are` opens a character picker to choose which character's card to send. Nothing is sent until **Send** is clicked. On Distribute each player sees the character from the latest `You are` card sent to them, or their seat's real token if none; grimoire copies use the real tokens.
 4. **Send:** sends to one or multiple recipients simultaneously. The host logs recipients by **player id** (not seat number) so mid-night seat swaps never misroute cards. Storytellers cannot send cards to empty seats.
 5. **Receive (player view):**
-   - Opens a bottom-center panel (or bottom sheet on phones) titled `"The Storyteller woke you:"` showing `Received` (purple arrow) and `Sent` (orange arrow) history rows.
+   - Opens a bottom-center panel (or bottom sheet on phones) titled `"You are awoke"` showing `Received` (purple arrow) and `Sent` (orange arrow) history rows.
    - Below history sits the player's reply palette: `Got it`, `Yes`, `No`, `Player`, `Character`, `Custom` (plus any script-defined `player` signals).
    - Choosing `Player` enters pick mode (`"Select a player by clicking on their token in the town square"`, with Cancel); picks appear as chips in the `Response` row with a trash button. The engine validates only answer shape (e.g., pick count or "not yourself").
    - Pressing **Send** submits the reply and closes the panel. There is no separate "put to sleep" step.
