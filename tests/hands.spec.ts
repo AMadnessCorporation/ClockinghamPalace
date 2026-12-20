@@ -8,6 +8,7 @@ import {
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
+	PHONE,
 } from "./helpers/conversations.js";
 import { startHost } from "./helpers/host.js";
 import { clickSeatTile, ensureGameStarted, seatLocator } from "./helpers/ui.js";
@@ -29,7 +30,88 @@ async function openNomination(
 	return panel;
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+function overlaps(a: Box, b: Box): boolean {
+	return (
+		a.x < b.x + b.width &&
+		a.x + a.width > b.x &&
+		a.y < b.y + b.height &&
+		a.y + a.height > b.y
+	);
+}
+
 test.describe("hands outside a nomination", () => {
+	test("on a phone, a player outside a nomination sees the hand card and raises and lowers a hand from it", async ({
+		browser,
+	}) => {
+		test.setTimeout(90_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayer(browser, host, "Ines", 3, PHONE, {
+				hasTouch: true,
+				isMobile: true,
+			});
+			contexts.push(ines.context);
+			const priya = await joinPlayer(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+			await ensureGameStarted(rae.page);
+			await expect(rae.page.getByTestId("nomination-clock")).toHaveCount(0);
+
+			const card = ines.page.getByTestId("hand-card");
+			await expect(card).toBeVisible();
+			const up = card.getByTestId("vote-hand-up");
+			const down = card.getByTestId("vote-hand-down");
+			await expect(up).toBeVisible();
+			await expect(down).toBeVisible();
+			for (const button of [up, down]) {
+				const box = await button.boundingBox();
+				expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+				expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+			}
+
+			// The card stays clear of the player's own tile and the bottom tabs.
+			const cardBox = await card.boundingBox();
+			const ownTileBox = await seatLocator(ines.page, 3)
+				.getByTestId("seat-tile")
+				.boundingBox();
+			const tabsBox = await ines.page.getByTestId("bottom-tabs").boundingBox();
+			expect(cardBox).not.toBeNull();
+			expect(ownTileBox).not.toBeNull();
+			expect(tabsBox).not.toBeNull();
+			if (cardBox && ownTileBox && tabsBox) {
+				expect(
+					overlaps(cardBox, ownTileBox),
+					`hand card ${JSON.stringify(cardBox)} overlapped own tile ${JSON.stringify(ownTileBox)}`,
+				).toBe(false);
+				expect(
+					overlaps(cardBox, tabsBox),
+					`hand card ${JSON.stringify(cardBox)} overlapped bottom tabs ${JSON.stringify(tabsBox)}`,
+				).toBe(false);
+				expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(
+					tabsBox.y + 0.5,
+				);
+			}
+
+			const handAt = (page: Page, seatNumber: number) =>
+				seatLocator(page, seatNumber).getByTestId("seat-vote-hand");
+			await up.click();
+			for (const page of [ines.page, priya.page, rae.page]) {
+				await expect(handAt(page, 3)).toBeVisible();
+			}
+			await down.click();
+			for (const page of [ines.page, priya.page, rae.page]) {
+				await expect(handAt(page, 3)).toHaveCount(0);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("a player can raise and lower a hand with no nomination open, and the other players see it", async ({
 		browser,
 	}) => {

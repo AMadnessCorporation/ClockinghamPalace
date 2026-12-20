@@ -163,6 +163,11 @@ test.describe("Safari layout", () => {
 					selector.includes(".right-panel"),
 				),
 			).toBe(true);
+			expect(
+				css.safeAreaSelectors.some((selector) =>
+					selector.includes(".hand-card"),
+				),
+			).toBe(true);
 
 			expect(css.innerHeight).toBe(700);
 			const tableBox = await page.getByTestId("table").boundingBox();
