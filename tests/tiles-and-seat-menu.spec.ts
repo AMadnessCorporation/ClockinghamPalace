@@ -84,6 +84,80 @@ async function seedPlayers(
 	}
 }
 
+function authTokenOf(capture: CapturedTraffic): string {
+	const auth = capture.wsSent
+		.map((raw) => {
+			try {
+				return JSON.parse(raw) as Record<string, unknown>;
+			} catch {
+				return null;
+			}
+		})
+		.find((message) => message?.type === "auth");
+	if (typeof auth?.token !== "string") {
+		throw new Error("No auth token captured");
+	}
+	return auth.token;
+}
+
+let wsCommandCounter = 0;
+
+function wsCommand(
+	host: RunningHost,
+	token: string,
+	command: string,
+	payload: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+	wsCommandCounter += 1;
+	const clientMessageId = `tiles-${wsCommandCounter}`;
+	return new Promise((resolve, reject) => {
+		const ws = new WebSocket(
+			`${host.url.replace(/^http/, "ws")}/api/tables/${encodeURIComponent(host.tableId)}/ws`,
+		);
+		const timer = setTimeout(() => {
+			ws.close();
+			reject(new Error(`WebSocket command ${command} timed out`));
+		}, 5000);
+		ws.addEventListener("open", () => {
+			ws.send(JSON.stringify({ type: "auth", token }));
+		});
+		ws.addEventListener("message", (event) => {
+			const raw = (event as MessageEvent).data;
+			const text =
+				typeof raw === "string"
+					? raw
+					: Buffer.from(raw as ArrayBuffer).toString("utf8");
+			const message = JSON.parse(text) as Record<string, unknown>;
+			if (message.type === "welcome") {
+				ws.send(
+					JSON.stringify({
+						type: "command",
+						command,
+						payload,
+						clientMessageId,
+					}),
+				);
+				return;
+			}
+			if (
+				(message.type === "ack" || message.type === "reject") &&
+				message.clientMessageId === clientMessageId
+			) {
+				clearTimeout(timer);
+				ws.close();
+				if (message.type === "ack") resolve(message);
+				else {
+					reject(
+						new Error(
+							`WebSocket command ${command} rejected: ${String(message.code)} ${String(message.message)}`,
+						),
+					);
+				}
+			}
+		});
+	});
+}
+
 async function joinStorytellerWithMic(
 	browser: Browser,
 	host: RunningHost,
@@ -626,6 +700,225 @@ test.describe("tiles and seat menu", () => {
 			await page.keyboard.press("Escape");
 			await expect(page.getByTestId("game-result-panel")).toHaveCount(0);
 
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("Wake is shown in the seat menu only at night", async ({ browser }) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [["Teo", 2]]);
+			const st = await joinStoryteller(browser, host);
+			context = st.context;
+			const page = st.page;
+			const errors = attachErrors(page);
+
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(page, 2);
+			let menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			await expect(menu.getByTestId("menu-wake")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(menu).toHaveCount(0);
+
+			await page.getByTestId("dawn-button").click();
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+			await clickSeatTile(page, 2);
+			menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			await expect(menu.getByTestId("menu-wake")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-nominate")).toBeVisible();
+			await page.keyboard.press("Escape");
+
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(page, 2);
+			menu = page.getByTestId("seat-menu");
+			await expect(menu.getByTestId("menu-wake")).toBeVisible();
+			expect(errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("clicking a tile never changes a shroud; Kill and Resurrect replace Execute and clear the shroud", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [["Teo", 2]]);
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const page = st.page;
+			const errors = [...attachErrors(page), ...attachErrors(ines.page)];
+			await wsCommand(host, authTokenOf(st.capture), "character.assign", {
+				seatNumber: 1,
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "innocent" },
+			});
+			await expect(
+				seatLocator(page, 1).getByTestId("token-official"),
+			).toContainText("Clairvoyant");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+
+			// No hover preview and clicking the token only opens the menu.
+			await expect(page.getByTestId("shroud-preview")).toHaveCount(0);
+			await seatLocator(page, 1).getByTestId("token-official").hover();
+			await expect(page.getByTestId("shroud-preview")).toHaveCount(0);
+			await seatLocator(page, 1).getByTestId("token-official").click();
+			await page.waitForTimeout(200);
+			for (const seatPage of [page, ines.page]) {
+				await expect(
+					seatLocator(seatPage, 1).getByTestId("shroud"),
+				).toHaveCount(0);
+			}
+			if ((await page.getByTestId("seat-menu").count()) > 0) {
+				await page.keyboard.press("Escape");
+				await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+			}
+
+			await clickSeatTile(page, 1);
+			let menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			await expect(menu.getByTestId("menu-execute")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-kill")).toBeVisible();
+			await expect(menu.getByTestId("menu-resurrect")).toHaveCount(0);
+			const beforeOrder = (
+				await menu.locator(".seat-menu-item:visible").allTextContents()
+			).map((text) => text.trim());
+			const killIndex = beforeOrder.indexOf("Kill");
+			expect(killIndex).toBeGreaterThanOrEqual(0);
+			await menu.getByTestId("menu-kill").click();
+			for (const seatPage of [page, ines.page]) {
+				await expect(
+					seatLocator(seatPage, 1).getByTestId("shroud"),
+				).toBeVisible();
+			}
+
+			await clickSeatTile(page, 1);
+			menu = page.getByTestId("seat-menu");
+			await expect(menu).toBeVisible();
+			await expect(menu.getByTestId("menu-kill")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-execute")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-resurrect")).toBeVisible();
+			const afterOrder = (
+				await menu.locator(".seat-menu-item:visible").allTextContents()
+			).map((text) => text.trim());
+			expect(afterOrder.indexOf("Resurrect")).toBe(killIndex);
+			await menu.getByTestId("menu-resurrect").click();
+			for (const seatPage of [page, ines.page]) {
+				await expect(
+					seatLocator(seatPage, 1).getByTestId("shroud"),
+				).toHaveCount(0);
+			}
+
+			await clickSeatTile(page, 1);
+			menu = page.getByTestId("seat-menu");
+			await expect(menu.getByTestId("menu-kill")).toBeVisible();
+			await expect(menu.getByTestId("menu-resurrect")).toHaveCount(0);
+			expect(errors).toEqual([]);
+		} finally {
+			await stContext?.close();
+			await inesContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("dawn clears the awake-eye marker and the raised-hand marker with its open vote", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		let inesContext: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, [
+				["Teo", 2],
+				["Juno", 3],
+			]);
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			inesContext = ines.context;
+			const page = st.page;
+			const errors = [...attachErrors(page), ...attachErrors(ines.page)];
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(page, 1);
+			await page.getByTestId("seat-menu").getByTestId("menu-wake").click();
+			await expect(
+				seatLocator(page, 1).getByTestId("awake-eye"),
+			).toBeVisible();
+			await seatLocator(page, 1).getByTestId("awake-eye").click();
+			const card = page.getByTestId("night-card");
+			await expect(card).toBeVisible();
+			await card
+				.locator('[data-testid="night-icon"][data-icon="got-it"]')
+				.click();
+			await card.getByTestId("night-card-send").click();
+			await expect(page.getByTestId("night-card")).toHaveCount(0);
+			await expect(
+				seatLocator(page, 1).getByTestId("awake-eye"),
+			).toBeVisible();
+
+			const stToken = authTokenOf(st.capture);
+			await wsCommand(host, stToken, "nomination.speed", { seconds: 10 });
+			await wsCommand(host, stToken, "nomination.open", {
+				nominatorSeat: 3,
+				nomineeSeat: 2,
+			});
+			await wsCommand(host, stToken, "nomination.start");
+			await wsCommand(host, authTokenOf(ines.capture), "nomination.hand", {
+				raised: true,
+			});
+			for (const seatPage of [page, ines.page]) {
+				await expect(
+					seatLocator(seatPage, 1).getByTestId("seat-vote-hand"),
+				).toBeVisible();
+				await expect(seatPage.getByTestId("vote-card")).toBeVisible();
+			}
+
+			await page.getByTestId("dawn-button").click();
+			for (const seatPage of [page, ines.page]) {
+				await expect(seatPage.getByTestId("phase-indicator")).toHaveAttribute(
+					"data-phase",
+					"day",
+				);
+				await expect(seatPage.getByTestId("vote-card")).toHaveCount(0);
+				await expect(
+					seatLocator(seatPage, 1).getByTestId("seat-vote-hand"),
+				).toHaveCount(0);
+				await expect(
+					seatPage.locator('[data-testid="awake-eye"]'),
+				).toHaveCount(0);
+			}
 			expect(errors).toEqual([]);
 		} finally {
 			await stContext?.close();
