@@ -291,7 +291,7 @@ test.describe("M1f.3 storyteller chats", () => {
 				await expectConversation(page, ["Rae", "Ines"]);
 			}
 			await rae.page.keyboard.press("Backspace");
-			await expectOutOfConversation(rae.page);
+			await expectOutOfConversation(rae.page, [["Ines"]]);
 			await expectAloneInConversation(ines.page, "Ines");
 			await ines.page.getByTestId("conversation-leave").click();
 			for (const page of [ines.page, rae.page]) {
