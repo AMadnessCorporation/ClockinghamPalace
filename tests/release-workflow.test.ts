@@ -129,6 +129,7 @@ describe("release workflow", () => {
 		expect(runs).toContain("tauri.release.conf.json");
 		expect(runs).toContain("scripts/desktop/prepare.mjs");
 		expect(runs).toContain("scripts/desktop/release-config.mjs");
+		expect(runs).toContain("scripts/desktop/make-icon.mjs");
 		expect(runs).toMatch(/@tauri-apps\/cli|tauri-cli/);
 		expect(
 			steps.some((step) =>
