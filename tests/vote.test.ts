@@ -208,6 +208,55 @@ describe("M1d.2 vote sweep", () => {
 		}
 	});
 
+	it("lets players raise and lower hands before the count and counts an early hand when the sweep reaches the seat", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken, priyaToken } = setup({ dataDir });
+
+		expect(
+			cmd(table, stToken, "nomination.speed", { seconds: 0.25 }),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, stToken, "nomination.open", {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+			}),
+		).toMatchObject({ ok: true });
+
+		// Ines raises and lowers before Countdown, then raises early.
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[1]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
+		expect(nominationOf(table, priyaToken).votes?.[1]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: false }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[1]).toMatchObject({
+			raised: false,
+			counted: false,
+		});
+		expect(
+			cmd(table, inesToken, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+
+		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
+			ok: true,
+		});
+		vi.advanceTimersByTime(4000);
+		const counted = nominationOf(table, stToken).votes?.[1];
+		expect(counted).toMatchObject({
+			raised: true,
+			counted: true,
+			count: 1,
+		});
+	});
+
 	it("sweeps clockwise from the seat to the nominee's left to the nominee, locks hands when reached and counts raised hands", () => {
 		const dataDir = tempDataDir();
 		const {
@@ -233,7 +282,18 @@ describe("M1d.2 vote sweep", () => {
 		).toMatchObject({ ok: true });
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
-		).toMatchObject({ ok: false, code: "VOTE_NOT_STARTED" });
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[3]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
+		expect(
+			cmd(table, teoToken, "nomination.hand", { raised: false }),
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[3]).toMatchObject({
+			raised: false,
+			counted: false,
+		});
 
 		expect(cmd(table, stToken, "nomination.start")).toMatchObject({
 			ok: true,
@@ -585,7 +645,11 @@ describe("M1d.2 vote sweep", () => {
 		).toMatchObject({ ok: true });
 		expect(
 			cmd(table, teoToken, "nomination.hand", { raised: true }),
-		).toMatchObject({ ok: false, code: "VOTE_NOT_STARTED" });
+		).toMatchObject({ ok: true });
+		expect(nominationOf(table, stToken).votes?.[3]).toMatchObject({
+			raised: true,
+			counted: false,
+		});
 		expect(
 			cmd(table, stToken, "nomination.turn-hand", { raised: true }),
 		).toMatchObject({ ok: false, code: "VOTE_NOT_STARTED" });
@@ -935,7 +999,13 @@ describe("M1d.2 vote sweep", () => {
 			nomineeSeat: 4,
 			locked: false,
 		});
-		expect(viewOf(reopened, stToken).nomination?.votes).toBeUndefined();
+		const beforeHands = viewOf(reopened, stToken).nomination?.votes;
+		expect(
+			beforeHands === undefined ||
+				Object.values(beforeHands).every(
+					(vote) => !vote.raised && !vote.counted,
+				),
+		).toBe(true);
 		expect(cmd(reopened, stToken, "nomination.start")).toMatchObject({
 			ok: true,
 		});
