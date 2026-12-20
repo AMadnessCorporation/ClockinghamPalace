@@ -1,0 +1,411 @@
+import { sendChat, sendCommand } from "./commands.js";
+import { el, isPhoneViewport, notifyToggle } from "./dom.js";
+import { showNotice } from "./notices.js";
+import { renderJoinedView } from "./render-bus.js";
+import { app } from "./state.js";
+import type {
+	CharacterToken,
+	PublicTableState,
+	SeatNotice,
+} from "./types.js";
+
+export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
+	const menu = el("div", "seat-menu");
+	menu.dataset.testid = "seat-menu";
+	menu.dataset.seat = String(seatNumber);
+	menu.setAttribute("role", "menu");
+	const close = () => {
+		app.seatMenuSeat = null;
+	};
+	const item = (
+		label: string,
+		testid: string,
+		disabled: boolean,
+		onClick: () => void,
+	): HTMLButtonElement => {
+		const button = el("button", "seat-menu-item", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.setAttribute("role", "menuitem");
+		button.disabled = disabled;
+		if (!disabled) {
+			button.addEventListener("click", (event) => {
+				event.stopPropagation();
+				onClick();
+			});
+		}
+		return button;
+	};
+	const act = (command: string, payload: Record<string, unknown>) => {
+		sendCommand(command, payload);
+		close();
+		renderJoinedView();
+	};
+	const pointingCharacter = app.packCharacters.find(
+		(character) =>
+			character.flags?.includes("pointing") === true &&
+			character.id ===
+				app.current?.state.seats?.find(
+					(seat) => seat.seatNumber === seatNumber,
+				)?.character?.id,
+	);
+	if (app.current?.role === "player") {
+		const target = app.current.state.participants.find(
+			(participant) =>
+				participant.role === "player" &&
+				participant.seatNumber === seatNumber,
+		);
+		if (target) {
+			menu.append(
+				item("Request private chat", "menu-request-chat", false, () => {
+					sendChat("request", { toName: target.name });
+					close();
+					renderJoinedView();
+				}),
+			);
+		}
+		menu.append(
+			item("I nominate", "menu-i-nominate", false, () => {
+				sendCommand("nomination.request", { nomineeSeat: seatNumber });
+				close();
+				renderJoinedView();
+			}),
+		);
+		return menu;
+	}
+	if (pointingCharacter && !app.current?.state.pointing) {
+		menu.append(
+			item(
+				`${pointingCharacter.name}: Choose player`,
+				"menu-pointing",
+				false,
+				() => {
+					act("pointing.open", {});
+				},
+			),
+		);
+	}
+	menu.append(
+		item("Wake", "menu-wake", false, () => {
+			act("seat.wake", { seatNumbers: [seatNumber] });
+		}),
+		item("Change character", "menu-change-character", false, () => {
+			close();
+			app.editorState = { seat: seatNumber, slot: "official" };
+			renderJoinedView();
+		}),
+		item("Change alignment", "menu-change-alignment", false, () => {
+			close();
+			app.alignmentPickerSeat = seatNumber;
+			renderJoinedView();
+		}),
+		item("Follow player", "menu-follow-player", false, () => {
+			close();
+			renderJoinedView();
+		}),
+		item("Add reminder", "menu-add-reminder", false, () => {
+			close();
+			app.reminderPickerSeat = seatNumber;
+			app.selectedReminderId = null;
+			renderJoinedView();
+		}),
+		item("Ghost votes", "menu-ghost-votes", false, () => {
+			close();
+			app.ghostVotesSeat = seatNumber;
+			renderJoinedView();
+		}),
+		item("Message", "menu-message", false, () => {
+			const target = app.current?.state.participants.find(
+				(participant) =>
+					participant.role === "player" &&
+					participant.seatNumber === seatNumber,
+			);
+			if (!target) return;
+			close();
+			app.activeTextTab = target.name;
+			app.textTabChosen = true;
+			app.textDraft = "";
+			app.focusTextInput = true;
+			if (isPhoneViewport()) {
+				app.sheetOpen = true;
+				app.voiceTab = "text";
+				app.sidebarHidden = false;
+			}
+			renderJoinedView();
+		}),
+		item("Kill", "menu-kill", false, () => {
+			act("shroud.set", { seatNumber, shrouded: true, publish: true });
+		}),
+		item("Execute", "menu-execute", false, () => {
+			act("shroud.set", { seatNumber, shrouded: true, publish: true });
+		}),
+		item("Unseat", "menu-unseat", false, () => {
+			if (gameStarted) {
+				close();
+				app.unseatConfirmSeat = seatNumber;
+				renderJoinedView();
+			} else {
+				act("seat.unseat", { seatNumber });
+			}
+		}),
+		item("Kick", "menu-kick", false, () => {
+			act("seat.kick", { seatNumber });
+		}),
+		item("Empty seat", "menu-empty-seat", false, () => {
+			act("seat.empty", { seatNumber });
+		}),
+	);
+	if ((app.current?.state.phase ?? "day") !== "night") {
+		menu.append(
+			item("Nominate", "menu-nominate", false, () => {
+				close();
+				app.nominationPick = { kind: "nominate", nominatorSeat: seatNumber };
+				renderJoinedView();
+			}),
+		);
+	}
+	return menu;
+}
+
+export function storytellerMenuElement(name: string): HTMLElement {
+	const menu = el("div", "seat-menu");
+	menu.dataset.testid = "storyteller-menu";
+	menu.setAttribute("role", "menu");
+	const request = el("button", "seat-menu-item", "Request private chat");
+	request.type = "button";
+	request.dataset.testid = "menu-request-chat";
+	request.setAttribute("role", "menuitem");
+	request.addEventListener("click", (event) => {
+		event.stopPropagation();
+		sendChat("request", { toName: name });
+		app.storytellerMenuName = null;
+		renderJoinedView();
+	});
+	menu.append(request);
+	return menu;
+}
+
+export function renderAlignmentPicker(seatNumber: number): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const picker = el("section", "token-editor alignment-picker");
+	picker.dataset.testid = "alignment-picker";
+	picker.dataset.seat = String(seatNumber);
+	picker.setAttribute("role", "dialog");
+	picker.setAttribute("aria-label", `Alignment for seat ${seatNumber}`);
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
+	picker.append(header);
+	const notify =
+		app.current?.state.distributed === true ? notifyToggle() : null;
+	if (notify) picker.append(notify.label);
+	const option = (
+		label: string,
+		testid: string,
+		alignment: "good" | "evil" | null,
+	): HTMLButtonElement => {
+		const button = el("button", "token-slot", label);
+		button.type = "button";
+		button.dataset.testid = testid;
+		button.addEventListener("click", () => {
+			sendCommand("alignment.set", {
+				seatNumber,
+				alignment,
+				...(notify ? { notify: notify.input.checked } : {}),
+			});
+			app.alignmentPickerSeat = null;
+			renderJoinedView();
+		});
+		return button;
+	};
+	picker.append(
+		option("Good", "alignment-good", "good"),
+		option("Evil", "alignment-evil", "evil"),
+		option("Clear", "alignment-clear", null),
+	);
+	overlay.append(picker);
+	return overlay;
+}
+
+export function renderCharacterReveal(character: CharacterToken): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor character-reveal");
+	dialog.dataset.testid = "character-reveal";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Your character");
+	dialog.append(
+		el("h2", undefined, "Your character"),
+		el("strong", "character-reveal-name", character.name),
+	);
+	const acknowledge = el("button", "primary", "Acknowledge");
+	acknowledge.type = "button";
+	acknowledge.dataset.testid = "acknowledge-character";
+	acknowledge.addEventListener("click", () =>
+		sendCommand("character.acknowledge", {}),
+	);
+	dialog.append(acknowledge);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export function renderChangeNotice(notice: SeatNotice): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor change-notice");
+	dialog.dataset.testid = "change-notice";
+	dialog.setAttribute("role", "dialog");
+	const text =
+		notice.kind === "character"
+			? `The storyteller changed your character to ${notice.character.name}.`
+			: notice.alignment === null
+				? "The storyteller cleared your alignment."
+				: `The storyteller changed your alignment to ${notice.alignment === "good" ? "Good" : "Evil"}.`;
+	dialog.append(el("p", undefined, text));
+	const dismiss = el("button", "primary", "Got it");
+	dismiss.type = "button";
+	dismiss.dataset.testid = "dismiss-notice";
+	dismiss.addEventListener("click", () =>
+		sendCommand("character.acknowledge", {}),
+	);
+	dialog.append(dismiss);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export function renderUnseatConfirm(seatNumber: number): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor unseat-confirm");
+	dialog.dataset.testid = "unseat-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", `Unseat seat ${seatNumber}`);
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Unseat seat ${seatNumber}?`));
+	dialog.append(header);
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-unseat";
+	cancel.addEventListener("click", () => {
+		app.unseatConfirmSeat = null;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Unseat");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-unseat";
+	confirm.addEventListener("click", () => {
+		app.unseatConfirmSeat = null;
+		sendCommand("seat.unseat", { seatNumber });
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export async function requestUndo(): Promise<void> {
+	if (app.current?.role !== "storyteller") return;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
+	try {
+		const res = await fetch(
+			`/api/tables/${encodeURIComponent(tableId)}/undo`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+		);
+		if (!app.current || app.current.state.tableId !== tableId) return;
+		if (!res.ok) {
+			showNotice("Could not check the last action.");
+			return;
+		}
+		const body = (await res.json()) as {
+			action?: {
+				seq: number;
+				actorName: string;
+				description: string;
+			} | null;
+		};
+		if (!body.action) {
+			showNotice("There is nothing to undo.");
+			return;
+		}
+		app.undoAction = body.action;
+		renderJoinedView();
+	} catch {
+		showNotice("Could not check the last action.");
+	}
+}
+
+export function confirmUndo(): void {
+	if (!app.current || !app.undoAction) return;
+	const { seq } = app.undoAction;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
+	app.undoAction = null;
+	renderJoinedView();
+	void (async () => {
+		try {
+			const res = await fetch(
+				`/api/tables/${encodeURIComponent(tableId)}/undo`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: `Bearer ${token}`,
+					},
+					body: JSON.stringify({ seq }),
+				},
+			);
+			if (!res.ok) {
+				let message = "Could not undo that action.";
+				try {
+					const error = (await res.json()) as { message?: unknown };
+					if (typeof error.message === "string" && error.message) {
+						message = error.message;
+					}
+				} catch {
+					// Use the fallback message.
+				}
+				showNotice(message);
+				return;
+			}
+			const body = (await res.json()) as { table?: PublicTableState };
+			if (body.table && app.current?.state.tableId === tableId) {
+				app.current.state = body.table;
+				renderJoinedView();
+			}
+		} catch {
+			// The next broadcast resyncs the table.
+		}
+	})();
+}
+
+export function renderUndoConfirm(action: {
+	seq: number;
+	actorName: string;
+	description: string;
+}): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor undo-confirm");
+	dialog.dataset.testid = "undo-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Undo last action");
+	const header = el("div", "token-editor-header");
+	header.append(
+		el("h2", undefined, `Undo last action by ${action.actorName}?`),
+	);
+	dialog.append(header, el("p", "muted", action.description));
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-undo";
+	cancel.addEventListener("click", () => {
+		app.undoAction = null;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Undo");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-undo";
+	confirm.addEventListener("click", () => confirmUndo());
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
