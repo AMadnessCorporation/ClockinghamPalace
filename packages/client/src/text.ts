@@ -1,5 +1,5 @@
 import { sendTextFrame } from "./commands.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type {
@@ -7,6 +7,19 @@ import type {
 	PublicTableState,
 	TextView,
 } from "./types.js";
+
+export function openTextThread(name: string): void {
+	app.activeTextTab = name;
+	app.textTabChosen = true;
+	app.textDraft = "";
+	app.focusTextInput = true;
+	if (isPhoneViewport()) {
+		app.sheetOpen = true;
+		app.voiceTab = "text";
+		app.sidebarHidden = false;
+	}
+	renderJoinedView();
+}
 
 export function syncIncomingText(nextText: TextView | undefined): void {
 	if (!app.current || !nextText) return;
@@ -47,11 +60,11 @@ export function updateTextFades(): void {
 		const timestamp = Number(row.dataset.fadeTimestamp);
 		if (!Number.isFinite(timestamp)) continue;
 		const age = now - timestamp;
-		if (age >= 120_000) {
+		if (age >= 60_000) {
 			row.remove();
 			continue;
 		}
-		row.dataset.faded = age >= 60_000 ? "true" : "false";
+		row.dataset.faded = age >= 30_000 ? "true" : "false";
 	}
 }
 
@@ -103,14 +116,12 @@ export function renderTextPanel(
 	const now = Date.now();
 	for (const message of textState?.messages ?? []) {
 		if (message.tab !== active) continue;
-		const playerFades =
-			me.role === "player" &&
-			(message.kind === "whisper" || message.kind === "thread");
+		const playerFades = me.role !== "storyteller";
 		let faded = false;
 		if (playerFades) {
 			const age = now - message.timestamp;
-			if (age >= 120_000) continue;
-			faded = age >= 60_000;
+			if (age >= 60_000) continue;
+			faded = age >= 30_000;
 		}
 		const row = el("div", "text-message");
 		row.dataset.testid = "text-message";
@@ -175,8 +186,18 @@ export function renderTextPanel(
 		input.placeholder = recipient ? `Message ${recipient}` : `Message ${active}`;
 		input.setAttribute("aria-label", labelText);
 		input.value = app.textDraft;
+		input.maxLength = 300;
+		const counter = el("span", "text-character-count");
+		counter.dataset.testid = "text-character-count";
+		const updateCounter = () => {
+			const length = input.value.length;
+			counter.textContent = `${length}/300`;
+			counter.hidden = length < 250;
+		};
+		updateCounter();
 		input.addEventListener("input", () => {
 			app.textDraft = input.value;
+			updateCounter();
 		});
 		const send = el("button", "primary text-send", "Send");
 		send.type = "button";
@@ -200,7 +221,7 @@ export function renderTextPanel(
 			event.preventDefault();
 			submit();
 		});
-		composer.append(label, input, send);
+		composer.append(label, input, counter, send);
 		panel.append(composer);
 	}
 	return panel;

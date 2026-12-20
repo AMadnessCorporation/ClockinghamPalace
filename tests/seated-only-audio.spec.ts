@@ -1182,15 +1182,20 @@ test.describe("seated-only audio", () => {
 						expect(fromChat).toEqual([]);
 					}
 
-					// Leaving the chat returns the player to the square.
+					// Leaving the chat returns the player to the square; the
+					// storyteller stays in the conversation until they leave too.
 					await pageInes.keyboard.press("Backspace");
 					await expect(
 						pageInes.getByTestId("conversation-overlay"),
 					).toHaveCount(0);
 					await expect(
 						pageRae.getByTestId("conversation-overlay"),
-					).toHaveCount(0);
+					).toBeVisible();
 					await expectInSquare(pageInes);
+					await pageRae.keyboard.press("Backspace");
+					await expect(
+						pageRae.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
 					await expect
 						.poll(
 							async () => {

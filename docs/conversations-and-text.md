@@ -9,7 +9,7 @@ Players have two ways to talk away from the town square — **private conversati
 - **Accepting:** accepting a request places both players into a private conversation immediately, declines the acceptor's other incoming requests, and cancels their outgoing requests. When your outgoing request is accepted, your other outgoing requests are cancelled.
 - **Adding members:** anyone inside a conversation can invite additional players; each who accepts joins the same conversation.
 - **Joining an existing conversation:** a non-member requests any current member; only that member can accept or decline.
-- **Leaving and ending:** clicking **Leave conversation** or pressing `Backspace` returns the player to the town square and cancels their outgoing requests. When only one player remains, the conversation ends and returns them to the square. A conversation containing only spectators ends after 5 seconds.
+- **Leaving and ending:** clicking **Leave conversation** or pressing `Backspace` returns the player to the town square and cancels their outgoing requests. When only one member remains, the conversation stays open and the remaining person can wait there or leave when they choose. A conversation containing only spectators ends after 5 seconds.
 - **Storytellers:** can join any conversation directly by clicking it with no request; members see them join, and a conversation that includes a storyteller is listed only to its members.
 - **Spectators:** act as invisible ghosts. They can click any conversation or room to listen in without appearing on the board, in conversation lists or in member lists, and they cannot speak to players.
 
@@ -37,18 +37,20 @@ Players have two ways to talk away from the town square — **private conversati
 
 All text — public chat, neighbour whispers, storyteller messages, spectator chat and table events — routes through the host so the communication policy and per-viewer redaction apply consistently. All messages are stored in the game log so storyteller threads and the whisper stream survive reloads and host transfers.
 
+Every text message a player, spectator or storyteller sends is limited to 300 characters, with no exception: whispers, Public chat, Spectators chat and storyteller threads. The text box stops at 300 characters and shows the count as the limit nears. Custom notes keep their existing 16-character limit.
+
 ### Tabs per role
 
 Everyone uses the same collapsible text box with horizontally scrollable tabs, unread counters and incoming message highlights:
 
-- **Seated player:** `Public`, one tab per adjacent neighbour, and one tab per storyteller they have messaged. Replies default to the last whisper received.
-- **Storyteller:** `Public`, `Whispers` (unified stream of every neighbour whisper with sender, recipient, full text and timestamp), `Spectators`, and one tab per player thread.
-- **Spectator:** `Public` (read-only), and `Spectators` (read/write).
+- **Seated player:** `Public`, one tab per adjacent neighbour, and one thread per storyteller, named after that storyteller. Replies default to the last whisper received.
+- **Storyteller:** `Public`, `Whispers` (unified stream of every neighbour whisper with sender, recipient, full text and timestamp), `Spectators`, and one tab per player thread. Every storyteller can read every player thread.
+- **Spectator:** every spectator, with or without grimoire access, has the read-only `Public` tab, the read-only `Whispers` stream with the full text of every whisper, and the read/write `Spectators` tab. Spectators get no thread with an individual player.
 
 ### Privacy and fading rules
 
-- **Neighbour whispers:** text between adjacent seats only (separate from voice conversations). Other players never see the text, only an animated envelope flying from sender to recipient. Envelope count, size and speed reflect message length (longer messages send more, larger, slower envelopes; Reduce Motion shrinks animations).
-- **Storyteller messages:** completely private between that player and that specific storyteller; no envelope or indicator is shown to anyone else, and co-storytellers each keep their own separate threads with players.
-- **Player fading:** on players' screens, whispers and storyteller messages turn gray after 1 minute and disappear after 2 minutes. (Night cards do not fade; players can reopen tonight's cards with `N` until the next dusk.)
+- **Neighbour whispers:** text between adjacent seats only (separate from voice conversations). Other players never see the text, only an animated envelope flying from sender to recipient; storytellers and spectators read every whisper in their Whispers stream. Envelope count, size and speed reflect message length (longer messages send more, larger, slower envelopes; Reduce Motion shrinks animations).
+- **Storyteller messages:** a player has one thread per storyteller, named after that storyteller. A message goes to that storyteller only and no other player sees it, while every storyteller can read every player thread. No envelope or indicator is shown to anyone else.
+- **Fading:** on players' and spectators' screens, every text message turns grey after 30 seconds and disappears after 1 minute; on storytellers' screens every message is permanent. (Night cards do not fade; players can reopen tonight's cards with `N` until the next dusk.)
 - **Storyteller persistence:** storyteller threads and the whisper stream persist for the entire game.
 - **Spectators tab isolation:** only spectators (with or without grimoire access) and storytellers see or receive `Spectators` chat. Seated players (alive or dead) never see the tab, messages or unread count, and the host never sends those events to them. Seating a spectator stops delivery; unseating a player starts it.

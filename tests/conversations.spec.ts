@@ -466,7 +466,11 @@ test.describe("M1f.1 private conversations", () => {
 			await expect(Bram.getByTestId("conversation-overlay")).toHaveCount(0);
 			await Juno.keyboard.press("Backspace");
 			await expect(Juno.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectOverlayLayout(Ines, ["Ines"]);
+			await expect(memberSquare(Ines, "Juno")).toHaveCount(0);
+			await Ines.keyboard.press("Backspace");
 			await expect(Ines.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expect(Ines.getByTestId("conversation-row")).toHaveCount(0);
 
 			// Key 2 accepts the second waiting request.
 			await requestChatFromSeatMenu(Teo, 3);
@@ -485,7 +489,8 @@ test.describe("M1f.1 private conversations", () => {
 			await expect(Odile.getByTestId("conversation-overlay")).toHaveCount(0);
 			await Juno.keyboard.press("Backspace");
 			await expect(Juno.getByTestId("conversation-overlay")).toHaveCount(0);
-			await expect(Bram.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectOverlayLayout(Bram, ["Bram"]);
+			await expect(memberSquare(Bram, "Juno")).toHaveCount(0);
 
 			// Key 3 accepts the third waiting request.
 			await requestChatFromSeatMenu(Teo, 3);
@@ -652,7 +657,7 @@ test.describe("M1f.1 private conversations", () => {
 		}
 	});
 
-	test("Leave, Backspace and T return to the square, cancel outgoing requests, and end a conversation when one member is left", async ({
+	test("Leave, Backspace and T return the leaver to the square, cancel outgoing requests, and keep a conversation open when one member is left", async ({
 		browser,
 	}) => {
 		test.setTimeout(60_000);
@@ -666,25 +671,39 @@ test.describe("M1f.1 private conversations", () => {
 			const { Ines, Teo, Juno, Bram } = table.pages;
 			if (!Ines || !Teo || !Juno || !Bram) throw new Error("pages missing");
 
-			// Leave button: two members, so leaving ends the conversation and
-			// returns the last member to the square too.
+			// Leave button: the leaver returns to the square and the remaining
+			// member stays in the conversation until they choose to leave.
 			await startConversation(Ines, "Ines", Teo, "Teo", 2);
 			await Ines.getByTestId("conversation-leave").click();
-			for (const page of [Ines, Teo]) {
-				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expectInSquare(page);
+			await expect(Ines.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Ines);
+			await expectOverlayLayout(Teo, ["Teo"]);
+			await expect(memberSquare(Teo, "Ines")).toHaveCount(0);
+			for (const page of [Ines, Teo, Juno, Bram]) {
+				await expect(conversationRow(page, ["Teo"])).toBeVisible();
+				await expect(page.getByTestId("conversation-row")).toHaveCount(1);
 			}
+			// The remaining member can wait there, then leave when they choose.
+			await Teo.waitForTimeout(200);
+			await expectOverlayLayout(Teo, ["Teo"]);
+			await Teo.keyboard.press("Backspace");
+			await expect(Teo.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Teo);
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
 			}
 
-			// Backspace ends the conversation the same way.
+			// Backspace leaves the presser in the square and keeps the
+			// conversation open for the remaining member.
 			await startConversation(Teo, "Teo", Juno, "Juno", 3);
 			await Teo.keyboard.press("Backspace");
-			for (const page of [Teo, Juno]) {
-				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expectInSquare(page);
-			}
+			await expect(Teo.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Teo);
+			await expectOverlayLayout(Juno, ["Juno"]);
+			await expect(conversationRow(Teo, ["Juno"])).toBeVisible();
+			await Juno.getByTestId("conversation-leave").click();
+			await expect(Juno.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Juno);
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
 			}
@@ -715,23 +734,35 @@ test.describe("M1f.1 private conversations", () => {
 				await expectOverlayLayout(page, ["Teo", "Juno"]);
 				await expect(memberSquare(page, "Ines")).toHaveCount(0);
 			}
-			// Now only one member is left, so Backspace ends it for Juno.
+			// Now only one member is left, so the conversation stays open for
+			// Juno until they choose to leave.
 			await Teo.keyboard.press("Backspace");
-			for (const page of [Teo, Juno]) {
-				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expectInSquare(page);
+			await expect(Teo.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Teo);
+			await expectOverlayLayout(Juno, ["Juno"]);
+			await expect(memberSquare(Juno, "Teo")).toHaveCount(0);
+			for (const page of [Ines, Teo, Juno, Bram]) {
+				await expect(conversationRow(page, ["Juno"])).toBeVisible();
+				await expect(page.getByTestId("conversation-row")).toHaveCount(1);
 			}
+			await Juno.keyboard.press("Backspace");
+			await expect(Juno.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Juno);
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
 			}
 
-			// T shows the town square through the shared keymap.
+			// T shows the town square for the presser through the shared
+			// keymap; the remaining member leaves with their own T.
 			await startConversation(Bram, "Bram", Teo, "Teo", 2);
 			await Bram.keyboard.press("t");
-			for (const page of [Bram, Teo]) {
-				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
-				await expectInSquare(page);
-			}
+			await expect(Bram.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Bram);
+			await expectOverlayLayout(Teo, ["Teo"]);
+			await expect(conversationRow(Bram, ["Teo"])).toBeVisible();
+			await Teo.keyboard.press("t");
+			await expect(Teo.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(Teo);
 			for (const page of [Ines, Teo, Juno, Bram]) {
 				await expect(page.getByTestId("conversation-row")).toHaveCount(0);
 			}

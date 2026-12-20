@@ -289,15 +289,6 @@ export function renderSeatElements(
 					renderJoinedView();
 				});
 				tile.append(guessToken);
-				if (guessedName) {
-					const marker = el(
-						"span",
-						"claim-marker",
-						`claim: ${guessedName}`,
-					);
-					marker.dataset.testid = "claim-marker";
-					tile.append(marker);
-				}
 			}
 			const nameplate = el("div", "seat-nameplate");
 			nameplate.dataset.testid = "seat-nameplate";

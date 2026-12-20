@@ -941,7 +941,7 @@ test.describe("M1f.5 conversation audio", () => {
 				}
 			});
 
-			test("Backspace ends the conversation and all three hear each other in the square within one second", async ({
+			test("Backspace returns the leaver to the square, the last member leaving ends the conversation, and all three hear each other within one second", async ({
 				browser,
 			}) => {
 				test.setTimeout(75_000);
@@ -978,6 +978,23 @@ test.describe("M1f.5 conversation audio", () => {
 
 					await resetHeardAll(pages);
 					await pageInes.keyboard.press("Backspace");
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+					await expectInSquare(pageInes);
+					await expect(
+						pageTeo.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await pageInes.waitForTimeout(300);
+					await resetHeardAll(pages);
+					// Teo stays in the conversation alone until they leave, so
+					// Ines hears only the square and Teo hears nobody.
+					await expectHears(pageInes, [junoTone]);
+					await expectNeverHears(pageInes, [teoTone], 1_000);
+					await expectNeverHears(pageTeo, [inesTone, junoTone], 1_000);
+
+					await resetHeardAll(pages);
+					await pageTeo.keyboard.press("Backspace");
 					const started = Date.now();
 					const deadline = started + 1_000;
 					await Promise.all([
@@ -1199,10 +1216,10 @@ test.describe("M1f.5 conversation audio", () => {
 					await expect(
 						pageInes.getByTestId("conversation-overlay"),
 					).toHaveCount(0);
-					await expect(pageRae.getByTestId("conversation-overlay")).toHaveCount(
-						0,
-					);
+					await expect(pageRae.getByTestId("conversation-overlay")).toBeVisible();
 					await expectInSquare(pageInes);
+					await pageRae.keyboard.press("Backspace");
+					await expect(pageRae.getByTestId("conversation-overlay")).toHaveCount(0);
 					await Promise.all([
 						expectAllowedPeers(
 							pageInes,

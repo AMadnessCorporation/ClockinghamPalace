@@ -225,7 +225,7 @@ export function createConversations({
 			conversation.members = conversation.members.filter(
 				(member) => member !== seatId,
 			);
-			if (conversation.members.length <= 1) {
+			if (conversation.members.length === 0) {
 				deleteConversation(conversation.id);
 			}
 		}
@@ -282,7 +282,7 @@ export function createConversations({
 			if (other.id === conversation.id) continue;
 			if (!other.members.includes(seatId)) continue;
 			other.members = other.members.filter((member) => member !== seatId);
-			if (other.members.length <= 1) deleteConversation(other.id);
+			if (other.members.length === 0) deleteConversation(other.id);
 		}
 		if (!conversation.members.includes(seatId)) {
 			conversation.members.push(seatId);
@@ -392,7 +392,7 @@ export function createConversations({
 			(member) => member !== seatId,
 		);
 		removeRequestsWhere((request) => request.from === seatId);
-		if (conversation.members.length <= 1) {
+		if (conversation.members.length === 0) {
 			deleteConversation(conversation.id);
 		}
 		return true;

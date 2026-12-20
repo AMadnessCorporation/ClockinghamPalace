@@ -768,13 +768,15 @@ test.describe("M1j.1 disconnected players", () => {
 
 			await ines.page.close();
 			await waitForDisconnected(host, rae.token, "Ines", true);
-			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(
-				0,
-				{ timeout: 5000 },
-			);
-			expect((await sessionOf(host, teoToken)).table.conversations ?? []).toEqual(
-				[],
-			);
+			// Ines leaves the conversation on disconnect; Teo stays in it alone.
+			await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible({
+				timeout: 5000,
+			});
+			const remainingConversations =
+				(await sessionOf(host, teoToken)).table.conversations ?? [];
+			expect(remainingConversations).toHaveLength(1);
+			expect(JSON.stringify(remainingConversations)).toContain("Teo");
+			expect(JSON.stringify(remainingConversations)).not.toContain("Ines");
 
 			const stBody = await sessionOf(host, rae.token);
 			const seat1 = stBody.table.seats?.find(
@@ -1118,13 +1120,15 @@ test.describe("M1j.1 disconnected players", () => {
 			// Ines disconnects alone and is removed; the seat keeps its state.
 			await ines.page.close();
 			await waitForDisconnected(host, rae.token, "Ines", true, 3000);
-			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(
-				0,
-				{ timeout: 5000 },
-			);
-			expect((await sessionOf(host, teoToken)).table.conversations ?? []).toEqual(
-				[],
-			);
+			// Ines leaves the conversation on disconnect; Teo stays in it alone.
+			await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible({
+				timeout: 5000,
+			});
+			const remainingConversations =
+				(await sessionOf(host, teoToken)).table.conversations ?? [];
+			expect(remainingConversations).toHaveLength(1);
+			expect(JSON.stringify(remainingConversations)).toContain("Teo");
+			expect(JSON.stringify(remainingConversations)).not.toContain("Ines");
 			await waitForParticipant(host, rae.token, "Ines", false, 4000);
 			const stAfterRemoval = await sessionOf(host, rae.token);
 			expect(
@@ -1163,6 +1167,10 @@ test.describe("M1j.1 disconnected players", () => {
 				}),
 			).toHaveCount(0);
 
+			const soraClaimMark = {
+				frames: sora.capture.wsFrames.length,
+				api: sora.capture.apiBodies.length,
+			};
 			await seat1Sora.getByTestId("seat-tile").click();
 			await expect(seat1Sora).toHaveAttribute("data-occupied", "true");
 			await expect(seat1Sora).toContainText("Sora");
@@ -1200,12 +1208,26 @@ test.describe("M1j.1 disconnected players", () => {
 			const soraText = JSON.stringify(soraSession.table.text);
 			expect(soraText).not.toContain("secret whisper from Ines");
 			expect(soraText).not.toContain("secret storyteller thread from Ines");
-			expect(soraSession.table.conversations ?? []).toEqual([]);
+			// The previous player's conversations do not transfer: Sora is in
+			// none, while Teo stays in the old conversation alone.
+			const soraConversations = soraSession.table.conversations ?? [];
+			expect(soraConversations).toHaveLength(1);
+			expect(JSON.stringify(soraConversations)).toContain("Teo");
+			expect(JSON.stringify(soraConversations)).not.toContain("Sora");
+			expect(JSON.stringify(soraConversations)).not.toContain("Ines");
 			const soraWire = [
 				...sora.capture.wsFrames,
 				...sora.capture.apiBodies,
 			].join("\n");
-			expect(soraWire).not.toContain("secret whisper from Ines");
+			// Spectators read the Whispers stream, so only check that the
+			// previous player's private texts do not reach Sora as a player.
+			const soraPlayerWire = [
+				...sora.capture.wsFrames.slice(soraClaimMark.frames),
+				...sora.capture.apiBodies.slice(soraClaimMark.api),
+			].join("\n");
+			expect(soraPlayerWire).not.toContain("secret whisper from Ines");
+			expect(soraPlayerWire).not.toContain("secret storyteller thread from Ines");
+			// Spectators still get no storyteller thread text.
 			expect(soraWire).not.toContain("secret storyteller thread from Ines");
 			expect(ines.capture.errors).toEqual([]);
 			expect(teo.capture.errors).toEqual([]);

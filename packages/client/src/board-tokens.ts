@@ -68,14 +68,8 @@ export function renderGuessPicker(
 	const picker = el("section", "token-editor");
 	picker.dataset.testid = "guess-picker";
 	picker.setAttribute("role", "dialog");
-	picker.setAttribute(
-		"aria-label",
-		`Guess for ${occupant?.name ?? `seat ${seatNumber}`}`,
-	);
+	picker.setAttribute("aria-label", "Guess character");
 	const header = el("div", "token-editor-header");
-	header.append(
-		el("h2", undefined, `Guess for ${occupant?.name ?? `seat ${seatNumber}`}`),
-	);
 	const close = el("button", "token-editor-close", "Close");
 	close.type = "button";
 	close.addEventListener("click", () => {
@@ -85,7 +79,7 @@ export function renderGuessPicker(
 	header.append(close);
 	picker.append(header);
 	if (existing && occupant) {
-		const remove = el("button", "secondary token-remove", "Remove guess");
+		const remove = el("button", "secondary token-remove", "Remove");
 		remove.type = "button";
 		remove.dataset.testid = "remove-guess";
 		remove.addEventListener("click", () => {
