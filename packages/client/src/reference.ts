@@ -104,6 +104,7 @@ export function ensureReferenceLoaded(): void {
 export function renderCharacterReference(state: PublicTableState): HTMLElement {
 	const reference = el("section", "character-reference");
 	reference.dataset.testid = "character-reference";
+	reference.dataset.persist = "character-reference";
 	const header = el("div", "character-reference-header");
 	header.append(
 		el("h2", "character-reference-title", state.scriptName),
@@ -111,6 +112,8 @@ export function renderCharacterReference(state: PublicTableState): HTMLElement {
 	reference.append(header);
 	const list = el("div", "character-reference-list");
 	list.dataset.testid = "character-reference-list";
+	list.dataset.persist = "character-reference-list";
+	list.dataset.scrollKey = "characters";
 	for (const [type, headingText] of characterGroups) {
 		const group = el("section", "reference-group");
 		group.dataset.testid = "reference-group";
@@ -151,6 +154,7 @@ export function renderNightOrder(
 	reference.dataset.testid = "night-order";
 	const selected =
 		app.nightOrderTab ?? (state.nightType === "other" ? "other" : "first");
+	reference.dataset.persist = "night-order";
 	const header = el("div", "night-order-header");
 	header.append(el("h2", "night-order-title", "Night order"));
 	const tabs = el("div", "night-order-tabs");
@@ -180,6 +184,8 @@ export function renderNightOrder(
 	// Spectators see the plain list, same as players without guesses or holders.
 
 	const steps = el("div", "night-order-steps");
+	steps.dataset.persist = "night-order-steps";
+	steps.dataset.scrollKey = "night-order";
 	const fixedStep = (stepId: string, label: string) => {
 		const step = el("div", "night-order-step fixed", label);
 		step.dataset.testid = "night-order-step";
@@ -282,6 +288,7 @@ export function renderRightPanel(
 ): HTMLElement {
 	const panel = el("aside", "right-panel");
 	panel.dataset.testid = "right-panel";
+	panel.dataset.persist = "right-panel";
 	if (me.role === "player" && me.seatNumber !== null) {
 		const ownSeat = state.seats?.find(
 			(seat) => seat.seatNumber === me.seatNumber,

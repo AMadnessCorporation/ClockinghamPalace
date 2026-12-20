@@ -40,7 +40,7 @@ import {
 } from "./reveal-victory.js";
 import { renderSetupScreen } from "./setup.js";
 import { renderShortcutsOverlay } from "./shortcuts.js";
-import { app, clearTable, table } from "./state.js";
+import { app, table } from "./state.js";
 import { lastReceivedWhisperTab } from "./text.js";
 import {
 	renderTimerDialog,
@@ -54,6 +54,96 @@ import {
 	renderRoomOverlay,
 	renderVoicePanel,
 } from "./voice.js";
+
+function persistKey(node: Node): string | null {
+	if (!(node instanceof HTMLElement)) return null;
+	return node.dataset.persist ?? null;
+}
+
+function patchChildren(oldParent: HTMLElement, newParent: HTMLElement): void {
+	const oldChildren = Array.from(oldParent.childNodes);
+	const newChildren = Array.from(newParent.childNodes);
+	const oldByKey = new Map<string, HTMLElement>();
+	for (const child of oldChildren) {
+		const key = persistKey(child);
+		if (key && child instanceof HTMLElement) oldByKey.set(key, child);
+	}
+	const kept = new Set<Node>();
+	const desired: Node[] = [];
+	for (const newChild of newChildren) {
+		const key = persistKey(newChild);
+		const oldMatch = key ? oldByKey.get(key) : undefined;
+		if (oldMatch && newChild instanceof HTMLElement) {
+			kept.add(oldMatch);
+			patchPersisted(oldMatch, newChild);
+			desired.push(oldMatch);
+		} else {
+			desired.push(newChild);
+		}
+	}
+	for (const child of oldChildren) {
+		if (!kept.has(child) && child.parentNode === oldParent) {
+			oldParent.removeChild(child);
+		}
+	}
+	let anchor: Node | null = null;
+	for (let index = desired.length - 1; index >= 0; index -= 1) {
+		const node = desired[index];
+		if (kept.has(node)) {
+			anchor = node;
+		} else {
+			oldParent.insertBefore(node, anchor);
+			anchor = node;
+		}
+	}
+}
+
+function patchPersisted(oldEl: HTMLElement, newEl: HTMLElement): HTMLElement {
+	if (
+		oldEl.tagName === newEl.tagName &&
+		oldEl.className === newEl.className &&
+		oldEl.innerHTML === newEl.innerHTML
+	) {
+		return oldEl;
+	}
+	if (oldEl.className !== newEl.className) oldEl.className = newEl.className;
+	for (const attr of Array.from(newEl.attributes)) {
+		if (oldEl.getAttribute(attr.name) !== attr.value) {
+			oldEl.setAttribute(attr.name, attr.value);
+		}
+	}
+	patchChildren(oldEl, newEl);
+	return oldEl;
+}
+
+function mountTableView(view: HTMLElement): void {
+	const existing = new Set<Node>();
+	const positions = new Map<string, number>();
+	for (const scroller of table.querySelectorAll<HTMLElement>(
+		"[data-scroll-key]",
+	)) {
+		existing.add(scroller);
+		const key = scroller.dataset.scrollKey;
+		if (key) positions.set(key, scroller.scrollTop);
+	}
+	const oldView = table.querySelector<HTMLElement>(
+		":scope > [data-persist='table-view']",
+	);
+	if (oldView) {
+		patchPersisted(oldView, view);
+	} else {
+		table.replaceChildren(view);
+	}
+	for (const scroller of table.querySelectorAll<HTMLElement>(
+		"[data-scroll-key]",
+	)) {
+		if (existing.has(scroller)) continue;
+		const saved = scroller.dataset.scrollKey
+			? positions.get(scroller.dataset.scrollKey)
+			: undefined;
+		if (saved) scroller.scrollTop = saved;
+	}
+}
 
 export function renderJoinedViewInner(): void {
 	if (!app.current) return;
@@ -120,9 +210,11 @@ export function renderJoinedViewInner(): void {
 			? app.typingFocusOverride
 			: isTypingTarget(document.activeElement);
 
-	clearTable();
+	app.boardObserver?.disconnect();
+	app.boardObserver = null;
 	const setupOpen = me.role === "storyteller" && app.setupStep !== null;
 	const view = el("div", "table-view");
+	view.dataset.persist = "table-view";
 	if (app.sidebarHidden) view.classList.add("sidebar-hidden");
 	if (app.sheetOpen) view.classList.add("sheet-open");
 	if (app.sheetOpen && app.voiceTab === "text") view.classList.add("sheet-text");
@@ -178,7 +270,7 @@ export function renderJoinedViewInner(): void {
 			view.append(renderNewGameDialog());
 		}
 		if (app.recallActive) view.append(renderRecallIndicator());
-		table.append(view);
+		mountTableView(view);
 		return;
 	}
 
@@ -392,6 +484,8 @@ export function renderJoinedViewInner(): void {
 				app.sheetOpen = false;
 				app.rightPanelOpen = true;
 				app.rightPanelTab = "night-order";
+				app.nightOrderTab ??=
+					state.nightType === "other" ? "other" : "first";
 			}
 			renderJoinedView();
 		});
@@ -406,7 +500,27 @@ export function renderJoinedViewInner(): void {
 	}
 	if (app.recallActive) view.append(renderRecallIndicator());
 
-	table.append(view);
+	let seatMenu: HTMLElement | null = null;
+	let seatMenuAnchor: HTMLElement | null = null;
+	if (
+		(me.role === "storyteller" || me.role === "player") &&
+		app.seatMenuSeat !== null &&
+		seatElements[app.seatMenuSeat - 1]
+	) {
+		seatMenu = seatMenuElement(app.seatMenuSeat, gameStarted);
+		seatMenuAnchor = seatElements[app.seatMenuSeat - 1] ?? null;
+		view.append(seatMenu);
+	}
+	let storytellerMenu: HTMLElement | null = null;
+	let storytellerAnchor: HTMLElement | null = null;
+	if (me.role === "player" && app.storytellerMenuName) {
+		storytellerAnchor = storytellerTiles.get(app.storytellerMenuName) ?? null;
+		if (storytellerAnchor) {
+			storytellerMenu = storytellerMenuElement(app.storytellerMenuName);
+			view.append(storytellerMenu);
+		}
+	}
+	mountTableView(view);
 	const currentTextTab = table.querySelector<HTMLElement>(
 		'[data-testid="text-panel"] [data-testid="text-tab"][data-current="true"]',
 	);
@@ -423,22 +537,11 @@ export function renderJoinedViewInner(): void {
 		);
 	}
 	layoutSeats(board, seatElements);
-	if (
-		(me.role === "storyteller" || me.role === "player") &&
-		app.seatMenuSeat !== null &&
-		seatElements[app.seatMenuSeat - 1]
-	) {
-		const menu = seatMenuElement(app.seatMenuSeat, gameStarted);
-		view.append(menu);
-		positionPopupMenu(menu, seatElements[app.seatMenuSeat - 1]);
+	if (seatMenu && seatMenuAnchor) {
+		positionPopupMenu(seatMenu, seatMenuAnchor);
 	}
-	if (me.role === "player" && app.storytellerMenuName) {
-		const anchor = storytellerTiles.get(app.storytellerMenuName);
-		if (anchor) {
-			const menu = storytellerMenuElement(app.storytellerMenuName);
-			view.append(menu);
-			positionPopupMenu(menu, anchor);
-		}
+	if (storytellerMenu && storytellerAnchor) {
+		positionPopupMenu(storytellerMenu, storytellerAnchor);
 	}
 	app.boardObserver = new ResizeObserver(() => layoutSeats(board, seatElements));
 	app.boardObserver.observe(board);

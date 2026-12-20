@@ -8,6 +8,8 @@ import type { PublicTableState, SeatNotice } from "./types.js";
 export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
 	const menu = el("div", "seat-menu");
 	menu.dataset.testid = "seat-menu";
+	menu.dataset.persist = `seat-menu:${seatNumber}`;
+	menu.dataset.scrollKey = `seat-menu:${seatNumber}`;
 	menu.dataset.seat = String(seatNumber);
 	menu.setAttribute("role", "menu");
 	const close = () => {
@@ -197,6 +199,8 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 export function storytellerMenuElement(name: string): HTMLElement {
 	const menu = el("div", "seat-menu");
 	menu.dataset.testid = "storyteller-menu";
+	menu.dataset.persist = `storyteller-menu:${name}`;
+	menu.dataset.scrollKey = `storyteller-menu:${name}`;
 	menu.setAttribute("role", "menu");
 	const request = el("button", "seat-menu-item", "Request private chat");
 	request.type = "button";

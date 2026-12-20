@@ -7,6 +7,8 @@ import type { PublicParticipant, PublicTableState } from "./types.js";
 export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	const overlay = el("section", "users-overlay");
 	overlay.dataset.testid = "users-overlay";
+	overlay.dataset.persist = "users-overlay";
+	overlay.dataset.scrollKey = "users";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "Users");
 	const storyteller = app.current?.role === "storyteller";

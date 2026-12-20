@@ -210,6 +210,7 @@ export function renderConversationNodes(state: PublicTableState): HTMLElement[] 
 
 export function renderVoicePanel(state: PublicTableState, me: PublicParticipant): HTMLElement {
 	const shell = el("aside", "voice-panel");
+	shell.dataset.persist = "voice-panel";
 	const panel = el("div", "voice-content");
 	panel.dataset.testid = "voice-panel";
 	const audioSnapshot = app.comms?.getSnapshot() ?? {
