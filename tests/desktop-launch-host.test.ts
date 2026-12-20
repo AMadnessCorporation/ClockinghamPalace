@@ -162,6 +162,47 @@ describe.skipIf(!posixOnly)("launch window information from the host", () => {
 		}
 	}, 60_000);
 
+	it("serves both links as soon as the primary tunnel is up, before the backup tunnel finishes", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "cp-launch-host-"));
+		tempDirs.push(dir);
+		const hangingBackup = join(dir, "hang-backup");
+		writeFileSync(hangingBackup, "#!/bin/sh\nexec sleep 30\n");
+		chmodSync(hangingBackup, 0o755);
+		const host = await startHostProcess([
+			"--port",
+			"0",
+			"--name",
+			"Launch Table",
+			"--tunnel",
+			"--tunnel-bin",
+			fakeTunnel,
+			"--localhost-run-bin",
+			hangingBackup,
+		]);
+		try {
+			await host.waitFor(/Host link: /, 5_000);
+			const text = host.output();
+			const base = baseUrlFrom(text);
+			const primary = text.match(/Tunnel: (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
+			const tableId = text.match(/Join link: \S+\/t\/([^\s]+)/)?.[1];
+			const hostToken = text.match(/Host link: \S+hostToken=([^\s]+)/)?.[1];
+			expect(primary).toBeTruthy();
+			expect(tableId).toBeTruthy();
+			expect(hostToken).toBeTruthy();
+			expect(text).not.toMatch(/Backup tunnel: /);
+
+			const launch = await (await fetch(`${base}/api/launch`)).json();
+			expect(launch).toEqual({
+				tableName: "Launch Table",
+				joinUrl: `${primary}/t/${tableId}`,
+				storytellerUrl: `${primary}/t/${tableId}?hostToken=${hostToken}`,
+				tunnel: { primary, backup: null },
+			});
+		} finally {
+			await host.stop();
+		}
+	}, 60_000);
+
 	it("reports no links while the tunnels are still connecting", async () => {
 		const port = await freePort();
 		const host = await startHostProcess(

@@ -321,8 +321,12 @@ test("keeps the table name read-only while a table runs and editable again after
 
 test("shows both links with their Copy buttons as soon as the host provides them after Start table", async ({
 	page,
+	context,
 }) => {
 	if (!runningState.info) throw new Error("Running fixture has info");
+	await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+		origin: baseUrl,
+	});
 	await openWindow(page, stoppedState);
 	await page.getByTestId("start-table").click();
 	await setState(page, {
@@ -350,8 +354,19 @@ test("shows both links with their Copy buttons as soon as the host provides them
 	await expect(page.getByTestId("copy-storyteller")).toBeVisible();
 	await expect(page.getByTestId("log-output")).toBeHidden();
 
+	await page.getByTestId("copy-join").click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe(runningState.info.joinUrl);
+	await page.getByTestId("copy-storyteller").click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe(runningState.info.storytellerUrl);
+
+	await setState(page, { ...runningState, info: null });
 	await page.waitForTimeout(400);
 	await expect(page.getByTestId("storyteller-row")).toBeVisible();
+	await expect(page.getByTestId("join-row")).toBeVisible();
 });
 
 test("closing the window while a table is running asks first", async ({
