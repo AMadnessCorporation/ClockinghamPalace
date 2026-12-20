@@ -1288,15 +1288,15 @@ test.describe("M1d.2 vote sweep", () => {
 			}
 			await expect(ines.page).toHaveScreenshot("vote-desktop.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			await expect(rae.page).toHaveScreenshot("vote-mid-desktop.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			await expect(ines.page).toHaveScreenshot("phone-vote-desktop.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			expect(rae.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
@@ -1350,15 +1350,15 @@ test.describe("M1d.2 vote sweep", () => {
 			}
 			await expect(ines.page).toHaveScreenshot("vote-phone.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			await expect(rae.page).toHaveScreenshot("vote-mid-phone.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			await expect(ines.page).toHaveScreenshot("phone-vote-phone.png", {
 				animations: "disabled",
-				maxDiffPixelRatio: 0.01,
+				maxDiffPixels: 20,
 			});
 			expect(rae.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);

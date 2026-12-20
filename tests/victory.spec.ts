@@ -874,7 +874,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 					`victory-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

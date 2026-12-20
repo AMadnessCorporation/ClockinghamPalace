@@ -1493,7 +1493,7 @@ test.describe("M1j.1 disconnected players", () => {
 				await page.evaluate(() => document.fonts.ready);
 				await expect(page).toHaveScreenshot(`main-${variant.name}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.01,
+					maxDiffPixels: 20,
 				});
 			} finally {
 				for (const socket of sockets) socket.close();
@@ -1527,7 +1527,7 @@ test.describe("M1j.1 disconnected players", () => {
 					`storyteller-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 			} finally {
@@ -1578,7 +1578,7 @@ test.describe("M1j.1 disconnected players", () => {
 					`users-overlay-${variant.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 			} finally {

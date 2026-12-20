@@ -548,7 +548,7 @@ test.describe("M1a.3 character tokens", () => {
 						`storyteller-${seatCount}-${viewport.name}.png`,
 						{
 							animations: "disabled",
-							maxDiffPixelRatio: 0.01,
+							maxDiffPixels: 20,
 						},
 					);
 

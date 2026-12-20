@@ -180,7 +180,7 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 
 				await expect(page).toHaveScreenshot(`desktop-${seatCount}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.01,
+					maxDiffPixels: 20,
 				});
 
 				// Sidebar can be hidden and restored
@@ -221,7 +221,7 @@ test.describe("M0.4 scenario: seat-layout-5-to-20", () => {
 
 				await expect(page).toHaveScreenshot(`phone-${seatCount}.png`, {
 					animations: "disabled",
-					maxDiffPixelRatio: 0.01,
+					maxDiffPixels: 20,
 				});
 
 				// Tapping Voice opens the Voice/Text sheet without listing anyone; tapping Board closes it

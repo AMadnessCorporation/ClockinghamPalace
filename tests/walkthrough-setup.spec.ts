@@ -357,7 +357,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 					`walkthrough-setup-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.errors).toEqual([]);

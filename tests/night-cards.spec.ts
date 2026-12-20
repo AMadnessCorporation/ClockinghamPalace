@@ -1126,7 +1126,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 					`night-card-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);

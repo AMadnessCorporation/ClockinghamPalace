@@ -619,7 +619,7 @@ test.describe("M1b.1 bag builder", () => {
 					`setup-${viewport.name}.png`,
 					{
 						animations: "disabled",
-						maxDiffPixelRatio: 0.01,
+						maxDiffPixels: 20,
 					},
 				);
 				expect(st.capture.errors).toEqual([]);
