@@ -59,6 +59,27 @@
 				</details>
 			</section>
 
+			<section class="card">
+				<h2>TURN settings</h2>
+				<label class="check">
+					<input type="checkbox" data-testid="turn-enabled" />
+					Use TURN
+				</label>
+				<label>
+					TURN key ID
+					<input type="text" data-testid="turn-key-id" autocomplete="off" />
+				</label>
+				<label>
+					API token
+					<input type="password" data-testid="turn-api-token" autocomplete="off" />
+				</label>
+				<div class="actions">
+					<button data-testid="save-turn" type="button">Save TURN settings</button>
+					<span data-testid="turn-saved" hidden>Saved</span>
+				</div>
+				<p class="error" data-testid="turn-error" hidden></p>
+			</section>
+
 			<p class="error" data-testid="error" hidden></p>
 		</main>
 
