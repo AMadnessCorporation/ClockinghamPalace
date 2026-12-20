@@ -487,6 +487,8 @@ test.describe("M1a.4 reminders", () => {
 					const popup = page.getByTestId("reminder-popup");
 					await expect(popup).toBeVisible();
 					await expect(popup).toContainText(/3 reminders/i);
+					await expect(popup).not.toContainText("Tap again to close.");
+					await expect(popup).not.toContainText("Dashed:");
 					await expect(popup.getByTestId("reminder-chip")).toHaveCount(3);
 					for (const text of [
 						"Red Herring",
