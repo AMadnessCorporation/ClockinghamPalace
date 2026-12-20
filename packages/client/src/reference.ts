@@ -188,7 +188,7 @@ export function renderNightOrder(
 	reference.append(header);
 	const isPlayer = me.role === "player";
 	const guessKey = guessStoreKey(state, me);
-	// Spectators see the plain list, same as players without guesses or holders.
+	// Players and spectators see the same list; only players add guesses and only storytellers add holder data.
 
 	const steps = el("div", "night-order-steps");
 	steps.id = "night-order-steps";
@@ -234,11 +234,7 @@ export function renderNightOrder(
 		roleName.id = `night-order-role-${encodeURIComponent(character.id)}`;
 		step.append(roleName);
 		const instruction = character.instructions?.[selected];
-		if (
-			me.role === "storyteller" &&
-			typeof instruction === "string" &&
-			instruction.length > 0
-		) {
+		if (typeof instruction === "string" && instruction.length > 0) {
 			const note = el("p", "night-order-instruction", instruction);
 			note.id = `night-order-instruction-${encodeURIComponent(character.id)}`;
 			note.dataset.testid = "night-order-instruction";

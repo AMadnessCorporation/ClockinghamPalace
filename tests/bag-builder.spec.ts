@@ -589,7 +589,7 @@ test.describe("M1b.1 bag builder", () => {
 					"gravedigger",
 					"friar",
 					"troubled-soul",
-					"pure-maiden",
+					"unwed-youth",
 					"introvert",
 					"toxin-mixer",
 					"spook",
