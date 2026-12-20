@@ -22,6 +22,7 @@ use windows_sys::Win32::System::JobObjects::{
 use tauri::{Emitter, Manager};
 
 mod settings;
+mod updater;
 
 use settings::TurnSettings;
 
@@ -50,6 +51,7 @@ struct DesktopState {
     info: Option<LaunchInfo>,
     log: String,
     error: Option<String>,
+    translocation: Option<String>,
 }
 
 fn close_action(running: bool) -> &'static str {
@@ -565,11 +567,15 @@ impl AppState {
         } else {
             None
         };
+        let translocation = std::env::current_exe()
+            .ok()
+            .and_then(|exe| updater::translocation_message(&exe).map(str::to_string));
         DesktopState {
             running,
             info,
             log: self.supervisor.log_text(),
             error: self.supervisor.error_text(),
+            translocation,
         }
     }
 }
@@ -629,6 +635,72 @@ async fn save_turn_settings(
 }
 
 #[tauri::command]
+async fn check_for_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<updater::UpdateInfo>, String> {
+    let updater = updater::updater_from_app(&app)?;
+    let running = state.supervisor.is_running();
+    updater::check_update(updater, running).await
+}
+
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    if state.supervisor.is_running() {
+        return Err(updater::REFUSAL_MESSAGE.to_string());
+    }
+    let updater = updater::updater_from_app(&app)?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "No update available.".to_string())?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|error| error.to_string())?;
+    app.restart();
+}
+
+fn run_smoke_update(app: tauri::AppHandle) {
+    let result = tauri::async_runtime::block_on(async {
+        let updater = updater::updater_from_app(&app)?;
+        match updater.check().await.map_err(|error| error.to_string())? {
+            Some(update) => {
+                update
+                    .download_and_install(|_, _| {}, || {})
+                    .await
+                    .map_err(|error| error.to_string())?;
+                Ok::<bool, String>(true)
+            }
+            None => Ok(false),
+        }
+    });
+    match result {
+        Ok(true) => app.restart(),
+        Ok(false) => {
+            let version = app.package_info().version.to_string();
+            if let Ok(path) = std::env::var("CLOCKINGHAM_SMOKE_OUTPUT") {
+                if let Err(error) = std::fs::write(&path, &version) {
+                    eprintln!("update smoke could not write output: {error}");
+                    std::process::exit(1);
+                }
+            } else {
+                println!("{version}");
+            }
+            std::process::exit(0);
+        }
+        Err(error) => {
+            eprintln!("update smoke failed: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
+#[tauri::command]
 fn quit_app(app: tauri::AppHandle, state: tauri::State<AppState>) {
     state.supervisor.stop();
     app.exit(0);
@@ -638,6 +710,7 @@ fn run_app() {
     let supervisor = Arc::new(Supervisor::new());
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_keyring_store::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             supervisor: Arc::clone(&supervisor),
             turn_settings: Mutex::new(TurnSettings::default()),
@@ -646,6 +719,8 @@ fn run_app() {
             desktop_state,
             start_table,
             stop_table,
+            check_for_update,
+            install_update,
             get_turn_settings,
             save_turn_settings,
             quit_app
@@ -661,6 +736,9 @@ fn run_app() {
         })
         .build(tauri::generate_context!())
         .expect("error while building the launch window");
+    if std::env::var("CLOCKINGHAM_SMOKE_UPDATE").as_deref() == Ok("1") {
+        run_smoke_update(app.handle().clone());
+    }
     app.run(|app_handle, event| match event {
         tauri::RunEvent::ExitRequested { api, .. } => {
             let state = app_handle.state::<AppState>();
@@ -680,9 +758,18 @@ fn run_app() {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--smoke-translocation") {
+        let exe = std::env::current_exe().unwrap_or_default();
+        match updater::translocation_message(&exe) {
+            Some(message) => println!("{message}"),
+            None => println!("not translocated"),
+        }
+        let _ = std::io::stdout().flush();
+        std::process::exit(0);
+    }
     #[cfg(debug_assertions)]
     {
-        let args: Vec<String> = std::env::args().collect();
         if let Ok(out) = std::env::var("CLOCKINGHAM_FAKE_HOST_OUT") {
             if args.iter().any(|arg| arg == "--port") {
                 run_fake_host(args, &out);

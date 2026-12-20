@@ -26,7 +26,7 @@ Manual (`workflow_dispatch`) workflow that regenerates all screenshot baselines 
 
 ### `.github/workflows/desktop.yml`
 
-Runs on pull requests touching desktop packaging, host, client or pack files and by `workflow_dispatch`. One `ubuntu-latest` job with Node 22 runs `npm ci` and `npm run test:desktop` with `DESKTOP_SEA_TEST=1` and `DESKTOP_APP_TEST=1`, building the single executable host, its bundled tunnel program and the Tauri launch window. A second matrix job runs the launch window desktop app tests and sidecar process cleanup tests on Ubuntu, macOS and Windows runners. Both jobs set up Rust and cache the `desktop/src-tauri` cargo workspace.
+Runs on pull requests touching desktop packaging, host, client or pack files and by `workflow_dispatch`. One `ubuntu-latest` job with Node 22 runs `npm ci` and `npm run test:desktop` with `DESKTOP_SEA_TEST=1` and `DESKTOP_APP_TEST=1`, building the single executable host, its bundled tunnel program and the Tauri launch window. A second matrix job runs the launch window desktop app tests and sidecar process cleanup tests on Ubuntu, macOS and Windows runners. All jobs set up Rust and cache the `desktop/src-tauri` cargo workspace. A `macos-latest` job runs `npm run test:desktop-macos`, which exercises the updater unit tests, the macOS App Translocation check from a quarantined copy, and an update install over an unsigned macOS build; it receives the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets (locally the smoke script generates a throwaway keypair when they are absent).
 
 ### `.github/workflows/release.yml` (added in M3)
 

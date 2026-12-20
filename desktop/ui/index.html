@@ -53,6 +53,27 @@
 			</section>
 
 			<section class="card">
+				<h2>Updates</h2>
+				<p class="error" data-testid="translocation" hidden></p>
+				<div class="actions">
+					<button data-testid="check-update" type="button">
+						Check for updates
+					</button>
+					<span class="update-reason" data-testid="update-reason" hidden>
+						Stop the table before updating.
+					</span>
+				</div>
+				<div data-testid="update-available" hidden>
+					<p class="update-version" data-testid="update-version"></p>
+					<p class="update-notes" data-testid="update-notes"></p>
+					<button data-testid="install-update" class="primary" type="button">
+						Install and restart
+					</button>
+				</div>
+				<p class="error" data-testid="update-error" hidden></p>
+			</section>
+
+			<section class="card">
 				<details data-testid="log-panel">
 					<summary>Host log</summary>
 					<pre data-testid="log-output"></pre>
