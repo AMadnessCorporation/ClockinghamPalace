@@ -51,11 +51,15 @@ export function handleNominationSeatPick(seatNumber: number): boolean {
 
 export function updatePointingCountdownDisplays(): void {
 	for (const display of document.querySelectorAll<HTMLElement>(
-		'[data-testid="pointing-countdown-display"]',
+		'[data-testid="pointing-countdown-display"], [data-testid="nomination-countdown-display"]',
 	)) {
 		const endsAt = Number(display.dataset.endsAt);
 		if (!Number.isFinite(endsAt)) continue;
 		if (Date.now() >= endsAt) {
+			if (display.dataset.testid === "nomination-countdown-display") {
+				display.remove();
+				continue;
+			}
 			if (display.dataset.frozen === "true") continue;
 			display.dataset.frozen = "true";
 			display.textContent = "FREEZE";
@@ -397,6 +401,15 @@ export function renderNominationClock(
 		? (nomination.sweepSeat ?? nomination.nomineeSeat)
 		: nomination.nomineeSeat;
 	addHand("long", longSeat);
+	if (nomination.countdown && Date.now() < nomination.countdown.endsAt) {
+		const display = el("div", "pointing-countdown-display");
+		display.dataset.testid = "nomination-countdown-display";
+		display.dataset.endsAt = String(nomination.countdown.endsAt);
+		display.textContent = String(
+			Math.ceil((nomination.countdown.endsAt - Date.now()) / 1000),
+		);
+		clock.append(display);
+	}
 	return clock;
 }
 

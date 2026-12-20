@@ -155,6 +155,7 @@ export type NominationView = {
 	exile?: boolean;
 	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatView>;
+	countdown?: { durationMs: number; startedAt: number; endsAt: number };
 };
 
 export type DayNominationView = {

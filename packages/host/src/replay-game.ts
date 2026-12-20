@@ -180,6 +180,19 @@ export function applyGameEvent(
 					counted: false,
 				};
 			}
+			const durationMs =
+				typeof event.payload.durationMs === "number" &&
+				Number.isFinite(event.payload.durationMs)
+					? event.payload.durationMs
+					: 3000;
+			const startedAt =
+				typeof event.payload.startedAt === "number"
+					? event.payload.startedAt
+					: event.timestamp;
+			const endsAt =
+				typeof event.payload.endsAt === "number"
+					? event.payload.endsAt
+					: startedAt + durationMs;
 			draft.nomination = {
 				...current,
 				...(current.ineligibleSeats
@@ -192,6 +205,7 @@ export function applyGameEvent(
 				paused: false,
 				complete: false,
 				yesCount: 0,
+				countdown: { durationMs, startedAt, endsAt },
 			};
 			draft.voteInterval = draft.votingSpeed;
 			draft.voteEpoch += 1;
@@ -265,7 +279,7 @@ export function applyGameEvent(
 					}
 				}
 				const complete = seatNumber === current.nomineeSeat;
-				draft.nomination = {
+				const next = {
 					...current,
 					votes: {
 						...current.votes,
@@ -276,15 +290,19 @@ export function applyGameEvent(
 					turnSeat: complete ? null : draft.clockwise(seatNumber),
 					complete,
 				};
+				delete next.countdown;
+				draft.nomination = next;
 			}
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.pause") {
 		const current = draft.nomination as NominationState | null;
 		if (current?.locked && current.votes) {
-			draft.nomination = {
+			const next = {
 				...current,
 				paused: event.payload.paused === true,
 			};
+			if (!next.paused) delete next.countdown;
+			draft.nomination = next;
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.restart") {
 		const current = draft.nomination as NominationState | null;
@@ -295,6 +313,7 @@ export function applyGameEvent(
 			}
 			const rest = { ...current };
 			delete rest.marked;
+			delete rest.countdown;
 			draft.nomination = {
 				...rest,
 				votes,

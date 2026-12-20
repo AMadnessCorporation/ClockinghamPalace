@@ -132,6 +132,12 @@ export type VoteSeatState = {
 	count?: number;
 };
 
+export type NominationCountdown = {
+	durationMs: number;
+	startedAt: number;
+	endsAt: number;
+};
+
 export type NominationState = {
 	nominatorSeat: number | null;
 	nomineeSeat: number;
@@ -148,6 +154,7 @@ export type NominationState = {
 	exile?: boolean;
 	ineligibleSeats?: number[];
 	votes?: Record<number, VoteSeatState>;
+	countdown?: NominationCountdown;
 };
 
 export type DayNominationView = {
@@ -678,6 +685,9 @@ export function projectTableView(
 		if (hideVotes) delete nomination.yesCount;
 		if (state.nomination.ineligibleSeats) {
 			nomination.ineligibleSeats = [...state.nomination.ineligibleSeats];
+		}
+		if (state.nomination.countdown) {
+			nomination.countdown = { ...state.nomination.countdown };
 		}
 		view.nomination = nomination;
 	}

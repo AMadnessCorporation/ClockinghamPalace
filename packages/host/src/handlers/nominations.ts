@@ -273,12 +273,17 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						message: "There is no open nomination.",
 					};
 				}
+				const now = Date.now();
+				const durationMs = 3000;
 				recordEvent(
 					"nomination.start",
 					withClientMessageId(
 						{
 							actorSeatId: participant.seatId,
 							actorName: participant.name,
+							durationMs,
+							startedAt: now,
+							endsAt: now + durationMs,
 						},
 						clientMessageId,
 					),
