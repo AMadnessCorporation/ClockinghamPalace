@@ -1,0 +1,485 @@
+import { sendCommand } from "./commands.js";
+import { el } from "./dom.js";
+import { renderJoinedView } from "./render-bus.js";
+import { app } from "./state.js";
+import type {
+	CardChip,
+	CharacterToken,
+	GrimoireSeat,
+	GrimoireSnapshot,
+	PublicParticipant,
+	PublicTableState,
+	Reminder,
+} from "./types.js";
+
+export const nightIcons: ReadonlyArray<{ id: string; label: string }> = [
+	{ id: "got-it", label: "Got it" },
+	{ id: "yes", label: "Yes" },
+	{ id: "no", label: "No" },
+	{ id: "good", label: "Good" },
+	{ id: "evil", label: "Evil" },
+	{ id: "clockwise", label: "Clockwise" },
+	{ id: "anticlockwise", label: "Anticlockwise" },
+	{ id: "0", label: "0" },
+	{ id: "1", label: "1" },
+	{ id: "2", label: "2" },
+	{ id: "3", label: "3" },
+	{ id: "4", label: "4" },
+	{ id: "5", label: "5" },
+	{ id: "player", label: "Player" },
+	{ id: "character", label: "Character" },
+	{ id: "custom", label: "Custom" },
+];
+
+export const nightHeadings: ReadonlyArray<{ slug: string; label: string }> = [
+	{ slug: "use-your-ability", label: "Use your ability?" },
+	{ slug: "make-a-choice", label: "Make a choice" },
+	{
+		slug: "these-characters-are-not-in-play",
+		label: "These characters are not in play",
+	},
+	{ slug: "this-is-the-boss-monster", label: "This is the Boss Monster" },
+	{ slug: "these-are-your-henchmen", label: "These are your Henchmen" },
+	{ slug: "you-are", label: "You are" },
+	{ slug: "this-player-is", label: "This player is" },
+	{
+		slug: "this-character-selected-you",
+		label: "This character selected you",
+	},
+];
+
+export function nightChipLabel(chip: CardChip): string {
+	if (chip.kind === "icon") {
+		return nightIcons.find((icon) => icon.id === chip.icon)?.label ?? chip.icon;
+	}
+	if (chip.kind === "card") return chip.heading;
+	if (chip.kind === "text") return chip.text;
+	if (chip.kind === "grimoire") return "The Grimoire";
+	return chip.name;
+}
+
+export function nightChipDisplay(chip: CardChip): string {
+	const label = nightChipLabel(chip);
+	if (chip.kind !== "card" || chip.values.length === 0) return label;
+	return [label, ...chip.values.map(nightChipLabel)].join(" ");
+}
+
+export function nightHeadingValues(
+	slug: string,
+	state: PublicTableState,
+	seatNumber: number,
+): CardChip[] {
+	const seated = state.participants
+		.filter(
+			(participant): participant is PublicParticipant & { seatNumber: number } =>
+				participant.role === "player" && participant.seatNumber !== null,
+		)
+		.sort((a, b) => a.seatNumber - b.seatNumber);
+	const seatOf = (number: number) =>
+		state.seats?.find((seat) => seat.seatNumber === number);
+	if (slug === "these-are-your-henchmen") {
+		return seated
+			.filter(
+				(participant) =>
+					seatOf(participant.seatNumber)?.character?.type === "henchman",
+			)
+			.map((participant) => ({ kind: "player", name: participant.name }));
+	}
+	if (slug === "this-is-the-boss-monster") {
+		return seated
+			.filter(
+				(participant) =>
+					seatOf(participant.seatNumber)?.character?.type === "boss-monster",
+			)
+			.map((participant) => ({ kind: "player", name: participant.name }));
+	}
+	if (slug === "these-characters-are-not-in-play") {
+		return (state.setup?.bluffs ?? [])
+			.filter((token): token is CharacterToken => token !== null)
+			.map((token) => ({ kind: "character", name: token.name }));
+	}
+	if (slug === "you-are") {
+		const character =
+			seatOf(seatNumber)?.shownCharacter ?? seatOf(seatNumber)?.character;
+		return character ? [{ kind: "character", name: character.name }] : [];
+	}
+	return [];
+}
+
+export function nightReminderWarning(reminders: Reminder[]): string | null {
+	for (const reminder of reminders) {
+		if (/drunk|poison/i.test(reminder.text)) return reminder.text;
+		const effects = JSON.stringify(reminder.effects ?? {});
+		if (/drunk|poison/i.test(effects)) {
+			return reminder.text || (/drunk/i.test(effects) ? "Drunk" : "Poisoned");
+		}
+	}
+	return null;
+}
+
+export function appendNightReminderText(container: HTMLElement, text: string): void {
+	const keywordPattern =
+		/\b(Boss Monsters?|Henchmen|Henchman|Innocents?|Strangers?|Drifters?)\b/g;
+	let lastIndex = 0;
+	for (const match of text.matchAll(keywordPattern)) {
+		const index = match.index ?? 0;
+		if (index > lastIndex) {
+			container.append(document.createTextNode(text.slice(lastIndex, index)));
+		}
+		const keyword = el("span", "night-reminder-keyword", match[0]);
+		keyword.dataset.testid = "night-reminder-keyword";
+		container.append(keyword);
+		lastIndex = index + match[0].length;
+	}
+	if (lastIndex < text.length) {
+		container.append(document.createTextNode(text.slice(lastIndex)));
+	}
+}
+
+export function grimoireSnapshotFromTable(
+	state: PublicTableState,
+): GrimoireSnapshot {
+	const seats: GrimoireSeat[] = [];
+	for (
+		let seatNumber = 1;
+		seatNumber <= state.seatCount;
+		seatNumber += 1
+	) {
+		const seat = state.seats?.find(
+			(candidate) => candidate.seatNumber === seatNumber,
+		);
+		const character = seat?.character
+			? {
+					id: seat.character.id,
+					name: seat.character.name,
+					type: seat.character.type,
+				}
+			: null;
+		const reminders = (seat?.reminders ?? []).map((reminder) => ({
+			text: reminder.text,
+			kind: reminder.kind,
+		}));
+		seats.push({ seatNumber, character, reminders });
+	}
+	const bluffs = (state.setup?.bluffs ?? [])
+		.filter((token): token is CharacterToken => token !== null)
+		.map((token) => ({ id: token.id, name: token.name, type: token.type }));
+	return { seats, bluffs };
+}
+
+export function renderNightCard(state: PublicTableState): HTMLElement {
+	const dialog = app.nightCardDialog;
+	const overlay = el("div", "night-card-overlay");
+	if (!dialog) return overlay;
+	const card = el("section", "night-card");
+	card.dataset.testid = "night-card";
+	card.setAttribute("role", "dialog");
+	card.setAttribute("aria-label", "Night card");
+
+	const header = el("div", "night-card-header");
+	const headingGroup = el("div", "night-card-heading-group");
+	const title = el("h2", "night-card-title", "Wake");
+	title.dataset.testid = "night-card-title";
+	headingGroup.append(title);
+	for (const recipient of dialog.recipients) {
+		const chip = el(
+			"span",
+			"night-card-recipient",
+			recipient.name,
+		);
+		chip.dataset.testid = "night-card-recipient";
+		chip.dataset.seat = String(recipient.seatNumber);
+		headingGroup.append(chip);
+	}
+	const addRecipient = el("button", "night-card-add-recipient", "+");
+	addRecipient.type = "button";
+	addRecipient.dataset.testid = "night-card-add-recipient";
+	addRecipient.setAttribute("aria-label", "Add recipient");
+	addRecipient.addEventListener("click", () => {
+		if (!app.nightCardDialog) return;
+		app.nightCardDialog.pickerOpen = !app.nightCardDialog.pickerOpen;
+		renderJoinedView();
+	});
+	headingGroup.append(addRecipient);
+	const close = el("button", "night-card-close", "×");
+	close.type = "button";
+	close.dataset.testid = "night-card-close";
+	close.setAttribute("aria-label", "Close night card");
+	close.addEventListener("click", () => {
+		app.nightCardDialog = null;
+		app.grimoireCopyEditor = null;
+		renderJoinedView();
+	});
+	header.append(headingGroup, close);
+	card.append(header);
+
+	if (dialog.pickerOpen) {
+		const picker = el("div", "night-card-recipient-picker");
+		picker.dataset.testid = "night-card-recipient-picker";
+		const recipients = dialog.recipients;
+		const candidates = state.participants
+			.filter(
+				(participant): participant is PublicParticipant & { seatNumber: number } =>
+					participant.role === "player" &&
+					participant.seatNumber !== null &&
+					!recipients.some(
+						(recipient) =>
+							recipient.seatNumber === participant.seatNumber ||
+							recipient.name === participant.name,
+					),
+			)
+			.sort((a, b) => a.seatNumber - b.seatNumber);
+		for (const candidate of candidates) {
+			const option = el(
+				"button",
+				"night-card-recipient-option",
+				candidate.name,
+			);
+			option.type = "button";
+			option.dataset.testid = "night-card-recipient-option";
+			option.dataset.seat = String(candidate.seatNumber);
+			option.addEventListener("click", () => {
+				if (!app.nightCardDialog) return;
+				app.nightCardDialog.recipients.push({
+					name: candidate.name,
+					seatNumber: candidate.seatNumber,
+				});
+				app.nightCardDialog.pickerOpen = false;
+				renderJoinedView();
+			});
+			picker.append(option);
+		}
+		card.append(picker);
+	}
+
+	const seatData = state.seats?.find(
+		(seat) => seat.seatNumber === dialog.seatNumber,
+	);
+	const official = seatData?.character;
+	const packCharacter = official
+		? app.packCharacters.find((character) => character.id === official.id)
+		: undefined;
+	const reminderLabels = [
+		...(packCharacter?.reminders ?? []),
+		...(packCharacter?.globalReminders ?? []),
+	];
+	if (reminderLabels.length > 0) {
+		const reminder = el("p", "night-reminder");
+		reminder.dataset.testid = "night-reminder";
+		appendNightReminderText(reminder, reminderLabels.join(" · "));
+		card.append(reminder);
+	}
+	const warning = nightReminderWarning(seatData?.reminders ?? []);
+	if (warning !== null) {
+		const line = el("p", "night-card-warning", `Warning: ${warning}`);
+		line.dataset.testid = "night-card-warning";
+		card.append(line);
+	}
+
+	const occupant = state.participants.find(
+		(participant) =>
+			participant.role === "player" &&
+			participant.seatNumber === dialog.seatNumber,
+	);
+	const sentCards = (state.nightCards ?? []).filter((sent) =>
+		sent.recipients?.some(
+			(recipient) =>
+				recipient.name === occupant?.name ||
+				recipient.seatNumber === dialog.seatNumber,
+		),
+	);
+	if (sentCards.length > 0) {
+		const history = el("div", "night-card-history");
+		history.dataset.testid = "night-card-history";
+		const nights = [...new Set(sentCards.map((sent) => sent.nightNumber))].sort(
+			(a, b) => a - b,
+		);
+		for (const night of nights) {
+			const group = el("div", "night-card-history-group");
+			group.dataset.testid = "night-card-history-group";
+			group.dataset.night = String(night);
+			group.append(
+				el("h3", "night-card-history-title", `Night ${night}`),
+			);
+			for (const sent of sentCards.filter(
+				(candidate) => candidate.nightNumber === night,
+			)) {
+				const entry = el("div", "night-card-sent-entry");
+				entry.dataset.testid = "night-card-sent-entry";
+				entry.dataset.cardId = sent.id;
+				const status = sent.status ?? "sent";
+				entry.dataset.status = status;
+				const statusLabel =
+					status === "answered"
+						? "Answered"
+						: status === "opened"
+							? "Opened"
+							: "Sent";
+				const statusEl = el(
+					"span",
+					"night-card-entry-status",
+					statusLabel,
+				);
+				statusEl.dataset.testid = "night-card-entry-status";
+				entry.append(
+					statusEl,
+					el(
+						"span",
+						"night-card-entry-message",
+						sent.message.map(nightChipDisplay).join(" "),
+					),
+				);
+				for (const answer of sent.answers ?? []) {
+					const reply = el(
+						"div",
+						"night-card-reply-entry",
+						answer.message.map(nightChipLabel).join(" "),
+					);
+					reply.dataset.testid = "night-card-reply-entry";
+					reply.dataset.from = answer.name;
+					entry.append(reply);
+				}
+				group.append(entry);
+			}
+			history.append(group);
+		}
+		card.append(history);
+	}
+
+	const messageRow = el("div", "night-message-row");
+	messageRow.append(el("span", "night-message-label", "New message"));
+	const chips = el("div", "night-message-chips");
+	for (const [chipIndex, messageChip] of dialog.message.entries()) {
+		const chip = el(
+			"span",
+			messageChip.kind === "grimoire"
+				? "night-message-chip grimoire"
+				: "night-message-chip",
+		);
+		chip.dataset.testid = "night-message-chip";
+		const label = nightChipLabel(messageChip);
+		chip.dataset.chipLabel = label;
+		chip.append(el("span", "night-message-chip-label", label));
+		if (messageChip.kind === "card") {
+			for (const [valueIndex, value] of messageChip.values.entries()) {
+				if (value.kind !== "player" && value.kind !== "character") continue;
+				const suggestion = el("span", "night-card-suggestion");
+				suggestion.dataset.testid = "night-card-suggestion";
+				suggestion.dataset.name = value.name;
+				suggestion.append(
+					el("span", "night-card-suggestion-name", value.name),
+				);
+				const remove = el("button", "night-card-suggestion-remove", "×");
+				remove.type = "button";
+				remove.dataset.testid = "night-card-suggestion-remove";
+				remove.setAttribute("aria-label", `Remove ${value.name}`);
+				remove.addEventListener("click", () => {
+					if (!app.nightCardDialog) return;
+					const target = app.nightCardDialog.message[chipIndex];
+					if (target?.kind !== "card") return;
+					target.values.splice(valueIndex, 1);
+					renderJoinedView();
+				});
+				suggestion.append(remove);
+				chip.append(suggestion);
+			}
+		}
+		chips.append(chip);
+	}
+	const clear = el("button", "night-message-clear", "Clear");
+	clear.type = "button";
+	clear.dataset.testid = "night-message-clear";
+	clear.setAttribute("aria-label", "Clear message");
+	clear.addEventListener("click", () => {
+		if (!app.nightCardDialog) return;
+		app.nightCardDialog.message = [];
+		renderJoinedView();
+	});
+	messageRow.append(chips, clear);
+	card.append(messageRow);
+
+	const iconRow = el("div", "night-icon-row");
+	for (const icon of nightIcons) {
+		const button = el("button", "night-icon", icon.label);
+		button.type = "button";
+		button.dataset.testid = "night-icon";
+		button.dataset.icon = icon.id;
+		button.setAttribute("aria-label", icon.label);
+		button.addEventListener("click", () => {
+			if (!app.nightCardDialog) return;
+			app.nightCardDialog.message.push({ kind: "icon", icon: icon.id });
+			renderJoinedView();
+		});
+		iconRow.append(button);
+	}
+	card.append(iconRow);
+
+	if (official && packCharacter?.flags?.includes("grimoire")) {
+		const showGrimoire = el(
+			"button",
+			"night-show-grimoire",
+			`${official.name}: Show Grimoire`,
+		);
+		showGrimoire.type = "button";
+		showGrimoire.dataset.testid = "night-show-grimoire";
+		showGrimoire.addEventListener("click", () => {
+			app.grimoireCopyEditor = {
+				snapshot: grimoireSnapshotFromTable(state),
+				picker: null,
+			};
+			renderJoinedView();
+		});
+		card.append(showGrimoire);
+	}
+
+	const headingRow = el("div", "night-card-heading-row");
+	for (const heading of nightHeadings) {
+		const button = el("button", "night-card-heading", heading.label);
+		button.type = "button";
+		button.dataset.testid = "night-card-heading";
+		button.dataset.heading = heading.slug;
+		button.addEventListener("click", () => {
+			if (!app.nightCardDialog) return;
+			app.nightCardDialog.message.push({
+				kind: "card",
+				heading: heading.label,
+				values: nightHeadingValues(
+					heading.slug,
+					state,
+					dialog.seatNumber,
+				),
+			});
+			renderJoinedView();
+		});
+		headingRow.append(button);
+	}
+	card.append(headingRow);
+
+	const footer = el("div", "night-card-footer");
+	const send = el("button", "primary night-card-send", "Send");
+	send.type = "button";
+	send.dataset.testid = "night-card-send";
+	send.disabled =
+		dialog.message.length === 0 || app.pendingNightCardSendId !== null;
+	send.addEventListener("click", () => {
+		if (
+			!app.nightCardDialog ||
+			app.nightCardDialog.message.length === 0 ||
+			app.pendingNightCardSendId !== null
+		) {
+			return;
+		}
+		app.pendingNightCardSendId = sendCommand("night-card.send", {
+			recipientNames: app.nightCardDialog.recipients.map(
+				(recipient) => recipient.name,
+			),
+			message: app.nightCardDialog.message,
+		});
+		send.disabled = true;
+	});
+	footer.append(send);
+	card.append(footer);
+
+	overlay.append(card);
+	return overlay;
+}
