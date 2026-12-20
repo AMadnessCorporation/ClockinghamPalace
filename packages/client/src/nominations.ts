@@ -1,4 +1,5 @@
 import { sendCommand } from "./commands.js";
+import { unlockVoteAudio } from "./comms/vote-sound.js";
 import { el } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { seatPlayerName } from "./shared.js";
@@ -371,6 +372,168 @@ export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	return panel;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const pulsedSeats = new Set<number>();
+
+export function prepareVoteLockPulses(
+	nomination: PublicTableState["nomination"],
+): void {
+	if (!nomination?.locked) {
+		pulsedSeats.clear();
+		return;
+	}
+	const counted = Object.values(nomination.votes ?? {}).filter(
+		(vote) => vote.counted,
+	).length;
+	if (counted === 0 && pulsedSeats.size > 0) pulsedSeats.clear();
+}
+
+export function consumeVoteLockPulse(seatNumber: number): boolean {
+	if (pulsedSeats.has(seatNumber)) return false;
+	pulsedSeats.add(seatNumber);
+	return true;
+}
+
+function handPath(length: number): string {
+	const shoulder = (length * 0.2).toFixed(2);
+	const tip = length.toFixed(2);
+	return `M 6 0 Q 8.6 0 9.4 ${shoulder} L 11 ${tip} L 1 ${tip} L 2.6 ${shoulder} Q 3.4 0 6 0 Z`;
+}
+
+function ensureHandSvg(hand: HTMLElement, kind: "short" | "long"): void {
+	if (hand.querySelector("svg")) return;
+	const svg = document.createElementNS(SVG_NS, "svg");
+	svg.setAttribute("viewBox", "0 0 12 100");
+	svg.setAttribute("width", "12");
+	svg.setAttribute("height", "100");
+	svg.setAttribute("preserveAspectRatio", "none");
+	svg.setAttribute("aria-hidden", "true");
+	svg.setAttribute("focusable", "false");
+	const path = document.createElementNS(SVG_NS, "path");
+	path.setAttribute("d", handPath(100));
+	path.setAttribute("fill", kind === "short" ? "#6ea8ff" : "#f0b45a");
+	path.setAttribute("stroke-linecap", "round");
+	path.setAttribute("stroke-linejoin", "round");
+	svg.append(path);
+	hand.append(svg);
+}
+
+function progressArcPath(
+	fraction: number,
+	startAngle: number,
+	rx: number,
+	ry: number,
+): string {
+	const cx = 70;
+	const cy = 70;
+	const point = (angle: number): [number, number] => [
+		cx + rx * Math.sin(angle),
+		cy - ry * Math.cos(angle),
+	];
+	const [sx, sy] = point(startAngle);
+	if (!Number.isFinite(fraction) || fraction <= 0) {
+		return `M ${sx} ${sy}`;
+	}
+	if (fraction >= 1) {
+		const [mx, my] = point(startAngle + Math.PI);
+		return `M ${sx} ${sy} A ${rx} ${ry} 0 1 1 ${mx} ${my} A ${rx} ${ry} 0 1 1 ${sx} ${sy}`;
+	}
+	const [ex, ey] = point(startAngle + fraction * Math.PI * 2);
+	const large = fraction > 0.5 ? 1 : 0;
+	return `M ${sx} ${sy} A ${rx} ${ry} 0 ${large} 1 ${ex} ${ey}`;
+}
+
+export function layoutVoteClock(
+	board: HTMLElement,
+	rx: number,
+	ry: number,
+	seatCount: number,
+): void {
+	if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx <= 0 || ry <= 0) {
+		return;
+	}
+	for (const kind of ["short", "long"] as const) {
+		const hand = board.querySelector<HTMLElement>(
+			`[data-testid="clock-hand-${kind}"]`,
+		);
+		if (!hand || hand.dataset.seat === undefined) continue;
+		const seatNumber = Number(hand.dataset.seat);
+		if (!Number.isFinite(seatNumber)) continue;
+		const angle = ((seatNumber - 1) / seatCount) * Math.PI * 2;
+		const sin = Math.sin(angle);
+		const cos = Math.cos(angle);
+		const ringDistance =
+			1 / Math.sqrt((sin / rx) ** 2 + (cos / ry) ** 2);
+		if (!Number.isFinite(ringDistance)) continue;
+		const length = Math.max(
+			1,
+			ringDistance * (kind === "short" ? 0.55 : 0.85),
+		);
+		hand.style.height = `${length}px`;
+		hand.style.marginTop = `-${length}px`;
+		const svg = hand.querySelector("svg");
+		if (svg) {
+			svg.setAttribute("viewBox", `0 0 12 ${length}`);
+			svg.setAttribute("width", "12");
+			svg.setAttribute("height", String(length));
+			const path = svg.querySelector("path");
+			if (path) path.setAttribute("d", handPath(length));
+		}
+	}
+	const arc = board.querySelector<SVGPathElement>(
+		'[data-testid="vote-progress-arc"]',
+	);
+	if (arc) {
+		const counted = Number(arc.dataset.counted ?? "0");
+		const startSeat = Number(arc.dataset.startSeat ?? "1");
+		const startAngle = ((startSeat - 1) / seatCount) * Math.PI * 2;
+		arc.setAttribute(
+			"d",
+			progressArcPath(
+				Number.isFinite(counted) ? counted / seatCount : 0,
+				startAngle,
+				rx,
+				ry,
+			),
+		);
+	}
+}
+
+export function renderVoteTally(
+	state: PublicTableState,
+	me: PublicParticipant,
+): HTMLElement | null {
+	const nomination = state.nomination;
+	if (!nomination?.locked) return null;
+	if (me.role !== "storyteller" && nomination.secret === true) return null;
+	const votes = nomination.votes ?? {};
+	const countedRaised = Object.values(votes).filter(
+		(vote) => vote.counted && vote.raised,
+	);
+	const maxCount = countedRaised.reduce(
+		(max, vote) => Math.max(max, vote.count ?? 0),
+		0,
+	);
+	const fallback = maxCount > 0 ? maxCount : countedRaised.length;
+	const count =
+		typeof nomination.yesCount === "number"
+			? nomination.yesCount
+			: fallback;
+	const reached = count >= nomination.majority;
+	const complete = nomination.complete === true;
+	const text = complete
+		? `${count} votes · ${reached ? "on the block" : "not enough"}`
+		: `${count} of ${nomination.majority}`;
+	const tally = el(
+		"div",
+		reached ? "vote-tally majority" : "vote-tally",
+		text,
+	);
+	tally.dataset.testid = "vote-tally";
+	return tally;
+}
+
 export function renderNominationClock(
 	state: PublicTableState,
 	me: PublicParticipant,
@@ -379,18 +542,88 @@ export function renderNominationClock(
 	const clock = el("div", "nomination-clock");
 	clock.dataset.testid = "nomination-clock";
 	if (!nomination) return clock;
+	const isLocked = nomination.locked === true;
+	if (isLocked) {
+		const startSeat =
+			nomination.nomineeSeat >= state.seatCount
+				? 1
+				: nomination.nomineeSeat + 1;
+		const counted = Object.values(nomination.votes ?? {}).filter(
+			(vote) => vote.counted,
+		).length;
+		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.classList.add("vote-progress-arc-svg");
+		svg.setAttribute("viewBox", "0 0 140 140");
+		svg.setAttribute("aria-hidden", "true");
+		svg.setAttribute("focusable", "false");
+		const arc = document.createElementNS(SVG_NS, "path");
+		arc.classList.add("vote-progress-arc");
+		arc.dataset.testid = "vote-progress-arc";
+		arc.dataset.startSeat = String(startSeat);
+		arc.dataset.counted = String(counted);
+		svg.append(arc);
+		clock.append(svg);
+	}
+	const reducedMotion =
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 	const addHand = (kind: "short" | "long", seatNumber: number) => {
-		const hand = el("div", `clock-hand clock-hand-${kind}`);
-		hand.dataset.testid = `clock-hand-${kind}`;
-		hand.dataset.seat = String(seatNumber);
+		let hand = document.querySelector<HTMLElement>(
+			`[data-testid="clock-hand-${kind}"]`,
+		);
+		if (!hand) {
+			hand = el("div", `clock-hand clock-hand-${kind}`);
+			hand.dataset.testid = `clock-hand-${kind}`;
+			ensureHandSvg(hand, kind);
+		}
 		const angle = ((seatNumber - 1) / state.seatCount) * 360;
-		hand.style.transform = `rotate(${angle}deg)`;
+		const prevSeat =
+			hand.dataset.seat !== undefined ? Number(hand.dataset.seat) : null;
+		const prevRotation =
+			hand.dataset.rotation !== undefined
+				? Number(hand.dataset.rotation)
+				: null;
+		let rotation = angle;
+		let animate = false;
+		if (
+			prevSeat !== null &&
+			prevRotation !== null &&
+			prevSeat !== seatNumber
+		) {
+			if (isLocked && kind === "long") {
+				const steps =
+					(seatNumber - prevSeat + state.seatCount) % state.seatCount;
+				if (steps > 0) {
+					rotation = prevRotation + (steps / state.seatCount) * 360;
+					animate = !reducedMotion;
+				}
+			}
+		}
+		hand.dataset.seat = String(seatNumber);
+		hand.dataset.rotation = String(rotation);
+		const targetTransform = `rotate(${rotation}deg)`;
+		if (animate && prevRotation !== null) {
+			hand.style.transform = targetTransform;
+			hand.animate(
+				[
+					{ transform: `rotate(${prevRotation}deg)` },
+					{ transform: targetTransform },
+				],
+				{ duration: 150, easing: "ease-out" },
+			);
+		} else {
+			hand.style.transform = targetTransform;
+		}
 		if (me.role === "storyteller" && !nomination.locked) {
 			hand.classList.add("draggable");
-			attachHandDrag(
-				hand,
-				kind === "short" ? "nominator" : "nominee",
-			);
+			if (hand.dataset.dragAttached !== "true") {
+				hand.dataset.dragAttached = "true";
+				attachHandDrag(
+					hand,
+					kind === "short" ? "nominator" : "nominee",
+				);
+			}
+		} else {
+			hand.classList.remove("draggable");
 		}
 		clock.append(hand);
 	};
@@ -543,6 +776,7 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	panel.append(majorityRow);
 	const actions = el("div", "nomination-actions");
 	const countdown = button("Countdown", "nomination-countdown", () => {
+		unlockVoteAudio();
 		sendCommand("nomination.start", {});
 		renderJoinedView();
 	});

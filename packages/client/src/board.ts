@@ -1,7 +1,7 @@
 import { BOARD_THEME, boardPhaseForState } from "./board-theme.js";
 import type { CommsSnapshot } from "./comms/index.js";
 import { el } from "./dom.js";
-import { renderPointingCenter } from "./nominations.js";
+import { layoutVoteClock, renderPointingCenter } from "./nominations.js";
 import { renderJoinedView } from "./render-bus.js";
 import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
@@ -265,6 +265,7 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 		ellipse.style.left = `${cx}px`;
 		ellipse.style.top = `${cy}px`;
 	}
+	layoutVoteClock(board, rx, ry, n);
 
 	type SeatGeometry = {
 		seat: HTMLElement;

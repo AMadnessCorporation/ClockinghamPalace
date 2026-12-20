@@ -4,6 +4,8 @@ import {
 	el,
 	firstVisibleTextField,
 	pushToTalkEnabled,
+	setVoteSoundsEnabled,
+	voteSoundsEnabled,
 } from "./dom.js";
 import { KEY_BINDINGS, type KeymapAction } from "./keymap.js";
 import { ensureReferenceLoaded } from "./reference.js";
@@ -37,6 +39,31 @@ export function renderShortcutsOverlay(): HTMLElement {
 		overlay.append(row);
 	}
 	return overlay;
+}
+
+export function renderSettingsPanel(): HTMLElement {
+	const panel = el("section", "settings-panel");
+	panel.dataset.testid = "settings-panel";
+	panel.setAttribute("aria-label", "Settings");
+	panel.append(el("h2", "settings-title", "Settings"));
+	const label = el("label", "settings-toggle");
+	const input = document.createElement("input");
+	input.type = "checkbox";
+	input.dataset.testid = "vote-sounds";
+	input.checked = voteSoundsEnabled();
+	input.addEventListener("change", () => {
+		setVoteSoundsEnabled(input.checked);
+	});
+	label.append(input, document.createTextNode(" Vote sounds"));
+	panel.append(label);
+	panel.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape") return;
+		event.preventDefault();
+		event.stopPropagation();
+		app.settingsOpen = false;
+		renderJoinedView();
+	});
+	return panel;
 }
 
 export function handleKeymapAction(
@@ -241,6 +268,12 @@ export function handleKeymapAction(
 			} else if (!reveal) {
 				sendCommand("reveal.start", {});
 			}
+			return;
+		}
+		case "settings": {
+			event.preventDefault();
+			app.settingsOpen = !app.settingsOpen;
+			renderJoinedView();
 			return;
 		}
 		case "shortcuts": {

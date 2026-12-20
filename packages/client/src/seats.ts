@@ -3,9 +3,11 @@ import { seatAction, sendChat, sendCommand } from "./commands.js";
 import type { CommsSnapshot } from "./comms/index.js";
 import { el, isPhoneViewport } from "./dom.js";
 import {
+	consumeVoteLockPulse,
 	handleNominationSeatPick,
 	pointingAngle,
 	pointingFrozen,
+	prepareVoteLockPulses,
 } from "./nominations.js";
 import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -61,6 +63,9 @@ export function renderSeatElements(
 	speakingPeerIds: string[],
 ): HTMLElement[] {
 	const seatElements: HTMLElement[] = [];
+	const reducedMotion =
+		window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+	prepareVoteLockPulses(state.nomination);
 	for (let seatNumber = 1; seatNumber <= state.seatCount; seatNumber += 1) {
 		const occupant = state.participants.find(
 			(p) => p.role === "player" && p.seatNumber === seatNumber,
@@ -561,7 +566,19 @@ export function renderSeatElements(
 				badge.dataset.testid = "seat-vote-hand";
 				badge.textContent = "✋";
 			}
+			const shouldPulse =
+				voteState.counted === true && consumeVoteLockPulse(seatNumber);
 			seat.append(badge);
+			if (shouldPulse && !reducedMotion) {
+				badge.animate(
+					[
+						{ transform: "scale(1)" },
+						{ transform: "scale(1.35)" },
+						{ transform: "scale(1)" },
+					],
+					{ duration: 260, easing: "ease-out" },
+				);
+			}
 		}
 		if (me.role === "storyteller" && seatData?.cardWaiting === true) {
 			const waiting = el("div", "card-waiting", "✉");
