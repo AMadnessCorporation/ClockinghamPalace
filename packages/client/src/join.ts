@@ -5,14 +5,19 @@ import {
 	createComms,
 } from "./comms/index.js";
 import {
+	closeSocket,
 	handlePeerTunnelUpdate,
 	stopComms,
 	subscribe,
 } from "./connection.js";
-import { pushToTalkEnabled } from "./dom.js";
+import { el, pushToTalkEnabled } from "./dom.js";
 import { scenarioMode } from "./env.js";
 import { renderJoinedView } from "./render-bus.js";
-import { stripHostToken, writeStored } from "./session-storage.js";
+import {
+	storageKeyFor,
+	stripHostToken,
+	writeStored,
+} from "./session-storage.js";
 import { loadPack } from "./setup.js";
 import { seatSummary } from "./shared.js";
 import { app, clearTable, table } from "./state.js";
@@ -321,4 +326,52 @@ export function renderJoinScreen(
 
 	panel.append(heading, subtitle, form, footer);
 	table.append(panel);
+}
+
+
+export function renderLeaveConfirm(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	const dialog = el("section", "token-editor leave-confirm");
+	dialog.dataset.testid = "leave-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Leave session");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Leave this session?"));
+	dialog.append(header);
+	const actions = el("div", "unseat-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.dataset.testid = "cancel-leave";
+	cancel.addEventListener("click", () => {
+		app.leaveConfirm = false;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Leave");
+	confirm.type = "button";
+	confirm.dataset.testid = "confirm-leave";
+	confirm.addEventListener("click", () => leaveSession());
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
+export function leaveSession(): void {
+	if (!app.current) return;
+	const state = app.current.state;
+	app.leaveConfirm = false;
+	app.shortcutsOpen = false;
+	closeSocket();
+	stopComms();
+	try {
+		window.localStorage.removeItem(storageKeyFor(state.tableId));
+	} catch {
+		// Storage may be unavailable.
+	}
+	app.current = null;
+	renderJoinScreen(
+		state,
+		null,
+		new URLSearchParams(window.location.search).get("hostToken"),
+	);
 }
