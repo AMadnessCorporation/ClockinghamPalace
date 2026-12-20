@@ -18,7 +18,7 @@ Night interactions: storytellers compose and send night cards, and players read 
 
 ## Seven-step night card flow
 
-1. **Wake:** storyteller wakes one or more seats from the seat menu, night order tab, or shortcut. Storytellers see an eye icon on woken seats.
+1. **Wake:** storyteller wakes one or more seats from the seat menu (at night only), night order tab, or shortcut. Storytellers see an eye icon on woken seats; the awake-eye marker and raised-hand markers clear at dawn, and an open vote closes with its hands.
 2. **Compose:** clicking a woken seat opens its night card; selecting multiple seats composes one entry for all of them.
    - **Header:** `Wake` + recipient chips, with a `+` button to add more recipients to the same card.
    - **Night reminder line (gold):** the current character's reminder labels from the pack (`reminders` and `globalReminders`, if any) with keywords highlighted, never the character's ability text; omitted when none apply.

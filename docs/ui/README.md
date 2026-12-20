@@ -44,7 +44,7 @@ The engineer removed the "Duplicates and characters off the script are allowed."
 
 Picture: `main.png`
 
-Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Tapping another player's token opens the character picker to guess their character; the guessed character token on that seat is the only marker, visible only to this player. The board centre shows the phase and day or night number (for example `Day 2`), the nominations line when relevant, and the alive and vote counts; unseated players during setup see `Pick a seat`. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length; other players see only the envelope, while storytellers and spectators read every whisper in their Whispers stream.
+Player view, day. Centre: the board with every seat (tile, name, pronouns or status), the player's own guesses as dashed tokens and their reminder stacks. Tapping another player's token opens the character picker to guess their character; the guessed character token on that seat is the only marker, visible only to this player. The board centre shows the phase and day or night number (for example `Day 2`), the nominations line when relevant, and the alive and vote counts; unseated players during setup see `Pick a seat`. Left: Voice (requests with a 10 second countdown, conversations, rooms) and Text (public chat, whispers to neighbours, storyteller threads). Right: your character and the right tab, toggling between Characters and Night order. Envelopes flying between seats are whispers seen by everyone, sized by length up to almost a tile; other players see only the envelope, while storytellers and spectators read every whisper in their Whispers stream.
 
 The engineer removed the Voice panel's town-square status card (day and night versions) on purpose.
 
@@ -103,7 +103,7 @@ Storyteller view, mid vote (updated). Same board as the player view: the short h
 
 Picture: `storyteller.png`
 
-Storyteller view at night with a seat menu open (updated). The seat menu: Wake (opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Execute, Unseat, Kick, Empty seat). Nominate appears by day only. Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal. On phones the storyteller toolbar is one row: Dawn (by night) or Night (by day) stays visible and every other action lives in the More menu.
+Storyteller view at night with a seat menu open (updated). The seat menu: Wake (at night only; opens that player's night card), Change character, Change alignment, Follow player, then our additions (Add reminder, Message, Kill, Resurrect, Unseat, Kick, Empty seat). Kill shows for a living player and Resurrect in the same place for a shrouded player. Outside a game only Kick, Empty seat and Unseat are shown. Nominate appears by day only. Characters with a special flag add an item at the top (for example "<Character>: Choose player" for pointing). Sending info, asking for picks and the grimoire copy all happen on the night card, not in this menu. The sidebar buttons are shortcuts: N night/day, R recall to the square, G reveal (during a game only). On phones the storyteller toolbar is one row: Dawn (by night) or Night (by day) stays visible and every other action lives in the More menu.
 
 ## Storyteller night card for a woken player
 
@@ -151,7 +151,7 @@ Grimoire reveal, halted. G starts a short cancellable countdown, then seats reve
 
 Picture: `victory.png`
 
-Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters.
+Victory reveal. A banner for the winning team (blue for good uses the same banner). Cameras come back on and the board shows final characters. It can start only while a grimoire reveal is running or after one has finished.
 
 ## Settings, storyteller scripts tab
 
