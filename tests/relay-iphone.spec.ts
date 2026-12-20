@@ -6,6 +6,7 @@ import {
 	test,
 	webkit,
 } from "@playwright/test";
+import { installAudibleFakeMic } from "./helpers/fake-mic.js";
 import { startHost } from "./helpers/host.js";
 
 type PeerDiagnostics = {
@@ -239,6 +240,7 @@ async function openPage(
 		viewport: { width: 1280, height: 800 },
 		permissions: ["microphone"],
 	});
+	await installAudibleFakeMic(context);
 	for (const script of scripts) {
 		if (script.arg === undefined) {
 			await context.addInitScript(script.fn as () => void);

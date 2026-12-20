@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { patchBrowserNewContexts } from "./helpers/fake-mic.js";
 import { startHost } from "./helpers/host.js";
 
 test.use({
@@ -10,6 +11,10 @@ test.use({
 			"--autoplay-policy=no-user-gesture-required",
 		],
 	},
+});
+
+test.beforeEach(async ({ browser }) => {
+	patchBrowserNewContexts(browser);
 });
 
 type DebugPeerRow = {

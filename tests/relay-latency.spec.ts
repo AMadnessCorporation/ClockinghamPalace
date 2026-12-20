@@ -6,6 +6,7 @@ import {
 	test,
 	webkit,
 } from "@playwright/test";
+import { patchBrowserNewContexts } from "./helpers/fake-mic.js";
 import { startHost } from "./helpers/host.js";
 
 const chromiumLaunchArgs = [
@@ -16,7 +17,9 @@ const chromiumLaunchArgs = [
 ];
 
 async function launchChromium(): Promise<Browser> {
-	return chromium.launch({ args: chromiumLaunchArgs });
+	const browser = await chromium.launch({ args: chromiumLaunchArgs });
+	patchBrowserNewContexts(browser);
+	return browser;
 }
 
 type PeerDiagnostics = {
@@ -850,7 +853,9 @@ test.describe("relay latency", () => {
 		});
 		const chromiumBrowser = await launchChromium();
 		const webkitNoraBrowser = await webkit.launch();
+		patchBrowserNewContexts(webkitNoraBrowser);
 		const webkitBramBrowser = await webkit.launch();
+		patchBrowserNewContexts(webkitBramBrowser);
 		const chromiumInes = await chromiumBrowser.newContext({
 			viewport: { width: 1280, height: 800 },
 			permissions: ["microphone"],

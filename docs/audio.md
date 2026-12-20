@@ -46,7 +46,7 @@ All comms code — WebRTC, signaling, ICE/STUN/TURN, the hybrid WebSocket relay,
 
 | Setting | Value |
 | --- | --- |
-| Audio | Opus mono, ~32 kbps active, near-zero in silence (DTX); echo cancellation, noise suppression and auto gain on by default |
+| Audio | Opus mono, ~32 kbps active, near-zero in silence (DTX); full echo cancellation (standard when unsupported), noise suppression and auto gain on by default |
 | Video (V2) | 320x240 (4:3) at 15 fps, ~200 kbps, cropped with `object-fit: cover` |
 | Config | single `MEDIA_PROFILE` host setting |
 
