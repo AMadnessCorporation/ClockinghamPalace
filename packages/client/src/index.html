@@ -680,6 +680,23 @@
 			.seat-tile.occupied.speaking {
 				border-color: #f0b45a;
 			}
+			.seat-tile .disconnected-icon {
+				position: absolute;
+				top: 2px;
+				right: 2px;
+				z-index: 7;
+				width: 14px;
+				height: 14px;
+				border-radius: 999px;
+				background: #241a35;
+				border: 1px solid #6b5a8a;
+				color: #cbbfe0;
+				font-size: 9px;
+				font-weight: 700;
+				line-height: 12px;
+				text-align: center;
+				pointer-events: none;
+			}
 			.seat-initials {
 				position: relative;
 				z-index: 3;
@@ -3151,6 +3168,10 @@
 				padding: 6px 12px;
 				border-radius: 8px;
 				font-size: 12.5px;
+			}
+			.users-chips .chip[data-disconnected="true"] {
+				opacity: 0.55;
+				color: #9a8fb0;
 			}
 
 			@media (max-width: 768px) {

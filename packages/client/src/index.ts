@@ -29,6 +29,7 @@ type PublicParticipant = {
 	pronouns?: string;
 	role: TokenRole;
 	seatNumber: number | null;
+	disconnected?: boolean;
 	peerId?: string;
 	room?: string;
 };
@@ -84,6 +85,7 @@ type ProjectedSeat = {
 	wokenBy?: string;
 	cardWaiting?: boolean;
 	cardReplied?: boolean;
+	claimable?: true;
 };
 
 type GrimoireToken = { id: string; name: string; type: string };
@@ -933,8 +935,28 @@ function subscribe(tableId: string, token: string): void {
 					clientMessageId?: string;
 					code?: string;
 					message?: string;
+					token?: string;
+					participant?: { role?: TokenRole };
 				};
 				if (message.type === "ack" || message.type === "reject") {
+					if (
+						message.type === "ack" &&
+						typeof message.token === "string" &&
+						current
+					) {
+						current.token = message.token;
+						if (message.participant?.role) {
+							current.role = message.participant.role;
+						}
+						const stored = readStored(current.state.tableId);
+						writeStored(current.state.tableId, {
+							tableId: current.state.tableId,
+							token: message.token,
+							name: current.name,
+							pronouns: stored?.pronouns ?? "",
+							mic: stored?.mic ?? false,
+						});
+					}
 					let nightCardAcked = false;
 					let playerNightReplyAcked = false;
 					if (
@@ -1140,6 +1162,22 @@ function subscribe(tableId: string, token: string): void {
 				reconnectImmediately = null;
 				stopComms();
 				renderJoinScreen(leaving.state, readStored(tableId), null);
+				return;
+			}
+			if (navigator.onLine === false) {
+				window.addEventListener(
+					"online",
+					() => {
+						if (
+							current?.state.tableId === tableId &&
+							(!socket || socket.readyState !== WebSocket.OPEN)
+						) {
+							reconnectAttempt = 0;
+							connect(pickCandidate());
+						}
+					},
+					{ once: true },
+				);
 				return;
 			}
 			const delay =
@@ -2619,10 +2657,19 @@ function renderUsersOverlay(state: PublicTableState): HTMLElement {
 			chip.dataset.testid = "users-chip";
 			const isSelf =
 				current?.name === member.name && current?.role === member.role;
+			if (member.disconnected === true) {
+				chip.dataset.disconnected = "true";
+				chip.title = "Disconnected";
+				chip.setAttribute("aria-label", "Disconnected");
+			}
 			if (!isSelf && member.peerId && relayed.includes(member.peerId)) {
 				chip.style.borderStyle = "dashed";
-				chip.title = "Through the host";
-				chip.setAttribute("aria-label", "Through the host");
+				const label =
+					member.disconnected === true
+						? "Disconnected, through the host"
+						: "Through the host";
+				chip.title = label;
+				chip.setAttribute("aria-label", label);
 			}
 			chips.append(chip);
 		}
@@ -6980,7 +7027,11 @@ function renderJoinedViewInner(): void {
 			if (isMine) {
 				tile.classList.add("mine");
 			}
-			if (occupant.room && occupant.room !== "square") {
+			if (
+				occupant.disconnected !== true &&
+				occupant.room &&
+				occupant.room !== "square"
+			) {
 				tile.dataset.dimmed = "true";
 				tile.classList.add("dimmed");
 			}
@@ -7018,12 +7069,20 @@ function renderJoinedViewInner(): void {
 			}
 			tile.append(nameplate);
 			if (
-				(isMine && selfSpeaking) ||
-				(!isMine &&
-					Boolean(occupant.peerId) &&
-					speakingPeerIds.includes(occupant.peerId ?? ""))
+				occupant.disconnected !== true &&
+				((isMine && selfSpeaking) ||
+					(!isMine &&
+						Boolean(occupant.peerId) &&
+						speakingPeerIds.includes(occupant.peerId ?? "")))
 			) {
 				tile.classList.add("speaking");
+			}
+			if (occupant.disconnected === true) {
+				const icon = el("span", "disconnected-icon", "!");
+				icon.dataset.testid = "disconnected-icon";
+				icon.setAttribute("aria-label", "Disconnected");
+				icon.title = "Disconnected";
+				tile.append(icon);
 			}
 			if (chatIconsOpen && me.role !== "spectator" && !isMine) {
 				const addIcon = (
@@ -7122,15 +7181,25 @@ function renderJoinedViewInner(): void {
 			}
 			seat.append(tile);
 		} else {
-			const lockedForPlayer =
-				me.role === "player" && state.seatingLocked === true;
-			const content = lockedForPlayer
+			const claimable = seatData?.claimable === true;
+			const seatlessPlayer =
+				me.role === "player" && me.seatNumber === null;
+			const playerMayClaim =
+				me.role === "player" &&
+				(state.seatingLocked !== true || (seatlessPlayer && claimable));
+			const spectatorMayClaim = me.role === "spectator" && claimable;
+			const showClaimButton = playerMayClaim || spectatorMayClaim;
+			const hideClaimText =
+				me.role === "player" &&
+				state.seatingLocked === true &&
+				!playerMayClaim;
+			const content = hideClaimText
 				? [el("span", "seat-label", `Seat ${seatNumber}`)]
 				: [
 						el("span", "seat-label", `Seat ${seatNumber}`),
 						el("span", "seat-claim", "click to claim"),
 					];
-			if (me.role === "player" && state.seatingLocked !== true) {
+			if (showClaimButton) {
 				const tile = el("button", "seat-tile empty");
 				tile.dataset.testid = "seat-tile";
 				tile.dataset.action = "claim";

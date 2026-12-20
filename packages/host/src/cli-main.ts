@@ -178,6 +178,16 @@ const ALLOWED_ROOMS = new Set(["square", ...PACK_ROOMS]);
 
 type FailPair = [string, string];
 
+function testMsFromArgs(flag: string): number | undefined {
+	const index = process.argv.indexOf(flag);
+	if (index < 0) return undefined;
+	const raw = process.argv[index + 1] ?? "";
+	if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+		throw new Error(`Invalid ${flag}: ${raw}`);
+	}
+	return Number(raw);
+}
+
 function failPairsFromArgs(): FailPair[] {
 	const pairs: FailPair[] = [];
 	for (let i = 0; i < process.argv.length; i += 1) {
@@ -246,11 +256,16 @@ try {
 
 const scenarioArg = scenarioFromArgs();
 const failPairFlag = process.argv.includes("--test-fail-pair");
+const disconnectGraceFlag = process.argv.includes("--test-disconnect-grace-ms");
+const disconnectRemoveFlag = process.argv.includes("--test-disconnect-remove-ms");
 const tunnelEnabled = process.argv.includes("--tunnel");
 const tunnelBin = tunnelBinFromArgs();
 const localhostRunBin = localhostRunBinFromArgs();
 if (
-	(scenarioArg !== undefined || failPairFlag) &&
+	(scenarioArg !== undefined ||
+		failPairFlag ||
+		disconnectGraceFlag ||
+		disconnectRemoveFlag) &&
 	(process.env.NODE_ENV === "production" ||
 		process.env.CLOCKINGHAM_RELEASE === "1")
 ) {
@@ -270,6 +285,17 @@ if (failPairFlag) {
 		);
 		process.exit(1);
 	}
+}
+let testDisconnectGraceMs: number | undefined;
+let testDisconnectRemoveMs: number | undefined;
+try {
+	testDisconnectGraceMs = testMsFromArgs("--test-disconnect-grace-ms");
+	testDisconnectRemoveMs = testMsFromArgs("--test-disconnect-remove-ms");
+} catch (error) {
+	process.stderr.write(
+		`${error instanceof Error ? error.message : String(error)}\n`,
+	);
+	process.exit(1);
 }
 
 let scenarioDefinition: ScenarioDefinition | null = null;
@@ -297,8 +323,15 @@ if (scenarioArg !== undefined) {
 		name: nameFromArgs(),
 		seatCount: seatsFromArgs(),
 		...(dataDir ? { dataDir } : {}),
+		...(testDisconnectGraceMs !== undefined
+			? { disconnectGraceMs: testDisconnectGraceMs }
+			: {}),
+		...(testDisconnectRemoveMs !== undefined
+			? { disconnectRemoveMs: testDisconnectRemoveMs }
+			: {}),
 	});
 }
+if (tunnelEnabled) table.setTunnelsUp(false);
 
 const turnEnabled = ["--turn", "--turn-url", "--turn-user", "--turn-pass"].some(
 	(flag) => process.argv.includes(flag),
@@ -484,6 +517,23 @@ applyCommsPolicy();
 type SocketClient = { token: string; ws: WebSocketConnection };
 const clients = new Set<SocketClient>();
 const sockets = new Set<WebSocketConnection>();
+const socketCounts = new Map<string, number>();
+
+function updateTokensForClaim(
+	oldToken: string,
+	newToken: string,
+	role: TokenRole,
+): void {
+	for (const connected of clients) {
+		if (connected.token === oldToken) connected.token = newToken;
+	}
+	for (const info of peerInfo.values()) {
+		if (info.token === oldToken) {
+			info.token = newToken;
+			info.role = role;
+		}
+	}
+}
 const sseClients = new Set<ServerResponse>();
 let seq = 0;
 let joinUrl: string | undefined;
@@ -1674,17 +1724,22 @@ async function handler(
 					return;
 				}
 				const p = result.participant;
+				if (result.token) {
+					updateTokensForClaim(token, result.token, p?.role ?? "player");
+				}
 				if (p) rememberParticipant(p);
 				applyCommsPolicy();
 				broadcast();
+				const responseToken = result.token ?? token;
 				sendJson(res, 200, {
+					...(result.token ? { token: result.token } : {}),
 					participant: {
 						name: p?.name,
 						...(p?.pronouns ? { pronouns: p.pronouns } : {}),
 						role: p?.role,
 						seatNumber: p?.seatNumber ?? null,
 					},
-					table: tableViewFor(token) ?? publicTableState(),
+					table: tableViewFor(responseToken) ?? publicTableState(),
 				});
 				return;
 			}
@@ -1879,6 +1934,7 @@ server.on("upgrade", (req, socket, head) => {
 	sockets.add(ws);
 	let authed = false;
 	let client: SocketClient | null = null;
+	let authedSeatId: string | null = null;
 	const authTimer = setTimeout(() => {
 		if (!authed) ws.close(4401);
 	}, AUTH_TIMEOUT_MS);
@@ -1888,6 +1944,17 @@ server.on("upgrade", (req, socket, head) => {
 		clearTimeout(authTimer);
 		sockets.delete(ws);
 		if (client) clients.delete(client);
+		if (authedSeatId) {
+			const seatId = authedSeatId;
+			authedSeatId = null;
+			const remaining = (socketCounts.get(seatId) ?? 1) - 1;
+			if (remaining <= 0) {
+				socketCounts.delete(seatId);
+				table.setParticipantConnected(seatId, false);
+			} else {
+				socketCounts.set(seatId, remaining);
+			}
+		}
 		if (peerId) {
 			const stalePeerId = peerId;
 			peerId = null;
@@ -1944,6 +2011,12 @@ server.on("upgrade", (req, socket, head) => {
 			if (ws.isClosed()) return;
 			clearTimeout(authTimer);
 			authed = true;
+			authedSeatId = session.seatId;
+			const socketCount = (socketCounts.get(session.seatId) ?? 0) + 1;
+			socketCounts.set(session.seatId, socketCount);
+			if (socketCount === 1) {
+				table.setParticipantConnected(session.seatId, true);
+			}
 			client = { token: record.token, ws };
 			clients.add(client);
 			const tunnels = tunnelAddresses();
@@ -2018,11 +2091,20 @@ server.on("upgrade", (req, socket, head) => {
 				);
 				return;
 			}
+			if (result.token && client) {
+				const oldToken = client.token;
+				updateTokensForClaim(
+					oldToken,
+					result.token,
+					result.participant?.role ?? "player",
+				);
+			}
 			const ack: Record<string, unknown> = {
 				type: "ack",
 				clientMessageId,
 				ok: true,
 			};
+			if (result.token !== undefined) ack.token = result.token;
 			if (result.seatCount !== undefined) ack.seatCount = result.seatCount;
 			if (result.participant) {
 				const participant = result.participant;
@@ -2230,6 +2312,7 @@ function publishTunnels(): void {
 	if (lines.length > 0) process.stdout.write(`${lines.join("\n")}\n`);
 	const tunnels = tunnelAddresses();
 	if (tunnels) notifyTunnelUpdate(tunnels);
+	table.setTunnelsUp(true);
 }
 
 let replenishChain: Promise<void> = Promise.resolve();
@@ -2303,6 +2386,7 @@ function attachTunnelExit(
 			if (backupTunnel !== handle) return;
 			backupTunnel = null;
 		}
+		table.setTunnelsUp(false);
 		if (!activeTunnel && !backupTunnel) {
 			cancelSingleReplacement();
 			scheduleReplenish();
@@ -2350,6 +2434,7 @@ server.listen(portFromArgs(), "127.0.0.1", () => {
 		backupTunnel = backup;
 		attachTunnelExit("primary", primary);
 		if (backup) attachTunnelExit("backup", backup);
+		table.setTunnelsUp(true);
 		joinUrl = `${primary.url}/t/${table.tableId}`;
 		const links = backup
 			? `${base}\nTunnel: ${primary.url}\nBackup tunnel: ${backup.url}\nJoin link: ${joinUrl}\nHost link: ${hostLink}\n`

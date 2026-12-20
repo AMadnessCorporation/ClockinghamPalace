@@ -188,6 +188,7 @@ export type PublicParticipant = {
 	pronouns?: string;
 	role: TokenRole;
 	seatNumber: number | null;
+	disconnected?: boolean;
 };
 
 export type PublicTableState = {
@@ -274,6 +275,8 @@ export type TableOptions = {
 	seed?: string | number;
 	dataDir?: string;
 	packDir?: string;
+	disconnectGraceMs?: number;
+	disconnectRemoveMs?: number;
 };
 
 export const DEFAULT_SEAT_COUNT = 12;
@@ -318,7 +321,7 @@ type SeatError = {
 };
 
 export type ClaimSeatResult =
-	| { ok: true; participant: Participant }
+	| { ok: true; participant: Participant; token?: string }
 	| SeatError;
 
 export type SeatActionResult =
@@ -505,6 +508,7 @@ export type CommandResult =
 			ok: true;
 			participant?: Participant;
 			seatCount?: number;
+			token?: string;
 			replayed?: true;
 	  }
 	| {
@@ -576,6 +580,8 @@ export type Table = {
 	publicState: () => PublicTableState;
 	setTimerHold: (held: boolean) => void;
 	stopTimers: (cancelledBy?: string) => void;
+	setParticipantConnected: (seatId: string, connected: boolean) => void;
+	setTunnelsUp: (up: boolean) => void;
 	setChangeListener: (listener: (() => void) | null) => void;
 	onChange: (listener: () => void) => () => void;
 	close: () => void;
@@ -991,6 +997,16 @@ export function createTable(options: TableOptions = {}): Table {
 	let revealTimer: ReturnType<typeof setTimeout> | null = null;
 	const changeListeners = new Set<() => void>();
 	let kickedUntil = new Map<string, number>();
+	const disconnectGraceMs = options.disconnectGraceMs ?? 15_000;
+	const disconnectRemoveMs = options.disconnectRemoveMs ?? 120_000;
+	const connectedSeatIds = new Set<string>();
+	const disconnectedSeatIds = new Set<string>();
+	const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	const removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	let dropWindow: Array<{ seatId: string; at: number }> = [];
+	let dropWindowBase = 0;
+	let removalPaused = false;
+	let tunnelsUp = true;
 	let reminderCounter = 0;
 	let eventLog: StoredEvent[] = store.loadEvents(gameId);
 
@@ -1134,6 +1150,15 @@ export function createTable(options: TableOptions = {}): Table {
 				nominatorSeat: mapSeat(request.nominatorSeat),
 				nomineeSeat: mapSeat(request.nomineeSeat),
 			}));
+		};
+		const moveSeatNightCards = (fromId: string, toId: string) => {
+			if (!fromId || fromId === toId) return;
+			for (const card of nextNightCards) {
+				if (!card.recipientPlayerIds.includes(fromId)) continue;
+				card.recipientPlayerIds = card.recipientPlayerIds.map((id) =>
+					id === fromId ? toId : id,
+				);
+			}
 		};
 		const clearNominationAtSeat = (seatNumber: number) => {
 			const current = nextNomination as NominationState | null;
@@ -1352,6 +1377,8 @@ export function createTable(options: TableOptions = {}): Table {
 				) {
 					const previousSeat = participant.seatNumber;
 					const nextSeat = event.payload.seatNumber;
+					participant.role = "player";
+					moveSeatNightCards(`seat:${nextSeat}`, participant.seatId);
 					if (previousSeat !== nextSeat) {
 						if (previousSeat !== null) {
 							nextAcknowledgements.delete(previousSeat);
@@ -1997,6 +2024,7 @@ export function createTable(options: TableOptions = {}): Table {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
 					if (participant.seatNumber === seatNumber) {
+						moveSeatNightCards(participant.seatId, `seat:${seatNumber}`);
 						participant.seatNumber = null;
 					}
 				}
@@ -2005,6 +2033,27 @@ export function createTable(options: TableOptions = {}): Table {
 				nextAwakeSeats.delete(seatNumber);
 				if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
 				clearNominationAtSeat(seatNumber);
+			} else if (event.type === "participant.remove") {
+				const removedSeatId =
+					typeof event.payload.seatId === "string"
+						? event.payload.seatId
+						: "";
+				const seatNumber =
+					typeof event.payload.seatNumber === "number"
+						? event.payload.seatNumber
+						: null;
+				if (seatNumber !== null) {
+					moveSeatNightCards(removedSeatId, `seat:${seatNumber}`);
+				}
+				const index = participants.findIndex((p) => p.seatId === removedSeatId);
+				if (index >= 0) participants.splice(index, 1);
+				if (seatNumber !== null) {
+					nextAcknowledgements.delete(seatNumber);
+					nextNotices.delete(seatNumber);
+					nextAwakeSeats.delete(seatNumber);
+					if (nextLastWokenSeat === seatNumber) nextLastWokenSeat = null;
+					clearNominationAtSeat(seatNumber);
+				}
 			} else if (event.type === "seat.empty") {
 				const seatNumber = Number(event.payload.seatNumber);
 				for (const participant of participants) {
@@ -2447,6 +2496,96 @@ export function createTable(options: TableOptions = {}): Table {
 	};
 	syncVoteTimer();
 
+	const clearPresenceTimer = (
+		map: Map<string, ReturnType<typeof setTimeout>>,
+		seatId: string,
+	) => {
+		const timer = map.get(seatId);
+		if (timer === undefined) return;
+		clearTimeout(timer);
+		map.delete(seatId);
+	};
+	const clearGraceTimer = (seatId: string) =>
+		clearPresenceTimer(graceTimers, seatId);
+	const clearRemovalTimer = (seatId: string) =>
+		clearPresenceTimer(removalTimers, seatId);
+	const pauseRemovalTimers = () => {
+		removalPaused = true;
+		for (const seatId of [...removalTimers.keys()]) clearRemovalTimer(seatId);
+	};
+	const scheduleRemovalTimer = (seatId: string) => {
+		if (removalPaused) return;
+		const participant = participants.find((p) => p.seatId === seatId);
+		if (!participant || participant.role === "storyteller") return;
+		clearRemovalTimer(seatId);
+		const timer = setTimeout(() => {
+			removalTimers.delete(seatId);
+			if (
+				removalPaused ||
+				connectedSeatIds.has(seatId) ||
+				!disconnectedSeatIds.has(seatId)
+			) {
+				return;
+			}
+			const target = participants.find((p) => p.seatId === seatId);
+			if (!target || target.role === "storyteller") return;
+			const payload = {
+				seatId: target.seatId,
+				name: target.name,
+				role: target.role,
+				seatNumber: target.seatNumber,
+			};
+			connectedSeatIds.delete(seatId);
+			disconnectedSeatIds.delete(seatId);
+			clearGraceTimer(seatId);
+			recordEvent("participant.remove", payload, ["all"]);
+			saveRecord();
+			notifyChange();
+		}, disconnectRemoveMs);
+		removalTimers.set(seatId, timer);
+	};
+	const maybeResumeRemovalTimers = () => {
+		if (!removalPaused || !tunnelsUp) return;
+		if (connectedSeatIds.size * 2 < participants.length) return;
+		removalPaused = false;
+		for (const seatId of [...disconnectedSeatIds]) scheduleRemovalTimer(seatId);
+	};
+	const setParticipantConnected = (seatId: string, connected: boolean) => {
+		if (!participants.some((p) => p.seatId === seatId)) return;
+		if (connected) {
+			if (connectedSeatIds.has(seatId)) return;
+			connectedSeatIds.add(seatId);
+			clearGraceTimer(seatId);
+			clearRemovalTimer(seatId);
+			dropWindow = dropWindow.filter((drop) => drop.seatId !== seatId);
+			const wasDisconnected = disconnectedSeatIds.delete(seatId);
+			if (wasDisconnected) notifyChange();
+			maybeResumeRemovalTimers();
+			return;
+		}
+		if (!connectedSeatIds.has(seatId)) return;
+		const now = Date.now();
+		dropWindow = dropWindow.filter(
+			(drop) => now - drop.at <= disconnectGraceMs,
+		);
+		if (dropWindow.length === 0) dropWindowBase = connectedSeatIds.size;
+		connectedSeatIds.delete(seatId);
+		dropWindow.push({ seatId, at: now });
+		if (dropWindow.length > dropWindowBase / 2) pauseRemovalTimers();
+		clearRemovalTimer(seatId);
+		clearGraceTimer(seatId);
+		const timer = setTimeout(() => {
+			graceTimers.delete(seatId);
+			if (connectedSeatIds.has(seatId)) return;
+			const participant = participants.find((p) => p.seatId === seatId);
+			if (!participant || disconnectedSeatIds.has(seatId)) return;
+			disconnectedSeatIds.add(seatId);
+			notifyChange();
+			scheduleRemovalTimer(seatId);
+		}, disconnectGraceMs);
+		graceTimers.set(seatId, timer);
+	};
+
 	const clearRevealTimer = () => {
 		if (revealTimer === null) return;
 		clearTimeout(revealTimer);
@@ -2601,6 +2740,18 @@ export function createTable(options: TableOptions = {}): Table {
 		Number.isInteger(value) &&
 		value >= 1 &&
 		value <= seatCount;
+
+	const seatHasGameState = (seatNumber: number): boolean =>
+		seatTokens.has(seatNumber) ||
+		(seatReminders.get(seatNumber)?.length ?? 0) > 0 ||
+		actualShrouds.has(seatNumber) ||
+		publishedShrouds.has(seatNumber) ||
+		ghostVoteUsed.has(seatNumber) ||
+		pendingGhostVotes.has(seatNumber) ||
+		seatAlignments.has(seatNumber) ||
+		nightCards.some((card) =>
+			card.recipientPlayerIds.includes(`seat:${seatNumber}`),
+		);
 
 	const occupiedPlayerSeats = (): number[] =>
 		participants
@@ -2978,7 +3129,24 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "That seat does not exist.",
 				};
 			}
-			if (seatingLocked) {
+			const seatEmpty = !participants.some(
+				(p) => p.seatNumber === seatNumber,
+			);
+			const hasGameState = seatHasGameState(seatNumber);
+			const wasSpectator = participant.role === "spectator";
+			if (wasSpectator && (!seatEmpty || !hasGameState)) {
+				return {
+					ok: false,
+					code: "FORBIDDEN",
+					message: "You cannot do that.",
+				};
+			}
+			const seatlessPlayer =
+				participant.role === "player" && participant.seatNumber === null;
+			if (
+				seatingLocked &&
+				!((seatlessPlayer || wasSpectator) && seatEmpty && hasGameState)
+			) {
 				return {
 					ok: false,
 					code: "SEATING_LOCKED",
@@ -3005,11 +3173,20 @@ export function createTable(options: TableOptions = {}): Table {
 						actorSeatId: participant.seatId,
 						actorName: participant.name,
 						seatNumber,
+						...(wasSpectator ? { roleChanged: true } : {}),
 					},
 					clientMessageId,
 				),
 				["all"],
 			);
+			if (wasSpectator) {
+				saveRecord();
+				const token = issueToken(
+					{ tableId, seatId: participant.seatId, role: participant.role },
+					signingKey,
+				);
+				return { ok: true, participant, token };
+			}
 			return { ok: true, participant };
 		},
 		"seat.add": (participant, clientMessageId) => {
@@ -5777,7 +5954,13 @@ export function createTable(options: TableOptions = {}): Table {
 					message: "Unknown command.",
 				};
 			}
-			if (auth.participant.role !== descriptor.role) {
+			if (
+				auth.participant.role !== descriptor.role &&
+				!(
+					descriptor.type === "seat.claim" &&
+					auth.participant.role === "spectator"
+				)
+			) {
 				return {
 					ok: false,
 					code: "FORBIDDEN",
@@ -6319,7 +6502,12 @@ export function createTable(options: TableOptions = {}): Table {
 				name,
 				scriptName,
 				seatCount,
-				participants,
+				participants: participants.map((p) => ({
+					...p,
+					...(disconnectedSeatIds.has(p.seatId)
+						? { disconnected: true }
+						: {}),
+				})),
 				seatTokens,
 				seatReminders,
 				phase,
@@ -6350,11 +6538,24 @@ export function createTable(options: TableOptions = {}): Table {
 				...(victory ? { victory } : {}),
 				...(reveal ? { reveal: { ...reveal, revealedSeats: [...reveal.revealedSeats] } } : {}),
 			};
-			return projectTableView(state, {
+			const view = projectTableView(state, {
 				role: session.role,
 				seatId: session.seatId,
 				seatNumber: session.seatNumber,
 			});
+			for (const seat of view.seats) {
+				const occupied = view.participants.some(
+					(p) => p.role === "player" && p.seatNumber === seat.seatNumber,
+				);
+				if (
+					session.role !== "storyteller" &&
+					!occupied &&
+					seatHasGameState(seat.seatNumber)
+				) {
+					seat.claimable = true;
+				}
+			}
+			return view;
 		},
 		textFor,
 		sendText,
@@ -6365,6 +6566,14 @@ export function createTable(options: TableOptions = {}): Table {
 		stopTimers(cancelledBy = "grimoire-reveal") {
 			if (!timer) return;
 			recordEvent("timer.cancel", { cancelledBy }, ["all"]);
+		},
+		setParticipantConnected(seatId, connected) {
+			setParticipantConnected(seatId, connected);
+		},
+		setTunnelsUp(up) {
+			tunnelsUp = up;
+			if (up) maybeResumeRemovalTimers();
+			else pauseRemovalTimers();
 		},
 		onChange(listener) {
 			changeListeners.add(listener);
@@ -6387,6 +6596,9 @@ export function createTable(options: TableOptions = {}): Table {
 						...(p.pronouns ? { pronouns: p.pronouns } : {}),
 						role: p.role,
 						seatNumber: p.seatNumber,
+						...(disconnectedSeatIds.has(p.seatId)
+							? { disconnected: true }
+							: {}),
 					})),
 			};
 		},
@@ -6397,6 +6609,8 @@ export function createTable(options: TableOptions = {}): Table {
 			clearVoteTimer();
 			changeListener = null;
 			clearRevealTimer();
+			for (const seatId of [...graceTimers.keys()]) clearGraceTimer(seatId);
+			for (const seatId of [...removalTimers.keys()]) clearRemovalTimer(seatId);
 			changeListeners.clear();
 			store.close();
 		},
