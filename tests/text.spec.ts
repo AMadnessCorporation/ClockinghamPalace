@@ -301,7 +301,7 @@ test.describe("M1f.4 text", () => {
 			contexts.push(rae.context);
 
 			const roles = [
-				{ role: "player", participant: ines, tabs: ["Public"] },
+				{ role: "player", participant: ines, tabs: ["Public", "Rae"] },
 				{
 					role: "storyteller",
 					participant: rae,
@@ -317,15 +317,20 @@ test.describe("M1f.4 text", () => {
 			for (const { role, participant, tabs } of roles) {
 				await expect
 					.poll(
-						() => deliveredTextTabs(participant.capture).length,
+						() =>
+							JSON.stringify(
+								deliveredTextTabs(participant.capture).at(-1) ?? null,
+							),
 						`${role} receives its text view`,
 					)
-					.toBeGreaterThan(0);
-				for (const deliveredTabs of deliveredTextTabs(participant.capture)) {
-					expect(deliveredTabs, `${role} delivered tabs`).toEqual([...tabs]);
-					expect(deliveredTabs, `${role} delivered no Table tab`).not.toContain(
-						"Table",
-					);
+					.toBe(JSON.stringify([...tabs]));
+				const delivered = deliveredTextTabs(participant.capture);
+				expect(delivered.at(-1), `${role} delivered tabs`).toEqual([...tabs]);
+				for (const deliveredTabs of delivered) {
+					expect(
+						deliveredTabs,
+						`${role} delivered no Table tab`,
+					).not.toContain("Table");
 				}
 				expect(await tabNames(participant.page), `${role} tabs`).toEqual([
 					...tabs,
@@ -415,7 +420,7 @@ test.describe("M1f.4 text", () => {
 			const rae = await joinStoryteller(browser, host, "Rae");
 			contexts.push(rae.context);
 
-			expect(await tabNames(ines.page)).toEqual(["Public", "Teo"]);
+			expect(await tabNames(ines.page)).toEqual(["Public", "Teo", "Rae"]);
 			expect(await tabNames(rae.page)).toEqual([
 				"Public",
 				"Whispers",
@@ -530,7 +535,7 @@ test.describe("M1f.4 text", () => {
 		}
 	});
 
-	test("storyteller threads are private to that player and that storyteller, with co-storytellers kept separate and no envelope to anyone else", async ({
+	test("a player has one thread per storyteller, every storyteller reads every player thread, and no other player sees it", async ({
 		browser,
 	}) => {
 		test.setTimeout(60_000);
@@ -547,6 +552,24 @@ test.describe("M1f.4 text", () => {
 			contexts.push(rae.context);
 			const quinn = await joinStoryteller(browser, host, "Quinn");
 			contexts.push(quinn.context);
+
+			expect(await tabNames(ines.page)).toEqual([
+				"Public",
+				"Teo",
+				"Rae",
+				"Quinn",
+			]);
+			expect(await tabNames(teo.page)).toEqual([
+				"Public",
+				"Ines",
+				"Rae",
+				"Quinn",
+			]);
+			expect(await tabNames(sora.page)).toEqual([
+				"Public",
+				"Whispers",
+				"Spectators",
+			]);
 
 			const mark = {
 				teo: teo.capture.wsFrames.length,
@@ -584,22 +607,22 @@ test.describe("M1f.4 text", () => {
 					.filter({ hasText: quinnThread }),
 			).toHaveCount(0);
 
-			// Each storyteller keeps only their own thread with Ines.
-			await expect(textMessage(rae.page, raeThread)).toBeVisible();
-			await expect(textMessage(rae.page, inesReply)).toBeVisible();
-			await expect(textPanel(rae.page)).not.toContainText(quinnThread);
-			await expect(textMessage(quinn.page, quinnThread)).toBeVisible();
-			await expect(textPanel(quinn.page)).not.toContainText(raeThread);
-			await expect(textPanel(quinn.page)).not.toContainText(inesReply);
+			// Every storyteller reads every player thread.
+			for (const storyteller of [rae, quinn]) {
+				await expect(textMessage(storyteller.page, raeThread)).toBeVisible();
+				await expect(textMessage(storyteller.page, inesReply)).toBeVisible();
+				await expect(textMessage(storyteller.page, quinnThread)).toBeVisible();
+			}
 
-			// Other players and spectators receive no text, tab or envelope.
+			// Other players and spectators receive no thread text, tab or envelope.
 			// Spectators read the Whispers stream but get no thread with a player.
 			await teo.page.waitForTimeout(200);
-			expect(wireFor(rae.capture)).not.toContain(quinnThread);
-			expect(wireFor(quinn.capture)).not.toContain(raeThread);
-			expect(wireFor(quinn.capture)).not.toContain(inesReply);
-			expect(await tabNames(teo.page)).not.toContain("Rae");
-			expect(await tabNames(teo.page)).not.toContain("Quinn");
+			expect(await tabNames(teo.page)).toEqual([
+				"Public",
+				"Ines",
+				"Rae",
+				"Quinn",
+			]);
 			expect(await tabNames(sora.page)).toEqual([
 				"Public",
 				"Whispers",
@@ -665,8 +688,8 @@ test.describe("M1f.4 text", () => {
 			const rae = await joinStoryteller(browser, host, "Rae");
 			contexts.push(rae.context);
 
-			expect(await tabNames(ines.page)).toEqual(["Public", "Teo"]);
-			expect(await tabNames(teo.page)).toEqual(["Public", "Ines"]);
+			expect(await tabNames(ines.page)).toEqual(["Public", "Teo", "Rae"]);
+			expect(await tabNames(teo.page)).toEqual(["Public", "Ines", "Rae"]);
 			expect(await tabNames(rae.page)).toEqual([
 				"Public",
 				"Whispers",

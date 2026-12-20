@@ -139,4 +139,99 @@ describe("M1f.4 text", () => {
 				.map((message) => message.text),
 		).toEqual(["whisper-secret", "whisper-reply"]);
 	});
+
+	it("gives a player one thread tab per storyteller, routes each message to that storyteller, and lets every storyteller read every player thread", () => {
+		const { table, join, claim } = setup();
+		const ines = join("Ines", "player");
+		claim(ines, 1);
+		const teo = join("Teo", "player");
+		claim(teo, 2);
+		const juno = join("Juno", "player");
+		claim(juno, 3);
+		const rae = join("Rae", "storyteller");
+		const quinn = join("Quinn", "storyteller");
+		const sora = join("Sora", "spectator");
+
+		expect(table.textFor(ines.token)?.tabs).toEqual([
+			"Public",
+			"Teo",
+			"Rae",
+			"Quinn",
+		]);
+		expect(table.textFor(teo.token)?.tabs).toEqual([
+			"Public",
+			"Ines",
+			"Juno",
+			"Rae",
+			"Quinn",
+		]);
+		expect(table.textFor(juno.token)?.tabs).toEqual([
+			"Public",
+			"Teo",
+			"Rae",
+			"Quinn",
+		]);
+		expect(table.textFor(sora.token)?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+		]);
+		expect(table.textFor(rae.token)?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+		]);
+		expect(table.textFor(quinn.token)?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+		]);
+
+		const send = (from: Joined, to: string, text: string) => {
+			expect(table.sendText(from.token, { to, text })).toEqual({ ok: true });
+		};
+		send(ines, "Rae", "to-rae");
+		send(ines, "Quinn", "to-quinn");
+		send(teo, "Rae", "teo-to-rae");
+		send(rae, "Ines", "rae-reply");
+		send(quinn, "Ines", "quinn-reply");
+
+		const threads = (token: string) =>
+			(table.textFor(token)?.messages ?? [])
+				.filter((message) => message.kind === "thread")
+				.map((message) => [
+					message.tab,
+					message.from,
+					message.to,
+					message.text,
+				]);
+		expect(threads(ines.token)).toEqual([
+			["Rae", "Ines", "Rae", "to-rae"],
+			["Quinn", "Ines", "Quinn", "to-quinn"],
+			["Rae", "Rae", "Ines", "rae-reply"],
+			["Quinn", "Quinn", "Ines", "quinn-reply"],
+		]);
+		expect(threads(teo.token)).toEqual([
+			["Rae", "Teo", "Rae", "teo-to-rae"],
+		]);
+		expect(threads(juno.token)).toEqual([]);
+		expect(threads(sora.token)).toEqual([]);
+		const allThreads = [
+			["Ines", "Ines", "Rae", "to-rae"],
+			["Ines", "Ines", "Quinn", "to-quinn"],
+			["Teo", "Teo", "Rae", "teo-to-rae"],
+			["Ines", "Rae", "Ines", "rae-reply"],
+			["Ines", "Quinn", "Ines", "quinn-reply"],
+		];
+		for (const storyteller of [rae, quinn]) {
+			expect(table.textFor(storyteller.token)?.tabs).toEqual([
+				"Public",
+				"Whispers",
+				"Spectators",
+				"Ines",
+				"Teo",
+			]);
+			expect(threads(storyteller.token)).toEqual(allThreads);
+		}
+	});
 });
