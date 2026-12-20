@@ -3599,12 +3599,10 @@
 			}
 			.nomination-clock {
 				position: absolute;
-				left: 50%;
-				top: 50%;
+				left: calc(50% - 70px);
+				top: calc(50% - 70px);
 				width: 140px;
 				height: 140px;
-				transform: translate(-50%, -50%);
-				z-index: 8;
 				pointer-events: none;
 			}
 			.nomination-clock > .pointing-countdown-display {
@@ -3637,6 +3635,7 @@
 				width: 12px;
 				margin-left: -6px;
 				transform-origin: 50% 100%;
+				z-index: 8;
 				pointer-events: none;
 				touch-action: none;
 				filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
@@ -3664,14 +3663,16 @@
 				width: 140px;
 				height: 140px;
 				overflow: visible;
+				z-index: 1;
 				pointer-events: none;
 			}
 			.vote-progress-arc {
 				fill: none;
 				stroke: #f0b45a;
-				stroke-opacity: 0.45;
-				stroke-width: 4;
-				stroke-linecap: round;
+				stroke-opacity: 0.95;
+				stroke-width: 1.5;
+				stroke-linecap: butt;
+				vector-effect: non-scaling-stroke;
 			}
 			.vote-tally {
 				position: absolute;

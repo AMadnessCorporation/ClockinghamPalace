@@ -455,6 +455,14 @@ function ensureHandSvg(hand: HTMLElement, kind: "short" | "long"): void {
 	hand.append(svg);
 }
 
+function arcRadius(rx: number, ry: number): number {
+	return (
+		(3 * (rx + ry) -
+			Math.sqrt((3 * rx + ry) * (rx + 3 * ry))) /
+		2
+	);
+}
+
 function progressArcPath(
 	fraction: number,
 	startAngle: number,
@@ -463,21 +471,22 @@ function progressArcPath(
 ): string {
 	const cx = 70;
 	const cy = 70;
+	const radius = arcRadius(rx, ry);
 	const point = (angle: number): [number, number] => [
-		cx + rx * Math.sin(angle),
-		cy - ry * Math.cos(angle),
+		cx + radius * Math.sin(angle),
+		cy - radius * Math.cos(angle),
 	];
 	const [sx, sy] = point(startAngle);
 	if (!Number.isFinite(fraction) || fraction <= 0) {
-		return `M ${sx} ${sy}`;
+		return "";
 	}
 	if (fraction >= 1) {
 		const [mx, my] = point(startAngle + Math.PI);
-		return `M ${sx} ${sy} A ${rx} ${ry} 0 1 1 ${mx} ${my} A ${rx} ${ry} 0 1 1 ${sx} ${sy}`;
+		return `M ${sx} ${sy} A ${radius} ${radius} 0 1 1 ${mx} ${my} A ${radius} ${radius} 0 1 1 ${sx} ${sy}`;
 	}
 	const [ex, ey] = point(startAngle + fraction * Math.PI * 2);
 	const large = fraction > 0.5 ? 1 : 0;
-	return `M ${sx} ${sy} A ${rx} ${ry} 0 ${large} 1 ${ex} ${ey}`;
+	return `M ${sx} ${sy} A ${radius} ${radius} 0 ${large} 1 ${ex} ${ey}`;
 }
 
 export function layoutVoteClock(
@@ -524,6 +533,13 @@ export function layoutVoteClock(
 		const counted = Number(arc.dataset.counted ?? "0");
 		const startSeat = Number(arc.dataset.startSeat ?? "1");
 		const startAngle = ((startSeat - 1) / seatCount) * Math.PI * 2;
+		const radius = arcRadius(rx, ry);
+		const scaleX = (rx - 0.5) / radius;
+		const scaleY = (ry - 0.5) / radius;
+		arc.setAttribute(
+			"transform",
+			`translate(70 70) scale(${scaleX} ${scaleY}) translate(-70 -70)`,
+		);
 		arc.setAttribute(
 			"d",
 			progressArcPath(
@@ -582,10 +598,7 @@ export function renderNominationClock(
 	if (!nomination) return clock;
 	const isLocked = nomination.locked === true;
 	if (isLocked) {
-		const startSeat =
-			nomination.nomineeSeat >= state.seatCount
-				? 1
-				: nomination.nomineeSeat + 1;
+		const startSeat = nomination.nomineeSeat;
 		const counted = Object.values(nomination.votes ?? {}).filter(
 			(vote) => vote.counted,
 		).length;
