@@ -21,6 +21,7 @@ type PackCharacter = {
 	team: string;
 	ability: string;
 	night?: { first?: number; other?: number };
+	instructions?: { first?: string; other?: string };
 };
 
 const packCharactersDir = resolve(
@@ -840,4 +841,87 @@ test.describe("M1c.1 night order and waking", () => {
 			}
 		});
 	}
+	test("the storyteller's night order shows instructions under each character while players keep the plain list", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			const spec = await joinSpectatorPage(browser, host);
+			contexts.push(spec.context);
+
+			const first = expectedNightOrder("first");
+			const other = expectedNightOrder("other");
+			await st.page.keyboard.press("o");
+			const stOrder = st.page.getByTestId("night-order");
+			await expect(stOrder).toBeVisible();
+			await expect(stOrder.getByTestId("night-order-tab-first")).toHaveAttribute(
+				"aria-pressed",
+				"true",
+			);
+			for (const character of first) {
+				const step = stOrder.locator(
+					`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
+				);
+				await expect(step, character.id).toBeVisible();
+				await expect(
+					step.getByTestId("night-order-instruction"),
+					`${character.id} first instruction`,
+				).toHaveText(character.instructions?.first ?? "");
+			}
+			await stOrder.getByTestId("night-order-tab-other").click();
+			for (const character of other) {
+				const step = stOrder.locator(
+					`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
+				);
+				await expect(step, character.id).toBeVisible();
+				await expect(
+					step.getByTestId("night-order-instruction"),
+					`${character.id} other instruction`,
+				).toHaveText(character.instructions?.other ?? "");
+			}
+
+			for (const entry of [player, spec]) {
+				await entry.page.keyboard.press("o");
+				const order = entry.page.getByTestId("night-order");
+				await expect(order).toBeVisible();
+				await expect(order.getByTestId("night-order-instruction")).toHaveCount(0);
+				for (const character of first) {
+					await expect(
+						order.locator(
+							`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
+						),
+						character.id,
+					).toBeVisible();
+					const text = character.instructions?.first ?? "";
+					expect(await order.innerText()).not.toContain(text);
+				}
+				const instructions = [...first, ...other].flatMap((character) => [
+					character.instructions?.first ?? "",
+					character.instructions?.other ?? "",
+				]).filter((text) => text.length > 0);
+				await expect
+					.poll(() => entry.capture.apiBodies.length)
+					.toBeGreaterThan(0);
+				const referenceBodies = entry.capture.apiBodies
+					.filter((body) => body.includes("characters"))
+					.join("\n");
+				for (const instruction of instructions) {
+					expect(entry.capture.wsFrames.join("\n")).not.toContain(instruction);
+					expect(referenceBodies).not.toContain(instruction);
+				}
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+			expect(spec.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 });
