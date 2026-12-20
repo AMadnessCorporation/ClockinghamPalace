@@ -681,6 +681,316 @@ test.describe("M1l.1 always-visible reminders on desktop", () => {
 		});
 	}
 
+	for (const seatCount of [5, 20] as const) {
+		test(`desktop ${seatCount} seats: the add reminder slot sits inside the circle, past the token, off the tile and at the end of the line`, async ({
+			browser,
+		}) => {
+			test.setTimeout(60_000);
+			const host = await startHost({ name: "Thornfield", seats: seatCount });
+			let context: BrowserContext | null = null;
+			try {
+				await seedPlayers(host, seatCount);
+				const st = await joinStorytellerPage(browser, host, DESKTOP);
+				context = st.context;
+				const page = st.page;
+				const token = await readStoredToken(page);
+				const tokenlessSeat = 3;
+				for (let seat = 1; seat <= seatCount; seat += 1) {
+					if (seat === tokenlessSeat) continue;
+					await apiAssign(
+						host,
+						token,
+						seat,
+						SAMPLE_TOKENS[(seat - 1) % SAMPLE_TOKENS.length],
+					);
+				}
+				const severalSeat = 1;
+				const noRemindersSeat = 2;
+				await addReminderSeeds(
+					page,
+					host,
+					token,
+					new Map([[severalSeat, BASE_REMINDERS]]),
+				);
+				await expect(page.getByTestId("reminder-chip")).toHaveCount(
+					BASE_REMINDERS.length,
+				);
+				await page.mouse.move(1, 1);
+				await page.evaluate(() => document.fonts.ready);
+
+				const measured = await page.evaluate(() => {
+					const rectOf = (element: Element) => {
+						const rect = element.getBoundingClientRect();
+						return {
+							x: rect.x,
+							y: rect.y,
+							width: rect.width,
+							height: rect.height,
+						};
+					};
+					const ellipse = document.querySelector("#board-ellipse");
+					if (!ellipse) throw new Error("missing table ellipse");
+					const seats: Array<{
+						seat: number;
+						tile: ReturnType<typeof rectOf>;
+						token: ReturnType<typeof rectOf> | null;
+						add: ReturnType<typeof rectOf>;
+						reminders: Array<ReturnType<typeof rectOf>>;
+					}> = [];
+					for (const seatElement of document.querySelectorAll<HTMLElement>(
+						'[data-testid="seat"]',
+					)) {
+						const seatNumber = Number(seatElement.dataset.seat);
+						const tile = seatElement.querySelector(
+							'[data-testid="seat-tile"]',
+						);
+						const characterToken = seatElement.querySelector(
+							'[data-testid="token-official"]',
+						);
+						const add = seatElement.querySelector(
+							'[data-testid="add-reminder"]',
+						);
+						if (!tile || !add) {
+							throw new Error(
+								`seat ${seatNumber} is missing a tile or add slot`,
+							);
+						}
+						seats.push({
+							seat: seatNumber,
+							tile: rectOf(tile),
+							token: characterToken ? rectOf(characterToken) : null,
+							add: rectOf(add),
+							reminders: [
+								...seatElement.querySelectorAll(
+									'[data-testid="reminder-chip"]',
+								),
+							].map(rectOf),
+						});
+					}
+					return { ellipse: rectOf(ellipse), seats };
+				});
+				const tableCenter = centerOf(measured.ellipse);
+				const distanceToBoardCentre = (box: Box) => {
+					const point = centerOf(box);
+					return Math.hypot(
+						point.x - tableCenter.x,
+						point.y - tableCenter.y,
+					);
+				};
+				for (const seat of measured.seats) {
+					const prefix = `seat ${seat.seat}`;
+					const addCenter = centerOf(seat.add);
+					const radial = Math.hypot(
+						(addCenter.x - tableCenter.x) /
+							(measured.ellipse.width / 2),
+						(addCenter.y - tableCenter.y) /
+							(measured.ellipse.height / 2),
+					);
+					expect(
+						radial,
+						`${prefix} add slot centre lies inside the table circle`,
+					).toBeLessThan(1);
+					expect(
+						boxesOverlap(seat.add, seat.tile),
+						`${prefix} add slot overlaps the character tile`,
+					).toBe(false);
+					const seatCenter = centerOf(seat.tile);
+					const addBoardDistance = distanceToBoardCentre(seat.add);
+					if (seat.token) {
+						const tokenCenter = centerOf(seat.token);
+						const addDistance = Math.hypot(
+							addCenter.x - seatCenter.x,
+							addCenter.y - seatCenter.y,
+						);
+						const tokenDistance = Math.hypot(
+							tokenCenter.x - seatCenter.x,
+							tokenCenter.y - seatCenter.y,
+						);
+						expect(
+							addDistance,
+							`${prefix} add slot lies beyond the character token`,
+						).toBeGreaterThan(tokenDistance);
+						const tokenBoardDistance =
+							distanceToBoardCentre(seat.token);
+						if (seat.reminders.length === 0) {
+							expect(
+								addBoardDistance,
+								`${prefix} add slot is closer to the board centre than the character token`,
+							).toBeLessThan(tokenBoardDistance);
+						}
+						for (const [index, reminder] of seat.reminders.entries()) {
+							expect(
+								distanceToBoardCentre(reminder),
+								`${prefix} reminder ${index + 1} is closer to the board centre than the character token`,
+							).toBeLessThan(tokenBoardDistance);
+						}
+					}
+					for (const [index, reminder] of seat.reminders.entries()) {
+						expect(
+							addBoardDistance,
+							`${prefix} add slot is closer to the board centre than reminder ${index + 1}`,
+						).toBeLessThan(distanceToBoardCentre(reminder));
+						expect(
+							boxesOverlap(seat.add, reminder),
+							`${prefix} add slot overlaps reminder ${index + 1}`,
+						).toBe(false);
+					}
+				}
+
+				const several = measured.seats.find(
+					(seat) => seat.seat === severalSeat,
+				);
+				expect(several, `seat ${severalSeat}`).toBeDefined();
+				if (several) {
+					expect(
+						several.reminders,
+						`seat ${severalSeat} reminders`,
+					).toHaveLength(BASE_REMINDERS.length);
+					expect(
+						several.token,
+						`seat ${severalSeat} character token`,
+					).not.toBeNull();
+				}
+				expect(
+					measured.seats.find((seat) => seat.seat === noRemindersSeat)
+						?.reminders,
+					`seat ${noRemindersSeat} has no reminders`,
+				).toHaveLength(0);
+
+				for (const seatNumber of [severalSeat, noRemindersSeat]) {
+					await page
+						.locator(
+							`[data-testid="seat"][data-seat="${seatNumber}"] [data-testid="add-reminder"]`,
+						)
+						.click();
+					const picker = page.getByTestId("reminder-picker");
+					await expect(picker).toBeVisible();
+					await expect(picker).toHaveAttribute(
+						"data-seat",
+						String(seatNumber),
+					);
+					await picker.getByTestId("close-reminder-picker").click();
+					await expect(picker).toBeHidden();
+				}
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
+		});
+	}
+
+	test("phone: the add reminder slot stays inside the character tile with no reminders or several", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const seatCount = 5;
+		const host = await startHost({ name: "Thornfield", seats: seatCount });
+		let context: BrowserContext | null = null;
+		try {
+			await seedPlayers(host, seatCount);
+			const st = await joinStorytellerPage(browser, host, PHONE);
+			context = st.context;
+			const page = st.page;
+			const token = await readStoredToken(page);
+			for (let seat = 1; seat <= seatCount; seat += 1) {
+				await apiAssign(
+					host,
+					token,
+					seat,
+					SAMPLE_TOKENS[(seat - 1) % SAMPLE_TOKENS.length],
+				);
+			}
+			const severalSeat = 1;
+			await addReminderSeeds(
+				page,
+				host,
+				token,
+				new Map([[severalSeat, BASE_REMINDERS]]),
+			);
+			await expect(page.getByTestId("reminder-chip")).toHaveCount(
+				BASE_REMINDERS.length,
+			);
+			await page.mouse.move(1, 1);
+			await page.evaluate(() => document.fonts.ready);
+			const measured = await page.evaluate(() => {
+				const rectOf = (element: Element) => {
+					const rect = element.getBoundingClientRect();
+					return {
+						x: rect.x,
+						y: rect.y,
+						width: rect.width,
+						height: rect.height,
+					};
+				};
+				const seats: Array<{
+					seat: number;
+					tile: ReturnType<typeof rectOf>;
+					add: ReturnType<typeof rectOf>;
+					reminders: number;
+				}> = [];
+				for (const seatElement of document.querySelectorAll<HTMLElement>(
+					'[data-testid="seat"]',
+				)) {
+					const tile = seatElement.querySelector('[data-testid="seat-tile"]');
+					const add = seatElement.querySelector(
+						'[data-testid="add-reminder"]',
+					);
+					if (!tile || !add) {
+						throw new Error(
+							`seat ${seatElement.dataset.seat} is missing a tile or add slot`,
+						);
+					}
+					seats.push({
+						seat: Number(seatElement.dataset.seat),
+						tile: rectOf(tile),
+						add: rectOf(add),
+						reminders: seatElement.querySelectorAll(
+							'[data-testid="reminder-chip"]',
+						).length,
+					});
+				}
+				return seats;
+			});
+			for (const seat of measured) {
+				const addCenter = centerOf(seat.add);
+				expect(
+					addCenter.x,
+					`seat ${seat.seat} add slot centre x inside tile`,
+				).toBeGreaterThan(seat.tile.x);
+				expect(
+					addCenter.x,
+					`seat ${seat.seat} add slot centre x inside tile`,
+				).toBeLessThan(seat.tile.x + seat.tile.width);
+				expect(
+					addCenter.y,
+					`seat ${seat.seat} add slot centre y inside tile`,
+				).toBeGreaterThan(seat.tile.y);
+				expect(
+					addCenter.y,
+					`seat ${seat.seat} add slot centre y inside tile`,
+				).toBeLessThan(seat.tile.y + seat.tile.height);
+			}
+			expect(
+				measured
+					.filter((seat) => seat.seat === severalSeat)
+					.map((seat) => seat.reminders),
+				`seat ${severalSeat} has several reminders`,
+			).toEqual([BASE_REMINDERS.length]);
+			expect(
+				measured.filter((seat) => seat.seat !== severalSeat).length,
+				"seats with no reminders",
+			).toBeGreaterThan(0);
+			expect(
+				measured
+					.filter((seat) => seat.seat !== severalSeat)
+					.every((seat) => seat.reminders === 0),
+			).toBe(true);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
 	test("desktop 20 seats: 8 reminders on one seat stay visible, readable and non-overlapping with a second row", async ({
 		browser,
 	}) => {
