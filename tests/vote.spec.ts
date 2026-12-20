@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
 import {
+	assignCharacterOnBoard,
 	clickSeatTile,
 	ensureGameStarted,
 	seatLocator,
@@ -324,6 +325,21 @@ async function setVotingSpeed(
 	const client = await WsClient.connect(host, token);
 	try {
 		await client.command("nomination.speed", { seconds });
+	} finally {
+		client.close();
+	}
+}
+
+async function sendTableCommand(
+	host: RunningHost,
+	page: Page,
+	command: string,
+	payload: Record<string, unknown> = {},
+): Promise<void> {
+	const token = await pageToken(page, host.tableId);
+	const client = await WsClient.connect(host, token);
+	try {
+		await client.command(command, payload);
 	} finally {
 		client.close();
 	}
@@ -2419,6 +2435,7 @@ test.describe("M1n.1 vote clock feel", () => {
 			stroke: string;
 			strokeOpacity: number;
 			opacity: number;
+			strokeWidth: number;
 		} | null;
 		angles: number[];
 	};
@@ -2669,6 +2686,7 @@ test.describe("M1n.1 vote clock feel", () => {
 					stroke: string;
 					strokeOpacity: number;
 					opacity: number;
+					strokeWidth: number;
 				} | null,
 				angles: [] as number[],
 			};
@@ -2761,6 +2779,7 @@ test.describe("M1n.1 vote clock feel", () => {
 							stroke: style.stroke,
 							strokeOpacity: Number.parseFloat(style.strokeOpacity),
 							opacity: Number.parseFloat(style.opacity),
+							strokeWidth: Number.parseFloat(style.strokeWidth) || 0,
 						};
 					}
 					const total = arc.getTotalLength();
@@ -2841,6 +2860,262 @@ test.describe("M1n.1 vote clock feel", () => {
 		});
 	}
 
+	type OutlineMeasure = {
+		present: boolean;
+		length: number;
+		fraction: number;
+		startAngle: number | null;
+		endAngle: number | null;
+		midAngle: number | null;
+		onRing: boolean;
+		stroke: string;
+		strokeWidth: number;
+		strokeOpacity: number;
+		opacity: number;
+		ellipseBorder: string;
+	};
+
+	async function measureVoteOutline(page: Page): Promise<OutlineMeasure> {
+		return page.evaluate(() => {
+			const ellipse = document.querySelector<HTMLElement>(".ellipse");
+			const border = ellipse ? getComputedStyle(ellipse).borderTopColor : "";
+			const rect = ellipse?.getBoundingClientRect();
+			const empty: OutlineMeasure = {
+				present: false,
+				length: 0,
+				fraction: 0,
+				startAngle: null,
+				endAngle: null,
+				midAngle: null,
+				onRing: false,
+				stroke: "",
+				strokeWidth: 0,
+				strokeOpacity: 1,
+				opacity: 1,
+				ellipseBorder: border,
+			};
+			if (!rect) return empty;
+			const cx = rect.left + rect.width / 2;
+			const cy = rect.top + rect.height / 2;
+			const rx = rect.width / 2;
+			const ry = rect.height / 2;
+			if (rx <= 0 || ry <= 0) return empty;
+			let perimeter = 0;
+			let prevX = 0;
+			let prevY = -ry;
+			for (let step = 1; step <= 720; step += 1) {
+				const angle = (step / 720) * Math.PI * 2;
+				const x = rx * Math.sin(angle);
+				const y = -ry * Math.cos(angle);
+				perimeter += Math.hypot(x - prevX, y - prevY);
+				prevX = x;
+				prevY = y;
+			}
+			const arc = document.querySelector<SVGGeometryElement>(
+				'[data-testid="vote-progress-arc"]',
+			);
+			if (!arc) return empty;
+			const style = getComputedStyle(arc);
+			const parsedStrokeOpacity = Number.parseFloat(style.strokeOpacity);
+			const parsedOpacity = Number.parseFloat(style.opacity);
+			const base = {
+				present: true,
+				stroke: style.stroke,
+				strokeWidth: Number.parseFloat(style.strokeWidth) || 0,
+				strokeOpacity: Number.isFinite(parsedStrokeOpacity)
+					? parsedStrokeOpacity
+					: 1,
+				opacity: Number.isFinite(parsedOpacity) ? parsedOpacity : 1,
+				ellipseBorder: border,
+			};
+			let length = 0;
+			try {
+				length = arc.getTotalLength();
+			} catch {
+				length = 0;
+			}
+			if (!(length > 0)) {
+				return {
+					...base,
+					length: 0,
+					fraction: 0,
+					startAngle: null,
+					endAngle: null,
+					midAngle: null,
+					onRing: false,
+				};
+			}
+			const ctm = arc.getScreenCTM();
+			const sample = (distance: number) => {
+				const point = arc.getPointAtLength(distance);
+				const screen = ctm
+					? new DOMPoint(point.x, point.y).matrixTransform(ctm)
+					: new DOMPoint(point.x, point.y);
+				const dx = screen.x - cx;
+				const dy = screen.y - cy;
+				let degrees =
+					(Math.atan2(dx / rx, -dy / ry) * 180) / Math.PI;
+				if (degrees < 0) degrees += 360;
+				return {
+					degrees,
+					radius: Math.hypot(dx / rx, dy / ry),
+				};
+			};
+			const points = [0, 0.25, 0.5, 0.75, 1].map((fraction) =>
+				sample(length * fraction),
+			);
+			return {
+				...base,
+				length,
+				fraction: length / perimeter,
+				startAngle: points[0]?.degrees ?? null,
+				endAngle: points[4]?.degrees ?? null,
+				midAngle: points[2]?.degrees ?? null,
+				onRing: points.every((point) => Math.abs(point.radius - 1) <= 0.03),
+			};
+		});
+	}
+
+	type StackingReport = {
+		error: string | null;
+		ringHits: number;
+		tileHits: number;
+		tokenHits: number;
+		nameplateHits: number;
+		storytellerHits: number;
+		totalTokens: number;
+		totalNameplates: number;
+		violations: string[];
+	};
+
+	async function inspectOutlineStacking(page: Page): Promise<StackingReport> {
+		return page.evaluate(() => {
+			const emptyReport: StackingReport = {
+				error: null,
+				ringHits: 0,
+				tileHits: 0,
+				tokenHits: 0,
+				nameplateHits: 0,
+				storytellerHits: 0,
+				totalTokens: 0,
+				totalNameplates: 0,
+				violations: [],
+			};
+			const board = document.querySelector<HTMLElement>(
+				'[data-testid="board"]',
+			);
+			const arc = board?.querySelector<SVGGeometryElement>(
+				'[data-testid="vote-progress-arc"]',
+			);
+			const svg = arc?.ownerSVGElement ?? null;
+			if (!board || !arc || !svg) {
+				return { ...emptyReport, error: "gold outline path missing" };
+			}
+			const length = arc.getTotalLength();
+			if (!(length > 0)) {
+				return { ...emptyReport, error: "gold outline is empty" };
+			}
+			const ctm = arc.getScreenCTM();
+			if (!ctm) {
+				return { ...emptyReport, error: "outline has no screen transform" };
+			}
+			const points: Array<{ x: number; y: number }> = [];
+			const count = 1600;
+			for (let index = 0; index < count; index += 1) {
+				const point = arc.getPointAtLength((length * index) / count);
+				const screen = new DOMPoint(point.x, point.y).matrixTransform(ctm);
+				points.push({ x: screen.x, y: screen.y });
+			}
+			const groups = {
+				tile: Array.from(
+					board.querySelectorAll<HTMLElement>('[data-testid="seat-tile"]'),
+				),
+				token: Array.from(
+					board.querySelectorAll<HTMLElement>(".seat-token"),
+				),
+				nameplate: Array.from(
+					board.querySelectorAll<HTMLElement>(".seat-nameplate"),
+				),
+				storyteller: Array.from(
+					board.querySelectorAll<HTMLElement>(".storyteller-tile"),
+				),
+			};
+			const hitSets = {
+				tile: new Set<Element>(),
+				token: new Set<Element>(),
+				nameplate: new Set<Element>(),
+				storyteller: new Set<Element>(),
+			};
+			const violations: string[] = [];
+			const targets: Element[] = [
+				svg,
+				arc,
+				...(svg.parentElement ? [svg.parentElement] : []),
+				...groups.tile,
+				...groups.token,
+				...groups.nameplate,
+				...groups.storyteller,
+			];
+			const previous = targets.map((element) => ({
+				element,
+				value: (element as HTMLElement).style.pointerEvents,
+			}));
+			for (const element of targets) {
+				(element as HTMLElement).style.pointerEvents = "auto";
+			}
+			let ringHits = 0;
+			try {
+				for (const point of points) {
+					const stack = document.elementsFromPoint(point.x, point.y);
+					const arcIndex = stack.indexOf(arc);
+					if (arcIndex === -1) continue;
+					ringHits += 1;
+					for (const kind of [
+						"tile",
+						"token",
+						"nameplate",
+						"storyteller",
+					] as const) {
+						for (const candidate of groups[kind]) {
+							const candidateIndex = stack.indexOf(candidate);
+							if (candidateIndex === -1) continue;
+							hitSets[kind].add(candidate);
+							if (candidateIndex > arcIndex && violations.length < 12) {
+								const seat = candidate
+									.closest('[data-testid="seat"]')
+									?.getAttribute("data-seat");
+								violations.push(
+									`${kind}${seat ? ` seat ${seat}` : ""} below outline at ${Math.round(point.x)},${Math.round(point.y)}`,
+								);
+							}
+						}
+					}
+				}
+			} finally {
+				for (const { element, value } of previous) {
+					(element as HTMLElement).style.pointerEvents = value;
+				}
+			}
+			return {
+				error: null,
+				ringHits,
+				tileHits: hitSets.tile.size,
+				tokenHits: hitSets.token.size,
+				nameplateHits: hitSets.nameplate.size,
+				storytellerHits: hitSets.storyteller.size,
+				totalTokens: groups.token.length,
+				totalNameplates: groups.nameplate.length,
+				violations,
+			};
+		});
+	}
+
+	function angleDifference(angle: number | null, expected: number): number {
+		if (angle === null) return 180;
+		const diff = ((angle - expected + 540) % 360) - 180;
+		return Math.abs(diff);
+	}
+
 	function parseColour(
 		value: string,
 	): { r: number; g: number; b: number; a: number } | null {
@@ -2864,23 +3139,18 @@ test.describe("M1n.1 vote clock feel", () => {
 		);
 	}
 
-	function isFaintGold(style: {
+	function goldStrokeAlpha(style: {
 		stroke: string;
 		strokeOpacity: number;
 		opacity: number;
-	}): boolean {
+	}): number {
 		const colour = parseColour(style.stroke);
-		if (!colour) return false;
-		const goldish =
-			colour.r >= 200 &&
-			colour.g >= 140 &&
-			colour.g <= 215 &&
-			colour.b <= 150;
-		const alpha =
+		if (!colour) return 0;
+		return (
 			(colour.a ?? 1) *
 			(Number.isFinite(style.strokeOpacity) ? style.strokeOpacity : 1) *
-			(Number.isFinite(style.opacity) ? style.opacity : 1);
-		return goldish && alpha > 0.04 && alpha <= 0.75;
+			(Number.isFinite(style.opacity) ? style.opacity : 1)
+		);
 	}
 
 	function installVoteSoundSpy(): void {
@@ -3135,8 +3405,18 @@ test.describe("M1n.1 vote clock feel", () => {
 			expect(lockedPulses.some((pulse) => pulse.testid === "seat-vote-count")).toBe(true);
 			expect(lockedPulses.some((pulse) => pulse.testid === "seat-vote-x")).toBe(true);
 
-			expect(log.arcStyle, "progress arc style").not.toBeNull();
-			if (log.arcStyle) expect(isFaintGold(log.arcStyle)).toBe(true);
+			expect(log.arcStyle, "gold outline style").not.toBeNull();
+			if (log.arcStyle) {
+				expect(isGold(log.arcStyle.stroke), "gold outline colour").toBe(true);
+				expect(log.arcStyle.strokeWidth, "outline weight").toBeGreaterThan(0);
+				expect(log.arcStyle.strokeWidth, "no separate band").toBeLessThanOrEqual(
+					2.5,
+				);
+				expect(
+					goldStrokeAlpha(log.arcStyle),
+					"gold outline visibility",
+				).toBeGreaterThan(0.6);
+			}
 			const arcSamples = log.arcSamples;
 			expect(arcSamples.length).toBeGreaterThanOrEqual(3);
 			expect(arcSamples[arcSamples.length - 1]).toBeGreaterThan(
@@ -3243,6 +3523,211 @@ test.describe("M1n.1 vote clock feel", () => {
 			for (const context of contexts) await context.close();
 			await host.stop();
 		}
+	});
+
+	test("The circle outline turns gold only behind the gold hand", async ({
+		browser,
+	}) => {
+		test.setTimeout(180_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Priya", 2],
+				["Teo", 3],
+				["Bram", 4],
+				["Juno", 5],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			context = rae.context;
+			const page = rae.page;
+			await setVotingSpeed(host, page, 2.5);
+			const panel = await openNomination(page, 1, 2);
+
+			const before = await measureVoteOutline(page);
+			expect(before.fraction, "no gold outline before the sweep").toBe(0);
+			expect(isGold(before.ellipseBorder), "normal outline before sweep").toBe(
+				false,
+			);
+
+			await panel.getByTestId("nomination-countdown").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.start").length)
+				.toBe(1);
+			await expect(page.getByTestId("nomination-countdown-display")).toBeVisible();
+			const start = await measureVoteOutline(page);
+			expect(start.fraction, "no gold outline at the start").toBe(0);
+			expect(isGold(start.ellipseBorder), "normal outline at the start").toBe(
+				false,
+			);
+
+			await expect(
+				seatLocator(page, 3).getByTestId("seat-vote-x"),
+			).toBeVisible({ timeout: 15_000 });
+			await page.getByTestId("vote-pause").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.pause").length)
+				.toBe(1);
+			await expect(page.getByTestId("vote-pause")).toHaveText("Resume");
+			await expect(page.getByTestId("clock-hand-long")).toHaveAttribute(
+				"data-seat",
+				"3",
+			);
+
+			const oneSeat = await measureVoteOutline(page);
+			expect(oneSeat.present, "gold outline one seat in").toBe(true);
+			expect(oneSeat.fraction, "not a full ring one seat in").toBeLessThan(
+				0.5,
+			);
+			expect(
+				angleDifference(oneSeat.startAngle, 72),
+				`starts at the hand's starting seat (${oneSeat.startAngle})`,
+			).toBeLessThanOrEqual(2);
+			expect(
+				angleDifference(oneSeat.endAngle, 144),
+				`ends at the hand (${oneSeat.endAngle})`,
+			).toBeLessThanOrEqual(2);
+			expect(
+				angleDifference(oneSeat.midAngle, 108),
+				`follows the clockwise side (${oneSeat.midAngle})`,
+			).toBeLessThanOrEqual(2);
+			if (oneSeat.startAngle !== null && oneSeat.endAngle !== null) {
+				const span = (oneSeat.endAngle - oneSeat.startAngle + 360) % 360;
+				expect(span, `covers one seat (${span})`).toBeGreaterThan(70);
+				expect(span, `covers one seat (${span})`).toBeLessThan(74);
+			}
+			expect(oneSeat.onRing, "gold follows the circle outline").toBe(true);
+			expect(isGold(oneSeat.stroke), "outline turns gold").toBe(true);
+			expect(oneSeat.strokeWidth).toBeGreaterThan(0);
+			expect(
+				oneSeat.strokeWidth,
+				"outline weight, not a separate band",
+			).toBeLessThanOrEqual(2.5);
+			expect(
+				goldStrokeAlpha(oneSeat),
+				"gold outline visibility",
+			).toBeGreaterThan(0.6);
+			expect(isGold(oneSeat.ellipseBorder), "normal outline stays normal").toBe(
+				false,
+			);
+
+			await page.getByTestId("vote-pause").click();
+			await expect
+				.poll(() => ackedCommands(rae.capture, "nomination.pause").length)
+				.toBe(2);
+			await expect(page.getByTestId("vote-mark")).toBeEnabled({
+				timeout: 25_000,
+			});
+
+			const complete = await measureVoteOutline(page);
+			expect(complete.present, "gold outline at the end").toBe(true);
+			expect(complete.fraction).toBeGreaterThan(0.97);
+			expect(complete.fraction).toBeLessThan(1.03);
+			expect(complete.onRing, "full gold outline follows the circle").toBe(
+				true,
+			);
+			expect(isGold(complete.stroke)).toBe(true);
+
+			await page.getByTestId("vote-close").click();
+			await expect(page.getByTestId("nomination-clock")).toHaveCount(0);
+			const after = await measureVoteOutline(page);
+			expect(after.fraction, "normal outline after close").toBe(0);
+			expect(isGold(after.ellipseBorder)).toBe(false);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("Seat tiles, tokens and name labels sit above the circle outline at 5 and 20 seats, day and night", async ({
+		browser,
+	}) => {
+		test.setTimeout(300_000);
+		const failures: string[] = [];
+		for (const seats of [5, 20]) {
+			const host = await startHost({ name: "Thornfield", seats });
+			let context: BrowserContext | null = null;
+			try {
+				await seededTable(host, [
+					["Ines", 1],
+					["Priya", 2],
+					["Teo", 3],
+				]);
+				const rae = await joinStorytellerPage(browser, host);
+				context = rae.context;
+				const page = rae.page;
+				await ensureGameStarted(page);
+				await assignCharacterOnBoard(page, 1, "hero");
+				await assignCharacterOnBoard(page, 2, "cook");
+				await expect(
+					seatLocator(page, 1).locator(".seat-token").first(),
+				).toBeVisible();
+				await expect(
+					seatLocator(page, 2).locator(".seat-token").first(),
+				).toBeVisible();
+				for (const phase of ["day", "night"] as const) {
+					try {
+						if (phase === "night") {
+							await sendTableCommand(host, page, "phase.set", {
+								phase: "night",
+							});
+							await expect(page.getByTestId("board")).toHaveAttribute(
+								"data-phase",
+								"night",
+							);
+						}
+						await setVotingSpeed(host, page, 0.25);
+						await sendTableCommand(host, page, "nomination.open", {
+							nominatorSeat: 1,
+							nomineeSeat: 2,
+						});
+						await expect(page.getByTestId("nomination-clock")).toBeVisible();
+						await sendTableCommand(host, page, "nomination.start");
+						await expect(page.getByTestId("vote-mark")).toBeEnabled({
+							timeout: 40_000,
+						});
+						const outline = await measureVoteOutline(page);
+						expect(
+							outline.fraction,
+							`${seats} seats ${phase}: full gold outline`,
+						).toBeGreaterThan(0.97);
+						const report = await inspectOutlineStacking(page);
+						expect(report.error, `${seats} seats ${phase}`).toBeNull();
+						expect(
+							report.ringHits,
+							`${seats} seats ${phase}: outline sampled`,
+						).toBeGreaterThan(0);
+						expect(
+							report.violations,
+							`${seats} seats ${phase}: outline above a seat element`,
+						).toEqual([]);
+						expect(
+							report.tileHits,
+							`${seats} seats ${phase}: tile hits (${report.tileHits})`,
+						).toBe(seats);
+						expect(
+							report.totalTokens,
+							`${seats} seats ${phase}: tokens present`,
+						).toBeGreaterThan(0);
+						expect(
+							report.totalNameplates,
+							`${seats} seats ${phase}: name labels present`,
+						).toBeGreaterThan(0);
+						await page.getByTestId("vote-close").click();
+						await expect(page.getByTestId("nomination-clock")).toHaveCount(0);
+					} catch (error) {
+						failures.push(
+							`${seats} seats ${phase}: ${error instanceof Error ? error.message : String(error)}`,
+						);
+					}
+				}
+			} finally {
+				await context?.close();
+				await host.stop();
+			}
+		}
+		expect(failures).toEqual([]);
 	});
 
 	test("Reduced motion removes the animations", async ({ browser }) => {
