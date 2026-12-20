@@ -7,7 +7,12 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	assignCharacterOnBoard,
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -299,16 +304,6 @@ async function openSeatMenu(
 	return menu;
 }
 
-async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
-	const menu = await openSeatMenu(page, seatNumber);
-	await menu.getByTestId("menu-change-character").click();
-	await expect(page.getByTestId("seat-menu")).toHaveCount(0);
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await expect(editor).toHaveAttribute("data-seat", String(seatNumber));
-	return editor;
-}
-
 async function closeEditor(page: Page): Promise<void> {
 	await page.getByTestId("close-token-editor").click();
 	await expect(page.getByTestId("token-editor")).toBeHidden();
@@ -319,19 +314,65 @@ async function placeToken(
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	const editor = await openEditor(page, seatNumber);
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${characterId}"]`,
-		)
-		.click();
-	await closeEditor(page);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
-async function shroudOpacity(seat: Locator): Promise<number> {
-	return seat
-		.getByTestId("shroud-preview")
-		.evaluate((element) => Number(window.getComputedStyle(element).opacity));
+let wsCommandCounter = 0;
+
+function wsCommand(
+	host: RunningHost,
+	token: string,
+	command: string,
+	payload: Record<string, unknown> = {},
+): Promise<Record<string, unknown>> {
+	wsCommandCounter += 1;
+	const clientMessageId = `shrouds-${wsCommandCounter}`;
+	return new Promise((resolve, reject) => {
+		const ws = new WebSocket(
+			`${host.url.replace(/^http/, "ws")}/api/tables/${encodeURIComponent(host.tableId)}/ws`,
+		);
+		const timer = setTimeout(() => {
+			ws.close();
+			reject(new Error(`WebSocket command ${command} timed out`));
+		}, 5000);
+		ws.addEventListener("open", () => {
+			ws.send(JSON.stringify({ type: "auth", token }));
+		});
+		ws.addEventListener("message", (event) => {
+			const raw = (event as MessageEvent).data;
+			const text =
+				typeof raw === "string"
+					? raw
+					: Buffer.from(raw as ArrayBuffer).toString("utf8");
+			const message = JSON.parse(text) as Record<string, unknown>;
+			if (message.type === "welcome") {
+				ws.send(
+					JSON.stringify({
+						type: "command",
+						command,
+						payload,
+						clientMessageId,
+					}),
+				);
+				return;
+			}
+			if (
+				(message.type === "ack" || message.type === "reject") &&
+				message.clientMessageId === clientMessageId
+			) {
+				clearTimeout(timer);
+				ws.close();
+				if (message.type === "ack") resolve(message);
+				else {
+					reject(
+						new Error(
+							`WebSocket command ${command} rejected: ${String(message.code)} ${String(message.message)}`,
+						),
+					);
+				}
+			}
+		});
+	});
 }
 
 test.describe("M1a.5 shrouds, phase and seat menu", () => {
@@ -355,6 +396,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			const spec = await joinSpectatorPage(browser, host);
 			specContext = spec.context;
 			await placeToken(st.page, 1, "clairvoyant");
+			await ensureGameStarted(st.page);
 
 			for (const page of [st.page, player.page, spec.page]) {
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
@@ -364,17 +406,33 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			}
 
 			const stSeat1 = seatLocator(st.page, 1);
-			await expect(stSeat1.getByTestId("shroud-preview")).toHaveCount(1);
-			expect(await shroudOpacity(stSeat1)).toBeLessThanOrEqual(0.05);
+			for (const page of [st.page, player.page, spec.page]) {
+				await expect(page.getByTestId("shroud-preview")).toHaveCount(0);
+			}
 			await stSeat1.getByTestId("token-official").hover();
-			await expect.poll(() => shroudOpacity(stSeat1)).toBeGreaterThan(0.05);
-			await expect(player.page.getByTestId("shroud-preview")).toHaveCount(0);
-			await expect(spec.page.getByTestId("shroud-preview")).toHaveCount(0);
+			await expect(st.page.getByTestId("shroud-preview")).toHaveCount(0);
+
+			// Clicking the token only opens the tile menu and never changes the shroud.
+			await stSeat1.getByTestId("token-official").click();
+			await st.page.waitForTimeout(150);
+			for (const page of [st.page, player.page, spec.page]) {
+				await expect(
+					seatLocator(page, 1).getByTestId("shroud"),
+				).toHaveCount(0);
+			}
+			await expect
+				.poll(() => ackedCommands(st.capture, "shroud.set").length)
+				.toBe(0);
+			if ((await st.page.getByTestId("seat-menu").count()) > 0) {
+				await st.page.keyboard.press("Escape");
+				await expect(st.page.getByTestId("seat-menu")).toHaveCount(0);
+			}
 
 			const stMark = st.capture.wsFrames.length;
 			const playerMark = player.capture.wsFrames.length;
 			const specMark = spec.capture.wsFrames.length;
-			await stSeat1.getByTestId("token-official").click();
+			let menu = await openSeatMenu(st.page, 1);
+			await menu.getByTestId("menu-kill").click();
 			await expect
 				.poll(() => st.capture.wsFrames.length)
 				.toBeGreaterThan(stMark);
@@ -400,8 +458,11 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 				).toBe(true);
 			}
 
-			// Clicking the token again clears the day shroud for everyone at once.
-			await stSeat1.getByTestId("token-official").click();
+			// Resurrect in the same menu position clears the day shroud for everyone at once.
+			menu = await openSeatMenu(st.page, 1);
+			await expect(menu.getByTestId("menu-resurrect")).toBeVisible();
+			await expect(menu.getByTestId("menu-execute")).toHaveCount(0);
+			await menu.getByTestId("menu-resurrect").click();
 			for (const page of [st.page, player.page, spec.page]) {
 				await expect(
 					seatLocator(page, 1).getByTestId("shroud"),
@@ -519,7 +580,10 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			const stMark = st.capture.wsFrames.length;
 			const playerMark = player.capture.wsFrames.length;
 			const specMark = spec.capture.wsFrames.length;
-			await seatLocator(st.page, 1).getByTestId("token-official").click();
+			await wsCommand(host, await readStoredToken(st.page), "shroud.set", {
+				seatNumber: 1,
+				shrouded: true,
+			});
 			await expect(
 				seatLocator(st.page, 1).getByTestId("shroud"),
 			).toBeVisible();
@@ -610,23 +674,24 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			playerContext = player.context;
 			const teoToken = await apiJoin(host, { name: "Teo", role: "player" });
 			await apiClaim(host, teoToken, 3);
+			await ensureGameStarted(st.page);
 
 			let menu = await openSeatMenu(st.page, 1);
 			for (const item of [
-				"menu-wake",
 				"menu-change-character",
 				"menu-change-alignment",
 				"menu-add-reminder",
 				"menu-message",
 				"menu-kill",
-				"menu-execute",
 				"menu-unseat",
 				"menu-kick",
 				"menu-empty-seat",
 			]) {
 				await expect(menu.getByTestId(item)).toBeVisible();
 			}
-			await expect(menu.getByTestId("menu-wake")).toBeEnabled();
+			await expect(menu.getByTestId("menu-wake")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-execute")).toHaveCount(0);
+			await expect(menu.getByTestId("menu-resurrect")).toHaveCount(0);
 			await expect(menu.getByTestId("menu-message")).toBeEnabled();
 
 			// Change character opens the existing token editor.
@@ -684,7 +749,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			).toBeVisible();
 
 			menu = await openSeatMenu(st.page, 3);
-			await menu.getByTestId("menu-execute").click();
+			await menu.getByTestId("menu-kill").click();
 			await expect(seatLocator(st.page, 3).getByTestId("shroud")).toBeVisible();
 			await expect(
 				seatLocator(player.page, 3).getByTestId("shroud"),
@@ -846,7 +911,8 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 					"data-phase",
 					"night",
 				);
-				await seatLocator(page, 3).getByTestId("token-official").click();
+				const shroudMenu = await openSeatMenu(page, 3);
+				await shroudMenu.getByTestId("menu-kill").click();
 				await expect(
 					seatLocator(page, 3).getByTestId("shroud"),
 				).toBeVisible();

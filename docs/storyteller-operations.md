@@ -12,7 +12,7 @@ Storytellers run the game through manual table operations. The software never ad
 
 ## Assigning characters
 
-- Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor).
+- Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor). Removing a seat takes the highest-numbered seat nobody occupies, shifts occupied seats above it down by one with their game state, and is refused with a message when every seat is occupied.
 - Every seat has one character token: the real character on the storyteller board (e.g., seat 3: Alcoholic). When a player should believe they are another character (e.g., Peeping Tom), the storyteller sends them a night card with a `You are` character card for the character they should see; the reminder token marks the truth.
 - Between games the storyteller toolbar shows **Assign roles** in place of **Reveal grimoire**; it opens this setup screen. During a game the button is **Reveal grimoire**.
 - **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically. After distribution a **Finish** button appears for the storyteller; clicking it closes setup and returns to the board.
@@ -22,9 +22,9 @@ Storytellers run the game through manual table operations. The software never ad
 ## Storyteller view, seat menu and timer
 
 - **Grimoire toggle:** shows true tokens, statuses and reminders.
-- **Seat menu (clicking a seat):** **Wake** (opens the player's night card), **Change character**, **Change alignment**, **Follow player** (V1.1; shown in the menu now as a placeholder), plus **Add reminder**, **Message**, **Kill**, **Execute**, **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. **Nominate** appears by day only and is not shown at night. Characters with special flags (e.g., pointing) add their action at the top.
+- **Seat menu (clicking a seat):** **Wake** (opens the player's night card; shown at night only), **Change character**, **Change alignment**, **Follow player** (V1.1; shown in the menu now as a placeholder), plus **Add reminder**, **Message**, **Kill** (for a living player), **Resurrect** (in the same place for a shrouded player), **Unseat** (requires confirmation during a game), **Kick** (10-minute rejoin block), and **Empty seat**. **Nominate** appears by day only and is not shown at night. Characters with special flags (e.g., pointing) add their action at the top. Outside a game (during setup and between games) clicking a player's seat shows only **Kick**, **Empty seat** and **Unseat**; during a game the menu is as above.
 - **Reminders:** each reminder chip shows its source character. On desktop, a chip shows the reminder text with the character's name in smaller text beneath it; in collapsed stacks and on phones it shows the character's two-letter initials in a small circle (the same initials as the character reference) before the text, and the fanned-out stack shows full names. Global reminders show the name of the character that added them; custom notes are unchanged. The reminder picker groups reminders under their character's name.
-- **Shrouds:** hovering a token previews a faint shroud (storyteller-only). Clicking toggles the shroud (alive/dead). Shroud changes made at night appear immediately for storytellers and publish to everyone at dawn (or earlier via the seat menu).
+- **Shrouds:** clicking a tile never changes a shroud; a click only opens the tile's menu. There is no hover preview. **Kill** puts the shroud on; **Resurrect** takes it off and removes the white used-vote token so the player has a ghost vote again if they die later. Shroud changes made at night appear immediately for storytellers and publish to everyone at dawn (or earlier via the seat menu).
 - **Night order tab:** lists First night and Other nights wakes with true holders beside each role, greyed-out not-in-play roles, completion markers, and current-step highlight. Clicking a seat in the night order wakes that player. Players see the same full First night and Other nights role list without in-play greying, holders or current-step data, with only their own guessed names under the roles (several per role, visible only to that player).
 - **Timer (`Z`):** host-run countdown (up to 60 minutes, optional title, sound at zero, pauses during nominations/votes by default). Survives reloads and host transfers; cancelled by grimoire reveal.
 - **Undo:** reverts the latest action by any storyteller (confirmation names who took it) by appending a revert marker and rebuilding state.
@@ -37,7 +37,7 @@ Storytellers run the game through manual table operations. The software never ad
 - **Visuals during vote:** no center panel obscures the clock. A compact bottom-right card shows nominator, nominee and votes needed (storytellers also see **Pause**, **Restart**, **Mark** and **Close** underneath). Waiting seats show a gold raised hand or nothing; counted seats show an orange badge with the running count (`1`, `2`, ...) or a purple `X`. **Close** clears the nomination clock so no clock hands stay on the board between votes.
 - **Ghost votes:** a dead player starts with no token and can raise a hand in one vote. Once that vote is counted, a white vote token appears on their shroud and they can no longer raise a hand. Storytellers can return one ghost vote, return all (ghost-votes action), or move a token; returning a ghost vote removes the white token.
 - **Vote modifiers and overrides:** reminders with a vote-multiplier flag (e.g., `3` or `-1`) adjust that seat's count while placed. Storytellers can change thresholds, change who may vote, or correct counts by hand.
-- **Marking for execution:** **Mark** (or storyteller `Space`) marks the nominee "about to die" and ends the vote; the day's highest count and nominee are shown (ties mark nobody; storyteller decides). Only the current day's nominations are shown; no long-term vote history is stored. Storytellers can execute or kill at any time.
+- **Marking for execution:** **Mark** (or storyteller `Space`) marks the nominee "about to die" and ends the vote; the day's highest count and nominee are shown (ties mark nobody; storyteller decides). The marked nominee's tile shows an **On the block** badge to everyone until that player is killed or the day ends; a tie shows no badge, and the vote card keeps its "Votes needed" label. Only the current day's nominations are shown; no long-term vote history is stored. Storytellers can kill at any time.
 - **Secret votes:** when the script includes a character with the secret-vote flag, the storyteller's vote panel shows a **Secret vote** toggle. While enabled, players see the clock hand sweep with no raised hands, no vote badges and no tally; storytellers and grimoire-access spectators still see both. In a secret vote, white ghost-vote tokens appear at the end of the day rather than after each vote, so players cannot tell who voted.
 - **Exile mode:** uses the same screen for Drifters; any player (alive or dead) may support, dead players do not use their ghost vote, and threshold is half of all players.
 
@@ -53,7 +53,7 @@ Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to
 
 ## Grimoire reveal
 
-Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable):
+Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 s, configurable). It can be started only during a game: outside a game (during setup and between games) the button and `G` do nothing and the host refuses the command.
 
 - Pressing `G` again or `Esc` during the countdown cancels it and exposes nothing.
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
@@ -63,7 +63,7 @@ Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 
 
 ## Victory reveal
 
-Separate from the grimoire reveal (can be shown before, during or after it, and dismissed). Triggered by a storyteller hotkey or the **Game result** button, showing a full-board **Good Wins** (blue) or **Evil Wins** (red) banner. Packs can customize wording, not colors.
+Separate from the grimoire reveal (dismissable, and shown during or after it). It can be started only while a grimoire reveal is running or after one has finished; before that the **Game result** button and `W` do nothing and the host refuses the command. Triggered by a storyteller hotkey or the **Game result** button, showing a full-board **Good Wins** (blue) or **Evil Wins** (red) banner. Packs can customize wording, not colors.
 
 ## Team colors
 

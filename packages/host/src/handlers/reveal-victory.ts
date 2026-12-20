@@ -4,6 +4,13 @@ export function createRevealVictoryHandlers(ctx: HandlerContext): Pick<CommandHa
 	const { state, recordEvent, withClientMessageId, validSeat, scheduleRevealTimer, clearRevealTimer, stepReveal, finishRevealCountdown } = ctx;
 	return {
 			"reveal.start": (participant, payload, clientMessageId) => {
+				if (state.gameStarted !== true) {
+					return {
+						ok: false,
+						code: "INVALID_TIMER",
+						message: "Start a game before revealing the grimoire.",
+					};
+				}
 				if (state.reveal) {
 					return {
 						ok: false,
@@ -145,7 +152,7 @@ export function createRevealVictoryHandlers(ctx: HandlerContext): Pick<CommandHa
 				return { ok: true };
 			},
 			"reveal.all": (participant, _payload, clientMessageId) => {
-				if (state.reveal?.phase !== "revealing" && state.reveal?.phase !== "halted") {
+				if (state.reveal?.phase !== "revealing" && state.reveal?.phase !== "halted" && state.reveal?.phase !== "complete") {
 					return {
 						ok: false,
 						code: "INVALID_TIMER",
@@ -173,6 +180,13 @@ export function createRevealVictoryHandlers(ctx: HandlerContext): Pick<CommandHa
 						ok: false,
 						code: "INVALID_VICTORY",
 						message: "Choose good or evil.",
+					};
+				}
+				if (state.gameStarted !== true || !state.reveal) {
+					return {
+						ok: false,
+						code: "INVALID_VICTORY",
+						message: "Reveal the grimoire before showing the game result.",
 					};
 				}
 				recordEvent(

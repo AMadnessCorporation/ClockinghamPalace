@@ -11,7 +11,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile } from "./helpers/ui.js";
+import { clickSeatTile, ensureGameStarted } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -320,6 +320,7 @@ function editorOf(page: Page): Locator {
 }
 
 async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
+	await ensureGameStarted(page);
 	await clickSeatTile(page, seatNumber);
 	const menu = page.getByTestId("seat-menu");
 	await expect(menu).toBeVisible();
@@ -678,17 +679,16 @@ test.describe("M1a.3 character tokens", () => {
 						"SELECT type, payload_json FROM events ORDER BY seq",
 					)
 					.all() as unknown as Array<Record<string, unknown>>;
-				const events = rows.map((row) => ({
-					type: String(row.type),
-					payload: JSON.parse(String(row.payload_json)) as Record<
-						string,
-						unknown
-					>,
-				}));
+				const events = rows
+					.map((row) => ({
+						type: String(row.type),
+						payload: JSON.parse(String(row.payload_json)) as Record<
+							string,
+							unknown
+						>,
+					}))
+					.filter((event) => event.type === "character.assign");
 				expect(events).toHaveLength(4);
-				expect(events.every((event) => event.type === "character.assign")).toBe(
-					true,
-				);
 				expect(events[0].payload).toMatchObject({
 					seatNumber: 1,
 					officialToken: { id: "alcoholic" },

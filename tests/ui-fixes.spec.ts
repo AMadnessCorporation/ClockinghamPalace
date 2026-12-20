@@ -898,6 +898,7 @@ test.describe("M1i.1 UI fixes", () => {
 			menu = page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
 			await expect(menu.getByTestId("menu-nominate")).toBeVisible();
+			await expect(menu.getByTestId("menu-wake")).toHaveCount(0);
 			expect(st.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
 		} finally {

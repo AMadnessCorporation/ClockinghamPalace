@@ -9,7 +9,11 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	assignCharacterOnBoard,
+	clickSeatTile,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type PackCharacter = {
 	id: string;
@@ -278,17 +282,7 @@ async function placeToken(
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	const menu = await openSeatMenu(page, seatNumber);
-	await menu.getByTestId("menu-change-character").click();
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${characterId}"]`,
-		)
-		.click();
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toHaveCount(0);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
 async function stepInfo(step: Locator): Promise<{
@@ -626,6 +620,11 @@ test.describe("M1c.1 night order and waking", () => {
 
 			await placeToken(st.page, 1, "clairvoyant");
 			await placeToken(st.page, 3, "toxin-mixer");
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 			await st.page.waitForTimeout(100);
 
 			const stMark = st.capture.wsFrames.length;

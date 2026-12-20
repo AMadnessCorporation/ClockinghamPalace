@@ -11,7 +11,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile } from "./helpers/ui.js";
+import { assignCharacterOnBoard } from "./helpers/ui.js";
 
 type CharacterToken = {
 	id: string;
@@ -295,38 +295,12 @@ function addReminderButton(page: Page, seatNumber: number): Locator {
 	return seatLocator(page, seatNumber).getByTestId("add-reminder");
 }
 
-async function openEditor(page: Page, seatNumber: number): Promise<Locator> {
-	await clickSeatTile(page, seatNumber);
-	const menu = page.getByTestId("seat-menu");
-	await expect(menu).toBeVisible();
-	await menu.getByTestId("menu-change-character").click();
-	const editor = page.getByTestId("token-editor");
-	await expect(editor).toBeVisible();
-	await expect(editor).toHaveAttribute("data-seat", String(seatNumber));
-	return editor;
-}
-
-async function pickCharacter(editor: Locator, id: string): Promise<void> {
-	await editor
-		.locator(
-			`[data-testid="character-option"][data-character-id="${id}"]`,
-		)
-		.click();
-}
-
-async function closeEditor(page: Page): Promise<void> {
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toBeHidden();
-}
-
 async function placeToken(
 	page: Page,
 	seatNumber: number,
 	characterId: string,
 ): Promise<void> {
-	const editor = await openEditor(page, seatNumber);
-	await pickCharacter(editor, characterId);
-	await closeEditor(page);
+	await assignCharacterOnBoard(page, seatNumber, characterId);
 }
 
 async function openReminderPicker(

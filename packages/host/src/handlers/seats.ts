@@ -107,7 +107,23 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 						message: `A table needs at least ${MIN_SEATS} seats.`,
 					};
 				}
-				const target = (payload.seatNumber as number | undefined) ?? state.seatCount;
+				const requested = payload.seatNumber as number | undefined;
+				let target = requested;
+				if (target === undefined) {
+					for (let n = state.seatCount; n >= 1; n -= 1) {
+						if (!state.participants.some((p) => p.seatNumber === n)) {
+							target = n;
+							break;
+						}
+					}
+					if (target === undefined) {
+						return {
+							ok: false,
+							code: "INVALID_SEAT",
+							message: "Every seat is occupied. Empty a seat before removing one.",
+						};
+					}
+				}
 				if (
 					!Number.isInteger(target) ||
 					target < 1 ||

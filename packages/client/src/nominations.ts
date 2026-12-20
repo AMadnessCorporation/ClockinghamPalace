@@ -568,7 +568,10 @@ export function renderVoteCard(
 	card.dataset.testid = "vote-card";
 	card.setAttribute("aria-label", "Vote");
 	if (!nomination) return card;
-	card.dataset.marked = nomination.marked === true ? "true" : "false";
+	card.dataset.marked =
+		nomination.marked === true || nomination.markApplied === true
+			? "true"
+			: "false";
 	card.dataset.paused = nomination.paused === true ? "true" : "false";
 	const row = (label: string, testid: string, value: string) => {
 		const line = el("div", "vote-card-row");

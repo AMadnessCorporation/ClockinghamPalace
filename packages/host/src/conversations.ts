@@ -9,6 +9,7 @@ export type ConnectedPeerInfo = {
 	role: TokenRole;
 	room: string;
 	hearSquareQuietly: boolean;
+	muted: boolean;
 	token: string;
 };
 

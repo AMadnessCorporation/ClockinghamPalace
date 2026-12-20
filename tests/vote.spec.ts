@@ -6,7 +6,11 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 type CapturedTraffic = {
 	wsFrames: string[];
@@ -163,6 +167,7 @@ async function joinPlayerPage(
 }
 
 async function openSeatMenu(page: Page, seatNumber: number) {
+	await ensureGameStarted(page);
 	await clickSeatTile(page, seatNumber);
 	const menu = page.getByTestId("seat-menu");
 	await expect(menu).toBeVisible();

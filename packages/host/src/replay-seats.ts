@@ -251,6 +251,8 @@ export function applySeatEvent(
 				draft.awakeSeats = new Map();
 				draft.lastWokenSeat = null;
 			}
+			draft.nomination = null;
+			draft.nominationRequests = [];
 			draft.phase = "day";
 			draft.publishedShrouds = new Map(draft.actualShrouds);
 		}
@@ -345,8 +347,17 @@ export function applySeatEvent(
 		const shrouded = event.payload.shrouded === true;
 		if (shrouded) {
 			draft.actualShrouds.set(seatNumber, true);
+			if (draft.dayHighest?.nomineeSeat === seatNumber) {
+				draft.dayHighest = null;
+				draft.dayNominations = draft.dayNominations.map((entry) => ({
+					...entry,
+					marked: false,
+				}));
+			}
 		} else {
 			draft.actualShrouds.delete(seatNumber);
+			draft.ghostVoteUsed.delete(seatNumber);
+			draft.pendingGhostVotes.delete(seatNumber);
 		}
 		if (draft.phase === "day" || event.payload.publish === true) {
 			if (shrouded) {

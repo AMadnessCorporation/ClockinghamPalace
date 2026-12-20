@@ -331,7 +331,16 @@ export function renderRightPanel(
 		tabButton("Characters", "characters"),
 		tabButton("Night order", "night-order"),
 	);
-	header.append(tabs);
+	const hide = el("button", "icon-button", "›");
+	hide.type = "button";
+	hide.dataset.action = "hide-panel";
+	hide.setAttribute("aria-label", "Hide panel");
+	hide.addEventListener("click", () => {
+		app.rightPanelHidden = true;
+		app.rightPanelOpen = false;
+		renderJoinedView();
+	});
+	header.append(tabs, hide);
 	panel.append(header);
 	if (app.rightPanelTab === "characters") {
 		panel.append(renderCharacterReference(state));

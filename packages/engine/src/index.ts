@@ -50,6 +50,7 @@ export type TableParticipantState = {
 	role: Exclude<ViewerRole, "public">;
 	seatNumber: number | null;
 	disconnected?: boolean;
+	muted?: boolean;
 };
 
 export type SeatNotice =
@@ -149,6 +150,7 @@ export type NominationState = {
 	paused?: boolean;
 	complete?: boolean;
 	marked?: boolean;
+	markApplied?: boolean;
 	yesCount?: number;
 	secret?: boolean;
 	exile?: boolean;
@@ -359,6 +361,7 @@ export type ProjectedParticipant = {
 	role: Exclude<ViewerRole, "public">;
 	seatNumber: number | null;
 	disconnected?: boolean;
+	muted?: boolean;
 };
 
 export type ProjectedSeat = {
@@ -585,6 +588,7 @@ export function projectTableView(
 				role: p.role,
 				seatNumber: p.seatNumber,
 				...(p.disconnected ? { disconnected: true } : {}),
+				...(p.muted ? { muted: true } : {}),
 			})),
 		seats,
 		nightNumber: state.nightNumber ?? 0,

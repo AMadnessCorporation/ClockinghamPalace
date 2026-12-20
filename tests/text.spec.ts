@@ -20,7 +20,11 @@ import {
 	PHONE,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
-import { clickSeatTile, seatLocator } from "./helpers/ui.js";
+import {
+	clickSeatTile,
+	ensureGameStarted,
+	seatLocator,
+} from "./helpers/ui.js";
 
 const variants = [
 	{ name: "desktop", viewport: DESKTOP },
@@ -126,6 +130,7 @@ async function openThreadFromSeatMenu(
 	recipient: string,
 	text: string,
 ): Promise<void> {
+	await ensureGameStarted(page);
 	await clickSeatTile(page, seatNumber);
 	const menu = page.getByTestId("seat-menu");
 	await expect(menu).toBeVisible();

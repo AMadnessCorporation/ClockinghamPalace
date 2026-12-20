@@ -111,6 +111,11 @@ test.describe("one token per seat", () => {
 			).toHaveCount(0);
 
 			// The storyteller chooses which character's card to send on a night card.
+			await rae.page.keyboard.press("n");
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
 			await clickSeatTile(rae.page, 1);
 			const menu = rae.page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
@@ -177,7 +182,6 @@ test.describe("one token per seat", () => {
 
 			// Grimoire copy shows the real token, not the character on the card.
 			await chooseCharacterFromMenu(rae.page, 2, "spook");
-			await rae.page.keyboard.press("n");
 			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
 				"data-phase",
 				"night",

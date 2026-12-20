@@ -581,6 +581,10 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 			}
 
 			// Game over keeps the phase the game ended in: night.
+			await wsCommand(host, authTokenOf(st.capture), "reveal.start", {
+				countdownSeconds: 300,
+			});
+			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 			await showVictory(st.page, "evil");
 			for (const page of pages) {
 				await expect(page.getByTestId("victory-banner")).toBeVisible();

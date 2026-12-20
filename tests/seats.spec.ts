@@ -141,7 +141,8 @@ test.describe("M0.4 seats functional", () => {
 			await expect(stPage.getByTestId("seat")).toHaveCount(7);
 			await expect(playerPage.getByTestId("seat")).toHaveCount(7);
 
-			// Storyteller removes two seats (7 -> 6 -> 5); removing seat 6 unseats Juno
+			// Storyteller removes two seats (7 -> 6 -> 5): the highest empty
+			// seat (7, then 5) is removed and seated Juno moves from 6 to 5.
 			await removeBtn.click();
 			await expect(stPage.getByTestId("seat")).toHaveCount(6);
 			await removeBtn.click();
@@ -149,7 +150,10 @@ test.describe("M0.4 seats functional", () => {
 			await expect(playerPage.getByTestId("seat")).toHaveCount(5);
 			await expect(
 				playerPage.locator('[data-testid="seat"][data-occupied="true"]'),
-			).toHaveCount(0);
+			).toHaveCount(1);
+			await expect(
+				playerPage.locator('[data-testid="seat"][data-seat="5"]'),
+			).toContainText("Juno");
 
 			// At minimum 5 seats, remove button is disabled
 			await expect(removeBtn).toBeDisabled();

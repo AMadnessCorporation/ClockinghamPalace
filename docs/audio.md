@@ -52,7 +52,7 @@ All comms code — WebRTC, signaling, ICE/STUN/TURN, the hybrid WebSocket relay,
 
 - Clients monitor connection stats and warn the player when audio quality degrades.
 - Players routed through TURN stay audio-only even in V2 video mode to avoid 4x relay bandwidth.
-- **Audio controls (Settings and quick keys):** push-to-talk with 250 ms release delay, deafen (`D`, shown on nameplate), mic mute (`.`), per-person volume (0–200%), mic gain, toggles for noise suppression/echo cancellation/auto gain, and automatic stereo-to-mono mixing.
+- **Audio controls (Settings and quick keys):** push-to-talk with 250 ms release delay, deafen (`D`, shown on nameplate), mic mute (`.`), per-person volume (0–200%), mic gain, toggles for noise suppression/echo cancellation/auto gain, and automatic stereo-to-mono mixing. The host shares each person's mute state so every screen shows a muted marker on their tile, storytellers and players alike; the marker is distinct from the amber speaking border and the desaturated dead state.
 
 ## Rooms and night audio rules
 

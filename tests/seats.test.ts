@@ -102,7 +102,7 @@ describe("M0.4 seats: claiming, moving, and storyteller add/remove", () => {
 		if (!badToken.ok) expect(badToken.code).toBe("UNAUTHORIZED");
 	});
 
-	it("lets storytellers add and remove seats within 5 to 20, unseating removed occupants", () => {
+	it("lets storytellers add and remove seats within 5 to 20, shifting seated players down", () => {
 		const table = createTable({ name: "Thornfield", seatCount: 6 });
 		const st = table.join({
 			name: "Rae",
@@ -137,12 +137,13 @@ describe("M0.4 seats: claiming, moving, and storyteller add/remove", () => {
 		expect(table.claimSeat(juno.token, 6).ok).toBe(true);
 		expect(table.claimSeat(bram.token, 5).ok).toBe(true);
 
-		// Remove default (last) seat -> seat 6 removed, Juno unseated, Bram stays in 5
+		// Seats 1-4 are empty; removing takes the highest empty seat (4) and
+		// shifts Bram from 5 to 4 and Juno from 6 to 5.
 		const removed = table.removeSeat(st.token);
 		expect(removed.ok).toBe(true);
 		expect(table.publicState().seatCount).toBe(5);
-		expect(table.verifySession(juno.token)?.seatNumber).toBeNull();
-		expect(table.verifySession(bram.token)?.seatNumber).toBe(5);
+		expect(table.verifySession(bram.token)?.seatNumber).toBe(4);
+		expect(table.verifySession(juno.token)?.seatNumber).toBe(5);
 
 		// Cannot go below 5 seats
 		const tooFew = table.removeSeat(st.token);

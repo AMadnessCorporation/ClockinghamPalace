@@ -7,6 +7,7 @@ import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
+import { createTile, mutedMarker, participantSpeaking } from "./tiles.js";
 import type {
 	PointingView,
 	PublicParticipant,
@@ -72,11 +73,19 @@ export function renderBoard(
 	const stRow = el("div", "storyteller-row");
 	const storytellerTiles = new Map<string, HTMLElement>();
 	for (const st of storytellers) {
-		const stTile = el("div", "storyteller-tile");
+		const stTile = createTile("div", "storyteller-tile", {
+			speaking: participantSpeaking(
+				st,
+				me,
+				selfSpeaking,
+				speakingPeerIds,
+			),
+		});
 		const square = el("div", "storyteller-square", initials(st.name));
 		const name = el("div", "storyteller-name", st.name);
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
+		if (st.muted === true) stTile.append(mutedMarker());
 		if (me.role === "player") {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
@@ -177,14 +186,14 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 					? 52
 					: 45
 		: n <= 5
-			? 84
+			? 96
 			: n <= 7
-				? 80
+				? 88
 				: n <= 12
-					? 68
+					? 76
 					: n <= 16
-						? 58
-						: 54;
+						? 68
+						: 64;
 	const half = tile / 2;
 	const gapX = phone ? 0.5 : 12;
 	const verticalMargin = dense ? 38 : 52;
@@ -229,7 +238,7 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 			ry = hi;
 		}
 	} else {
-		rx = Math.min(maxRx, width * 0.36);
+		rx = maxRx;
 		ry = Math.min(maxRy, height * 0.42);
 	}
 	if (ellipse) {

@@ -6,6 +6,7 @@ export type PublicParticipant = {
 	role: TokenRole;
 	seatNumber: number | null;
 	disconnected?: boolean;
+	muted?: boolean;
 	peerId?: string;
 	room?: string;
 };
@@ -150,6 +151,7 @@ export type NominationView = {
 	paused?: boolean;
 	complete?: boolean;
 	marked?: boolean;
+	markApplied?: boolean;
 	yesCount?: number;
 	secret?: boolean;
 	exile?: boolean;
