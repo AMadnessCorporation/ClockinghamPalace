@@ -286,6 +286,20 @@ describe("spectator grimoire requests: host memory", () => {
 			// Starting the next game ends the old grant; the spectator asks again.
 			expect(
 				table.command(rae.token, {
+					type: "phase.set",
+					payload: { phase: "night" },
+					clientMessageId: "start-game",
+				}),
+			).toMatchObject({ ok: true });
+			expect(
+				table.command(rae.token, {
+					type: "reveal.start",
+					payload: { countdownSeconds: 300 },
+					clientMessageId: "show-reveal",
+				}),
+			).toMatchObject({ ok: true });
+			expect(
+				table.command(rae.token, {
 					type: "victory.show",
 					payload: { winner: "good" },
 					clientMessageId: "show-result",

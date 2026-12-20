@@ -715,6 +715,7 @@ describe("M1e.3 new game", () => {
 			send(table, stToken, "game.new", {}),
 		).toMatchObject({ ok: false });
 		expect(table.gameId).toBe(gameIdBefore);
+		startGameWithReveal(table, stToken);
 
 		expect(
 			send(table, stToken, "victory.show", { winner: "good" }),
@@ -743,6 +744,7 @@ describe("M1e.3 new game", () => {
 		const { table, stToken, inesToken } = setup({ dataDir, packDir });
 		const gameIdBefore = table.gameId;
 		const participantsBefore = viewOf(table, inesToken)?.participants;
+		startGameWithReveal(table, stToken);
 		expect(
 			send(table, stToken, "victory.show", { winner: "good" }),
 		).toMatchObject({ ok: true });
