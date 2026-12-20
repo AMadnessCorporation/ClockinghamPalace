@@ -86,6 +86,16 @@ npm run desktop:build
 
 This writes `clockingham-palace`, the tunnel program and its licence to `dist/desktop/` (or the directory given with `--out <dir>`). The executable serves the bundled client and pack, stores table data in the OS app data folder, and runs the bundled tunnel program.
 
+## Desktop launch window
+
+Run the desktop app from the repo root:
+
+```sh
+npm run desktop:app
+```
+
+The launch window lets you Start table and Stop table, shows the table name, the Join link and Storyteller link with Copy buttons, the primary and backup tunnel status, and a collapsible host log. Closing the window while a table is running asks first. It needs no accounts, keys or sign-up.
+
 ## Tests
 
 Run the tests with `npm test`.

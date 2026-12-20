@@ -16,6 +16,7 @@ type WorkflowStep = {
 type WorkflowJob = {
 	"runs-on"?: string;
 	env?: Record<string, string>;
+	strategy?: { matrix?: { os?: string[] } };
 	steps?: WorkflowStep[];
 };
 
@@ -98,5 +99,59 @@ describe("desktop packaging workflow", () => {
 		expect(readme).toContain("npm run desktop:build");
 		expect(readme).toMatch(/app data/i);
 		expect(readme).toMatch(/without Node|no Node/i);
+	});
+
+	it("runs the desktop app process cleanup tests on Linux, macOS and Windows", () => {
+		const wf = loadDesktopWorkflow();
+		const jobs = Object.values(wf.jobs ?? {});
+		const matrixJob = jobs.find((job) => {
+			const os = job.strategy?.matrix?.os;
+			return (
+				Array.isArray(os) &&
+				os.includes("ubuntu-latest") &&
+				os.includes("windows-latest") &&
+				os.includes("macos-latest")
+			);
+		});
+		expect(
+			matrixJob,
+			"a desktop workflow job runs on Linux, macOS and Windows",
+		).toBeDefined();
+		if (!matrixJob) return;
+		const steps = matrixJob.steps ?? [];
+		const runs = steps.map((step) => step.run ?? "").join("\n");
+		const uses = steps.map((step) => step.uses ?? "").join("\n");
+		expect(runs).toMatch(/\bnpm\s+ci\b/);
+		expect(runs).toContain("npm run test:desktop-process");
+		expect(runs).toContain("libwebkit2gtk-4.1-dev");
+		expect(uses).toMatch(/rust-toolchain|setup-rust/);
+		const env = Object.assign(
+			{},
+			matrixJob.env ?? {},
+			...steps.map((step) => step.env ?? {}),
+		);
+		expect(env.DESKTOP_APP_TEST).toBe("1");
+	});
+
+	it("exposes the desktop app build, run and process cleanup test scripts", () => {
+		const scripts = readRootPackage().scripts ?? {};
+		expect(scripts["desktop:app"]).toBeTruthy();
+		expect(scripts["desktop:app"]).toMatch(/scripts\/desktop\//);
+		expect(scripts["test:desktop-process"]).toContain(
+			"tests/desktop-app.test.ts",
+		);
+		const desktopTests = scripts["test:desktop"] ?? "";
+		expect(desktopTests).toContain("tests/desktop-app.test.ts");
+		expect(desktopTests).toContain("tests/desktop-launch-host.test.ts");
+		expect(desktopTests).toContain("tests/desktop-host-lifecycle.test.ts");
+	});
+
+	it("documents the desktop launch window, its app command and the cross-platform workflow", () => {
+		const readme = readFileSync(resolve(root, "README.md"), "utf8");
+		expect(readme).toContain("npm run desktop:app");
+		const ci = readFileSync(resolve(root, "docs/ci.md"), "utf8");
+		expect(ci).toMatch(/launch window|desktop app/i);
+		expect(ci).toMatch(/Windows/);
+		expect(ci).toMatch(/macOS/);
 	});
 });

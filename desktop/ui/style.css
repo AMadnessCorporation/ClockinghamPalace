@@ -1,0 +1,159 @@
+:root {
+	color-scheme: dark;
+	--bg: #0c0814;
+	--panel: #120c1c;
+	--border: #3a2c52;
+	--text: #efe8f7;
+	--secondary: #cbbfe0;
+	--muted: #b4a7c7;
+	--gold: #f0b45a;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background: linear-gradient(#0c0814, #120c1c);
+	color: var(--text);
+	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+main {
+	max-width: 680px;
+	margin: 0 auto;
+	padding: 24px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+h1,
+h2 {
+	margin: 0;
+}
+
+header {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.status {
+	margin: 0;
+	color: var(--muted);
+}
+
+.card {
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	padding: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.actions {
+	display: flex;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+button {
+	min-height: 44px;
+	padding: 0 18px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: #241a35;
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+
+button.primary {
+	background: var(--gold);
+	border-color: var(--gold);
+	color: #1a1024;
+	font-weight: 600;
+}
+
+button:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.link-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.label {
+	color: var(--secondary);
+	min-width: 130px;
+}
+
+.table-name {
+	margin: 0;
+	font-size: 1.5em;
+	font-weight: 700;
+}
+
+[hidden] {
+	display: none;
+}
+
+code {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	color: var(--text);
+}
+
+.tunnels {
+	white-space: pre-line;
+	color: var(--secondary);
+	line-height: 1.5;
+}
+
+details summary {
+	cursor: pointer;
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	color: var(--secondary);
+}
+
+pre {
+	margin: 8px 0 0;
+	max-height: 220px;
+	overflow: auto;
+	background: #0c0814;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 12px;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.error {
+	color: #ff6b7a;
+	margin: 0;
+}
+
+dialog {
+	background: var(--panel);
+	color: var(--text);
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	padding: 24px;
+	max-width: 420px;
+}
+
+dialog::backdrop {
+	background: rgba(12, 8, 20, 0.7);
+}
