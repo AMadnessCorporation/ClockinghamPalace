@@ -821,6 +821,10 @@ test.describe("M1e.4 full walkthrough", () => {
 			const rae = panes.Rae;
 			const quinn = panes.Quinn;
 			if (!rae || !quinn) throw new Error("Storyteller panes missing");
+			const raeSetupToken = storytellers.find(
+				(viewer) => viewer.name === "Rae",
+			)?.token;
+			if (!raeSetupToken) throw new Error("Missing Rae token");
 
 			await test.step("Setup: bluffs and Distribute", async () => {
 				for (const frame of [rae, quinn]) {
@@ -846,7 +850,10 @@ test.describe("M1e.4 full walkthrough", () => {
 				}
 
 				// Before distributing, send Cara the character card she believes she is.
-				await wakeViaSeatMenu(rae, 3);
+				await wsCommand(host, raeSetupToken, "seat.wake", {
+					seatNumbers: [3],
+				});
+				await expect(seatIn(rae, 3).getByTestId("awake-eye")).toBeVisible();
 				const caraSetupCard = await openNightCard(rae, 3);
 				await headingButton(caraSetupCard, "you-are").click();
 				const setupPicker = caraSetupCard.getByTestId(

@@ -394,6 +394,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await st.page.waitForTimeout(150);
 			await expect(st.page.getByTestId("game-result-panel")).toHaveCount(0);
 			await startGameAndReveal(host, authTokenOf(st.capture));
+			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
 			// W opens the result chooser; Esc closes it.
 			await st.page.keyboard.press("w");
@@ -405,6 +406,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await expect(panel).toHaveCount(0);
 			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
 			await startGameAndReveal(host, authTokenOf(st.capture));
+			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
 			// W -> Good Wins: full-board blue banner on every screen.
 			await showResult(st.page, "w", "good");
@@ -822,6 +824,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				).toBeVisible();
 				await expect(seatLocator(page, 5).getByTestId("shroud")).toBeVisible();
 				await startGameAndReveal(host, raeToken);
+				await expect(page.getByTestId("reveal-panel")).toBeVisible();
 
 				await showResult(page, "w", "evil");
 				await expect(page.getByTestId("victory-banner")).toHaveAttribute(
