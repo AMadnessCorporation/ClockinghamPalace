@@ -434,10 +434,18 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				await expect(banner).not.toContainText("Rae");
 				await expect(banner).not.toContainText("Announced by");
 			}
-			const boardBox = await st.page.getByTestId("board").boundingBox();
-			const bannerBox = await st.page
-				.getByTestId("victory-banner")
-				.boundingBox();
+			const { boardBox, bannerBox } = await st.page.evaluate(() => {
+				const rect = (selector: string) => {
+					const element = document.querySelector(selector);
+					if (!element) return null;
+					const box = element.getBoundingClientRect();
+					return { x: box.x, y: box.y, width: box.width, height: box.height };
+				};
+				return {
+					boardBox: rect('[data-testid="board"]'),
+					bannerBox: rect('[data-testid="victory-banner"]'),
+				};
+			});
 			expect(boardBox).toBeTruthy();
 			expect(bannerBox).toBeTruthy();
 			if (boardBox && bannerBox) {
