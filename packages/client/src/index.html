@@ -1197,28 +1197,75 @@
 				border-color: var(--board-onboard-reminder);
 			}
 			@media (min-width: 769px) {
-				.seat:hover .reminder-stack .reminder-chip,
-				.seat.reminder-open .reminder-stack .reminder-chip {
-					display: inline-flex;
-					flex-direction: column;
-					gap: 1px;
+				.seat-reminders {
+					width: 0;
+					height: 0;
 				}
-				.seat:hover .reminder-stack .reminder-chip .reminder-source-initials,
-				.seat.reminder-open
-					.reminder-stack
-					.reminder-chip
-					.reminder-source-initials {
+				.reminder-controls {
+					position: absolute;
+					left: 0;
+					top: 0;
+					width: max-content;
+				}
+				.reminder-stack .reminder-chip {
+					display: flex;
+					flex-direction: column;
+					align-items: center;
+					justify-content: center;
+					gap: 1px;
+					max-width: 68px;
+					padding: 2px 3px;
+					border: 1px solid transparent;
+					border-radius: 8px;
+					background: transparent;
+					color: #efe8f7;
+					font-size: 11px;
+					line-height: 1.15;
+					text-align: center;
+					white-space: normal;
+					overflow-wrap: break-word;
+					pointer-events: auto;
+				}
+				.reminder-stack .reminder-chip .reminder-text {
+					display: block;
+					font-size: 11px;
+					line-height: 1.15;
+				}
+				.reminder-stack .reminder-chip .reminder-source-initials {
+					display: inline-flex;
+					align-items: center;
+					justify-content: center;
+					width: 24px;
+					height: 24px;
+					flex: 0 0 auto;
+					border-radius: 999px;
+					border: 1px solid #b89a62;
+					background: linear-gradient(145deg, #f4ecdb, #d6c7a6);
+					color: #2a1f3d;
+					font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+					font-size: 9px;
+					font-weight: 700;
+					line-height: 1;
+					overflow: hidden;
+				}
+				.reminder-stack .reminder-chip .reminder-source-name {
 					display: none;
 				}
-				.seat:hover .reminder-stack .reminder-chip .reminder-source-name,
-				.seat.reminder-open
-					.reminder-stack
-					.reminder-chip
-					.reminder-source-name {
-					display: block;
+				.reminder-stack .reminder-chip.custom {
+					border: 1px dashed #3a2c52;
+					background: #241a35;
+					padding: 2px 5px;
+					font-style: italic;
 				}
-				.seat.reminder-open .reminder-stack .reminder-chip {
-					pointer-events: auto;
+				.reminder-stack .reminder-chip.custom .reminder-text {
+					font-style: italic;
+				}
+				.board[data-phase="day"] .reminder-stack .reminder-chip {
+					color: var(--board-onboard-heading);
+				}
+				.board[data-phase="day"] .reminder-stack .reminder-chip.custom {
+					border-color: var(--board-onboard-reminder);
+					background: transparent;
 				}
 			}
 			.reminder-popup {
