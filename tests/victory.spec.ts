@@ -416,6 +416,8 @@ test.describe("M1e.3 victory reveal and New game", () => {
 			await st.page.keyboard.press("Escape");
 			await expect(panel).toHaveCount(0);
 			await expect(st.page.getByTestId("victory-banner")).toHaveCount(0);
+			// Escape also cancels the reveal countdown; wait for that before starting again.
+			await expect(st.page.getByTestId("reveal-panel")).toHaveCount(0);
 			await startGameAndReveal(host, authTokenOf(st.capture));
 			await expect(st.page.getByTestId("reveal-panel")).toBeVisible();
 
