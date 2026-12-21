@@ -1,5 +1,16 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+	chmodSync,
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -144,6 +155,60 @@ describe("desktop packaging workflow", () => {
 		expect(desktopTests).toContain("tests/desktop-app.test.ts");
 		expect(desktopTests).toContain("tests/desktop-launch-host.test.ts");
 		expect(desktopTests).toContain("tests/desktop-host-lifecycle.test.ts");
+	});
+
+	it("builds the host and client from current source before packaging the desktop sidecar", () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), "cp-prepare-test-"));
+		try {
+			mkdirSync(join(tempRoot, "scripts/desktop"), { recursive: true });
+			mkdirSync(join(tempRoot, "dist/desktop"), { recursive: true });
+			const fakeBin = join(tempRoot, "bin");
+			mkdirSync(fakeBin);
+			const rustc = join(fakeBin, process.platform === "win32" ? "rustc.cmd" : "rustc");
+			writeFileSync(rustc, "@echo aarch64-apple-darwin\n");
+			if (process.platform !== "win32") chmodSync(rustc, 0o755);
+			copyFileSync(
+				resolve(root, "scripts/desktop/prepare.mjs"),
+				join(tempRoot, "scripts/desktop/prepare.mjs"),
+			);
+			const buildMarker = join(tempRoot, "build-ran.txt");
+			const buildMjsMarker = join(tempRoot, "build-mjs.txt");
+			writeFileSync(
+				join(tempRoot, "package.json"),
+				JSON.stringify({
+					name: "stub",
+					private: true,
+					scripts: { build: "node build-ran.mjs" },
+				}),
+			);
+			writeFileSync(
+				join(tempRoot, "build-ran.mjs"),
+				`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(buildMarker)}, "built");\n`,
+			);
+			writeFileSync(
+				join(tempRoot, "scripts/desktop/build.mjs"),
+				`import { existsSync, writeFileSync } from "node:fs";\nconst ran = existsSync(${JSON.stringify(buildMarker)});\nwriteFileSync(${JSON.stringify(buildMjsMarker)}, ran ? "after-build" : "without-build");\n`,
+			);
+			const suffix = process.platform === "win32" ? ".exe" : "";
+			for (const name of ["clockingham-palace", "cloudflared"]) {
+				writeFileSync(join(tempRoot, `dist/desktop/${name}${suffix}`), "");
+			}
+			execFileSync(
+				process.execPath,
+				[join(tempRoot, "scripts/desktop/prepare.mjs")],
+				{
+					cwd: tempRoot,
+					env: {
+						...process.env,
+						PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}`,
+					},
+					stdio: "pipe",
+				},
+			);
+			expect(readFileSync(buildMjsMarker, "utf8")).toBe("after-build");
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
 	});
 
 	it("documents the desktop launch window, its app command and the cross-platform workflow", () => {
