@@ -188,8 +188,9 @@ describe("a table that was stopped and started again", () => {
 		expect(restarted.publicState().participants).toEqual([]);
 
 		const fresh = track(createTable({ name: "Thornfield", seatCount: 5 }));
-		expect(shown(storytellerView(restarted))).toEqual(shown(storytellerView(fresh)));
-		expect(storytellerView(restarted).seats).toHaveLength(5);
+		const restartedView = storytellerView(restarted);
+		expect(shown(restartedView)).toEqual(shown(storytellerView(fresh)));
+		expect(restartedView.seats).toHaveLength(5);
 	}, 60_000);
 
 	it("resumes the saved game when the host dies without being stopped", async () => {
