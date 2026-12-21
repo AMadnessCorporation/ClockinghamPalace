@@ -242,6 +242,25 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 					el("span", "setup-selected-count", String(selectedCount)),
 				);
 			}
+			const remove = el("button", "setup-character-remove", "−");
+			remove.type = "button";
+			remove.id = `setup-character-remove-${encodeURIComponent(character.id)}`;
+			remove.dataset.testid = "setup-character-remove";
+			remove.dataset.characterId = character.id;
+			remove.disabled = selectedCount === 0;
+			remove.setAttribute(
+				"aria-label",
+				`Remove ${character.name} from the bag`,
+			);
+			remove.addEventListener("click", () => {
+				const latest =
+					app.packCharacters.find(
+						(candidate) => candidate.id === character.id,
+					) ?? character;
+				sendCommand("bag.remove", {
+					character: toCharacterToken(latest),
+				});
+			});
 			const add = el("button", "setup-character-add", "+");
 			add.type = "button";
 			add.id = `setup-character-add-${encodeURIComponent(character.id)}`;
@@ -257,7 +276,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 					character: toCharacterToken(latest),
 				});
 			});
-			row.append(add);
+			row.append(remove, add);
 			group.append(row);
 		}
 		scriptPanel.append(group);

@@ -84,6 +84,13 @@ export function createDispatch(ctx: DispatchContext) {
 						clientMessageId,
 					);
 					break;
+				case "bag.remove":
+					result = commandHandlers["bag.remove"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "bag.draw":
 					result = commandHandlers["bag.draw"](
 						auth.participant,

@@ -6,6 +6,7 @@ const storytellerActionTypes = new Set([
 	"seat.remove",
 	"character.assign",
 	"bag.add",
+	"bag.remove",
 	"bag.draw",
 	"bluff.set",
 	"seat.reorder",
@@ -59,6 +60,9 @@ function describeStorytellerAction(
 	}
 	if (type === "bag.add") {
 		return `${actorName} added a character to the bag`;
+	}
+	if (type === "bag.remove") {
+		return `${actorName} removed a character from the bag`;
 	}
 	if (type === "bag.draw") {
 		return `${actorName} drew characters from the bag`;

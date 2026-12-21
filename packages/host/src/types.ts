@@ -203,6 +203,7 @@ export type CommandType =
 	| "seat.remove"
 	| "character.assign"
 	| "bag.add"
+	| "bag.remove"
 	| "bag.draw"
 	| "bluff.set"
 	| "seat.reorder"

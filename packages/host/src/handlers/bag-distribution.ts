@@ -3,7 +3,7 @@ import { isCharacterToken, normalizeCharacterToken } from "../helpers.js";
 
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
-export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.draw" | "bluff.set" | "distribute"> {
+export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.remove" | "bag.draw" | "bluff.set" | "distribute"> {
 	const { state, recordEvent, withClientMessageId } = ctx;
 	return {
 			"bag.add": (participant, payload, clientMessageId) => {
@@ -24,6 +24,43 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 				};
 				recordEvent(
 					"bag.add",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							character: token,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
+			"bag.remove": (participant, payload, clientMessageId) => {
+				const character = normalizeCharacterToken(
+					payload.character as CharacterToken,
+				);
+				if (!isCharacterToken(character)) {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "That character token is not valid.",
+					};
+				}
+				if (!state.bag.some((token) => token.id === character.id)) {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "That character is not in the bag.",
+					};
+				}
+				const token: CharacterToken = {
+					id: character.id,
+					name: character.name,
+					type: character.type,
+				};
+				recordEvent(
+					"bag.remove",
 					withClientMessageId(
 						{
 							actorSeatId: participant.seatId,
