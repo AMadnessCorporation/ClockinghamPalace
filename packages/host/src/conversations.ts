@@ -104,9 +104,22 @@ export function createConversations({
 		}
 		return null;
 	};
+	const allStorytellers = (conversation: ChatConversation): boolean =>
+		conversation.members.length > 0 &&
+		conversation.members.every(
+			(seatId) => knownParticipants.get(seatId)?.role === "storyteller",
+		);
+	const pruneStorytellerListeners = (conversation: ChatConversation): void => {
+		if (allStorytellers(conversation)) conversation.listeners.clear();
+	};
 	const listeningConversationOf = (seatId: string): ChatConversation | null => {
 		for (const conversation of conversations.values()) {
-			if (conversation.listeners.has(seatId)) return conversation;
+			if (
+				conversation.listeners.has(seatId) &&
+				!allStorytellers(conversation)
+			) {
+				return conversation;
+			}
 		}
 		return null;
 	};
@@ -139,14 +152,16 @@ export function createConversations({
 		return {
 		conversations: [...conversations.values()]
 			.filter((conversation) => {
+				const member = Boolean(
+					session && conversation.members.includes(session.seatId),
+				);
+				if (allStorytellers(conversation)) return member;
 				const hasStoryteller = conversation.members.some(
 					(seatId) =>
 						knownParticipants.get(seatId)?.role === "storyteller",
 				);
 				return (
-					!hasStoryteller ||
-					viewerRole === "spectator" ||
-					Boolean(session && conversation.members.includes(session.seatId))
+					!hasStoryteller || viewerRole === "spectator" || member
 				);
 			})
 			.map((conversation) => ({
@@ -237,6 +252,8 @@ export function createConversations({
 			);
 			if (conversation.members.length === 0) {
 				deleteConversation(conversation.id);
+			} else {
+				pruneStorytellerListeners(conversation);
 			}
 		}
 	}
@@ -293,10 +310,12 @@ export function createConversations({
 			if (!other.members.includes(seatId)) continue;
 			other.members = other.members.filter((member) => member !== seatId);
 			if (other.members.length === 0) deleteConversation(other.id);
+			else pruneStorytellerListeners(other);
 		}
 		if (!conversation.members.includes(seatId)) {
 			conversation.members.push(seatId);
 		}
+		pruneStorytellerListeners(conversation);
 	}
 
 	function findChatParticipant(name: string): ChatParticipant | null {
@@ -404,6 +423,8 @@ export function createConversations({
 		removeRequestsWhere((request) => request.from === seatId);
 		if (conversation.members.length === 0) {
 			deleteConversation(conversation.id);
+		} else {
+			pruneStorytellerListeners(conversation);
 		}
 		return true;
 	}
@@ -413,7 +434,7 @@ export function createConversations({
 		conversationId: string,
 	): boolean {
 		const conversation = conversations.get(conversationId);
-		if (!conversation) return false;
+		if (!conversation || allStorytellers(conversation)) return false;
 		for (const other of conversations.values()) other.listeners.delete(seatId);
 		conversation.listeners.add(seatId);
 		return true;
@@ -422,6 +443,12 @@ export function createConversations({
 	function joinConversation(seatId: string, conversationId: string): boolean {
 		const conversation = conversations.get(conversationId);
 		if (!conversation) return false;
+		if (
+			allStorytellers(conversation) &&
+			!conversation.members.includes(seatId)
+		) {
+			return false;
+		}
 		moveMemberToConversation(conversation, seatId);
 		return true;
 	}

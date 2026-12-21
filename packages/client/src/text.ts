@@ -134,7 +134,10 @@ export function renderTextPanel(
 			row.dataset.faded = faded ? "true" : "false";
 			row.dataset.fadeTimestamp = String(message.timestamp);
 		}
-		if (active === "Whispers" && message.kind === "whisper") {
+		if (
+			active === "Whispers" &&
+			(message.kind === "whisper" || message.kind === "thread")
+		) {
 			const from = el("span", "text-message-from");
 			from.append(
 				el("strong", undefined, message.from),

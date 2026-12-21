@@ -504,7 +504,11 @@ export function renderJoinedViewInner(): void {
 	}
 	let storytellerMenu: HTMLElement | null = null;
 	let storytellerAnchor: HTMLElement | null = null;
-	if (me.role === "player" && app.storytellerMenuName) {
+	if (
+		(me.role === "player" || me.role === "storyteller") &&
+		app.storytellerMenuName &&
+		app.storytellerMenuName !== me.name
+	) {
 		storytellerAnchor = storytellerTiles.get(app.storytellerMenuName) ?? null;
 		if (storytellerAnchor) {
 			storytellerMenu = storytellerMenuElement(app.storytellerMenuName);
