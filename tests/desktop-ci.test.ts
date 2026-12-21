@@ -211,6 +211,19 @@ describe("desktop packaging workflow", () => {
 		}
 	});
 
+	it("runs the workspace build before packaging in the desktop build and app scripts", () => {
+		const scripts = readRootPackage().scripts ?? {};
+		const desktopBuild = scripts["desktop:build"] ?? "";
+		const buildAt = desktopBuild.search(/\bnpm run build\b/);
+		const packageAt = desktopBuild.indexOf("scripts/desktop/build.mjs");
+		expect(buildAt).toBeGreaterThanOrEqual(0);
+		expect(packageAt).toBeGreaterThan(buildAt);
+
+		expect(scripts["desktop:app"] ?? "").toContain("scripts/desktop/run.mjs");
+		const run = readFileSync(resolve(root, "scripts/desktop/run.mjs"), "utf8");
+		expect(run).toContain("scripts/desktop/prepare.mjs");
+	});
+
 	it("documents the desktop launch window, its app command and the cross-platform workflow", () => {
 		const readme = readFileSync(resolve(root, "README.md"), "utf8");
 		expect(readme).toContain("npm run desktop:app");
