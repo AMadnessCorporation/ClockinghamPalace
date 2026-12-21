@@ -14,7 +14,6 @@ import type {
 export function renderTopbar(
 	state: PublicTableState,
 	me: PublicParticipant,
-	pointing: PointingView | undefined,
 ): HTMLElement {
 	const topbar = el("header", "topbar");
 	topbar.id = "topbar";
@@ -110,20 +109,20 @@ export function renderTopbar(
 			}
 		}
 		if (!phoneStoryteller || app.toolbarMoreOpen) {
-			if (!pointing) {
-				const pointingButton = el(
-					"button",
-					"topbar-button",
-					"Pointing",
-				);
-				pointingButton.type = "button";
-				pointingButton.id = "topbar-pointing";
-				pointingButton.dataset.testid = "toolbar-pointing";
-				pointingButton.addEventListener("click", () => {
-					sendCommand("pointing.open", {});
-				});
-				actionTarget.append(pointingButton);
-			}
+			const controlsButton = el(
+				"button",
+				"topbar-button",
+				"Storytelling controls",
+			);
+			controlsButton.type = "button";
+			controlsButton.id = "topbar-storytelling-controls";
+			controlsButton.dataset.testid = "storytelling-controls";
+			controlsButton.addEventListener("click", () => {
+				app.storytellingControlsOpen = !app.storytellingControlsOpen;
+				if (phoneStoryteller) app.toolbarMoreOpen = false;
+				renderJoinedView();
+			});
+			actionTarget.append(controlsButton);
 			if (gameStarted) {
 				const revealButton = el(
 					"button",
@@ -143,31 +142,16 @@ export function renderTopbar(
 					}
 				});
 				actionTarget.append(revealButton);
-			} else {
-				const assignButton = el(
-					"button",
-					"topbar-button",
-					"Assign roles",
-				);
-				assignButton.type = "button";
-				assignButton.id = "topbar-assign";
-				assignButton.dataset.testid = "assign-roles";
-				assignButton.addEventListener("click", () => {
-					app.setupStep = "characters";
+			} else if (state.distributed === true) {
+				const finishButton = el("button", "topbar-button", "Finish");
+				finishButton.type = "button";
+				finishButton.id = "topbar-finish";
+				finishButton.dataset.testid = "finish-setup";
+				finishButton.addEventListener("click", () => {
+					app.setupStep = null;
 					renderJoinedView();
 				});
-				actionTarget.append(assignButton);
-				if (state.distributed === true) {
-					const finishButton = el("button", "topbar-button", "Finish");
-					finishButton.type = "button";
-					finishButton.id = "topbar-finish";
-					finishButton.dataset.testid = "finish-setup";
-					finishButton.addEventListener("click", () => {
-						app.setupStep = null;
-						renderJoinedView();
-					});
-					actionTarget.append(finishButton);
-				}
+				actionTarget.append(finishButton);
 			}
 			if (!phoneStoryteller && phase === "night") {
 				const dawn = el("button", "topbar-button", "Dawn");
@@ -311,4 +295,83 @@ export function renderTopbar(
 	if (moreMenu) right.append(moreMenu);
 	topbar.append(right);
 	return topbar;
+}
+
+function isBetweenGames(state: PublicTableState): boolean {
+	const phase = state.phase ?? "day";
+	return (
+		state.resultShown === true ||
+		(state.gameStarted !== true &&
+			state.distributed !== true &&
+			phase === "day")
+	);
+}
+
+export function renderStorytellingControlsMenu(
+	state: PublicTableState,
+	pointing: PointingView | undefined,
+): HTMLElement {
+	const menu = el("div", "toolbar-more-menu storytelling-controls-menu");
+	menu.id = "storytelling-controls-menu";
+	menu.dataset.testid = "storytelling-controls-menu";
+	const item = (
+		label: string,
+		testid: string,
+		onClick: () => void,
+		disabled = false,
+		className = "topbar-button",
+	): HTMLButtonElement => {
+		const button = el("button", className, label);
+		button.type = "button";
+		button.id = `storytelling-controls-${testid}`;
+		button.dataset.testid = testid;
+		button.disabled = disabled;
+		if (!disabled) button.addEventListener("click", onClick);
+		return button;
+	};
+	menu.append(
+		item(
+			"Clear game",
+			"clear-game",
+			() => {
+				app.storytellingControlsOpen = false;
+				app.clearGameDialogOpen = true;
+				renderJoinedView();
+			},
+			false,
+			"topbar-button danger",
+		),
+	);
+	if (!pointing) {
+		menu.append(
+			item("Pointing", "toolbar-pointing", () => {
+				app.storytellingControlsOpen = false;
+				sendCommand("pointing.open", {});
+				renderJoinedView();
+			}),
+		);
+	}
+	const betweenGames = isBetweenGames(state);
+	if (betweenGames) {
+		menu.append(
+			item("Assign roles", "assign-roles", () => {
+				app.storytellingControlsOpen = false;
+				app.setupStep = "characters";
+				renderJoinedView();
+			}),
+		);
+	}
+	menu.append(
+		item(
+			"Shuffle seats",
+			"shuffle-seats",
+			() => {
+				app.storytellingControlsOpen = false;
+				sendCommand("seat.shuffle", {});
+				renderJoinedView();
+			},
+			!betweenGames,
+		),
+	);
+	return menu;
 }

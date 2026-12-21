@@ -137,6 +137,12 @@
 			button.secondary.outline {
 				background: #120c1c;
 			}
+			.topbar-button.danger,
+			button.danger {
+				background: #ff6b7a;
+				color: #120c1c;
+				border-color: #ff6b7a;
+			}
 			.secondary-row {
 				display: grid;
 				grid-template-columns: 1fr 1fr;
@@ -461,7 +467,7 @@
 				align-items: center;
 				justify-content: space-between;
 				gap: 10px;
-				padding: 10px 20px;
+				padding: 10px 16px;
 				border-bottom: 1px solid rgba(58, 44, 82, 0.35);
 				min-width: 0;
 			}
@@ -499,17 +505,17 @@
 			}
 			.seat-count {
 				white-space: nowrap;
-				margin-right: 4px;
+				margin-right: 0;
 			}
 			.topbar-button {
 				flex-shrink: 0;
 				min-height: 44px;
-				padding: 0 12px;
+				padding: 0 5px;
 				border-radius: 8px;
 				background: #241a35;
 				border: 1px solid #3a2c52;
 				color: #efe8f7;
-				font-size: 12.5px;
+				font-size: 12px;
 				font-weight: 500;
 				white-space: nowrap;
 			}
@@ -549,6 +555,9 @@
 			}
 			.toolbar-more-menu .topbar-button {
 				width: 100%;
+			}
+			.storytelling-controls-menu {
+				z-index: 78;
 			}
 
 			.board {
@@ -3361,6 +3370,15 @@
 					margin-left: auto;
 					flex-wrap: nowrap;
 					justify-content: flex-end;
+				}
+				.topbar.phone-storyteller .title-group {
+					flex-wrap: nowrap;
+					overflow: hidden;
+				}
+				.topbar.phone-storyteller .status-pill {
+					overflow: hidden;
+					text-overflow: ellipsis;
+					min-width: 0;
 				}
 				.board {
 					grid-column: 1;

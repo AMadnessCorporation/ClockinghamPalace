@@ -169,6 +169,15 @@ async function assignViaSetup(
 	}
 }
 
+async function openPointingFromControls(page: Page): Promise<void> {
+	await page.getByTestId("storytelling-controls").click();
+	const menu = page.getByTestId("storytelling-controls-menu");
+	await expect(menu).toBeVisible();
+	await expect(menu.getByTestId("toolbar-pointing")).toBeVisible();
+	await menu.getByTestId("toolbar-pointing").click();
+	await expect(menu).toHaveCount(0);
+}
+
 function pointingPanel(page: Page): Locator {
 	return page.getByTestId("pointing-panel");
 }
@@ -363,9 +372,14 @@ test.describe("M1e.1 pointing countdown", () => {
 			const priya = await joinPlayerPage(browser, host, "Priya", 2);
 			priyaContext = priya.context;
 
-			await expect(st.page.getByTestId("toolbar-pointing")).toBeVisible();
+			await expect(
+				st.page.getByTestId("storytelling-controls"),
+			).toBeVisible();
+			await expect(
+				ines.page.getByTestId("storytelling-controls"),
+			).toHaveCount(0);
 			await expect(ines.page.getByTestId("toolbar-pointing")).toHaveCount(0);
-			await st.page.getByTestId("toolbar-pointing").click();
+			await openPointingFromControls(st.page);
 			const panel = pointingPanel(st.page);
 			await expect(panel).toBeVisible();
 			await expect(ines.page.getByTestId("pointing-panel")).toHaveCount(0);
@@ -423,10 +437,12 @@ test.describe("M1e.1 pointing countdown", () => {
 			await expect(st.page.getByTestId("shroud")).toHaveCount(0);
 			await panel.getByTestId("pointing-close").click();
 			await expectPointingGone([st.page, ines.page, priya.page]);
-			await expect(st.page.getByTestId("toolbar-pointing")).toBeVisible();
+			await expect(
+				st.page.getByTestId("storytelling-controls"),
+			).toBeVisible();
 
 			// Close before freeze cancels with no result and no leftover points.
-			await st.page.getByTestId("toolbar-pointing").click();
+			await openPointingFromControls(st.page);
 			await expect(pointingPanel(st.page)).toBeVisible();
 			await expect(xAt(st.page, 1)).toBeVisible();
 			await expect(currentSelection(st.page)).toHaveText(
@@ -493,7 +509,7 @@ test.describe("M1e.1 pointing countdown", () => {
 			});
 			junoContext = juno.context;
 
-			await st.page.getByTestId("toolbar-pointing").click();
+			await openPointingFromControls(st.page);
 			const panel = pointingPanel(st.page);
 			await expect(panel).toBeVisible();
 			for (const page of [st.page, juno.page]) {
@@ -606,7 +622,7 @@ test.describe("M1e.1 pointing countdown", () => {
 					"day",
 				);
 
-				await st.page.getByTestId("toolbar-pointing").click();
+				await openPointingFromControls(st.page);
 				await expect(pointingPanel(st.page)).toBeVisible();
 				await expect(ines.page.getByTestId("pointing-panel")).toHaveCount(0);
 				await clickSeatTile(ines.page, 3);

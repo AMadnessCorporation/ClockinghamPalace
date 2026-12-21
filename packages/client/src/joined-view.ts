@@ -44,6 +44,7 @@ import {
 } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import {
+	renderClearGameDialog,
 	renderGameResultPanel,
 	renderNewGameDialog,
 } from "./reveal-victory.js";
@@ -58,7 +59,10 @@ import {
 	renderTimerDialog,
 	renderTimerDisplay,
 } from "./timer.js";
-import { renderTopbar } from "./topbar.js";
+import {
+	renderStorytellingControlsMenu,
+	renderTopbar,
+} from "./topbar.js";
 import { renderUsersOverlay } from "./users.js";
 import {
 	renderConversationOverlay,
@@ -233,7 +237,10 @@ export function renderJoinedViewInner(): void {
 	}
 
 	const gameStarted = state.gameStarted === true || (state.phase ?? "day") === "night";
-	view.append(renderTopbar(state, me, pointing));
+	view.append(renderTopbar(state, me));
+	if (me.role === "storyteller" && app.storytellingControlsOpen) {
+		view.append(renderStorytellingControlsMenu(state, pointing));
+	}
 	if (state.timer) view.append(renderTimerDisplay(state.timer));
 
 	if (setupOpen) {
@@ -246,6 +253,9 @@ export function renderJoinedViewInner(): void {
 		}
 		if (app.newGameDialogOpen && me.role === "storyteller") {
 			view.append(renderNewGameDialog());
+		}
+		if (app.clearGameDialogOpen && me.role === "storyteller") {
+			view.append(renderClearGameDialog());
 		}
 		if (app.recallActive) view.append(renderRecallIndicator());
 		mountTableView(view);
@@ -399,6 +409,9 @@ export function renderJoinedViewInner(): void {
 	}
 	if (app.newGameDialogOpen && me.role === "storyteller") {
 		view.append(renderNewGameDialog());
+	}
+	if (app.clearGameDialogOpen && me.role === "storyteller") {
+		view.append(renderClearGameDialog());
 	}
 	if (app.shortcutsOpen) view.append(renderShortcutsOverlay());
 	if (app.settingsOpen) view.append(renderSettingsPanel());
