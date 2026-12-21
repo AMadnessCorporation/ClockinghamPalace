@@ -64,6 +64,11 @@ export type CommandHandlers = {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"bag.remove": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		"bag.draw": (
 			participant: Participant,
 			payload: Record<string, unknown>,

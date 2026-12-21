@@ -163,7 +163,6 @@ server.on("upgrade", (req, socket, head) => {
 				name: session.name,
 				role: displayRole(session),
 				room: "square",
-				hearSquareQuietly: true,
 				muted: false,
 				token: record.token,
 			});
@@ -178,10 +177,6 @@ server.on("upgrade", (req, socket, head) => {
 		}
 		if (record.type === "preferences" && peerId) {
 			const info = state.peerInfo.get(peerId);
-			if (info && typeof record.hearSquareQuietly === "boolean") {
-				info.hearSquareQuietly = record.hearSquareQuietly;
-				state.conversations.applyCommsPolicy();
-			}
 			if (info && typeof record.muted === "boolean" && info.muted !== record.muted) {
 				info.muted = record.muted;
 				broadcast();

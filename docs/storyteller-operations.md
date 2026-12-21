@@ -4,7 +4,7 @@ Storytellers run the game through manual table operations. The software never ad
 
 ## Building the bag
 
-- Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters).
+- Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters) and `−` controls to take one copy back out.
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
 - Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived character in the bag and sending a `You are` night card with that character while the seat holds the true token.
 - Storytellers pick three Demon bluffs here or later from Townsfolk and Outsiders only. A table that already holds a bluff of another type has that bluff cleared.

@@ -46,7 +46,7 @@ V1 runs a complete 5–20 player audio game with guided nights and homebrew char
 - **Night:** script night order with holders under each role; manual wakes, signals, tokens, info, grimoire copies and picks; in-app player replies; audience-scoped delivery.
 - **Day:** public discussion, private conversations, named rooms, neighbour whispers, nominations, sweeping-clock votes, executions and exiles.
 - **Rules engine:** all state changes flow through the engine; hooks can edit procedures, voting and communication policy.
-- **Communication policy:** computed from phase, seating, rooms, pack flags and storyteller-granted channels; players in a room hear the town square quietly at low volume by default.
+- **Communication policy:** computed from phase, seating, rooms, pack flags and storyteller-granted channels; rooms follow the same hearing rule as private conversations.
 - **Roles:** storyteller, co-storyteller, seated player, spectator, and grimoire-access spectator.
 - **Content:** packs with characters, hooks, images, rooms and themes; community script JSON import (V1.1).
 - **Recovery:** storyteller undo, seamless reconnect, post-game replay, and multi-game tables with pack switching.

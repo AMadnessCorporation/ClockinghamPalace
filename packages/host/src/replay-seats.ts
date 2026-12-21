@@ -146,6 +146,14 @@ export function applySeatEvent(
 				type: character.type,
 			});
 		}
+	} else if (event.type === "bag.remove") {
+		const character = normalizeCharacterToken(
+			event.payload.character as CharacterToken,
+		);
+		if (isCharacterToken(character)) {
+			const index = draft.bag.findIndex((token) => token.id === character.id);
+			if (index >= 0) draft.bag.splice(index, 1);
+		}
 	} else if (event.type === "bag.draw") {
 		const assignments = event.payload.assignments;
 		if (Array.isArray(assignments)) {

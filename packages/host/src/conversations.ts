@@ -15,7 +15,6 @@ export type ConnectedPeerInfo = {
 	name: string;
 	role: DisplayRole;
 	room: string;
-	hearSquareQuietly: boolean;
 	muted: boolean;
 	token: string;
 };
@@ -122,7 +121,6 @@ export function createConversations({
 			conversationId: conversationOfSeat(session.seatId)?.id ?? null,
 			listeningConversationId:
 				listeningConversationOf(session.seatId)?.id ?? null,
-			hearSquareQuietly: info.hearSquareQuietly ?? true,
 		};
 	};
 	const applyCommsPolicy = (): void => {

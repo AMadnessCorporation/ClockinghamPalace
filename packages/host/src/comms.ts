@@ -209,7 +209,6 @@ type CommsMessage =
 			type: "comms_policy";
 			allowedPeers: string[];
 			sendPeers?: string[];
-			quietPeers?: string[];
 	  }
 	| { type: "comms_signal"; from: string; signal: SignalPayload }
 	| ({ type: "comms_audio"; from: string } & CommsAudioFrame);
@@ -299,7 +298,7 @@ export type SignalingHub = {
 		canHear: (
 			listenerPeerId: string,
 			speakerPeerId: string,
-		) => boolean | "quiet",
+		) => boolean,
 	) => void;
 	blockDirectPair: (peerA: string, peerB: string) => void;
 	relaySignal: (fromPeerId: string, toPeerId: string, signal: unknown) => boolean;
@@ -319,7 +318,7 @@ export function createSignalingHub({
 		| ((
 				listenerPeerId: string,
 				speakerPeerId: string,
-		  ) => boolean | "quiet")
+		  ) => boolean)
 		| null = null;
 
 	const peerListFor = (forPeerId: string): string[] =>
@@ -334,13 +333,10 @@ export function createSignalingHub({
 			const allowedPeers = peerListFor(peerId).filter((other) =>
 				Boolean(policy?.(peerId, other)),
 			);
-			const quietPeers = peerListFor(peerId).filter(
-				(other) => policy?.(peerId, other) === "quiet",
-			);
 			const sendPeers = peerListFor(peerId).filter((other) =>
 				Boolean(policy?.(other, peerId)),
 			);
-			const key = JSON.stringify([allowedPeers, sendPeers, quietPeers]);
+			const key = JSON.stringify([allowedPeers, sendPeers]);
 			if (lastPolicy.get(peerId) === key) continue;
 			lastPolicy.set(peerId, key);
 			const sameSend =
@@ -350,7 +346,6 @@ export function createSignalingHub({
 				type: "comms_policy",
 				allowedPeers,
 				...(sameSend ? {} : { sendPeers }),
-				...(quietPeers.length > 0 ? { quietPeers } : {}),
 			});
 		}
 	};

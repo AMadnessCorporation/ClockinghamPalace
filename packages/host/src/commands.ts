@@ -5,6 +5,7 @@ export const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.remove", role: "storyteller" },
 	{ type: "character.assign", role: "storyteller" },
 	{ type: "bag.add", role: "storyteller" },
+	{ type: "bag.remove", role: "storyteller" },
 	{ type: "bag.draw", role: "storyteller" },
 	{ type: "bluff.set", role: "storyteller" },
 	{ type: "seat.reorder", role: "storyteller" },

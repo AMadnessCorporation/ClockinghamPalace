@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { canHear, type HearingActor } from "../packages/host/src/hearing.js";
 
-function player(overrides: Partial<HearingActor> = {}): HearingActor {
+type LegacyHearingActor = Partial<HearingActor> & {
+	hearSquareQuietly?: boolean;
+};
+
+function player(overrides: LegacyHearingActor = {}): HearingActor {
 	return {
 		role: "player",
 		seatNumber: 1,
 		room: "square",
 		conversationId: null,
 		listeningConversationId: null,
+		// The old quiet-square setting defaulted on; the rule must ignore it.
 		hearSquareQuietly: true,
 		...overrides,
-	};
+	} as HearingActor;
 }
 
 function storyteller(overrides: Partial<HearingActor> = {}): HearingActor {
@@ -50,7 +55,7 @@ describe("host hearing rule", () => {
 	});
 
 	it("keeps room audio inside the room", () => {
-		const ines = player({ room: "Tavern", hearSquareQuietly: false });
+		const ines = player({ room: "Tavern" });
 		const teo = player({ room: "Tavern", seatNumber: 2 });
 		const juno = player({ room: "Orchard", seatNumber: 3 });
 		const bram = player({ room: "square", seatNumber: 4 });
@@ -63,18 +68,35 @@ describe("host hearing rule", () => {
 		expect(canHear(bram, ines)).toBe(false);
 		expect(canHear(spectator({ room: "Tavern" }), teo)).toBe(true);
 		expect(canHear(spectator({ room: "Orchard" }), teo)).toBe(false);
+		expect(canHear(spectator({ room: "Tavern" }), bram)).toBe(false);
 	});
 
-	it("plays the town square quietly to a room listener only when the setting is on", () => {
+	it("treats a room like a private conversation and returns a player to the square when they leave", () => {
 		const inRoom = player({ room: "Tavern" });
-		const square = player({ seatNumber: 2 });
+		const sameRoom = player({ room: "Tavern", seatNumber: 2 });
+		const square = player({ room: "square", seatNumber: 3 });
+		const otherRoom = player({ room: "Orchard", seatNumber: 4 });
+		const storytellerInRoom = storyteller({ room: "Tavern" });
+		const storytellerInSquare = storyteller();
 
-		expect(canHear(inRoom, square)).toBe("quiet");
-		expect(
-			canHear(player({ room: "Tavern", hearSquareQuietly: false }), square),
-		).toBe(false);
+		expect(canHear(inRoom, sameRoom)).toBe(true);
+		expect(canHear(sameRoom, inRoom)).toBe(true);
+		expect(canHear(inRoom, square)).toBe(false);
 		expect(canHear(square, inRoom)).toBe(false);
-		expect(canHear(spectator({ room: "Tavern" }), square)).toBe(false);
+		expect(canHear(inRoom, otherRoom)).toBe(false);
+		expect(canHear(square, storytellerInSquare)).toBe(true);
+		expect(canHear(inRoom, storytellerInSquare)).toBe(false);
+		expect(canHear(storytellerInSquare, inRoom)).toBe(false);
+		expect(canHear(inRoom, storytellerInRoom)).toBe(true);
+		expect(canHear(sameRoom, storytellerInRoom)).toBe(true);
+		expect(canHear(storytellerInRoom, inRoom)).toBe(true);
+
+		// Leaving the room puts the player back in the town square.
+		const backInSquare = player({ room: "square" });
+		expect(canHear(backInSquare, square)).toBe(true);
+		expect(canHear(square, backInSquare)).toBe(true);
+		expect(canHear(backInSquare, inRoom)).toBe(false);
+		expect(canHear(inRoom, backInSquare)).toBe(false);
 	});
 
 	it("sends a private conversation only between its members", () => {
@@ -94,7 +116,7 @@ describe("host hearing rule", () => {
 		expect(canHear(otherConversation, ines)).toBe(false);
 		expect(
 			canHear(
-				player({ conversationId: "c1", hearSquareQuietly: true }),
+				player({ conversationId: "c1" }),
 				player({ seatNumber: 5 }),
 			),
 		).toBe(false);
