@@ -883,7 +883,11 @@ test.describe("M1g.1 day and night board backgrounds", () => {
 				"custom note dashed outline",
 			);
 
-			await st.page.getByTestId("toolbar-pointing").click();
+			await st.page.getByTestId("storytelling-controls").click();
+			await st.page
+				.getByTestId("storytelling-controls-menu")
+				.getByTestId("toolbar-pointing")
+				.click();
 			await expect(
 				st.page.getByTestId("pointing-current-selection"),
 			).toBeVisible();
