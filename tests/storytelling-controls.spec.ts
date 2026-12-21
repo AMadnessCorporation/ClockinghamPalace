@@ -75,7 +75,10 @@ function lastView(capture: CapturedTraffic): Record<string, unknown> | null {
 	return last ? (last.view as Record<string, unknown>) : null;
 }
 
-function authTokenOf(capture: CapturedTraffic): string {
+async function authTokenOf(capture: CapturedTraffic): Promise<string> {
+	await expect
+		.poll(() => capture.wsSent.some((raw) => parseMessage(raw)?.type === "auth"))
+		.toBe(true);
 	const auth = capture.wsSent
 		.map(parseMessage)
 		.find((message) => message?.type === "auth");
@@ -424,7 +427,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 			teoContext = teo.context;
 			const st = await joinStoryteller(browser, host);
 			stContext = st.context;
-			await seedGameState(host, authTokenOf(st.capture));
+			await seedGameState(host, await authTokenOf(st.capture));
 			await expectSeededUi(st.page, ines.page);
 			const dialog = st.page.getByTestId("clear-game-dialog");
 			const viewBefore = String(lastView(st.capture)?.gameId ?? "");
@@ -493,7 +496,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 			teoContext = teo.context;
 			const st = await joinStoryteller(browser, host);
 			stContext = st.context;
-			await seedGameState(host, authTokenOf(st.capture), {
+			await seedGameState(host, await authTokenOf(st.capture), {
 				pointing: true,
 				nomination: true,
 			});
@@ -641,7 +644,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 			}
 			const st = await joinStoryteller(browser, host);
 			stContext = st.context;
-			const raeToken = authTokenOf(st.capture);
+			const raeToken = await authTokenOf(st.capture);
 			await wsCommand(host, raeToken, "character.assign", {
 				seatNumber: 1,
 				character: { id: "hero", name: "Hero", type: "townsfolk" },
@@ -730,7 +733,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 		try {
 			const st = await joinStoryteller(browser, host);
 			stContext = st.context;
-			const raeToken = authTokenOf(st.capture);
+			const raeToken = await authTokenOf(st.capture);
 			await st.page.keyboard.press("n");
 			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
 				"data-phase",
