@@ -1,48 +1,14 @@
+import { commandDescriptors } from "./commands.js";
 import type { TableState } from "./state.js";
 import type { PendingUndoAction } from "./types.js";
 
-const storytellerActionTypes = new Set([
-	"seat.add",
-	"seat.remove",
-	"character.assign",
-	"bag.add",
-	"bag.remove",
-	"bag.draw",
-	"bluff.set",
-	"seat.reorder",
-	"seat.shuffle",
-	"reminder.add",
-	"reminder.move",
-	"reminder.remove",
-	"phase.set",
-	"seat.wake",
-	"night-card.send",
-	"shroud.set",
-	"alignment.set",
-	"seat.unseat",
-	"seat.kick",
-	"seat.empty",
-	"distribute",
-	"seating.set",
-	"nomination.open",
-	"nomination.nominator",
-	"nomination.nominee",
-	"nomination.no-nominator",
-	"nomination.majority",
-	"nomination.secret",
-	"nomination.exile",
-	"nomination.start",
-	"nomination.close",
-	"nomination.turn-hand",
-	"nomination.speed",
-	"nomination.pause",
-	"nomination.restart",
-	"nomination.mark",
-	"nomination.threshold",
-	"nomination.eligibility",
-	"nomination.correct",
-	"ghost-votes",
-]);
+const storytellerActionTypes = new Set<string>(
+	commandDescriptors
+		.filter(
+			(command) => command.role === "storyteller" && command.type !== "undo",
+		)
+		.map((command) => command.type),
+);
 
 function describeStorytellerAction(
 	type: string,
@@ -205,6 +171,7 @@ export function findLatestAction(state: TableState): PendingUndoAction | null {
 		const event = state.eventLog[index];
 		if (
 			!storytellerActionTypes.has(event.type) ||
+			typeof event.payload.actorSeatId !== "string" ||
 			reverted.has(event.seq)
 		) {
 			continue;

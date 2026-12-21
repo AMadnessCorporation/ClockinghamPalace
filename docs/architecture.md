@@ -45,7 +45,7 @@ Hooks can edit this list by inserting steps, replacing or wrapping steps, constr
 - **Prompts:** the engine validates only answer shape (pick count, optional "not yourself") and delivers the answer to the storyteller. The storyteller decides all information, true or false.
 - **Audiences:** every event targets an audience (storyteller, specific players, team, everyone, spectators or grimoire viewers). Hooks may add observers (such as an eyes-open Minion toggled by the storyteller).
 - **Communication policy:** one pure function computes who can whisper whom, join rooms, hear whom, see cameras, hear sounds and see metadata. It drives both text routing and media subscriptions.
-- **Game end and undo:** the storyteller declares the winner. The engine may hint when the Demon is dead or two living players remain. Undo appends a revert marker to the event log and rebuilds state; random draws are logged so replays are deterministic.
+- **Game end and undo:** the storyteller declares the winner. The engine may hint when the Demon is dead or two living players remain. Undo skips player and spectator actions and targets the most recent storyteller action; it appends a revert marker to the event log and rebuilds state. Random draws are logged so replays are deterministic.
 
 ### Base rules defaults
 
