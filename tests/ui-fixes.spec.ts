@@ -522,6 +522,7 @@ test.describe("M1i.1 UI fixes", () => {
 			expect(box).not.toBeNull();
 			expect(box?.height ?? 999).toBeLessThanOrEqual(72);
 			for (const id of [
+				"storytelling-controls",
 				"toolbar-pointing",
 				"reveal-grimoire",
 				"undo-button",
@@ -529,6 +530,12 @@ test.describe("M1i.1 UI fixes", () => {
 				"open-users",
 			]) {
 				await expect(page.getByTestId(id)).toBeHidden();
+			}
+			for (const name of ["Pointing", "Assign roles"]) {
+				await expect(
+					topbar.getByRole("button", { name, exact: true }),
+					name,
+				).toHaveCount(0);
 			}
 			await expect(page.getByTestId("new-game-button")).toHaveCount(0);
 			await expect(page.locator('[data-action="add-seat"]')).toBeHidden();
@@ -540,7 +547,7 @@ test.describe("M1i.1 UI fixes", () => {
 			const menu = page.getByTestId("toolbar-more-menu");
 			await expect(menu).toBeVisible();
 			for (const id of [
-				"toolbar-pointing",
+				"storytelling-controls",
 				"reveal-grimoire",
 				"undo-button",
 				"game-result-button",
@@ -548,6 +555,8 @@ test.describe("M1i.1 UI fixes", () => {
 			]) {
 				await expect(menu.getByTestId(id), id).toBeVisible();
 			}
+			await expect(menu.getByTestId("toolbar-pointing")).toHaveCount(0);
+			await expect(menu.getByTestId("assign-roles")).toHaveCount(0);
 			await expect(menu.getByTestId("new-game-button")).toHaveCount(0);
 			await expect(menu.locator('[data-action="add-seat"]')).toBeVisible();
 			await expect(menu.locator('[data-action="remove-seat"]')).toBeVisible();
@@ -556,6 +565,25 @@ test.describe("M1i.1 UI fixes", () => {
 			await expect(page.getByTestId("users-overlay")).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(page.getByTestId("users-overlay")).toBeHidden();
+
+			// The Storytelling controls button opens the actions menu on phone too.
+			await moreButton.click();
+			await expect(menu).toBeVisible();
+			await menu.getByTestId("storytelling-controls").click();
+			const controlsMenu = page.getByTestId("storytelling-controls-menu");
+			await expect(controlsMenu).toBeVisible();
+			for (const [id, label] of [
+				["clear-game", "Clear game"],
+				["toolbar-pointing", "Pointing"],
+				["shuffle-seats", "Shuffle seats"],
+			] as const) {
+				await expect(controlsMenu.getByTestId(id), id).toBeVisible();
+				await expect(controlsMenu.getByTestId(id), id).toHaveText(label);
+			}
+			await expect(controlsMenu.getByTestId("assign-roles")).toHaveCount(0);
+			await expect(controlsMenu.getByTestId("shuffle-seats")).toBeDisabled();
+			await page.keyboard.press("Escape");
+			await expect(controlsMenu).toHaveCount(0);
 
 			// The visible phase action switches between Night and Dawn.
 			await nightButton.click();

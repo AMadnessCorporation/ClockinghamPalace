@@ -19,10 +19,9 @@ test.describe("storyteller setup toolbar", () => {
 			const page = st.page;
 			const topbar = page.locator(".topbar");
 
-			// Between games: Assign roles replaces Reveal grimoire.
-			await expect(
-				topbar.getByRole("button", { name: "Assign roles", exact: true }),
-			).toBeVisible();
+			// Between games: Assign roles lives in the Storytelling controls menu and replaces Reveal grimoire.
+			const controls = topbar.getByTestId("storytelling-controls");
+			await expect(controls).toBeVisible();
 			await expect(
 				topbar.getByRole("button", { name: "Reveal grimoire", exact: true }),
 			).toHaveCount(0);
@@ -31,10 +30,17 @@ test.describe("storyteller setup toolbar", () => {
 					ines.page.getByRole("button", { name: label, exact: true }),
 				).toHaveCount(0);
 			}
+			await expect(
+				ines.page.getByTestId("storytelling-controls"),
+			).toHaveCount(0);
 
-			await topbar
-				.getByRole("button", { name: "Assign roles", exact: true })
-				.click();
+			await controls.click();
+			const controlsMenu = page.getByTestId("storytelling-controls-menu");
+			await expect(controlsMenu).toBeVisible();
+			await expect(controlsMenu.getByTestId("assign-roles")).toHaveText(
+				"Assign roles",
+			);
+			await controlsMenu.getByTestId("assign-roles").click();
 			const setup = page.getByTestId("setup-screen");
 			await expect(setup).toBeVisible();
 			await expect(setup).toHaveAttribute("data-step", "characters");
@@ -67,6 +73,13 @@ test.describe("storyteller setup toolbar", () => {
 			await expect(
 				topbar.getByRole("button", { name: "Reveal grimoire", exact: true }),
 			).toBeVisible();
+			await controls.click();
+			const menuDuringGame = page.getByTestId("storytelling-controls-menu");
+			await expect(menuDuringGame).toBeVisible();
+			await expect(menuDuringGame.getByTestId("assign-roles")).toHaveCount(0);
+			await expect(menuDuringGame.getByTestId("shuffle-seats")).toBeDisabled();
+			await page.keyboard.press("Escape");
+			await expect(menuDuringGame).toHaveCount(0);
 			await expect(
 				topbar.getByRole("button", { name: "Assign roles", exact: true }),
 			).toHaveCount(0);

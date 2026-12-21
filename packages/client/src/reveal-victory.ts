@@ -111,6 +111,48 @@ export function renderNewGameDialog(): HTMLElement {
 	return overlay;
 }
 
+export function renderClearGameDialog(): HTMLElement {
+	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-clear-game";
+	const dialog = el("section", "token-editor clear-game-dialog");
+	dialog.id = "clear-game-dialog";
+	dialog.dataset.testid = "clear-game-dialog";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Clear game");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, "Clear game"));
+	dialog.append(header);
+	dialog.append(
+		el(
+			"p",
+			"muted",
+			"This will clear all game state and start over. Every player stays seated.",
+		),
+	);
+	const actions = el("div", "timer-actions");
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.id = "cancel-clear-game";
+	cancel.dataset.testid = "cancel-clear-game";
+	cancel.addEventListener("click", () => {
+		app.clearGameDialogOpen = false;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary danger", "Confirm");
+	confirm.type = "button";
+	confirm.id = "confirm-clear-game";
+	confirm.dataset.testid = "confirm-clear-game";
+	confirm.addEventListener("click", () => {
+		sendCommand("game.new", { force: true });
+		app.clearGameDialogOpen = false;
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
 export function renderRevealPanel(
 	reveal: RevealView,
 	seatCount: number,

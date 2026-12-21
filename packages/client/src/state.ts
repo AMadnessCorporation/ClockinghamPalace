@@ -39,6 +39,8 @@ type ClientState = {
 	nightOrderTab: "first" | "other" | null;
 	usersOpen: boolean;
 	toolbarMoreOpen: boolean;
+	storytellingControlsOpen: boolean;
+	clearGameDialogOpen: boolean;
 	referenceCharacters: ReferenceCharacter[];
 	referenceLoaded: boolean;
 	referenceLoading: boolean;
@@ -162,6 +164,8 @@ export const app: ClientState = {
 	nightOrderTab: null,
 	usersOpen: false,
 	toolbarMoreOpen: false,
+	storytellingControlsOpen: false,
+	clearGameDialogOpen: false,
 	referenceCharacters: [],
 	referenceLoaded: false,
 	referenceLoading: false,
@@ -279,6 +283,8 @@ export function resetForNewGame(): void {
 	app.newGameDialogOpen = false;
 	app.usersOpen = false;
 	app.toolbarMoreOpen = false;
+	app.storytellingControlsOpen = false;
+	app.clearGameDialogOpen = false;
 	app.rightPanelOpen = false;
 	app.rightPanelHidden = false;
 	app.sheetOpen = false;
@@ -315,6 +321,14 @@ export function closeOpenPopup(): boolean {
 	}
 	if (app.toolbarMoreOpen) {
 		app.toolbarMoreOpen = false;
+		closed = true;
+	}
+	if (app.storytellingControlsOpen) {
+		app.storytellingControlsOpen = false;
+		closed = true;
+	}
+	if (app.clearGameDialogOpen) {
+		app.clearGameDialogOpen = false;
 		closed = true;
 	}
 	if (app.leaveConfirm) {
