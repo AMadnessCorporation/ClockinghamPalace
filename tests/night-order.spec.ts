@@ -1146,6 +1146,89 @@ test.describe("M1c.1 night order and waking", () => {
 		}
 	});
 
+	test("each Night order name is coloured by its character type for every role on both night tabs", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const player = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(player.context);
+			const spec = await joinSpectatorPage(browser, host);
+			contexts.push(spec.context);
+			await placeToken(st.page, 2, "bandit");
+
+			const BLUE = "rgb(110, 168, 255)";
+			const LIGHT_BLUE = "rgb(168, 220, 255)";
+			const RED = "rgb(255, 107, 122)";
+			const expectedByNight = {
+				first: [
+					{ id: "clairvoyant", color: BLUE },
+					{ id: "majordomo", color: LIGHT_BLUE },
+					{ id: "toxin-mixer", color: RED },
+				],
+				other: [
+					{ id: "clairvoyant", color: BLUE },
+					{ id: "majordomo", color: LIGHT_BLUE },
+					{ id: "toxin-mixer", color: RED },
+					{ id: "devil", color: RED },
+				],
+			} as const;
+
+			for (const [role, entry] of [
+				["storyteller", st],
+				["player", player],
+				["spectator", spec],
+			] as const) {
+				const nightOrder = await openNightOrder(entry.page);
+				for (const night of ["first", "other"] as const) {
+					await selectNightOrderTab(nightOrder, night);
+					for (const { id, color } of expectedByNight[night]) {
+						const roleName = nightOrder.locator(
+							`[data-testid="night-order-step"][data-character-id="${id}"] .night-order-role`,
+						);
+						await expect(roleName, `${role} ${night} ${id}`).toBeVisible();
+						await expect(roleName, `${role} ${night} ${id}`).toHaveCSS(
+							"color",
+							color,
+						);
+					}
+					const drifterName = nightOrder.locator(
+						'[data-testid="night-order-step"][data-character-id="bandit"] .night-order-role',
+					);
+					await expect(
+						drifterName,
+						`${role} ${night} drifter name`,
+					).toBeVisible();
+					const drifterStyle = await drifterName.evaluate((element) => {
+						const style = window.getComputedStyle(element);
+						return {
+							color: style.color,
+							backgroundImage: style.backgroundImage,
+						};
+					});
+					const drifterColours = `${drifterStyle.color} ${drifterStyle.backgroundImage}`;
+					expect(
+						drifterColours,
+						`${role} ${night} drifter split blue and red`,
+					).toContain(BLUE);
+					expect(
+						drifterColours,
+						`${role} ${night} drifter split blue and red`,
+					).toContain(RED);
+				}
+			}
+			expect(st.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+			expect(spec.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("the night order shows the list matching the current night", async ({
 		browser,
 	}) => {
