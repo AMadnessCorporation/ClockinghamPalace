@@ -61,7 +61,7 @@ export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 				return { ok: true };
 			},
 			"game.new": (_participant, payload, _clientMessageId) => {
-				if (state.resultShown !== true) {
+				if (state.resultShown !== true && payload.force !== true) {
 					return {
 						ok: false,
 						code: "INVALID_VICTORY",

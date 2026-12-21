@@ -14,7 +14,7 @@ Storytellers run the game through manual table operations. The software never ad
 
 - Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor). Removing a seat takes the highest-numbered seat nobody occupies, shifts occupied seats above it down by one with their game state, and is refused with a message when every seat is occupied.
 - Every seat has one character token: the real character on the storyteller board (e.g., seat 3: Alcoholic). When a player should believe they are another character (e.g., Peeping Tom), the storyteller sends them a night card with a `You are` character card for the character they should see; the reminder token marks the truth.
-- Between games the storyteller toolbar shows **Assign roles** in place of **Reveal grimoire**; it opens this setup screen. During a game the button is **Reveal grimoire**.
+- The storyteller toolbar has one **Storytelling controls** button. Its menu lists **Clear game**, **Pointing** (hidden while pointing is open), **Assign roles** (between games only) and **Shuffle seats** (between games only). **Assign roles** opens this setup screen; during a game the toolbar shows **Reveal grimoire** instead.
 - **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically. After distribution a **Finish** button appears for the storyteller; clicking it closes setup and returns to the board.
 - On Distribute characters each player privately sees the character of the latest `You are` card sent to them, or their seat's real token if the storyteller sent no such card, in their **Your character** panel; there is no acknowledgement step. Grimoire copies use the real tokens. After distribution a Drifter's token is face up for everyone, while other tokens stay hidden from players and spectators.
 - Storytellers can change a player's character token or alignment at any time during play and choose whether to notify the player.
@@ -44,7 +44,7 @@ Storytellers run the game through manual table operations. The software never ad
 
 ## Pointing countdown
 
-Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to the top of their seat menu) or started from the storyteller toolbar.
+Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to the top of their seat menu) or started from the storyteller's **Storytelling controls** menu.
 
 1. Storyteller sets up any board state by hand first, then opens pointing mode (optionally narrowing eligible seats, defaulting to everyone seated).
 2. Eligible seats show an `X` until they click a target seat; pointing seats show a hand rotated toward their target and can change or withdraw until freeze.
@@ -95,6 +95,13 @@ Storytellers disconnect and are removed the same way as players: disconnected af
 - Multiple storytellers have equal permissions: shared board, shared setup (bag, bluffs, voting speed), shared night cards, and live-synced actions applied in host receipt order.
 - Each storyteller can wake and talk to a different player simultaneously to split the night; the night order indicates which storyteller woke each seat.
 - Each storyteller has their own tile and their own private text threads with players.
+
+## Storytelling controls and clearing the game
+
+- **Storytelling controls** on the storyteller toolbar opens the menu with **Clear game**, **Pointing**, **Assign roles** and **Shuffle seats**. **Assign roles** and **Shuffle seats** are available only between games: during setup before **Distribute characters**, and after the victory reveal before the next distribution.
+- **Shuffle seats** moves each seat's pieces with it. It sends `seat.shuffle` and is disabled during a game.
+- **Clear game** opens a confirmation dialog warning that it will clear all game state. Cancel or `Esc` closes it and changes nothing. Confirm clears the game exactly as **New game** does (reusing the `game.new` path with a `force` flag) and keeps every player seated.
+- On phones the Storytelling controls button lives inside the **More** menu; it opens the same menu and closes **More**.
 
 ## New game
 

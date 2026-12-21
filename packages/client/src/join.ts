@@ -79,6 +79,8 @@ export function startJoined(
 	app.chatIconsOpen = false;
 	app.victoryPanelOpen = false;
 	app.newGameDialogOpen = false;
+	app.storytellingControlsOpen = false;
+	app.clearGameDialogOpen = false;
 	app.activeTextTab = null;
 	app.textTabChosen = false;
 	app.textDraft = "";
