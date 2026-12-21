@@ -1159,6 +1159,12 @@ test.describe("M1c.1 night order and waking", () => {
 			const spec = await joinSpectatorPage(browser, host);
 			contexts.push(spec.context);
 			await placeToken(st.page, 2, "bandit");
+			await st.page.keyboard.press("5");
+			const setup = st.page.getByTestId("setup-screen");
+			await expect(setup).toBeVisible();
+			await setup.getByTestId("distribute-characters").click();
+			await st.page.keyboard.press("Escape");
+			await expect(setup).toHaveCount(0);
 
 			const BLUE = "rgb(110, 168, 255)";
 			const LIGHT_BLUE = "rgb(168, 220, 255)";
