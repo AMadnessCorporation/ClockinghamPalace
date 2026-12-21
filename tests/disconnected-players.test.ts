@@ -334,7 +334,7 @@ describe("M1j.1 disconnected players", () => {
 		}
 	});
 
-	it("removes a player or spectator after 2 minutes disconnected and not before, never removes storytellers, and logs the removal outside the storyteller actions", () => {
+	it("does not remove disconnected players or spectators before 2 minutes and logs removals outside the storyteller actions", () => {
 		const dataDir = tempDataDir();
 		const { table, join, claim } = setup({ dataDir });
 		const st = join("Rae", "storyteller", table.hostToken);
@@ -367,7 +367,7 @@ describe("M1j.1 disconnected players", () => {
 		).toBe(false);
 	});
 
-	it("keeps a disconnected player or spectator until the full 2 minutes pass, then rejects the old token and frees the name with no rejoin block", () => {
+	it("keeps a disconnected player, spectator or storyteller until the full 2 minutes pass, then rejects the old token and frees the name with no rejoin block", () => {
 		const dataDir = tempDataDir();
 		const { table, join, claim } = setup({ dataDir });
 		const st = join("Rae", "storyteller", table.hostToken);
@@ -410,17 +410,114 @@ describe("M1j.1 disconnected players", () => {
 		const spectatorAgain = table.join({ name: "Sora", role: "player" });
 		expect(spectatorAgain).toMatchObject({ ok: true });
 
-		// Storytellers are never removed automatically.
+		// Storytellers get the same treatment: disconnected after 15 seconds and
+		// removed after 2 minutes, with the old token rejected and the name free.
 		disconnect(table, st);
 		vi.advanceTimersByTime(15_000);
-		expect(participantOf(viewOf(table, st.token), "Rae")?.disconnected).toBe(
+		expect(participantOf(viewOf(table, teo.token), "Rae")?.disconnected).toBe(
 			true,
 		);
-		vi.advanceTimersByTime(240_000);
-		expect(table.verifySession(st.token)).not.toBeNull();
+		vi.advanceTimersByTime(120_000);
+		expect(table.verifySession(st.token)).toBeNull();
 		expect(
 			table.publicState().participants.some((person) => person.name === "Rae"),
-		).toBe(true);
+		).toBe(false);
+		const storytellerAgain = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		expect(storytellerAgain).toMatchObject({ ok: true });
+	});
+
+	it("keeps the table working with no storyteller connected and lets a storyteller rejoin through the storyteller link", () => {
+		const dataDir = tempDataDir();
+		const { table, join, claim } = setup({ dataDir });
+		const st = join("Rae", "storyteller", table.hostToken);
+		const ines = join("Ines", "player");
+		const teo = join("Teo", "player");
+		claim(ines, 1);
+		claim(teo, 2);
+		connect(table, st, ines, teo);
+		expect(
+			cmd(table, st.token, "character.assign", {
+				seatNumber: 1,
+				character: CLAIRVOYANT,
+			}),
+		).toMatchObject({ ok: true });
+		expect(cmd(table, st.token, "distribute")).toMatchObject({ ok: true });
+		expect(
+			cmd(table, st.token, "phase.set", { phase: "night" }),
+		).toMatchObject({ ok: true });
+		const gameId = table.gameId;
+
+		disconnect(table, st);
+		vi.advanceTimersByTime(15_000);
+		for (const viewer of [ines, teo]) {
+			expect(
+				participantOf(viewOf(table, viewer.token), "Rae")?.disconnected,
+				`${viewer.name} sees the storyteller disconnected`,
+			).toBe(true);
+		}
+
+		// Players keep taking actions while the storyteller is away.
+		expect(
+			cmd(table, ines.token, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(
+			table.sendText(ines.token, {
+				channel: "public",
+				text: "still at the table",
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			cmd(table, ines.token, "phase.set", { phase: "day" }),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(seatOf(table, ines.token, 1)?.shownCharacter).toEqual(CLAIRVOYANT);
+
+		vi.advanceTimersByTime(120_000);
+		expect(table.verifySession(st.token)).toBeNull();
+		expect(table.publicState().participants.map((person) => person.name)).toEqual(
+			["Ines", "Teo"],
+		);
+		expect(table.publicState().storytellerName).toBeNull();
+		expect(table.gameId).toBe(gameId);
+		expect(table.publicState().seatCount).toBe(5);
+		// The host and table keep running: players stay seated with their state.
+		expect(participantOf(viewOf(table, ines.token), "Ines")).toMatchObject({
+			role: "player",
+			seatNumber: 1,
+		});
+		expect(seatOf(table, ines.token, 1)?.shownCharacter).toEqual(CLAIRVOYANT);
+		expect(viewOf(table, ines.token).phase).toBe("night");
+		expect(viewOf(table, ines.token).raisedHands).toEqual([1]);
+		expect(JSON.stringify(table.textFor(ines.token))).toContain(
+			"still at the table",
+		);
+		expect(
+			cmd(table, teo.token, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		// A storyteller command from the old, stale token is refused.
+		expect(cmd(table, st.token, "seat.add")).toMatchObject({
+			ok: false,
+			code: "UNAUTHORIZED",
+		});
+		expect(table.viewFor(st.token)).toBeNull();
+
+		// The storyteller rejoins through the storyteller link and sees the same table.
+		const back = table.join({
+			name: "Rae",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		expect(back).toMatchObject({ ok: true });
+		if (!back.ok) return;
+		expect(seatOf(table, back.token, 1)?.character).toEqual(CLAIRVOYANT);
+		expect(viewOf(table, back.token).phase).toBe("night");
+		expect(viewOf(table, back.token).distributed).toBe(true);
+		expect(viewOf(table, back.token).raisedHands).toEqual([1, 2]);
+		expect(table.publicState().storytellerName).toBe("Rae");
+		table.close();
 	});
 
 	it("cancels the removal when a disconnected participant reconnects before the 2 minutes are up", () => {
