@@ -241,6 +241,7 @@ async function checkBundledHostStarts(appPath, tempDir, label) {
 		"TURN_KEY_ID",
 		"TURN_KEY_API_TOKEN",
 		"CLOCKINGHAM_EXIT_ON_STDIN_CLOSE",
+		"CLOCKINGHAM_FAKE_HOST_EXIT",
 	]) {
 		delete env[key];
 	}

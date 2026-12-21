@@ -78,7 +78,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           for APP in desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app; do
-            codesign --force --deep --sign - "$APP"
+            codesign --force --deep --options runtime --entitlements desktop/src-tauri/entitlements.plist --sign - "$APP"
           done
       - name: Collect release files
         run: node scripts/desktop/collect-release.mjs --platform ${{ matrix.platform }} --bundle-dir desktop/src-tauri/target/${{ matrix.target }}/release/bundle --out release
