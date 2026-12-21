@@ -12,6 +12,10 @@ import { type RunningHost, root, startHost } from "./helpers/host.js";
 import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { seatLocator } from "./helpers/ui.js";
 
+// Pin the connection value box so its mask covers the same area on every run.
+const STABLE_CONNECTION_STYLE =
+	".users-connection { display: inline-flex; justify-content: flex-end; width: 140px; }";
+
 type PackCharacter = {
 	id: string;
 	name: string;
@@ -785,11 +789,13 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				await expectGroup(overlay, "players", 4, ["Ines", "Teo"]);
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
+				await page.addStyleTag({ content: STABLE_CONNECTION_STYLE });
 				await expect(page).toHaveScreenshot(
 					`users-overlay-${variant.name}.png`,
 					{
 						animations: "disabled",
 						maxDiffPixels: 20,
+						mask: [page.locator(".users-connection")],
 					},
 				);
 				expect(player.capture.errors).toEqual([]);

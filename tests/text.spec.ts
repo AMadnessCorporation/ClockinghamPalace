@@ -31,6 +31,10 @@ const variants = [
 	{ name: "phone", viewport: PHONE },
 ] as const;
 
+// Fixed-width timestamp boxes keep the screenshot mask rectangle the same size across runs.
+const STABLE_TIMESTAMP_STYLE =
+	'[data-testid="text-message-time"] { display: inline-block; width: 4.6em; overflow: hidden; }';
+
 async function joinApiPlayer(
 	host: RunningHost,
 	name: string,
@@ -1107,6 +1111,7 @@ test.describe("M1f.4 text", () => {
 					await textPanel(ines.page).scrollIntoViewIfNeeded();
 					await ines.page.mouse.move(1, 1);
 					await ines.page.evaluate(() => document.fonts.ready);
+					await ines.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
 					await expect(ines.page).toHaveScreenshot(
 						`main-${variant.name}.png`,
 						{
@@ -1164,6 +1169,7 @@ test.describe("M1f.4 text", () => {
 				}
 				await rae.page.mouse.move(1, 1);
 				await rae.page.evaluate(() => document.fonts.ready);
+				await rae.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
 				await expect(rae.page).toHaveScreenshot(
 					`inbox-${variant.name}.png`,
 					{
@@ -1221,6 +1227,7 @@ test.describe("M1f.4 text", () => {
 				}
 				await rae.page.mouse.move(1, 1);
 				await rae.page.evaluate(() => document.fonts.ready);
+				await rae.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
 				await expect(rae.page).toHaveScreenshot(
 					`whispers-${variant.name}.png`,
 					{
@@ -1268,6 +1275,7 @@ test.describe("M1f.4 text", () => {
 				}
 				await ines.page.mouse.move(1, 1);
 				await ines.page.evaluate(() => document.fonts.ready);
+				await ines.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
 				await expect(ines.page).toHaveScreenshot(
 					`phone-text-${variant.name}.png`,
 					{
