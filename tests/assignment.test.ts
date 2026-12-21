@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CharacterToken } from "../packages/engine/src/index.js";
 import { createTable, type Table } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
@@ -260,11 +261,11 @@ describe("M1b.2 assignment: random draw", () => {
 			dataDir,
 		});
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(beforeClose);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeClose);
 			expect(
 				send(reopened, stToken, "undo", { seq: drawEvent?.seq ?? -1 }),
 			).toMatchObject({ ok: true });
-			const undone = viewOf(reopened, stToken);
+			const undone = withoutDisconnectMarks(viewOf(reopened, stToken));
 			for (const seatNumber of [1, 3, 5, 7]) {
 				expect(seatAt(undone, seatNumber).character).toBeUndefined();
 			}
@@ -564,19 +565,19 @@ describe("M1b.2 assignment: seat editor", () => {
 			dataDir,
 		});
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(shuffled);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(shuffled);
 			const shuffleAction = pendingAction(reopened, stToken);
 			expect(shuffleAction.type).toBe("seat.shuffle");
 			expect(
 				send(reopened, stToken, "undo", { seq: shuffleAction.seq }),
 			).toMatchObject({ ok: true });
-			expect(viewOf(reopened, stToken)).toEqual(beforeShuffle);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeShuffle);
 			const reorderAction = pendingAction(reopened, stToken);
 			expect(reorderAction.type).toBe("seat.reorder");
 			expect(
 				send(reopened, stToken, "undo", { seq: reorderAction.seq }),
 			).toMatchObject({ ok: true });
-			expect(viewOf(reopened, stToken)).toEqual(original);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(original);
 		} finally {
 			reopened.close();
 		}

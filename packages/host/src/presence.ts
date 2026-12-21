@@ -104,11 +104,19 @@ export function createPresence(ctx: PresenceContext) {
 		state.graceTimers.set(seatId, graceTimer);
 	};
 
+	const restoreDisconnected = () => {
+		for (const participant of state.participants) {
+			state.disconnectedSeatIds.add(participant.seatId);
+			scheduleRemovalTimer(participant.seatId);
+		}
+	};
+
 	return {
 		clearGraceTimer,
 		clearRemovalTimer,
 		pauseRemovalTimers,
 		maybeResumeRemovalTimers,
 		setParticipantConnected,
+		restoreDisconnected,
 	};
 }

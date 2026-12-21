@@ -8,6 +8,7 @@ import {
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const CLAIRVOYANT = {
 	id: "clairvoyant",
@@ -642,8 +643,8 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 
 		const reopened = createTable({ dataDir });
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(beforeCloseStoryteller);
-			expect(viewOf(reopened, playerToken)).toEqual(beforeClosePlayer);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeCloseStoryteller);
+			expect(withoutDisconnectMarks(viewOf(reopened, playerToken))).toEqual(beforeClosePlayer);
 		} finally {
 			reopened.close();
 		}
@@ -713,10 +714,10 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 
 		const reopened = createTable({ dataDir });
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(beforeSt);
-			expect(viewOf(reopened, playerToken)).toEqual(beforePlayer);
-			expect(viewOf(reopened, spectatorToken)).toEqual(beforeSpectator);
-			expect(reopened.publicState()).toEqual(beforePublic);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeSt);
+			expect(withoutDisconnectMarks(viewOf(reopened, playerToken))).toEqual(beforePlayer);
+			expect(withoutDisconnectMarks(viewOf(reopened, spectatorToken))).toEqual(beforeSpectator);
+			expect(withoutDisconnectMarks(reopened.publicState())).toEqual(beforePublic);
 
 			const latest = latestAction(reopened, stToken);
 			expect(latest.type).toBe("seat.empty");
@@ -733,7 +734,7 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 			expect(restored?.shrouded).toBe(true);
 			expect(restored?.alignment).toBe("evil");
 			expect(
-				reopened.publicState().participants.find(
+				withoutDisconnectMarks(reopened.publicState()).participants.find(
 					(person) => person.name === "Ines",
 				)?.seatNumber,
 			).toBe(1);

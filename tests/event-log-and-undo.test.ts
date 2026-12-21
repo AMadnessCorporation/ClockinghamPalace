@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTable, type Table } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 type StoredEvent = {
 	gameId: string;
@@ -214,10 +215,10 @@ describe("M1a.1 event log and undo", () => {
 			expect(reopened.tableId).toBe(before.tableId);
 			expect(reopened.gameId).toBe(before.gameId);
 			expect(reopened.hostToken).toBe(before.hostToken);
-			expect(reopened.publicState()).toEqual(before.publicState);
-			expect(reopened.viewFor(stToken)).toEqual(before.stView);
-			expect(reopened.viewFor(ines.token)).toEqual(before.inesView);
-			expect(reopened.viewFor(teo.token)).toEqual(before.teoView);
+			expect(withoutDisconnectMarks(reopened.publicState())).toEqual(before.publicState);
+			expect(withoutDisconnectMarks(reopened.viewFor(stToken))).toEqual(before.stView);
+			expect(withoutDisconnectMarks(reopened.viewFor(ines.token))).toEqual(before.inesView);
+			expect(withoutDisconnectMarks(reopened.viewFor(teo.token))).toEqual(before.teoView);
 			expect(reopened.pendingUndo(stToken)).toEqual(before.pending);
 			expect(before.pending).toMatchObject({
 				ok: true,

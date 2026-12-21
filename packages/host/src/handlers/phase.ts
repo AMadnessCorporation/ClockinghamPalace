@@ -4,8 +4,38 @@ import { gzipSync } from "node:zlib";
 
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
+export function resetGame(
+	ctx: Pick<HandlerContext, "state" | "rebuildFromLog" | "saveRecord">,
+	scriptName?: unknown,
+): void {
+	const { state, rebuildFromLog, saveRecord } = ctx;
+	const oldGameId = state.gameId;
+	if (state.dataDir !== undefined) {
+		const replayDir = join(state.dataDir, "replays");
+		mkdirSync(replayDir, { recursive: true });
+		writeFileSync(
+			join(replayDir, `${oldGameId}.json.gz`),
+			gzipSync(JSON.stringify({ gameId: oldGameId, events: state.eventLog })),
+		);
+	}
+	state.gameId = state.bytes(9).toString("base64url");
+	if (typeof scriptName === "string") {
+		const trimmed = scriptName.trim();
+		if (trimmed.length > 0) state.scriptName = trimmed;
+	}
+	state.eventLog = [];
+	state.baseSeatCount = state.seatCount;
+	state.baseParticipantSeats = new Map(
+		state.participants
+			.filter((item) => item.seatNumber !== null)
+			.map((item) => [item.seatId, item.seatNumber as number]),
+	);
+	rebuildFromLog();
+	saveRecord();
+}
+
 export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, "game.new" | "phase.set" | "undo"> {
-	const { state, recordEvent, withClientMessageId, findLatestAction, saveRecord, rebuildFromLog, clearRevealTimer, scheduleRevealTimer, stepReveal, finishRevealCountdown } = ctx;
+	const { state, recordEvent, withClientMessageId, findLatestAction, saveRecord, clearRevealTimer, scheduleRevealTimer, stepReveal, finishRevealCountdown } = ctx;
 	return {
 			"phase.set": (participant, payload, clientMessageId) => {
 				const nextPhase = payload.phase;
@@ -48,29 +78,7 @@ export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 						message: "That pack is not installed.",
 					};
 				}
-				const oldGameId = state.gameId;
-				if (state.dataDir !== undefined) {
-					const replayDir = join(state.dataDir, "replays");
-					mkdirSync(replayDir, { recursive: true });
-					writeFileSync(
-						join(replayDir, `${oldGameId}.json.gz`),
-						gzipSync(JSON.stringify({ gameId: oldGameId, events: state.eventLog })),
-					);
-				}
-				state.gameId = state.bytes(9).toString("base64url");
-				if (typeof payload.scriptName === "string") {
-					const trimmed = payload.scriptName.trim();
-					if (trimmed.length > 0) state.scriptName = trimmed;
-				}
-				state.eventLog = [];
-				state.baseSeatCount = state.seatCount;
-				state.baseParticipantSeats = new Map(
-					state.participants
-						.filter((item) => item.seatNumber !== null)
-						.map((item) => [item.seatId, item.seatNumber as number]),
-				);
-				rebuildFromLog();
-				saveRecord();
+				resetGame(ctx, payload.scriptName);
 				return { ok: true };
 			},
 			undo: (participant, payload, clientMessageId) => {

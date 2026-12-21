@@ -13,7 +13,7 @@ import { createBagDistributionHandlers } from "./handlers/bag-distribution.js";
 import type { CommandHandlers, HandlerContext } from "./handlers/context.js";
 import { createNightHandlers } from "./handlers/night.js";
 import { createNominationsHandlers } from "./handlers/nominations.js";
-import { createPhaseHandlers } from "./handlers/phase.js";
+import { createPhaseHandlers, resetGame } from "./handlers/phase.js";
 import { createPointingHandlers } from "./handlers/pointing.js";
 import { createRevealVictoryHandlers } from "./handlers/reveal-victory.js";
 import { createSeatsHandlers } from "./handlers/seats.js";
@@ -226,6 +226,7 @@ export function createTable(options: TableOptions = {}): Table {
 	state.syncVoteTimer();
 
 	const presence = createPresence({ state, recordEvent, saveRecord, notifyChange });
+	presence.restoreDisconnected();
 
 	const initialReveal = state.reveal as RevealState | null;
 	if (initialReveal?.phase === "countdown") {
@@ -430,6 +431,16 @@ export function createTable(options: TableOptions = {}): Table {
 			state.tunnelsUp = up;
 			if (up) presence.maybeResumeRemovalTimers();
 			else presence.pauseRemovalTimers();
+		},
+		stop() {
+			for (const seatId of [...state.graceTimers.keys()]) presence.clearGraceTimer(seatId);
+			for (const seatId of [...state.removalTimers.keys()]) presence.clearRemovalTimer(seatId);
+			state.participants = [];
+			state.connectedSeatIds.clear();
+			state.disconnectedSeatIds.clear();
+			state.dropWindow = [];
+			state.removalPaused = false;
+			resetGame(handlerCtx);
 		},
 		publicState: views.publicState,
 		onChange(listener) {
