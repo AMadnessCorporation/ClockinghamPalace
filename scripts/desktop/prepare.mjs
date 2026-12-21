@@ -38,6 +38,18 @@ function hostTriple() {
 	return match[1];
 }
 
+const build = spawnSync("npm", ["run", "build"], {
+	cwd: root,
+	env,
+	stdio: "inherit",
+	shell: process.platform === "win32",
+});
+if (build.status !== 0) {
+	throw new Error(
+		`npm run build failed: ${build.error?.message ?? `exit code ${build.status}`}`,
+	);
+}
+
 execFileSync(
 	process.execPath,
 	[join(root, "scripts/desktop/build.mjs"), "--out", "dist/desktop"],
