@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTable, type Table } from "../packages/host/src/index.js";
 
 type StoredEvent = {
@@ -33,6 +33,7 @@ const TOKEN_C = {
 const tempDirs: string[] = [];
 
 afterEach(() => {
+	vi.useRealTimers();
 	for (const dir of tempDirs.splice(0)) {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -677,6 +678,64 @@ describe("M1a.1 event log and undo", () => {
 		expect(table.viewFor(stToken)?.timer).toBeUndefined();
 		expect(table.viewFor(stToken)?.raisedHands).toBeUndefined();
 		expect(table.pendingUndo(stToken)).toEqual({ ok: true, action: null });
+		table.close();
+	});
+
+	it("undo reverts reveal and victory actions and keeps the reveal timer in sync", () => {
+		vi.useFakeTimers();
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+		let counter = 0;
+		const send = (
+			type: string,
+			payload: Record<string, unknown> = {},
+		) =>
+			table.command(stToken, {
+				type,
+				payload,
+				clientMessageId: `reveal-undo-${++counter}`,
+			});
+		expect(table.assignCharacter(stToken, 1, TOKEN_A).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 2, TOKEN_B).ok).toBe(true);
+		expect(send("phase.set", { phase: "night" })).toMatchObject({ ok: true });
+		expect(send("reveal.start", { countdownSeconds: 5 })).toMatchObject({
+			ok: true,
+		});
+		vi.advanceTimersByTime(5000);
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1],
+		});
+		expect(send("reveal.halt")).toMatchObject({ ok: true });
+		expect(table.viewFor(stToken)?.reveal?.phase).toBe("halted");
+		const halt = latestAction(table, stToken);
+		expect(halt).toMatchObject({
+			type: "reveal.halt",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, halt.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1],
+		});
+		vi.advanceTimersByTime(1000);
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "complete",
+			revealedSeats: [1, 2],
+		});
+		expect(send("victory.show", { winner: "good" })).toMatchObject({
+			ok: true,
+		});
+		expect(table.viewFor(stToken)?.victory).toMatchObject({ winner: "good" });
+		const victory = latestAction(table, stToken);
+		expect(victory).toMatchObject({
+			type: "victory.show",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, victory.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.victory).toBeUndefined();
 		table.close();
 	});
 });
