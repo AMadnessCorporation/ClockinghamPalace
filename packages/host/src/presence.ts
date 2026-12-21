@@ -34,7 +34,7 @@ export function createPresence(ctx: PresenceContext) {
 	const scheduleRemovalTimer = (seatId: string) => {
 		if (state.removalPaused) return;
 		const participant = state.participants.find((p) => p.seatId === seatId);
-		if (!participant || participant.role === "storyteller") return;
+		if (!participant) return;
 		clearRemovalTimer(seatId);
 		const removalTimer = setTimeout(() => {
 			state.removalTimers.delete(seatId);
@@ -46,7 +46,7 @@ export function createPresence(ctx: PresenceContext) {
 				return;
 			}
 			const target = state.participants.find((p) => p.seatId === seatId);
-			if (!target || target.role === "storyteller") return;
+			if (!target) return;
 			const payload = {
 				seatId: target.seatId,
 				name: target.name,

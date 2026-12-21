@@ -86,6 +86,10 @@ Themes may adjust shades, not this color mapping.
 - Seat tiles and tokens scale up to fill the board comfortably at 5–6 seats.
 - Public day actions (claims, pointing countdowns, rock-paper-scissors hand icons, storyteller visits) all work in audio-only mode.
 
+## Storyteller disconnects
+
+Storytellers disconnect and are removed the same way as players: disconnected after 15 seconds, removed after 2 minutes away. A table with no storyteller connected stays up and keeps its state and players' actions; storyteller-only actions are unavailable until a storyteller rejoins through the storyteller link with the same name. Everyone sees a disconnected storyteller on the storyteller tile and in the Users overlay.
+
 ## Multiple storytellers
 
 - Multiple storytellers have equal permissions: shared board, shared setup (bag, bluffs, voting speed), shared night cards, and live-synced actions applied in host receipt order.
