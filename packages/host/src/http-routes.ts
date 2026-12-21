@@ -16,7 +16,7 @@ import {
 	updateTokensForClaim,
 } from "./cli-runtime.js";
 import { state } from "./cli-state.js";
-import { displayRole, type Table, type TokenRole } from "./index.js";
+import type { Table, TokenRole } from "./index.js";
 import { packCharacters } from "./pack.js";
 import { tableViewHtml } from "./table-page.js";
 
@@ -354,10 +354,7 @@ export async function handler(
 				broadcast();
 				sendJson(res, 200, {
 					token: result.token,
-					participant: {
-						...result.participant,
-						role: displayRole(result.participant),
-					},
+					participant: result.participant,
 					table: tableViewFor(result.token) ?? publicTableState(),
 				});
 				return;
@@ -414,9 +411,7 @@ export async function handler(
 				const session = token ? state.table.verifySession(token) : null;
 				const view = session ? tableViewFor(token) : null;
 				sendJson(res, 200, {
-					session: session
-						? { ...session, role: displayRole(session) }
-						: null,
+					session,
 					table: view ?? publicTableState(),
 				});
 				return;
@@ -492,7 +487,7 @@ export async function handler(
 					participant: {
 						name: p?.name,
 						...(p?.pronouns ? { pronouns: p.pronouns } : {}),
-						role: p ? displayRole(p) : undefined,
+						role: p?.role,
 						seatNumber: p?.seatNumber ?? null,
 					},
 					table: tableViewFor(responseToken) ?? publicTableState(),

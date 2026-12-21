@@ -37,7 +37,9 @@ export function startJoined(
 	mic: boolean,
 ): void {
 	stopComms();
-	app.current = { state, token, name, role };
+	const effectiveRole =
+		state.participants.find((p) => p.name === name)?.role ?? role;
+	app.current = { state, token, name, role: effectiveRole };
 	app.packCharacters = [];
 	app.setupStep = null;
 	app.editorState = null;
@@ -68,7 +70,7 @@ export function startJoined(
 	app.playerNightOpenRequested = new Set();
 	app.pendingPlayerNightOpen = new Map();
 	app.playerNightPanelOpen =
-		role === "player" &&
+		effectiveRole === "player" &&
 		(state.nightCards ?? []).some(
 			(card) => card.nightNumber === (state.nightNumber ?? 0),
 		);
@@ -157,7 +159,7 @@ export function startJoined(
 	}
 	renderJoinedView();
 	subscribe(state.tableId, token);
-	if (role === "storyteller") void loadPack(state.tableId, token);
+	if (effectiveRole === "storyteller") void loadPack(state.tableId, token);
 }
 
 export function renderJoinScreen(

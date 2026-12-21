@@ -142,7 +142,7 @@ server.on("upgrade", (req, socket, head) => {
 			ws.send(
 				JSON.stringify({
 					type: "welcome",
-					role: displayRole(session),
+					role: session.role,
 					tableId: state.table.tableId,
 					gameId: state.table.gameId,
 					seq: state.seq,
@@ -235,7 +235,7 @@ server.on("upgrade", (req, socket, head) => {
 				ack.participant = {
 					name: participant.name,
 					...(participant.pronouns ? { pronouns: participant.pronouns } : {}),
-					role: displayRole(participant),
+					role: participant.role,
 					seatNumber: participant.seatNumber,
 				};
 			}
