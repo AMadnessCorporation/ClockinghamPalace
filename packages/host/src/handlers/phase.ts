@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, "game.new" | "phase.set" | "undo"> {
-	const { state, recordEvent, withClientMessageId, findLatestAction, saveRecord, rebuildFromLog } = ctx;
+	const { state, recordEvent, withClientMessageId, findLatestAction, saveRecord, rebuildFromLog, clearRevealTimer, scheduleRevealTimer, stepReveal, finishRevealCountdown } = ctx;
 	return {
 			"phase.set": (participant, payload, clientMessageId) => {
 				const nextPhase = payload.phase;
@@ -123,6 +123,17 @@ export function createPhaseHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 					),
 					["storyteller"],
 				);
+				if (latest.type.startsWith("reveal.")) {
+					clearRevealTimer();
+					if (state.reveal?.phase === "countdown") {
+						scheduleRevealTimer(
+							Math.max(0, state.reveal.endsAt - Date.now()),
+							finishRevealCountdown,
+						);
+					} else if (state.reveal?.phase === "revealing") {
+						scheduleRevealTimer(1000, stepReveal);
+					}
+				}
 				saveRecord();
 				return { ok: true };
 			},
