@@ -19,7 +19,6 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.01;
-const QUIET_THRESHOLD = 0.003;
 type Mode = "direct" | "relayed";
 
 test.use({
@@ -334,14 +333,6 @@ function forceIceFailureScript(): void {
 	window.RTCPeerConnection = WrappedPC;
 }
 
-function disableQuietSquareScript(): void {
-	try {
-		window.localStorage.setItem("clockingham:hear-square-quietly", "false");
-	} catch {
-		// Storage may be unavailable.
-	}
-}
-
 async function setFakeMicTone(page: Page, on: boolean): Promise<void> {
 	await page.waitForFunction(
 		() =>
@@ -478,7 +469,7 @@ async function openAudioTable(
 	mode: Mode,
 	tableName: string,
 	seatedNames: string[],
-	options: { spectatorName?: string; quietSquare?: boolean } = {},
+	options: { spectatorName?: string } = {},
 ) {
 	const host = await startHost({ name: tableName, seats: 6 });
 	const contexts: BrowserContext[] = [];
@@ -494,9 +485,6 @@ async function openAudioTable(
 			});
 			await context.addInitScript(installAudioOutputProbe);
 			await context.addInitScript(installFakeMicTone);
-			if (options.quietSquare === false) {
-				await context.addInitScript(disableQuietSquareScript);
-			}
 			if (mode === "relayed") {
 				await context.addInitScript(forceIceFailureScript);
 			}
@@ -914,7 +902,7 @@ test.describe("M1f.2 rooms and recall", () => {
 
 	for (const mode of ["direct", "relayed"] as const) {
 		test.describe(`${mode} pairs`, () => {
-			test("room audio stays inside the room and the square plays quietly by default", async ({
+			test("room audio stays inside the room and the square is not heard there", async ({
 				browser,
 			}) => {
 				test.setTimeout(90_000);
@@ -956,20 +944,14 @@ test.describe("M1f.2 rooms and recall", () => {
 									typeof peer.volume === "number" &&
 									peer.volume >= 0.9 &&
 									peer.volume <= 1;
-								const quiet = (peer: PeerDiagnostics | undefined) =>
-									peer?.allowed === true &&
-									typeof peer.volume === "number" &&
-									peer.volume > 0 &&
-									peer.volume < 1 &&
-									peer.volume <= 0.5;
 								const off = (peer: PeerDiagnostics | undefined) =>
 									peer?.allowed !== true;
 								return (
 									full(peerFor(di, teoId)) &&
-									quiet(peerFor(di, bramId)) &&
+									off(peerFor(di, bramId)) &&
 									off(peerFor(di, soraId)) &&
 									full(peerFor(dt, inesId)) &&
-									quiet(peerFor(dt, bramId)) &&
+									off(peerFor(dt, bramId)) &&
 									off(peerFor(dt, soraId)) &&
 									full(peerFor(ds, inesId)) &&
 									full(peerFor(ds, teoId)) &&
@@ -983,14 +965,16 @@ test.describe("M1f.2 rooms and recall", () => {
 						)
 						.toBe(true);
 
-					const [di, dt, ds] = await Promise.all([
+					const [di, dt, ds, db] = await Promise.all([
 						readCommsDiagnostics(pageInes),
 						readCommsDiagnostics(pageTeo),
 						readCommsDiagnostics(pageSora),
+						readCommsDiagnostics(pageBram),
 					]);
 					const inesId = di.peerId;
 					const teoId = dt.peerId;
 					const soraId = ds.peerId;
+					const bramId = db.peerId;
 
 					// Give the replaced send tracks a moment to settle.
 					await pageInes.waitForTimeout(300);
@@ -1038,19 +1022,35 @@ test.describe("M1f.2 rooms and recall", () => {
 					]);
 					await setFakeMicTone(pageSora, false);
 
-					// The square is heard quietly by room members (setting on by default).
+					// The square is not heard by room members.
 					await resetHeard(pageInes);
 					await resetHeard(pageTeo);
 					await resetHeard(pageSora);
+					(table.frames.get(pageInes) ?? []).length = 0;
+					(table.frames.get(pageTeo) ?? []).length = 0;
+					(table.frames.get(pageSora) ?? []).length = 0;
 					await setFakeMicTone(pageBram, true);
-					await waitUntilHeard(pageInes, QUIET_THRESHOLD);
-					await waitUntilHeard(pageTeo, QUIET_THRESHOLD);
-					await pageTeo.waitForTimeout(400);
-					const quietPeak = await maxHeard(pageTeo);
-					expect(quietPeak).toBeGreaterThan(QUIET_THRESHOLD);
-					expect(quietPeak).toBeLessThan(fullPeak * 0.7);
-					await expectNeverHeard(pageSora, 1_000);
+					await Promise.all([
+						expectNeverHeard(pageInes, 1_200),
+						expectNeverHeard(pageTeo, 1_200),
+						expectNeverHeard(pageSora, 1_200),
+					]);
 					await setFakeMicTone(pageBram, false);
+					expect(
+						(table.frames.get(pageInes) ?? []).filter(
+							(frame) => frame.from === bramId,
+						),
+					).toEqual([]);
+					expect(
+						(table.frames.get(pageTeo) ?? []).filter(
+							(frame) => frame.from === bramId,
+						),
+					).toEqual([]);
+					expect(
+						(table.frames.get(pageSora) ?? []).filter(
+							(frame) => frame.from === bramId,
+						),
+					).toEqual([]);
 
 					expect(table.errors).toEqual([]);
 				} finally {
@@ -1058,16 +1058,15 @@ test.describe("M1f.2 rooms and recall", () => {
 				}
 			});
 
-			test("the square is silent in a room when the setting is off", async ({
+			test("a player who leaves a room hears the square again and the square never hears the room", async ({
 				browser,
 			}) => {
 				test.setTimeout(75_000);
 				const table = await openAudioTable(
 					browser,
 					mode,
-					`Quiet Off ${mode}`,
+					`Leave Room ${mode}`,
 					["Ines", "Bram"],
-					{ quietSquare: false },
 				);
 				try {
 					const [pageInes, pageBram] = table.seatedPages;

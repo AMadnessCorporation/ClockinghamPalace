@@ -872,6 +872,178 @@ test.describe("M1f.5 conversation audio", () => {
 				}
 			});
 
+			test("room audio is heard only inside the room, leaving restores the square, and a storyteller is heard by everyone with them", async ({
+				browser,
+			}) => {
+				test.setTimeout(90_000);
+				const table = await openAudioTable(
+					browser,
+					mode,
+					`Room Audio ${mode}`,
+					["Ines", "Teo", "Bram"],
+					{ storytellerName: "Rae" },
+				);
+				try {
+					const pageInes = pageOf(table, "Ines");
+					const pageTeo = pageOf(table, "Teo");
+					const pageBram = pageOf(table, "Bram");
+					const pageRae = pageOf(table, "Rae");
+					const pages = [pageInes, pageTeo, pageBram, pageRae];
+					const inesTone = toneOf(table, "Ines");
+					const teoTone = toneOf(table, "Teo");
+					const bramTone = toneOf(table, "Bram");
+					const raeTone = toneOf(table, "Rae");
+					const ids = await readPeerIds(table, [
+						"Ines",
+						"Teo",
+						"Bram",
+						"Rae",
+					]);
+
+					await Promise.all([
+						expectAllowedPeers(
+							pageInes,
+							[ids.Teo, ids.Bram, ids.Rae],
+							[],
+						),
+						expectAllowedPeers(
+							pageTeo,
+							[ids.Ines, ids.Bram, ids.Rae],
+							[],
+						),
+						expectAllowedPeers(
+							pageBram,
+							[ids.Ines, ids.Teo, ids.Rae],
+							[],
+						),
+						expectAllowedPeers(
+							pageRae,
+							[ids.Ines, ids.Teo, ids.Bram],
+							[],
+						),
+					]);
+
+					await pageInes.locator('[data-action="room-Tavern"]').click();
+					await pageTeo.locator('[data-action="room-Tavern"]').click();
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await expect(
+						pageTeo.getByTestId("conversation-overlay"),
+					).toBeVisible();
+
+					await Promise.all([
+						expectAllowedPeers(pageInes, [ids.Teo], [ids.Bram, ids.Rae]),
+						expectAllowedPeers(pageTeo, [ids.Ines], [ids.Bram, ids.Rae]),
+						expectAllowedPeers(pageBram, [ids.Rae], [ids.Ines, ids.Teo]),
+						expectAllowedPeers(pageRae, [ids.Bram], [ids.Ines, ids.Teo]),
+					]);
+					await resetHeardAll(pages);
+					await setTones(pages, true);
+					await expectAudio([
+						{
+							page: pageInes,
+							hears: [teoTone],
+							silent: [bramTone, raeTone],
+						},
+						{
+							page: pageTeo,
+							hears: [inesTone],
+							silent: [bramTone, raeTone],
+						},
+						{
+							page: pageBram,
+							hears: [raeTone],
+							silent: [inesTone, teoTone],
+						},
+						{
+							page: pageRae,
+							hears: [bramTone],
+							silent: [inesTone, teoTone],
+						},
+					]);
+					await setTones(pages, false);
+
+					// A storyteller who joins the room is heard by its members only.
+					await pageRae.locator('[data-action="room-Tavern"]').click();
+					await expect(
+						pageRae.getByTestId("conversation-overlay"),
+					).toBeVisible();
+					await Promise.all([
+						expectAllowedPeers(pageInes, [ids.Teo, ids.Rae], [ids.Bram]),
+						expectAllowedPeers(pageTeo, [ids.Ines, ids.Rae], [ids.Bram]),
+						expectAllowedPeers(pageRae, [ids.Ines, ids.Teo], [ids.Bram]),
+						expectAllowedPeers(pageBram, [], [ids.Ines, ids.Teo, ids.Rae]),
+					]);
+					await resetHeardAll(pages);
+					await setTones(pages, true);
+					await expectAudio([
+						{
+							page: pageInes,
+							hears: [teoTone, raeTone],
+							silent: [bramTone],
+						},
+						{
+							page: pageTeo,
+							hears: [inesTone, raeTone],
+							silent: [bramTone],
+						},
+						{
+							page: pageRae,
+							hears: [inesTone, teoTone],
+							silent: [bramTone],
+						},
+						{
+							page: pageBram,
+							hears: [],
+							silent: [inesTone, teoTone, raeTone],
+						},
+					]);
+					await setTones(pages, false);
+
+					// Leaving the room returns Ines to the square, where she hears Bram again.
+					await pageInes.locator('[data-action="room-square"]').click();
+					await expect(
+						pageInes.getByTestId("conversation-overlay"),
+					).toHaveCount(0);
+					await expectInSquare(pageInes);
+					await Promise.all([
+						expectAllowedPeers(pageInes, [ids.Bram], [ids.Teo, ids.Rae]),
+						expectAllowedPeers(pageBram, [ids.Ines], [ids.Teo, ids.Rae]),
+						expectAllowedPeers(pageTeo, [ids.Rae], [ids.Ines, ids.Bram]),
+						expectAllowedPeers(pageRae, [ids.Teo], [ids.Ines, ids.Bram]),
+					]);
+					await resetHeardAll(pages);
+					await setTones(pages, true);
+					await expectAudio([
+						{
+							page: pageInes,
+							hears: [bramTone],
+							silent: [teoTone, raeTone],
+						},
+						{
+							page: pageBram,
+							hears: [inesTone],
+							silent: [teoTone, raeTone],
+						},
+						{
+							page: pageTeo,
+							hears: [raeTone],
+							silent: [inesTone, bramTone],
+						},
+						{
+							page: pageRae,
+							hears: [teoTone],
+							silent: [inesTone, bramTone],
+						},
+					]);
+					await setTones(pages, false);
+					expect(table.errors).toEqual([]);
+				} finally {
+					await table.close();
+				}
+			});
+
 			test("a private conversation is heard only by its members, with no relay frames to the non-member", async ({
 				browser,
 			}) => {
