@@ -23,6 +23,10 @@ import {
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
+// Pin the connection value box so its mask covers the same area on every run.
+const STABLE_CONNECTION_STYLE =
+	".users-connection { display: inline-flex; justify-content: flex-end; width: 140px; }";
+
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 const fakeTunnel = resolve(root, "tests/helpers/fake-tunnel.mjs");
 
@@ -1574,11 +1578,13 @@ test.describe("M1j.1 disconnected players", () => {
 				await expectChipGreyed(soraChip, teoChip);
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
+				await page.addStyleTag({ content: STABLE_CONNECTION_STYLE });
 				await expect(page).toHaveScreenshot(
 					`users-overlay-${variant.name}.png`,
 					{
 						animations: "disabled",
 						maxDiffPixels: 20,
+						mask: [page.locator(".users-connection")],
 					},
 				);
 			} finally {

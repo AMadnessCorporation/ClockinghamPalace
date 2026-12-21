@@ -13,6 +13,12 @@ import {
 	seatLocator,
 } from "./helpers/ui.js";
 
+// The fake microphone's beep randomly toggles speaking borders; pin them for the picture.
+const STABLE_SPEAKING_STYLE =
+	".storyteller-tile.speaking .storyteller-square { border-color: #8a7bd8 !important; } " +
+	".seat-tile.occupied.speaking:not(.mine) { border-color: #3a2c52 !important; } " +
+	".seat-tile.occupied.mine.speaking { border-color: #6ea8ff !important; }";
+
 test.use({
 	launchOptions: {
 		args: [
@@ -630,6 +636,7 @@ test.describe("M1e.1 pointing countdown", () => {
 
 				await ines.page.mouse.move(1, 1);
 				await ines.page.evaluate(() => document.fonts.ready);
+				await ines.page.addStyleTag({ content: STABLE_SPEAKING_STYLE });
 				await expect(ines.page).toHaveScreenshot(
 					`pointing-${viewport.name}.png`,
 					{

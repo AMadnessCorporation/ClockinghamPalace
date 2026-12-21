@@ -8,6 +8,12 @@ import {
 import { type RunningHost, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
 
+// The fake microphone's beep randomly toggles speaking borders; pin them for the picture.
+const STABLE_SPEAKING_STYLE =
+	".storyteller-tile.speaking .storyteller-square { border-color: #8a7bd8 !important; } " +
+	".seat-tile.occupied.speaking:not(.mine) { border-color: #3a2c52 !important; } " +
+	".seat-tile.occupied.mine.speaking { border-color: #6ea8ff !important; }";
+
 test.use({
 	launchOptions: {
 		args: [
@@ -870,6 +876,7 @@ test.describe("M1e.3 victory reveal and New game", () => {
 				}
 				await page.mouse.move(1, 1);
 				await page.evaluate(() => document.fonts.ready);
+				await page.addStyleTag({ content: STABLE_SPEAKING_STYLE });
 				await expect(page).toHaveScreenshot(
 					`victory-${viewport.name}.png`,
 					{

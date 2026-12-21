@@ -26,6 +26,10 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
+// Pin the masked request countdown and progress bar boxes so captures are deterministic.
+const STABLE_REQUEST_STYLE =
+	'[data-testid="request-countdown"] { display: inline-block; width: 3em; overflow: hidden; } [data-testid="request-progress"] { width: 100% !important; }';
+
 function initialsOf(name: string): string {
 	const words = name.trim().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return "?";
@@ -1336,6 +1340,7 @@ test.describe("M1f.1 private conversations", () => {
 				).toBeVisible();
 				await ines.page.mouse.move(1, 1);
 				await ines.page.evaluate(() => document.fonts.ready);
+				await ines.page.addStyleTag({ content: STABLE_REQUEST_STYLE });
 				await expect(ines.page).toHaveScreenshot(
 					`phone-voice-${variant.name}.png`,
 					{
