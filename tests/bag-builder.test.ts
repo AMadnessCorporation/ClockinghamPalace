@@ -280,6 +280,73 @@ describe("M1b.1 bag builder: bag and bluffs through the command list", () => {
 		});
 	});
 
+	it("removes one copy of a character at a time and never drops below zero", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+		expect(
+			send(table, stToken, "bag.add", { character: CLAIRVOYANT }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, stToken, "bag.add", { character: CLAIRVOYANT }),
+		).toMatchObject({ ok: true });
+		expect(
+			send(table, stToken, "bag.remove", { character: CLAIRVOYANT }),
+		).toMatchObject({ ok: true });
+		expect(setupView(table, stToken).setup?.bag).toEqual([CLAIRVOYANT]);
+		expect(
+			send(table, stToken, "bag.remove", { character: CLAIRVOYANT }),
+		).toMatchObject({ ok: true });
+		expect(setupView(table, stToken).setup?.bag).toEqual([]);
+		expect(
+			send(table, stToken, "bag.remove", { character: CLAIRVOYANT }),
+		).toMatchObject({ ok: false });
+		expect(setupView(table, stToken).setup?.bag).toEqual([]);
+
+		const pending = pendingAction(table, stToken);
+		expect(pending.type).toBe("bag.remove");
+		expect(pending.actorName).toBe("Rae");
+		expect(pending.description).toContain("Rae");
+
+		const gameId = table.gameId;
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.map((event) => event.type)).toEqual([
+			"bag.add",
+			"bag.add",
+			"bag.remove",
+			"bag.remove",
+		]);
+		expect(events.every((event) => event.gameId === gameId)).toBe(true);
+		for (const event of events.slice(2)) {
+			expect(event.payload).toMatchObject({
+				actorName: "Rae",
+				actorSeatId: stSeatId,
+				character: CLAIRVOYANT,
+			});
+			expect(JSON.stringify(event.audience)).toContain("storyteller");
+		}
+
+		const reopened = createTable({
+			name: "Thornfield",
+			seatCount: 12,
+			dataDir,
+		});
+		try {
+			expect(setupView(reopened, stToken).setup?.bag).toEqual([]);
+			const latest = pendingAction(reopened, stToken);
+			expect(latest.type).toBe("bag.remove");
+			expect(send(reopened, stToken, "undo", { seq: latest.seq })).toMatchObject(
+				{ ok: true },
+			);
+			expect(setupView(reopened, stToken).setup?.bag).toEqual([
+				CLAIRVOYANT,
+			]);
+		} finally {
+			reopened.close();
+		}
+	});
+
 	it("rejects Regulars and House Rules from the bag and from the bluffs", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken } = setup({ dataDir });

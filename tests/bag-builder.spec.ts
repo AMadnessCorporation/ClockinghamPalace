@@ -116,6 +116,10 @@ function addButton(page: Page, id: string): Locator {
 	return characterRow(page, id).getByTestId("setup-character-add");
 }
 
+function removeButton(page: Page, id: string): Locator {
+	return characterRow(page, id).getByTestId("setup-character-remove");
+}
+
 async function openSetup(page: Page): Promise<Locator> {
 	await page.keyboard.press("5");
 	const setup = setupScreen(page);
@@ -305,6 +309,73 @@ test.describe("M1b.1 bag builder", () => {
 							?.name === "Lamplighter",
 				),
 			).toBe(true);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("removes one copy of a character from the bag at a time and never goes below zero", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 12 });
+		let context: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			const setup = await openSetup(page);
+			await addCharacter(page, "clairvoyant");
+			await addCharacter(page, "clairvoyant");
+			await expect(bagChip(page, "clairvoyant")).toHaveCount(2);
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
+				"data-selected",
+				"2",
+			);
+
+			const remove = removeButton(page, "clairvoyant");
+			await expect(remove).toBeVisible();
+			await expect(remove).toHaveAccessibleName(
+				/remove clairvoyant from the bag/i,
+			);
+			await expect(remove).toBeEnabled();
+			await remove.click();
+			await expect(bagChip(page, "clairvoyant")).toHaveCount(1);
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
+				"data-selected",
+				"1",
+			);
+			await remove.click();
+			await expect(bagChip(page, "clairvoyant")).toHaveCount(0);
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
+				"data-selected",
+				"0",
+			);
+			await expect(setup.getByTestId("setup-bag")).toContainText(
+				"No characters in the bag yet.",
+			);
+
+			// A further click does nothing and the bag stays at zero.
+			await expect(remove).toBeDisabled();
+			await remove.evaluate((button) => (button as HTMLButtonElement).click());
+			await expect(bagChip(page, "clairvoyant")).toHaveCount(0);
+			await expect(countCell(page, "townsfolk")).toHaveAttribute(
+				"data-selected",
+				"0",
+			);
+
+			const removeCommands = commandsSent(st.capture).filter(
+				(command) => command.command === "bag.remove",
+			);
+			expect(removeCommands).toHaveLength(2);
+			expect(removeCommands[0]?.payload).toMatchObject({
+				character: {
+					id: "clairvoyant",
+					name: "Clairvoyant",
+					type: "townsfolk",
+				},
+			});
 			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await context?.close();
