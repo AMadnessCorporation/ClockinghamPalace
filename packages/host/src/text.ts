@@ -46,7 +46,14 @@ export function createText(ctx: TextContext) {
 			payload.toName = to.name;
 			payload.toRole = displayRole(to);
 		}
-		if (kind === "thread" && to) {
+		const direct =
+			kind === "thread" &&
+			Boolean(to) &&
+			from.role === "storyteller" &&
+			to?.role === "storyteller";
+		if (direct) {
+			payload.direct = true;
+		} else if (kind === "thread" && to) {
 			const player = from.role === "player" ? from : to;
 			const storyteller = from.role === "storyteller" ? from : to;
 			payload.playerSeatId = player.seatId;
@@ -59,9 +66,16 @@ export function createText(ctx: TextContext) {
 				? ["all"]
 				: kind === "spectators"
 					? ["storyteller", "spectator"]
-					: kind === "whisper"
-						? ["storyteller", from.seatId, ...(to ? [to.seatId] : [])]
-						: ["storyteller", from.seatId, ...(to ? [to.seatId] : [])];
+					: direct
+						? ["spectator", from.seatId, ...(to ? [to.seatId] : [])]
+						: kind === "whisper"
+							? ["storyteller", from.seatId, ...(to ? [to.seatId] : [])]
+							: [
+									"storyteller",
+									"spectator",
+									from.seatId,
+									...(to ? [to.seatId] : []),
+								];
 		recordEvent("text.message", payload, audience);
 	};
 
@@ -159,7 +173,8 @@ export function createText(ctx: TextContext) {
 			(seatedPlayer && target.role === "storyteller") ||
 			(participant.role === "storyteller" &&
 				target.role === "player" &&
-				target.seatNumber !== null)
+				target.seatNumber !== null) ||
+			(participant.role === "storyteller" && target.role === "storyteller")
 		) {
 			recordTextMessage("thread", participant, text, target);
 			return { ok: true };
@@ -222,7 +237,8 @@ export function createText(ctx: TextContext) {
 			for (const event of state.eventLog) {
 				if (
 					event.type !== "text.message" ||
-					event.payload.kind !== "thread"
+					event.payload.kind !== "thread" ||
+					event.payload.direct === true
 				) {
 					continue;
 				}
@@ -230,6 +246,30 @@ export function createText(ctx: TextContext) {
 				if (playerName && !seen.has(playerName)) {
 					seen.add(playerName);
 					tabs.push(playerName);
+				}
+			}
+			for (const event of state.eventLog) {
+				if (
+					event.type !== "text.message" ||
+					event.payload.kind !== "thread" ||
+					event.payload.direct !== true
+				) {
+					continue;
+				}
+				if (
+					event.payload.fromSeatId !== participant.seatId &&
+					event.payload.toSeatId !== participant.seatId
+				) {
+					continue;
+				}
+				const otherName = String(
+					event.payload.fromSeatId === participant.seatId
+						? event.payload.toName
+						: event.payload.fromName,
+				);
+				if (otherName && !seen.has(otherName)) {
+					seen.add(otherName);
+					tabs.push(otherName);
 				}
 			}
 		} else {
@@ -283,7 +323,21 @@ export function createText(ctx: TextContext) {
 				}
 				continue;
 			}
-			if (participant.role === "storyteller") {
+			if (payload.direct === true) {
+				if (spectator) {
+					messages.push({ ...base, tab: "Whispers", to });
+				} else if (
+					participant.role === "storyteller" &&
+					(participant.seatId === payload.fromSeatId ||
+						participant.seatId === payload.toSeatId)
+				) {
+					const otherName =
+						participant.seatId === payload.fromSeatId
+							? String(payload.toName ?? "")
+							: from;
+					messages.push({ ...base, tab: otherName, to });
+				}
+			} else if (participant.role === "storyteller") {
 				messages.push({
 					...base,
 					tab: String(payload.playerName ?? ""),
@@ -298,6 +352,8 @@ export function createText(ctx: TextContext) {
 					tab: String(payload.storytellerName ?? ""),
 					to,
 				});
+			} else if (spectator) {
+				messages.push({ ...base, tab: "Whispers", to });
 			}
 		}
 		return { tabs, messages };

@@ -101,7 +101,10 @@ export function renderBoard(
 			icon.title = "Disconnected";
 			stTile.append(icon);
 		}
-		if (me.role === "player") {
+		if (
+			me.role === "player" ||
+			(me.role === "storyteller" && st.name !== me.name)
+		) {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
 				event.stopPropagation();
@@ -110,7 +113,7 @@ export function renderBoard(
 					app.storytellerMenuName === st.name ? null : st.name;
 				renderJoinedView();
 			});
-			if (app.chatIconsOpen) {
+			if (me.role === "player" && app.chatIconsOpen) {
 				const envelope = el(
 					"button",
 					"seat-chat-icon whisper-envelope",

@@ -3,6 +3,7 @@ import { el, isPhoneViewport, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
+import { openTextThread } from "./text.js";
 import type { PublicTableState, SeatNotice } from "./types.js";
 
 export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLElement {
@@ -223,6 +224,19 @@ export function storytellerMenuElement(name: string): HTMLElement {
 		renderJoinedView();
 	});
 	menu.append(request);
+	if (app.current?.role === "storyteller") {
+		const message = el("button", "seat-menu-item", "Message");
+		message.type = "button";
+		message.id = `storyteller-menu-${encodeURIComponent(name)}-menu-message`;
+		message.dataset.testid = "menu-message";
+		message.setAttribute("role", "menuitem");
+		message.addEventListener("click", (event) => {
+			event.stopPropagation();
+			app.storytellerMenuName = null;
+			openTextThread(name);
+		});
+		menu.append(message);
+	}
 	return menu;
 }
 
