@@ -208,6 +208,43 @@ describe("release workflow", () => {
 		expect(appSignIndex).toBeGreaterThan(appBuildIndex);
 	});
 
+	it("signs the macOS app and its sidecars with the JIT entitlement the bundled host needs", () => {
+		const releaseConfig = resolve(root, "desktop/tauri.release.conf.json");
+		const config = JSON.parse(readFileSync(releaseConfig, "utf8")) as {
+			bundle?: { macOS?: { entitlements?: unknown } };
+		};
+		const entitlements = config.bundle?.macOS?.entitlements;
+		expect(typeof entitlements).toBe("string");
+		const entitlementsFile = resolve(
+			root,
+			"desktop/src-tauri",
+			String(entitlements ?? ""),
+		);
+		expect(
+			existsSync(entitlementsFile),
+			`entitlements file at ${entitlementsFile}`,
+		).toBe(true);
+		const plist = readFileSync(entitlementsFile, "utf8");
+		expect(plist).toMatch(
+			/<key>com\.apple\.security\.cs\.allow-jit<\/key>\s*<true\s*\/>/,
+		);
+		expect(plist).toMatch(
+			/<key>com\.apple\.security\.cs\.allow-unsigned-executable-memory<\/key>\s*<true\s*\/>/,
+		);
+		expect(plist).toMatch(
+			/<key>com\.apple\.security\.cs\.disable-library-validation<\/key>\s*<true\s*\/>/,
+		);
+		const signing = allSteps(loadWorkflow())
+			.filter(
+				(step) =>
+					/codesign\b/.test(step.run ?? "") && /\.app/.test(step.run ?? ""),
+			)
+			.map((step) => step.run ?? "")
+			.join("\n");
+		expect(signing).toMatch(/--options\s+runtime/);
+		expect(signing).toMatch(/--entitlements[^\n]*entitlements\.plist/);
+	});
+
 	it("signs updater artifacts with the key secrets referenced by name only", () => {
 		const raw = readWorkflowText();
 		const refs = [...raw.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map(

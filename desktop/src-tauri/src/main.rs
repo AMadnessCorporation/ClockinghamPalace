@@ -130,12 +130,30 @@ impl Supervisor {
         let exited = match inner.child.as_mut() {
             None => return false,
             Some(child) => match child.try_wait() {
-                Ok(Some(status)) => Some(status.code()),
+                Ok(Some(status)) => Some(status),
                 Ok(None) => None,
                 Err(_) => None,
             },
         };
-        if exited.is_some() {
+        if let Some(status) = exited {
+            let line = match status.code() {
+                Some(code) => format!("Host exited (code {code})."),
+                None => {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::process::ExitStatusExt;
+                        match status.signal() {
+                            Some(signal) => format!("Host exited (signal {signal})."),
+                            None => "Host exited (code unknown).".to_string(),
+                        }
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        "Host exited (code unknown).".to_string()
+                    }
+                }
+            };
+            append_log_line(&self.log, &line);
             inner.child = None;
             inner.stdin = None;
             inner.pid = None;
@@ -240,17 +258,7 @@ impl Supervisor {
                     }
                 }
                 let redacted = settings::redact_text(trimmed, &turn_settings);
-                let mut text = log.lock().unwrap();
-                text.push_str(&redacted);
-                text.push('\n');
-                if text.len() > MAX_LOG_CHARS {
-                    let cut = text.len() - MAX_LOG_CHARS;
-                    let mut index = cut;
-                    while index < text.len() && !text.is_char_boundary(index) {
-                        index += 1;
-                    }
-                    text.drain(..index);
-                }
+                append_log_line(&log, &redacted);
             }
         });
     }
@@ -347,6 +355,20 @@ unsafe fn create_kill_job(child: &Child) -> Option<usize> {
         return None;
     }
     Some(job as usize)
+}
+
+fn append_log_line(log: &Mutex<String>, line: &str) {
+    let mut text = log.lock().unwrap();
+    text.push_str(line);
+    text.push('\n');
+    if text.len() > MAX_LOG_CHARS {
+        let cut = text.len() - MAX_LOG_CHARS;
+        let mut index = cut;
+        while index < text.len() && !text.is_char_boundary(index) {
+            index += 1;
+        }
+        text.drain(..index);
+    }
 }
 
 fn parse_local_url(line: &str) -> Option<String> {
@@ -481,6 +503,34 @@ fn run_probe(name: Option<String>) {
 
 #[cfg(debug_assertions)]
 fn run_fake_host(args: Vec<String>, out: &str) {
+    if let Ok(value) = std::env::var("CLOCKINGHAM_FAKE_HOST_EXIT") {
+        if let Some(signal) = value.strip_prefix("signal:") {
+            #[cfg(unix)]
+            match signal.parse::<i32>() {
+                Ok(signal) => {
+                    unsafe {
+                        libc::kill(libc::getpid(), signal);
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+                Err(_) => {
+                    eprintln!("Invalid CLOCKINGHAM_FAKE_HOST_EXIT: {value}");
+                    std::process::exit(1);
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = signal;
+                eprintln!("Invalid CLOCKINGHAM_FAKE_HOST_EXIT: {value}");
+                std::process::exit(1);
+            }
+        } else if let Ok(code) = value.parse::<i32>() {
+            std::process::exit(code);
+        } else {
+            eprintln!("Invalid CLOCKINGHAM_FAKE_HOST_EXIT: {value}");
+            std::process::exit(1);
+        }
+    }
     let env_value = |key: &str| std::env::var(key).ok();
     let record = serde_json::json!({
         "args": &args,

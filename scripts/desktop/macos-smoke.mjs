@@ -15,11 +15,15 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const srcTauri = join(root, "desktop/src-tauri");
+const releaseMacOS =
+	JSON.parse(
+		readFileSync(join(root, "desktop/tauri.release.conf.json"), "utf8"),
+	).bundle?.macOS ?? {};
 const cargoBin = join(homedir(), ".cargo", "bin");
 const baseEnv = {
 	...process.env,
@@ -162,6 +166,10 @@ function setupSigning(tempDir) {
 }
 
 function writeConfig(tempDir, name, version, artifacts, pubkey) {
+	const macOS = { ...releaseMacOS, signingIdentity: "-" };
+	if (typeof macOS.entitlements === "string" && !isAbsolute(macOS.entitlements)) {
+		macOS.entitlements = join(srcTauri, macOS.entitlements);
+	}
 	const config = {
 		version,
 		bundle: {
@@ -170,7 +178,7 @@ function writeConfig(tempDir, name, version, artifacts, pubkey) {
 			createUpdaterArtifacts: artifacts,
 			icon: [],
 			externalBin: ["binaries/clockingham-palace", "binaries/cloudflared"],
-			macOS: { signingIdentity: "-" },
+			macOS,
 		},
 	};
 	if (pubkey) {
@@ -208,6 +216,100 @@ function buildApp(tempDir, signing, version, artifacts) {
 	);
 	const app = findApp(join(srcTauri, "target/debug/bundle/macos"));
 	return app;
+}
+
+async function checkBundledHostStarts(appPath, tempDir, label) {
+	const hostExe = join(appPath, "Contents", "MacOS", "clockingham-palace");
+	if (!existsSync(hostExe)) {
+		throw new Error(`${label}: bundled host missing at ${hostExe}`);
+	}
+	const home = join(tempDir, `host-home-${label}`);
+	const xdg = join(tempDir, `host-xdg-${label}`);
+	mkdirSync(home, { recursive: true });
+	mkdirSync(xdg, { recursive: true });
+	const env = { ...baseEnv, HOME: home, USERPROFILE: home, XDG_DATA_HOME: xdg };
+	for (const key of [
+		"PORT",
+		"DATA_DIR",
+		"NODE_OPTIONS",
+		"CLOUDFLARED_BIN",
+		"LOCALHOST_RUN_BIN",
+		"TURN_URL",
+		"TURN_URLS",
+		"TURN_USERNAME",
+		"TURN_CREDENTIAL",
+		"TURN_KEY_ID",
+		"TURN_KEY_API_TOKEN",
+		"CLOCKINGHAM_EXIT_ON_STDIN_CLOSE",
+		"CLOCKINGHAM_FAKE_HOST_EXIT",
+	]) {
+		delete env[key];
+	}
+	const tableName = `Smoke ${label}`;
+	const child = spawn(hostExe, ["--port", "0", "--name", tableName], {
+		cwd: home,
+		env,
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	let log = "";
+	child.stdout?.setEncoding("utf8");
+	child.stderr?.setEncoding("utf8");
+	child.stdout?.on("data", (chunk) => {
+		log += chunk;
+	});
+	child.stderr?.on("data", (chunk) => {
+		log += chunk;
+	});
+	try {
+		const deadline = Date.now() + 20_000;
+		while (
+			!/Join link: /.test(log) &&
+			child.exitCode === null &&
+			child.signalCode === null &&
+			Date.now() < deadline
+		) {
+			await delay(100);
+		}
+		if (child.exitCode !== null || child.signalCode !== null) {
+			throw new Error(
+				`${label}: bundled host exited before starting a table (code ${child.exitCode}, signal ${child.signalCode}).\nOutput:\n${log}`,
+			);
+		}
+		const join = log.match(
+			/Join link: (http:\/\/127\.0\.0\.1:\d+)\/t\/(\S+)/,
+		);
+		if (!join) {
+			throw new Error(
+				`${label}: bundled host did not print a join link.\nOutput:\n${log}`,
+			);
+		}
+		const response = await fetch(`${join[1]}/api/launch`);
+		if (response.status !== 200) {
+			throw new Error(
+				`${label}: bundled host /api/launch returned ${response.status}`,
+			);
+		}
+		const launch = (await response.json());
+		if (launch.tableName !== tableName) {
+			throw new Error(
+				`${label}: bundled host reported table name ${launch.tableName}`,
+			);
+		}
+	} finally {
+		if (child.exitCode === null && child.signalCode === null) {
+			const exited = new Promise((resolveExit) => {
+				child.once("exit", () => resolveExit());
+			});
+			child.kill("SIGTERM");
+			await Promise.race([
+				exited,
+				delay(5_000).then(() => {
+					child.kill("SIGKILL");
+					return exited;
+				}),
+			]);
+		}
+	}
 }
 
 async function checkTranslocation(tempDir, app010) {
@@ -395,6 +497,7 @@ async function checkUpdater(tempDir, signing, app010) {
 				`${error.message}; reported ${reported}\nstdout: ${stdout}\nstderr: ${stderr}`,
 			);
 		});
+		await checkBundledHostStarts(installedApp, tempDir, "updated");
 	} finally {
 		child?.kill();
 		server.close();
@@ -437,6 +540,7 @@ async function main() {
 		const signing = setupSigning(tempDir);
 		const app010 = buildApp(tempDir, signing, "0.1.0", false);
 		expectVersionInBundle(app010, "0.1.0");
+		await checkBundledHostStarts(app010, tempDir, "app");
 		await checkTranslocation(tempDir, app010);
 		mkdirSync(join(tempDir, "v0.1.0"), { recursive: true });
 		const saved010 = join(tempDir, "v0.1.0", "Clockingham Palace.app");

@@ -174,6 +174,7 @@ async function runTurnProbe(options: {
 		"CLOCKINGHAM_EXIT_ON_STDIN_CLOSE",
 		"CLOCKINGHAM_FAKE_TUNNEL_DIR",
 		"CLOCKINGHAM_FAKE_HOST_OUT",
+		"CLOCKINGHAM_FAKE_HOST_EXIT",
 		"CLOCKINGHAM_TURN_PROBE_SETTINGS",
 		"CLOCKINGHAM_KEYRING_MEMORY",
 		"CLOCKINGHAM_KEYRING_SERVICE",
@@ -413,4 +414,22 @@ describe.skipIf(!enabled)("desktop app TURN settings", () => {
 		);
 		expect(files.some((file) => file.endsWith("table.sqlite"))).toBe(true);
 	}, 90_000);
+
+	it("logs the host exit code in the host log when the host exits before the table starts", async () => {
+		const probe = await runTurnProbe({
+			extraEnv: { CLOCKINGHAM_FAKE_HOST_EXIT: "42" },
+		});
+		expect(probe.json.log).toMatch(/Host exited \(code 42\)/);
+	}, 90_000);
+
+	it.skipIf(process.platform === "win32")(
+		"logs the host signal in the host log when a signal stops the host before the table starts",
+		async () => {
+			const probe = await runTurnProbe({
+				extraEnv: { CLOCKINGHAM_FAKE_HOST_EXIT: "signal:5" },
+			});
+			expect(probe.json.log).toMatch(/Host exited \(signal 5\)/);
+		},
+		90_000,
+	);
 });
