@@ -14,7 +14,7 @@
 		"start": "node packages/host/dist/cli.js --tunnel",
 		"start:turn": "node packages/host/dist/cli.js --tunnel --turn",
 		"build": "npm run build --workspaces",
-		"desktop:build": "node scripts/desktop/build.mjs",
+		"desktop:build": "npm run build && node scripts/desktop/build.mjs",
 		"desktop:app": "node scripts/desktop/run.mjs",
 		"test:desktop": "vitest run tests/desktop-sea.test.ts tests/host-bind.test.ts tests/tunnel-download.test.ts tests/desktop-ci.test.ts tests/desktop-launch-host.test.ts tests/desktop-host-lifecycle.test.ts tests/desktop-app.test.ts tests/desktop-turn-settings.test.ts",
 		"test:desktop-process": "vitest run tests/desktop-app.test.ts tests/desktop-turn-settings.test.ts",
