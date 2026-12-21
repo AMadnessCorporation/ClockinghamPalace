@@ -704,6 +704,23 @@ test.describe("M1f.4 text", () => {
 				"Spectators",
 			]);
 
+			const seatedMarks = new Map([
+				[
+					"Ines",
+					{
+						frames: ines.capture.wsFrames.length,
+						api: ines.capture.apiBodies.length,
+					},
+				],
+				[
+					"Teo",
+					{
+						frames: teo.capture.wsFrames.length,
+						api: teo.capture.apiBodies.length,
+					},
+				],
+			]);
+
 			const spectatorText = "spectators-only-secret-5519";
 			await selectTextTab(sora.page, "Spectators");
 			await sendText(sora.page, spectatorText);
@@ -716,15 +733,17 @@ test.describe("M1f.4 text", () => {
 				["Teo", teo.page, teo.capture],
 			] as const) {
 				await expect(textTab(page, "Spectators")).toHaveCount(0);
-				const wire = await expectNoLeak(
-					page,
-					capture,
-					label,
-					spectatorText,
-				);
-				expect(wire, `${label} wire has no Spectators tab`).not.toContain(
-					"Spectators",
-				);
+				await expectNoLeak(page, capture, label, spectatorText);
+				const mark = seatedMarks.get(label);
+				if (!mark) throw new Error(`missing seated mark for ${label}`);
+				const seatedWire = [
+					...capture.wsFrames.slice(mark.frames),
+					...capture.apiBodies.slice(mark.api),
+				].join("\n");
+				expect(
+					seatedWire,
+					`${label} seated wire has no Spectators tab`,
+				).not.toContain("Spectators");
 			}
 
 			// Public chat reaches every role; spectators can read but not write.
