@@ -69,7 +69,7 @@ Most characters are data-only. To run all standard playstyles without special ca
 - **Server (V2):** Postgres for events and metadata, plus a folder or S3 for files.
 - **Interfaces:** storage hides behind three small interfaces (`events`, `metadata`, `files`) so the engine is backend-agnostic.
 - **Tables and games:** a table record holds persistent session state (table id, join address, seats, display names, pronouns, storyteller roles, signing key, allowed origins, rooms). Each game has a game id, pack/script, event log `(game_id, seq, timestamp, type, payload_json, audience_json)` starting at sequence 0, and periodic snapshots (every 200 events).
-- **Recovery and archives:** restarts resume from SQLite; finished games compress into the replays folder on New game or table close. Migrations run automatically on startup.
+- **Recovery and archives:** restarts resume from SQLite; a stopped table starts with an empty game and empty seats, keeping its table ID, name and seat count, while a host that died without being stopped resumes its saved game with saved people shown as disconnected straight away. Finished games compress into the replays folder on New game or table stop. Migrations run automatically on startup.
 
 ## Hosting
 

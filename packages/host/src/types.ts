@@ -358,6 +358,7 @@ export type Table = {
 	stopTimers: (cancelledBy?: string) => void;
 	setParticipantConnected: (seatId: string, connected: boolean) => void;
 	setTunnelsUp: (up: boolean) => void;
+	stop: () => void;
 	setChangeListener: (listener: (() => void) | null) => void;
 	onChange: (listener: () => void) => () => void;
 	close: () => void;
