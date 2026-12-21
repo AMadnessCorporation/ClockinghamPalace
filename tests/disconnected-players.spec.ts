@@ -1484,8 +1484,8 @@ test.describe("M1j.1 disconnected players", () => {
 			].join("\n");
 			expect(soraPlayerWire).not.toContain("secret whisper from Ines");
 			expect(soraPlayerWire).not.toContain("secret storyteller thread from Ines");
-			// Spectators still get no storyteller thread text.
-			expect(soraWire).not.toContain("secret storyteller thread from Ines");
+			// Spectators read storyteller threads in the Whispers stream.
+			expect(soraWire).toContain("secret storyteller thread from Ines");
 			expect(ines.capture.errors).toEqual([]);
 			expect(teo.capture.errors).toEqual([]);
 			expect(sora.capture.errors).toEqual([]);

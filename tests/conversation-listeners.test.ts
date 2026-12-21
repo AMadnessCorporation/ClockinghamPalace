@@ -24,25 +24,70 @@ describe("conversation visibility and listening", () => {
 			role: "storyteller",
 			hostToken: table.hostToken,
 		});
+		const quinn = table.join({
+			name: "Quinn",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		const wren = table.join({
+			name: "Wren",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
 		const ines = table.join({ name: "Ines", role: "player" });
 		const teo = table.join({ name: "Teo", role: "player" });
 		const bram = table.join({ name: "Bram", role: "player" });
 		const sora = table.join({ name: "Sora", role: "player" });
-		if (!rae.ok || !ines.ok || !teo.ok || !bram.ok || !sora.ok) {
+		if (
+			!rae.ok ||
+			!quinn.ok ||
+			!wren.ok ||
+			!ines.ok ||
+			!teo.ok ||
+			!bram.ok ||
+			!sora.ok
+		) {
 			throw new Error("join failed");
 		}
 		expect(table.claimSeat(ines.token, 1)).toMatchObject({ ok: true });
 		expect(table.claimSeat(teo.token, 2)).toMatchObject({ ok: true });
 		expect(table.claimSeat(bram.token, 3)).toMatchObject({ ok: true });
+		const peerInfo = new Map<string, unknown>();
+		let policy: ((listener: string, speaker: string) => boolean) | null = null;
 		const conversations = createConversations({
 			getTable: () => table,
-			peerInfo: new Map(),
-			signalingHub: { setPolicy: () => {} } as never,
+			peerInfo: peerInfo as never,
+			signalingHub: {
+				setPolicy: (next: (listener: string, speaker: string) => boolean) => {
+					policy = next;
+				},
+			} as never,
 			broadcast: () => {},
 		});
-		for (const participant of [rae, ines, teo, bram, sora]) {
+		for (const participant of [rae, quinn, wren, ines, teo, bram, sora]) {
 			conversations.rememberParticipant(participant.participant);
+			const session = table.verifySession(participant.token);
+			if (!session) throw new Error("session missing");
+			const peerId = `peer-${session.name}`;
+			peerInfo.set(peerId, {
+				peerId,
+				name: session.name,
+				role:
+					session.role === "storyteller"
+						? "storyteller"
+						: session.seatNumber === null
+							? "spectator"
+							: "player",
+				room: "square",
+				muted: false,
+				token: participant.token,
+			});
 		}
+		const canHearPeers = (listener: string, speaker: string): boolean => {
+			conversations.applyCommsPolicy();
+			if (!policy) throw new Error("policy missing");
+			return policy(`peer-${listener}`, `peer-${speaker}`);
+		};
 		const sessionOf = (token: string) => {
 			const session = table.verifySession(token);
 			if (!session) throw new Error("session missing");
@@ -80,8 +125,12 @@ describe("conversation visibility and listening", () => {
 			conversations,
 			seatIdOf,
 			conversationsFor,
+			requestsFor,
+			canHearPeers,
 			startChat,
 			rae,
+			quinn,
+			wren,
 			ines,
 			teo,
 			bram,
@@ -174,5 +223,116 @@ describe("conversation visibility and listening", () => {
 			expect(memberNames).not.toContain("Sora");
 		}
 		expect(conversationsFor(bram.token)).toEqual([]);
+	});
+
+	it("keeps a conversation between two storytellers private to its two members", () => {
+		const {
+			conversations,
+			seatIdOf,
+			conversationsFor,
+			requestsFor,
+			startChat,
+			rae,
+			quinn,
+			wren,
+			ines,
+			bram,
+			sora,
+		} = setup();
+		startChat(rae.token, "Quinn", quinn.token);
+
+		for (const token of [rae.token, quinn.token]) {
+			const view = conversationsFor(token);
+			expect(view).toHaveLength(1);
+			expect(view[0]?.members.map((member) => member.name).sort()).toEqual([
+				"Quinn",
+				"Rae",
+			]);
+			expect(view[0]?.current).toBe(true);
+		}
+		const chatId = conversationsFor(rae.token)[0]?.id;
+		if (!chatId) throw new Error("chat missing");
+
+		for (const token of [ines.token, bram.token, sora.token, wren.token]) {
+			expect(conversationsFor(token)).toEqual([]);
+			expect(requestsFor(token)).toEqual([]);
+		}
+		// A spectator cannot listen to it and another storyteller cannot join it,
+		// even with the conversation id.
+		expect(
+			conversations.handleChatMessage(seatIdOf(sora.token), {
+				action: "listen",
+				conversationId: chatId,
+			}),
+		).toBe(false);
+		expect(conversationsFor(sora.token)).toEqual([]);
+		for (const token of [ines.token, bram.token]) {
+			expect(
+				conversations.handleChatMessage(seatIdOf(token), {
+					action: "listen",
+					conversationId: chatId,
+				}),
+			).toBe(false);
+		}
+		expect(
+			conversations.handleChatMessage(seatIdOf(wren.token), {
+				action: "join",
+				conversationId: chatId,
+			}),
+		).toBe(false);
+		expect(conversationsFor(wren.token)).toEqual([]);
+		expect(
+			conversationsFor(rae.token)[0]?.members
+				.map((member) => member.name)
+				.sort(),
+		).toEqual(["Quinn", "Rae"]);
+	});
+
+	it("stops a spectator hearing a conversation once it becomes storyteller-only", () => {
+		const {
+			conversations,
+			seatIdOf,
+			conversationsFor,
+			canHearPeers,
+			startChat,
+			rae,
+			quinn,
+			ines,
+			teo,
+			sora,
+		} = setup();
+		startChat(ines.token, "Teo", teo.token);
+		const chat = conversationsFor(sora.token)[0];
+		if (!chat) throw new Error("chat missing");
+		expect(
+			conversations.handleChatMessage(seatIdOf(sora.token), {
+				action: "listen",
+				conversationId: chat.id,
+			}),
+		).toBe(true);
+		expect(canHearPeers("Sora", "Ines")).toBe(true);
+		expect(canHearPeers("Sora", "Teo")).toBe(true);
+
+		// Storytellers join, then the players leave, leaving only storytellers.
+		for (const token of [rae.token, quinn.token]) {
+			expect(
+				conversations.handleChatMessage(seatIdOf(token), {
+					action: "join",
+					conversationId: chat.id,
+				}),
+			).toBe(true);
+		}
+		for (const token of [ines.token, teo.token]) {
+			expect(
+				conversations.handleChatMessage(seatIdOf(token), {
+					action: "leave",
+				}),
+			).toBe(true);
+		}
+
+		expect(conversationsFor(sora.token)).toEqual([]);
+		expect(canHearPeers("Sora", "Rae")).toBe(false);
+		expect(canHearPeers("Sora", "Quinn")).toBe(false);
+		expect(canHearPeers("Rae", "Quinn")).toBe(true);
 	});
 });
