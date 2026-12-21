@@ -116,17 +116,23 @@ describe("M1f.4 text", () => {
 				["Ines", "Teo", "whisper-secret"],
 				["Teo", "Ines", "whisper-reply"],
 			]);
-			expect(messages.some((message) => message.text === "thread-secret")).toBe(
-				false,
-			);
+			expect(
+				messages.find((message) => message.text === "thread-secret"),
+			).toMatchObject({
+				kind: "thread",
+				tab: "Whispers",
+				from: "Rae",
+				to: "Ines",
+			});
 			expect(text?.tabs).not.toContain("Ines");
 			expect(text?.tabs).not.toContain("Rae");
 		}
 
-		// A non-recipient player still gets no whisper text.
+		// A non-recipient player still gets no whisper or thread text.
 		const junoText = JSON.stringify(table.textFor(juno.token));
 		expect(junoText).not.toContain("whisper-secret");
 		expect(junoText).not.toContain("whisper-reply");
+		expect(junoText).not.toContain("thread-secret");
 
 		// The storyteller still reads the whisper stream.
 		const raeText = table.textFor(rae.token);
@@ -215,7 +221,13 @@ describe("M1f.4 text", () => {
 			["Rae", "Teo", "Rae", "teo-to-rae"],
 		]);
 		expect(threads(juno.token)).toEqual([]);
-		expect(threads(sora.token)).toEqual([]);
+		expect(threads(sora.token)).toEqual([
+			["Whispers", "Ines", "Rae", "to-rae"],
+			["Whispers", "Ines", "Quinn", "to-quinn"],
+			["Whispers", "Teo", "Rae", "teo-to-rae"],
+			["Whispers", "Rae", "Ines", "rae-reply"],
+			["Whispers", "Quinn", "Ines", "quinn-reply"],
+		]);
 		const allThreads = [
 			["Ines", "Ines", "Rae", "to-rae"],
 			["Ines", "Ines", "Quinn", "to-quinn"],
@@ -286,6 +298,11 @@ describe("M1f.4 text", () => {
 				label: "storyteller thread to player",
 				token: rae.token,
 				request: (text: string) => ({ to: "Ines", text }),
+			},
+			{
+				label: "storyteller thread to storyteller",
+				token: rae.token,
+				request: (text: string) => ({ to: "Quinn", text }),
 			},
 		];
 		for (const { label, token, request } of cases) {
@@ -359,7 +376,11 @@ describe("M1f.4 text", () => {
 		).toMatchObject({ ok: true });
 		const kitText = table.textFor(kit.token);
 		expect(kitText?.tabs).toEqual(["Public", "Whispers", "Spectators"]);
-		expect(JSON.stringify(kitText)).not.toContain("kit-thread");
+		expect(
+			(kitText?.messages ?? []).filter(
+				(message) => message.tab === "Whispers" && message.kind === "thread",
+			).map((message) => [message.from, message.to, message.text]),
+		).toEqual([["Kit", "Rae", "kit-thread"]]);
 		expect(JSON.stringify(kitText)).toContain("whisper-secret");
 		expect(
 			table.sendText(kit.token, { channel: "public", text: "nope" }),
@@ -367,5 +388,90 @@ describe("M1f.4 text", () => {
 		expect(
 			table.sendText(kit.token, { channel: "spectators", text: "back" }),
 		).toEqual({ ok: true });
+	});
+
+	it("lets storytellers message each other directly, delivered only to the pair and spectators' whisper stream and limited to 300 characters", () => {
+		const { table, join, claim } = setup();
+		const ines = join("Ines", "player");
+		claim(ines, 1);
+		const teo = join("Teo", "player");
+		claim(teo, 2);
+		const rae = join("Rae", "storyteller");
+		const quinn = join("Quinn", "storyteller");
+		const wren = join("Wren", "storyteller");
+		const sora = join("Sora", "player");
+
+		expect(
+			table.sendText(rae.token, { to: "Quinn", text: "   " }),
+		).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+		expect(
+			table.sendText(rae.token, { to: "Quinn", text: "a".repeat(301) }),
+		).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+		expect(
+			table.sendText(rae.token, { to: "Quinn", text: "co-secret-one" }),
+		).toEqual({ ok: true });
+		expect(
+			table.sendText(quinn.token, { to: "Rae", text: "co-secret-two" }),
+		).toEqual({ ok: true });
+
+		const raeText = table.textFor(rae.token);
+		expect(raeText?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+			"Quinn",
+		]);
+		expect(
+			(raeText?.messages ?? [])
+				.filter((message) => message.tab === "Quinn")
+				.map((message) => [message.from, message.to, message.text]),
+		).toEqual([
+			["Rae", "Quinn", "co-secret-one"],
+			["Quinn", "Rae", "co-secret-two"],
+		]);
+
+		const quinnText = table.textFor(quinn.token);
+		expect(quinnText?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+			"Rae",
+		]);
+		expect(
+			(quinnText?.messages ?? [])
+				.filter((message) => message.tab === "Rae")
+				.map((message) => [message.from, message.to, message.text]),
+		).toEqual([
+			["Rae", "Quinn", "co-secret-one"],
+			["Quinn", "Rae", "co-secret-two"],
+		]);
+
+		const soraText = table.textFor(sora.token);
+		expect(soraText?.tabs).toEqual(["Public", "Whispers", "Spectators"]);
+		expect(
+			(soraText?.messages ?? [])
+				.filter((message) => message.tab === "Whispers")
+				.map((message) => [message.from, message.to, message.text]),
+		).toEqual([
+			["Rae", "Quinn", "co-secret-one"],
+			["Quinn", "Rae", "co-secret-two"],
+		]);
+
+		for (const player of [ines, teo]) {
+			const text = table.textFor(player.token);
+			const messages = text?.messages ?? [];
+			expect(
+				messages.some(
+					(message) =>
+						message.text === "co-secret-one" ||
+						message.text === "co-secret-two",
+				),
+				`${player.name} receives no storyteller-to-storyteller text`,
+			).toBe(false);
+		}
+		const wrenText = table.textFor(wren.token);
+		expect(wrenText?.tabs).toEqual(["Public", "Whispers", "Spectators"]);
+		expect(JSON.stringify(wrenText)).not.toContain("co-secret-one");
+		expect(JSON.stringify(wrenText)).not.toContain("co-secret-two");
 	});
 });

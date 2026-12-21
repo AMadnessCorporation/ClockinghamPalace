@@ -621,8 +621,9 @@ test.describe("M1f.4 text", () => {
 				await expect(textMessage(storyteller.page, quinnThread)).toBeVisible();
 			}
 
-			// Other players and spectators receive no thread text, tab or envelope.
-			// Spectators read the Whispers stream but get no thread with a player.
+			// Other players receive no thread text, tab or envelope.
+			// Spectators read every storyteller thread in the read-only Whispers
+			// stream, with sender and recipient, but get no thread tab.
 			await teo.page.waitForTimeout(200);
 			expect(await tabNames(teo.page)).toEqual([
 				"Public",
@@ -643,14 +644,23 @@ test.describe("M1f.4 text", () => {
 				inesReply,
 				quinnThread,
 			);
-			await expectNoLeak(
-				sora.page,
-				sora.capture,
-				"Sora",
-				raeThread,
-				inesReply,
-				quinnThread,
-			);
+			await selectTextTab(sora.page, "Whispers");
+			for (const [secret, sender, recipient] of [
+				[raeThread, "Rae", "Ines"],
+				[inesReply, "Ines", "Rae"],
+				[quinnThread, "Quinn", "Ines"],
+			] as const) {
+				const row = textMessage(sora.page, secret);
+				await expect(row, `spectator Whispers row ${secret}`).toBeVisible();
+				await expect(row).toContainText(sender);
+				await expect(row).toContainText(recipient);
+			}
+			const soraWire = wireFor(sora.capture);
+			for (const secret of [raeThread, inesReply, quinnThread]) {
+				expect(soraWire, "spectator wire includes Whispers text").toContain(
+					secret,
+				);
+			}
 			for (const [label, capture, from] of [
 				["Teo", teo.capture, mark.teo],
 				["Sora", sora.capture, mark.sora],
@@ -671,6 +681,62 @@ test.describe("M1f.4 text", () => {
 			}
 
 			for (const participant of [ines, teo, sora, rae, quinn]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("leak check: a player's thread with a storyteller appears in spectators' Whispers stream and never reaches another player", async ({
+		browser,
+	}) => {
+		test.setTimeout(60_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const sora = await joinSpectator(browser, host, "Sora");
+			contexts.push(sora.context);
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+
+			const toRae = "player-to-storyteller-leak-611";
+			const reply = "storyteller-to-player-leak-612";
+
+			await selectTextTab(ines.page, "Rae");
+			await sendText(ines.page, toRae);
+			await expect(textTab(rae.page, "Ines")).toBeVisible();
+			await selectTextTab(rae.page, "Ines");
+			await expect(textMessage(rae.page, toRae)).toBeVisible();
+			await sendText(rae.page, reply);
+			await selectTextTab(ines.page, "Rae");
+			await expect(textMessage(ines.page, reply)).toBeVisible();
+
+			await selectTextTab(sora.page, "Whispers");
+			const toRaeRow = textMessage(sora.page, toRae);
+			await expect(toRaeRow).toBeVisible();
+			await expect(toRaeRow).toContainText("Ines");
+			await expect(toRaeRow).toContainText("Rae");
+			const replyRow = textMessage(sora.page, reply);
+			await expect(replyRow).toBeVisible();
+			await expect(replyRow).toContainText("Rae");
+			await expect(replyRow).toContainText("Ines");
+			expect(await tabNames(sora.page)).toEqual([
+				"Public",
+				"Whispers",
+				"Spectators",
+			]);
+
+			await expectNoLeak(teo.page, teo.capture, "Teo", toRae, reply);
+			expect(await tabNames(teo.page)).toEqual(["Public", "Ines", "Rae"]);
+			await expect(textMessage(teo.page, toRae)).toHaveCount(0);
+
+			for (const participant of [ines, teo, sora, rae]) {
 				expect(participant.capture.errors).toEqual([]);
 			}
 		} finally {

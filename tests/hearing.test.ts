@@ -138,6 +138,27 @@ describe("host hearing rule", () => {
 		expect(canHear(otherStoryteller, rae)).toBe(false);
 	});
 
+	it("keeps a storyteller-to-storyteller conversation to its two members", () => {
+		const rae = storyteller({ conversationId: "st2" });
+		const quinn = storyteller({ conversationId: "st2" });
+		const ines = player();
+		const teo = player({ seatNumber: 2 });
+		const wren = storyteller();
+		const sora = spectator();
+
+		expect(canHear(rae, quinn)).toBe(true);
+		expect(canHear(quinn, rae)).toBe(true);
+		expect(canHear(ines, rae)).toBe(false);
+		expect(canHear(teo, quinn)).toBe(false);
+		expect(canHear(rae, ines)).toBe(false);
+		expect(canHear(quinn, teo)).toBe(false);
+		expect(canHear(wren, rae)).toBe(false);
+		expect(canHear(wren, quinn)).toBe(false);
+		expect(canHear(sora, rae)).toBe(false);
+		expect(canHear(sora, quinn)).toBe(false);
+		expect(canHear(ines, teo)).toBe(true);
+	});
+
 	it("lets a spectator listen to a conversation without being heard", () => {
 		const ines = player({ conversationId: "c1" });
 		const teo = player({ seatNumber: 2, conversationId: "c1" });
