@@ -94,7 +94,7 @@ If a vote starts while a player's text box has focus, a prominent warning tells 
 `Q` or the gear button opens Settings (dialog on desktop, full screen on phones), persisted per host address in the browser (or per account in V2):
 
 - **Profile:** display name, pronouns, avatar image (V1.1, resized square WebP, SVG rejected).
-- **Audio:** mic/speaker selection, mic test, push-to-talk (250 ms release delay), per-person volume (0–200%), mic gain, noise suppression/echo cancellation/auto gain toggles, stereo-to-mono mix, hear the town square quietly while in a room (on by default at low volume), notification sounds.
+- **Audio:** mic/speaker selection, mic test, push-to-talk (250 ms release delay), per-person volume (0–200%), mic gain, noise suppression/echo cancellation/auto gain toggles, stereo-to-mono mix, notification sounds.
 - **Key bindings:** rebind and reset all shortcuts; shortcut reference list.
 - **Display:** reduce motion (smaller whisper animations), text size, hand icon style (hand/rock/paper/scissors), touch swipe toggle, Reload button.
 - **Storyteller-only tabs:** **Table** (lock table, lock seating, code of conduct toggle, promote co-storytellers, unseat/kick, camera rules), **Game** (voting speed in 0.25 s steps, reveal and pointing countdown lengths), and **Scripts and packs** (V1.1).

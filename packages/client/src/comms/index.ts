@@ -26,7 +26,6 @@ export const RELAY_FALLBACK_TIMEOUT_MS = 10_000;
 const SPEAKING_THRESHOLD = 0.02;
 const SPEAKING_HOLD_MS = 500;
 const SPEAKING_POLL_MS = 100;
-const QUIET_VOLUME = 0.25;
 
 export type CommsPeerDiagnostics = {
 	peerId: string;
@@ -90,11 +89,7 @@ export type CommsTransport = {
 		peers: string[];
 	}) => void;
 	handlePeers: (peers: string[]) => void;
-	handlePolicy: (
-		allowedPeers: string[],
-		sendPeers?: string[],
-		quietPeers?: string[],
-	) => void;
+	handlePolicy: (allowedPeers: string[], sendPeers?: string[]) => void;
 	handleSignal: (from: string, signal: unknown) => void;
 	handleAudio: (from: string, frame: unknown) => void;
 	broadcastTunnelUpdate: (tunnels: CommsTunnelAddresses) => void;
@@ -408,7 +403,6 @@ export function createComms(options: CommsOptions): CommsTransport {
 	let relayDtx = false;
 	let allowedPeerIds = new Set<string>();
 	let sendPeerIds = new Set<string>();
-	let quietPeerIds = new Set<string>();
 	let captureGeneration = 0;
 	let captureActive = false;
 	let captureStarting = false;
@@ -432,10 +426,8 @@ export function createComms(options: CommsOptions): CommsTransport {
 
 	const isAllowed = (peerId: string): boolean =>
 		allowedPeerIds.has(peerId);
-	const volumeFor = (peerId: string): number => {
-		if (!allowedPeerIds.has(peerId)) return 0;
-		return quietPeerIds.has(peerId) ? QUIET_VOLUME : 1;
-	};
+	const volumeFor = (peerId: string): number =>
+		allowedPeerIds.has(peerId) ? 1 : 0;
 	const canSendTo = (peerId: string): boolean => sendPeerIds.has(peerId);
 	const relayedIds = (): string[] =>
 		[...peers.values()]
@@ -1639,7 +1631,6 @@ export function createComms(options: CommsOptions): CommsTransport {
 			selfPeerId = message.peerId;
 			allowedPeerIds = new Set<string>();
 			sendPeerIds = new Set<string>();
-			quietPeerIds = new Set<string>();
 			iceServers = Array.isArray(message.iceServers)
 				? message.iceServers
 				: [];
@@ -1651,16 +1642,13 @@ export function createComms(options: CommsOptions): CommsTransport {
 			desiredPeers = Array.isArray(peersList) ? peersList : [];
 			if (ready) syncPeers(desiredPeers);
 		},
-		handlePolicy(allowedPeers, sendPeers, quietPeers) {
+		handlePolicy(allowedPeers, sendPeers) {
 			if (stopped) return;
 			allowedPeerIds = new Set(
 				Array.isArray(allowedPeers) ? allowedPeers : [],
 			);
 			sendPeerIds = new Set(
 				Array.isArray(sendPeers) ? sendPeers : allowedPeerIds,
-			);
-			quietPeerIds = new Set(
-				Array.isArray(quietPeers) ? quietPeers : [],
 			);
 			for (const peer of peers.values()) applyPolicyToPeer(peer);
 			updateCapture();

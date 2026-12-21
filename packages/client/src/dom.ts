@@ -78,17 +78,6 @@ export function pushToTalkEnabled(): boolean {
 	}
 }
 
-export function hearSquareQuietlyEnabled(): boolean {
-	try {
-		return (
-			window.localStorage.getItem("clockingham:hear-square-quietly") !==
-			"false"
-		);
-	} catch {
-		return true;
-	}
-}
-
 export function isPhoneViewport(): boolean {
 	return window.innerWidth <= 768;
 }

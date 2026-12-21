@@ -137,4 +137,4 @@ Phone, woken at night (updated). Bottom sheet version of the night card: Receive
 
 ## Phone, settings
 
-Phone, settings: avatar (V1.1, kept for this table), name, hear the square quietly while in a room (on by default at low volume), reduce motion.
+Phone, settings: avatar (V1.1, kept for this table), name, reduce motion.

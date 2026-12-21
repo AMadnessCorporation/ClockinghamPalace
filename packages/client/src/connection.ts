@@ -4,10 +4,7 @@ import {
 	type CommsTunnelAddresses,
 	parseTunnelAddresses,
 } from "./comms/index.js";
-import {
-	el,
-	hearSquareQuietlyEnabled,
-} from "./dom.js";
+import { el } from "./dom.js";
 import { clearNotice, showNotice } from "./notices.js";
 import { renderJoinedView, renderJoinScreen } from "./render-bus.js";
 import { readStored, writeStored } from "./session-storage.js";
@@ -120,7 +117,6 @@ export function sendPreferences(): void {
 	app.socket.send(
 		JSON.stringify({
 			type: "preferences",
-			hearSquareQuietly: hearSquareQuietlyEnabled(),
 			muted: app.comms?.getSnapshot().muted ?? false,
 		}),
 	);
@@ -179,7 +175,6 @@ export function subscribe(tableId: string, token: string): void {
 					signal?: unknown;
 					allowedPeers?: string[];
 					sendPeers?: string[];
-					quietPeers?: string[];
 					codec?: unknown;
 					sampleRate?: unknown;
 					data?: unknown;
@@ -345,7 +340,6 @@ export function subscribe(tableId: string, token: string): void {
 					app.comms.handlePolicy(
 						Array.isArray(message.allowedPeers) ? message.allowedPeers : [],
 						Array.isArray(message.sendPeers) ? message.sendPeers : undefined,
-						Array.isArray(message.quietPeers) ? message.quietPeers : undefined,
 					);
 					return;
 				}
