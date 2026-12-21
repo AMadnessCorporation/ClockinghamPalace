@@ -202,7 +202,7 @@ function setup(
 				hostToken: table.hostToken,
 			})
 		: null;
-	const spectator = table.join({ name: "Sora", role: "spectator" });
+	const spectator = table.join({ name: "Sora", role: "player" });
 	const ines = table.join({ name: "Ines", role: "player" });
 	const teo = table.join({ name: "Teo", role: "player" });
 	if (
@@ -689,7 +689,8 @@ describe("M1e.3 new game", () => {
 			seatNumber: 2,
 		});
 		expect(table.verifySession(spectatorToken)).toMatchObject({
-			role: "spectator",
+			role: "player",
+			seatNumber: null,
 		});
 
 		// The finished game's log is archived as a gzipped replay containing every old event.

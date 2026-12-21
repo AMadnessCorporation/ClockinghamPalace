@@ -303,7 +303,7 @@ describe("M1j.1 disconnected players", () => {
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
 		const kit = join("Kit", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		connect(table, st, ines, teo, kit, sora);
@@ -340,7 +340,7 @@ describe("M1j.1 disconnected players", () => {
 		const st = join("Rae", "storyteller", table.hostToken);
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		connect(table, st, ines, teo, sora);
@@ -373,7 +373,7 @@ describe("M1j.1 disconnected players", () => {
 		const st = join("Rae", "storyteller", table.hostToken);
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		connect(table, st, ines, teo, sora);
@@ -407,7 +407,7 @@ describe("M1j.1 disconnected players", () => {
 
 		const reinvited = table.join({ name: "Ines", role: "player" });
 		expect(reinvited).toMatchObject({ ok: true });
-		const spectatorAgain = table.join({ name: "Sora", role: "spectator" });
+		const spectatorAgain = table.join({ name: "Sora", role: "player" });
 		expect(spectatorAgain).toMatchObject({ ok: true });
 
 		// Storytellers are never removed automatically.
@@ -462,7 +462,7 @@ describe("M1j.1 disconnected players", () => {
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
 		const bram = join("Bram", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		claim(bram, 3);
@@ -573,7 +573,7 @@ describe("M1j.1 disconnected players", () => {
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
 		const kit = join("Kit", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		connect(table, st, ines, teo, kit, sora);
@@ -629,7 +629,7 @@ describe("M1j.1 disconnected players", () => {
 		const st = join("Rae", "storyteller", table.hostToken);
 		const ines = join("Ines", "player");
 		const teo = join("Teo", "player");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		claim(ines, 1);
 		claim(teo, 2);
 		connect(table, st, ines, teo, sora);
@@ -699,10 +699,7 @@ describe("M1j.1 disconnected players", () => {
 		});
 		expect(claimBySora.ok).toBe(true);
 		if (!claimBySora.ok) return;
-		const soraAsPlayer = (claimBySora as { token?: string }).token;
-		expect(typeof soraAsPlayer).toBe("string");
-		if (!soraAsPlayer) return;
-		const soraView = viewOf(table, soraAsPlayer);
+		const soraView = viewOf(table, sora.token);
 		expect(participantOf(soraView, "Sora")).toMatchObject({
 			role: "player",
 			seatNumber: 1,
@@ -712,7 +709,7 @@ describe("M1j.1 disconnected players", () => {
 			shrouded: true,
 		});
 		expect(soraView.nightCards?.some((card) => JSON.stringify(card.message).includes("Night secret for seat one"))).toBe(true);
-		const soraText = JSON.stringify(table.textFor(soraAsPlayer));
+		const soraText = JSON.stringify(table.textFor(sora.token));
 		expect(soraText).not.toContain("secret whisper from Ines");
 		expect(soraText).not.toContain("secret storyteller thread from Ines");
 
@@ -731,8 +728,8 @@ describe("M1j.1 disconnected players", () => {
 
 		table.close();
 		const reopened = track(createTable({ dataDir }));
-		expect(reopened.verifySession(soraAsPlayer)).not.toBeNull();
-		const reopenedView = viewOf(reopened, soraAsPlayer);
+		expect(reopened.verifySession(sora.token)).not.toBeNull();
+		const reopenedView = viewOf(reopened, sora.token);
 		expect(participantOf(reopenedView, "Sora")).toMatchObject({
 			role: "player",
 			seatNumber: 1,

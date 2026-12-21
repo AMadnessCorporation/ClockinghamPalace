@@ -334,7 +334,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);
@@ -428,7 +428,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);

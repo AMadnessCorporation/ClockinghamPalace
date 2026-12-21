@@ -187,7 +187,7 @@ function setup(dataDir: string) {
 		});
 		return { ...player, seatNumber };
 	});
-	const sora = join("Sora", "spectator");
+	const sora = join("Sora", "player");
 
 	expect(table.assignCharacter(st.token, 1, CLAIRVOYANT)).toMatchObject({
 		ok: true,

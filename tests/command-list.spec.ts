@@ -229,7 +229,7 @@ async function request(
 async function joinViaHttp(
 	host: RunningHost,
 	name: string,
-	role: "storyteller" | "player" | "spectator",
+	role: "storyteller" | "player",
 ): Promise<string> {
 	const res = await request(host.url, "POST", `/api/tables/${host.tableId}/join`, {
 		body: {
@@ -378,7 +378,7 @@ test.describe("M1a.2 command list", () => {
 		try {
 			const stToken = await joinViaHttp(host, "Rae", "storyteller");
 			const playerToken = await joinViaHttp(host, "Ines", "player");
-			const spectatorToken = await joinViaHttp(host, "Sora", "spectator");
+			const spectatorToken = await joinViaHttp(host, "Sora", "player");
 
 			const stSocket = await TestSocket.connect(wsUrl(host), stToken);
 			const playerSocket = await TestSocket.connect(wsUrl(host), playerToken);

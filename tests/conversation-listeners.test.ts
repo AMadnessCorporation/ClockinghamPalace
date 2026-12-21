@@ -27,7 +27,7 @@ describe("conversation visibility and listening", () => {
 		const ines = table.join({ name: "Ines", role: "player" });
 		const teo = table.join({ name: "Teo", role: "player" });
 		const bram = table.join({ name: "Bram", role: "player" });
-		const sora = table.join({ name: "Sora", role: "spectator" });
+		const sora = table.join({ name: "Sora", role: "player" });
 		if (!rae.ok || !ines.ok || !teo.ok || !bram.ok || !sora.ok) {
 			throw new Error("join failed");
 		}

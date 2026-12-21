@@ -101,7 +101,7 @@ describe("M1a.8 users overlay privacy", () => {
 				hostToken: table.hostToken,
 			});
 			const player = table.join({ name: "Ines", role: "player" });
-			const spectator = table.join({ name: "Sora", role: "spectator" });
+			const spectator = table.join({ name: "Sora", role: "player" });
 			expect(storyteller.ok && player.ok && spectator.ok).toBe(true);
 			if (!storyteller.ok || !player.ok || !spectator.ok) return;
 			expect(table.claimSeat(player.token, 1).ok).toBe(true);
@@ -129,6 +129,61 @@ describe("M1a.8 users overlay privacy", () => {
 			const publicSerialized = JSON.stringify(table.publicState());
 			expect(publicSerialized).not.toContain("Sora");
 			expect(publicSerialized).not.toMatch(/grimoire[\s_-]*access/i);
+		} finally {
+			table.close();
+		}
+	});
+
+	it("lists an unseated joiner as a spectator for everyone, a claimant as a player, and an unseated player as a spectator again", () => {
+		const table = createTable({ name: "Thornfield", seatCount: 5 });
+		try {
+			const storyteller = table.join({
+				name: "Rae",
+				role: "storyteller",
+				hostToken: table.hostToken,
+			});
+			const sora = table.join({ name: "Sora", role: "player" });
+			if (!storyteller.ok || !sora.ok) throw new Error("join failed");
+
+			for (const token of [storyteller.token, sora.token]) {
+				expect(
+					table
+						.viewFor(token)
+						?.participants.find((participant) => participant.name === "Sora"),
+				).toMatchObject({ role: "spectator", seatNumber: null });
+			}
+			expect(
+				table.publicState().participants.some((p) => p.name === "Sora"),
+			).toBe(false);
+
+			expect(table.claimSeat(sora.token, 2)).toMatchObject({ ok: true });
+			for (const token of [storyteller.token, sora.token]) {
+				expect(
+					table
+						.viewFor(token)
+						?.participants.find((participant) => participant.name === "Sora"),
+				).toMatchObject({ role: "player", seatNumber: 2 });
+			}
+			expect(
+				table.publicState().participants.find((p) => p.name === "Sora"),
+			).toMatchObject({ role: "player", seatNumber: 2 });
+
+			expect(
+				table.command(storyteller.token, {
+					type: "seat.unseat",
+					payload: { seatNumber: 2 },
+				}),
+			).toMatchObject({ ok: true });
+			for (const token of [storyteller.token, sora.token]) {
+				expect(
+					table
+						.viewFor(token)
+						?.participants.find((participant) => participant.name === "Sora"),
+				).toMatchObject({ role: "spectator", seatNumber: null });
+			}
+			expect(
+				table.publicState().participants.some((p) => p.name === "Sora"),
+			).toBe(false);
 		} finally {
 			table.close();
 		}

@@ -644,7 +644,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect((await apiClaim(host, teo.token, 2)).status).toBe(200);
 			const juno = await apiJoin(host, { name: "Juno", role: "player" });
 			expect((await apiClaim(host, juno.token, 3)).status).toBe(200);
-			const sora = await apiJoin(host, { name: "Sora", role: "spectator" });
+			const sora = await apiJoin(host, { name: "Sora", role: "player" });
 			const socketUrl = wsUrlFor(host.url, host.tableId);
 			sockets.push(await connectRaw(socketUrl, rae.token));
 			sockets.push(await connectRaw(socketUrl, juno.token));
@@ -834,7 +834,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect((await apiClaim(host, teo.token, 2)).status).toBe(200);
 			const juno = await apiJoin(host, { name: "Juno", role: "player" });
 			expect((await apiClaim(host, juno.token, 3)).status).toBe(200);
-			const sora = await apiJoin(host, { name: "Sora", role: "spectator" });
+			const sora = await apiJoin(host, { name: "Sora", role: "player" });
 			const socketUrl = wsUrlFor(host.url, host.tableId);
 			const raeSocket = await connectRaw(socketUrl, rae.token);
 			sockets.push(raeSocket);
@@ -865,7 +865,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect(rejoinInes.token).toBeTruthy();
 			const rejoinSora = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			expect(rejoinSora.token).toBeTruthy();
 
@@ -898,7 +898,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect((await apiClaim(host, teo.token, 2)).status).toBe(200);
 			const bram = await apiJoin(host, { name: "Bram", role: "player" });
 			expect((await apiClaim(host, bram.token, 3)).status).toBe(200);
-			const sora = await apiJoin(host, { name: "Sora", role: "spectator" });
+			const sora = await apiJoin(host, { name: "Sora", role: "player" });
 			const socketUrl = wsUrlFor(host.url, host.tableId);
 			const all = [rae, ines, teo, bram, sora];
 			const opened: RawSocket[] = [];
@@ -966,7 +966,7 @@ test.describe("M1j.1 disconnected players", () => {
 			expect((await apiClaim(host, ines.token, 1)).status).toBe(200);
 			const teo = await apiJoin(host, { name: "Teo", role: "player" });
 			expect((await apiClaim(host, teo.token, 2)).status).toBe(200);
-			const sora = await apiJoin(host, { name: "Sora", role: "spectator" });
+			const sora = await apiJoin(host, { name: "Sora", role: "player" });
 			const socketUrl = wsUrlFor(host.url, host.tableId);
 			sockets.push(await connectRaw(socketUrl, rae.token));
 			sockets.push(await connectRaw(socketUrl, teo.token));
@@ -1427,8 +1427,8 @@ test.describe("M1j.1 disconnected players", () => {
 		expect((await apiClaim(host, juno.token, 3)).status).toBe(200);
 		const bram = await apiJoin(host, { name: "Bram", role: "player" });
 		expect((await apiClaim(host, bram.token, 4)).status).toBe(200);
-		const sora = await apiJoin(host, { name: "Sora", role: "spectator" });
-		const tam = await apiJoin(host, { name: "Tam", role: "spectator" });
+		const sora = await apiJoin(host, { name: "Sora", role: "player" });
+		const tam = await apiJoin(host, { name: "Tam", role: "player" });
 		storageSockets.push(
 			await connectRaw(socketUrl, teo.token),
 			await connectRaw(socketUrl, juno.token),

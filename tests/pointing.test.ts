@@ -125,7 +125,7 @@ function setup(options: {
 		role: "storyteller",
 		hostToken: table.hostToken,
 	});
-	const spectator = table.join({ name: "Sora", role: "spectator" });
+	const spectator = table.join({ name: "Sora", role: "player" });
 	if (!storyteller.ok || !spectator.ok) throw new Error("join failed");
 	const playerRows = options.players ?? [
 		["Ines", 1],

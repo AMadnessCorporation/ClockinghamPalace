@@ -267,9 +267,7 @@ async function joinWithClock(
 			name:
 				role === "storyteller"
 					? /join as storyteller/i
-					: role === "spectator"
-						? /watch as spectator/i
-						: /join without microphone/i,
+					: /join without microphone/i,
 		})
 		.click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();

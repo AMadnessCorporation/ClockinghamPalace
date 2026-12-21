@@ -137,7 +137,7 @@ function setup(options: { dataDir: string; seatCount?: number }) {
 		hostToken: table.hostToken,
 	});
 	const player = table.join({ name: "Ines", role: "player" });
-	const spectator = table.join({ name: "Sora", role: "spectator" });
+	const spectator = table.join({ name: "Sora", role: "player" });
 	if (!storyteller.ok || !player.ok || !spectator.ok) {
 		throw new Error("join failed");
 	}

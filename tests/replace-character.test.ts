@@ -113,7 +113,7 @@ function setup(dataDir: string) {
 		});
 		return { ...player, seatNumber };
 	});
-	const spectator = join("Sora", "spectator");
+	const spectator = join("Sora", "player");
 	return { table, st, players, spectator };
 }
 

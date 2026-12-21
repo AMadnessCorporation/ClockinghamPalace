@@ -152,4 +152,18 @@ describe("host hearing rule", () => {
 			),
 		).toBe(true);
 	});
+
+	it("treats any unseated non-storyteller as a spectator who can listen to a conversation and is never heard", () => {
+		const unseated = player({
+			seatNumber: null,
+			listeningConversationId: "c1",
+		});
+		const member = player({ seatNumber: 1, conversationId: "c1" });
+		const other = player({ seatNumber: 2, conversationId: "c2" });
+
+		expect(canHear(unseated, member)).toBe(true);
+		expect(canHear(unseated, other)).toBe(false);
+		expect(canHear(member, unseated)).toBe(false);
+		expect(canHear(other, unseated)).toBe(false);
+	});
 });

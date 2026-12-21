@@ -428,7 +428,7 @@ async function joinSpectatorWithMic(
 		{
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name, role: "spectator" }),
+			body: JSON.stringify({ name, role: "player" }),
 		},
 	);
 	expect(res.ok).toBe(true);

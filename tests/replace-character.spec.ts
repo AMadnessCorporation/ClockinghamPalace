@@ -276,7 +276,7 @@ test.describe("replace-character reveal rule", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);
@@ -341,7 +341,7 @@ test.describe("replace-character reveal rule", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);
