@@ -136,7 +136,7 @@ async function joinSpectatorPage(
 async function apiJoin(
 	host: RunningHost,
 	name: string,
-	role: "storyteller" | "player" | "spectator",
+	role: "storyteller" | "player",
 ): Promise<string> {
 	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
 		method: "POST",

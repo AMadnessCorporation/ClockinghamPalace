@@ -157,7 +157,7 @@ function setup(dataDir: string) {
 	});
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	): Joined => {
 		const result = table.join({

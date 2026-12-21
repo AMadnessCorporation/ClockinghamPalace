@@ -83,7 +83,7 @@ async function apiJoin(
 	body: {
 		name: string;
 		pronouns?: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -119,7 +119,7 @@ async function apiClaim(
 async function joinApiParticipant(
 	host: RunningHost,
 	name: string,
-	role: "storyteller" | "player" | "spectator",
+	role: "storyteller" | "player",
 	seatNumber?: number,
 ): Promise<string> {
 	const token = await apiJoin(host, {

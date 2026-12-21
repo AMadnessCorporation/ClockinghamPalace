@@ -58,7 +58,7 @@ async function apiJoin(
 	host: RunningHost,
 	body: {
 		name: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 	},
 ): Promise<string> {
 	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {

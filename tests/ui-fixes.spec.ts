@@ -219,7 +219,7 @@ async function apiJoin(
 	body: {
 		name: string;
 		pronouns?: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {

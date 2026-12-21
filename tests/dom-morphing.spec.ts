@@ -20,7 +20,7 @@ import {
 async function apiJoin(
 	host: RunningHost,
 	name: string,
-	role: "player" | "spectator",
+	role: "player",
 ): Promise<string> {
 	const res = await fetch(
 		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,

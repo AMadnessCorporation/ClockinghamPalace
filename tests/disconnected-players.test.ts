@@ -128,7 +128,7 @@ function setup(options: { dataDir: string; seatCount?: number }) {
 	);
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	): Joined => {
 		const result = table.join({
@@ -585,8 +585,13 @@ describe("M1j.1 disconnected players", () => {
 			cmd(table, st.token, "seat.unseat", { seatNumber: 1 }),
 		).toMatchObject({ ok: true });
 		expect(
-			table.publicState().participants.find((p) => p.name === "Ines")?.seatNumber,
-		).toBeNull();
+			table
+				.viewFor(st.token)
+				?.participants.find((p) => p.name === "Ines"),
+		).toMatchObject({ role: "spectator", seatNumber: null });
+		expect(
+			table.publicState().participants.some((p) => p.name === "Ines"),
+		).toBe(false);
 		expectSeatOneState(table, st.token, {
 			playerSeesState: false,
 			cardVisible: true,

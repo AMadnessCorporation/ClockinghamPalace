@@ -500,10 +500,13 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 			}),
 		).toMatchObject({ ok: true });
 		expect(
-			table.publicState().participants.find(
-				(person) => person.name === "Teo",
-			)?.seatNumber,
-		).toBeNull();
+			table
+				.viewFor(stToken)
+				?.participants.find((person) => person.name === "Teo"),
+		).toMatchObject({ role: "spectator", seatNumber: null });
+		expect(
+			table.publicState().participants.some((person) => person.name === "Teo"),
+		).toBe(false);
 
 		expect(
 			table.command(stToken, {
@@ -513,10 +516,13 @@ describe("M1a.5 shrouds, phase and seat menu: command list and state", () => {
 			}),
 		).toMatchObject({ ok: true });
 		expect(
-			table.publicState().participants.find(
-				(person) => person.name === "Ines",
-			)?.seatNumber,
-		).toBeNull();
+			table
+				.viewFor(stToken)
+				?.participants.find((person) => person.name === "Ines"),
+		).toMatchObject({ role: "spectator", seatNumber: null });
+		expect(
+			table.publicState().participants.some((person) => person.name === "Ines"),
+		).toBe(false);
 		const emptied = seatOf(table, stToken, 1);
 		expect(emptied?.character).toBeUndefined();
 		expect(emptied?.reminders).toBeUndefined();

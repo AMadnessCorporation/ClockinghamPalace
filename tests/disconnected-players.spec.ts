@@ -97,7 +97,7 @@ async function apiJoin(
 	host: SocketUrlHost,
 	body: {
 		name: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		pronouns?: string;
 		hostToken?: string;
 	},
