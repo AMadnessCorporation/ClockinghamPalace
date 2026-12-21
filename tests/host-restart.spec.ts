@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "@playwright/test";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const root = resolve(import.meta.dirname, "..");
 const hostCli = resolve(root, "packages/host/dist/cli.js");
@@ -278,7 +279,9 @@ test.describe("M1a.1 event log survives host restart", () => {
 			expect((sessionAfter.body.session as { name: string }).name).toBe(
 				"Rae",
 			);
-			expect(sessionAfter.body.table).toEqual(boardBefore);
+			expect(withoutDisconnectMarks(sessionAfter.body.table)).toEqual(
+				boardBefore,
+			);
 
 			const playerSession = await request(
 				host.baseUrl,

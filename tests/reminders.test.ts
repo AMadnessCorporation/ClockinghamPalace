@@ -14,6 +14,7 @@ import {
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
@@ -380,9 +381,9 @@ describe("M1a.4 reminders: command list and storage", () => {
 		// Reopen rebuilds the same state from the log, and undo restores the removal.
 		const reopened = createTable({ dataDir });
 		try {
-			expect(reopened.viewFor(stToken)).toEqual(beforeClose);
-			expect(reopened.viewFor(playerToken)).toEqual(beforePlayer);
-			expect(reopened.publicState()).toEqual(beforePublic);
+			expect(withoutDisconnectMarks(reopened.viewFor(stToken))).toEqual(beforeClose);
+			expect(withoutDisconnectMarks(reopened.viewFor(playerToken))).toEqual(beforePlayer);
+			expect(withoutDisconnectMarks(reopened.publicState())).toEqual(beforePublic);
 			const removed = latestAction(reopened, stToken);
 			expect(removed.type).toBe("reminder.remove");
 			expect(

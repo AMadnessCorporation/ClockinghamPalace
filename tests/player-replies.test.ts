@@ -12,6 +12,7 @@ import {
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 type StoredEvent = {
 	gameId: string;
@@ -426,12 +427,12 @@ describe("M1c.3 player replies and card history", () => {
 
 		const reopened = createTable({ dataDir });
 		try {
-			expect(reopened.viewFor(st.token)).toEqual(before.st);
-			expect(reopened.viewFor(quinn.token)).toEqual(before.quinn);
-			expect(reopened.viewFor(ines.token)).toEqual(before.ines);
-			expect(reopened.viewFor(juno.token)).toEqual(before.juno);
-			expect(reopened.viewFor(sora.token)).toEqual(before.sora);
-			expect(reopened.publicState()).toEqual(before.public);
+			expect(withoutDisconnectMarks(reopened.viewFor(st.token))).toEqual(before.st);
+			expect(withoutDisconnectMarks(reopened.viewFor(quinn.token))).toEqual(before.quinn);
+			expect(withoutDisconnectMarks(reopened.viewFor(ines.token))).toEqual(before.ines);
+			expect(withoutDisconnectMarks(reopened.viewFor(juno.token))).toEqual(before.juno);
+			expect(withoutDisconnectMarks(reopened.viewFor(sora.token))).toEqual(before.sora);
+			expect(withoutDisconnectMarks(reopened.publicState())).toEqual(before.public);
 
 			const latest = latestAction(reopened, st.token);
 			expect(latest.seq).toBe(sendEvent?.seq);
@@ -443,7 +444,7 @@ describe("M1c.3 player replies and card history", () => {
 				}),
 			).toMatchObject({ ok: true });
 			for (const token of [st.token, quinn.token, ines.token]) {
-				const text = JSON.stringify(viewOf(reopened, token));
+				const text = JSON.stringify(withoutDisconnectMarks(viewOf(reopened, token)));
 				expect(text).not.toMatch(
 					/nightCards|cardWaiting|cardReplied|"answers"|Make a choice/,
 				);

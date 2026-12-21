@@ -17,6 +17,7 @@ import {
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const root = resolve(import.meta.dirname, "..");
 const packCharactersDir = resolve(
@@ -633,11 +634,11 @@ describe("M1c.1 night order and waking: command list and private awake state", (
 
 		const reopened = createTable({ dataDir });
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(beforeSt);
-			expect(viewOf(reopened, playerToken)).toEqual(beforePlayer);
-			expect(viewOf(reopened, secondPlayerToken)).toEqual(beforeSecond);
-			expect(viewOf(reopened, spectatorToken)).toEqual(beforeSpectator);
-			expect(reopened.publicState()).toEqual(beforePublic);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeSt);
+			expect(withoutDisconnectMarks(viewOf(reopened, playerToken))).toEqual(beforePlayer);
+			expect(withoutDisconnectMarks(viewOf(reopened, secondPlayerToken))).toEqual(beforeSecond);
+			expect(withoutDisconnectMarks(viewOf(reopened, spectatorToken))).toEqual(beforeSpectator);
+			expect(withoutDisconnectMarks(reopened.publicState())).toEqual(beforePublic);
 
 			const latest = latestAction(reopened, stToken);
 			expect(latest.type).toBe("seat.wake");
@@ -650,8 +651,8 @@ describe("M1c.1 night order and waking: command list and private awake state", (
 			).toMatchObject({ ok: true });
 			expect(seatOf(reopened, stToken, 1)?.awake).toBeUndefined();
 			expect(seatOf(reopened, stToken, 3)?.awake).toBeUndefined();
-			expect(viewOf(reopened, playerToken).youAreAwake).toBeUndefined();
-			expect(viewOf(reopened, secondPlayerToken).youAreAwake).toBeUndefined();
+			expect(withoutDisconnectMarks(viewOf(reopened, playerToken)).youAreAwake).toBeUndefined();
+			expect(withoutDisconnectMarks(viewOf(reopened, secondPlayerToken)).youAreAwake).toBeUndefined();
 
 			const phase = latestAction(reopened, stToken);
 			expect(phase.type).toBe("phase.set");
@@ -662,7 +663,7 @@ describe("M1c.1 night order and waking: command list and private awake state", (
 					clientMessageId: "undo-phase",
 				}),
 			).toMatchObject({ ok: true });
-			expect(viewOf(reopened, stToken).nightType).toBe("first");
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken)).nightType).toBe("first");
 		} finally {
 			reopened.close();
 		}

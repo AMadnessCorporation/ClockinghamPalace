@@ -7,6 +7,7 @@ import type { CharacterToken } from "../packages/engine/src/index.js";
 import { listCommands } from "../packages/host/src/commands.js";
 import { createTable } from "../packages/host/src/index.js";
 import type { Table } from "../packages/host/src/types.js";
+import { withoutDisconnectMarks } from "./helpers/views.js";
 
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
@@ -713,20 +714,20 @@ describe("M1b.3 distribution: explicit distribute, privacy and seating lock", ()
 			dataDir,
 		});
 		try {
-			expect(viewOf(reopened, stToken)).toEqual(beforeSt);
-			expect(viewOf(reopened, players[0].token)).toEqual(beforeInes);
-			expect(viewOf(reopened, players[1].token)).toEqual(beforeTeo);
+			expect(withoutDisconnectMarks(viewOf(reopened, stToken))).toEqual(beforeSt);
+			expect(withoutDisconnectMarks(viewOf(reopened, players[0].token))).toEqual(beforeInes);
+			expect(withoutDisconnectMarks(viewOf(reopened, players[1].token))).toEqual(beforeTeo);
 			const action = pendingAction(reopened, stToken);
 			expect(action.type).toBe("distribute");
 			expect(
 				send(reopened, stToken, "undo", { seq: action.seq }),
 			).toMatchObject({ ok: true });
-			const undoneSt = viewOf(reopened, stToken);
+			const undoneSt = withoutDisconnectMarks(viewOf(reopened, stToken));
 			expect(undoneSt.distributed).toBe(false);
 			expect(undoneSt.seatingLocked).toBe(false);
 			expect(seatAt(undoneSt, 1).character).toEqual(ALCOHOLIC);
 			expect(seatAt(undoneSt, 1).shownCharacter).toBeUndefined();
-			const undoneInes = viewOf(reopened, players[0].token);
+			const undoneInes = withoutDisconnectMarks(viewOf(reopened, players[0].token));
 			expect(undoneInes.distributed).toBe(false);
 			const serialized = JSON.stringify(undoneInes);
 			for (const hidden of [
