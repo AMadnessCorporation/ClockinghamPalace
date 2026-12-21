@@ -326,10 +326,7 @@ function applyReplayEvent(
 				...(typeof event.payload.targetPronouns === "string"
 					? { pronouns: event.payload.targetPronouns }
 					: {}),
-				role:
-					role === "storyteller" || role === "spectator"
-						? role
-						: "player",
+				role: role === "storyteller" ? role : "player",
 				seatNumber:
 					typeof event.payload.targetSeatNumber === "number"
 						? event.payload.targetSeatNumber

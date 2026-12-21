@@ -297,16 +297,9 @@ export function renderJoinScreen(
 	noMic.addEventListener("click", () => void join("player", false));
 	joinButtons.push(noMic);
 
-	const spectator = document.createElement("button");
-	spectator.type = "button";
-	spectator.className = "secondary outline";
-	spectator.textContent = "Watch as spectator";
-	spectator.addEventListener("click", () => void join("spectator", false));
-	joinButtons.push(spectator);
-
 	const secondaryRow = document.createElement("div");
 	secondaryRow.className = "secondary-row";
-	secondaryRow.append(noMic, spectator);
+	secondaryRow.append(noMic);
 
 	form.append(
 		nameLabel,

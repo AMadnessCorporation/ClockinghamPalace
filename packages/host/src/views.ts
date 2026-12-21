@@ -8,6 +8,7 @@ import {
 import { packCharacters } from "./pack.js";
 import type { TableState } from "./state.js";
 import type { Session } from "./types.js";
+import { displayRole, isSpectator } from "./types.js";
 
 export function seatHasGameState(state: TableState, seatNumber: number): boolean {
 	return (
@@ -65,6 +66,7 @@ export function createViews(ctx: ViewsContext) {
 				seatCount: state.seatCount,
 				participants: state.participants.map((p) => ({
 					...p,
+					role: displayRole(p),
 					...(state.disconnectedSeatIds.has(p.seatId)
 						? { disconnected: true }
 						: {}),
@@ -112,8 +114,9 @@ export function createViews(ctx: ViewsContext) {
 				resultShown: state.resultShown,
 				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
 			};
+			const viewerRole = displayRole(session);
 			const view = projectTableView(fullState, {
-				role: session.role,
+				role: viewerRole,
 				seatId: session.seatId,
 				seatNumber: session.seatNumber,
 				...(options?.grimoireAccess ? { grimoireAccess: true } : {}),
@@ -123,7 +126,7 @@ export function createViews(ctx: ViewsContext) {
 					(p) => p.role === "player" && p.seatNumber === seat.seatNumber,
 				);
 				if (
-					session.role !== "storyteller" &&
+					viewerRole !== "storyteller" &&
 					!occupied &&
 					seatHasGameState(state, seat.seatNumber)
 				) {
@@ -143,11 +146,11 @@ export function createViews(ctx: ViewsContext) {
 				locked: state.locked,
 				seatingLocked: state.seatingLocked,
 				participants: state.participants
-					.filter((p) => p.role !== "spectator")
+					.filter((p) => !isSpectator(p))
 					.map((p) => ({
 						name: p.name,
 						...(p.pronouns ? { pronouns: p.pronouns } : {}),
-						role: p.role,
+						role: displayRole(p),
 						seatNumber: p.seatNumber,
 						...(state.disconnectedSeatIds.has(p.seatId)
 							? { disconnected: true }

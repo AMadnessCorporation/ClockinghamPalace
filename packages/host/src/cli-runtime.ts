@@ -59,8 +59,7 @@ export function tableViewFor(token: string) {
 		...(token ? { text: state.table.textFor(token) ?? undefined } : {}),
 		participants: view.participants.map((participant) => {
 			const connected = [...state.peerInfo.values()].reverse().find(
-				(peer) =>
-					peer.name === participant.name && peer.role === participant.role,
+				(peer) => peer.name === participant.name,
 			);
 			return connected
 				? {

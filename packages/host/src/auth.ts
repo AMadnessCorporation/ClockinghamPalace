@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type TokenRole = "storyteller" | "player" | "spectator";
+export type TokenRole = "storyteller" | "player";
+
+export type DisplayRole = "storyteller" | "player" | "spectator";
 
 export type TokenPayload = {
 	tableId: string;
@@ -8,7 +10,7 @@ export type TokenPayload = {
 	role: TokenRole;
 };
 
-const roles: readonly TokenRole[] = ["storyteller", "player", "spectator"];
+const roles: readonly TokenRole[] = ["storyteller", "player"];
 
 export function isRole(value: unknown): value is TokenRole {
 	return typeof value === "string" && roles.includes(value as TokenRole);

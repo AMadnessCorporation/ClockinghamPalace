@@ -18,6 +18,7 @@ export function renderTopbar(
 ): HTMLElement {
 	const topbar = el("header", "topbar");
 	topbar.id = "topbar";
+	topbar.dataset.testid = "topbar";
 	const phoneStoryteller = me.role === "storyteller" && isPhoneViewport();
 	if (phoneStoryteller) topbar.classList.add("phone-storyteller");
 	const titleGroup = el("div", "title-group");

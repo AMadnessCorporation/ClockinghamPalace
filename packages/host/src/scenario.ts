@@ -568,7 +568,7 @@ export function seedTableFromScenario(
 		const joined = table.join({
 			name: spectator.name,
 			pronouns: spectator.pronouns,
-			role: "spectator",
+			role: "player",
 		});
 		if (!joined.ok) throw new Error(joined.message);
 		viewers.push({

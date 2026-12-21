@@ -9,6 +9,7 @@ import {
 import { type SocketClient, state } from "./cli-state.js";
 import { tunnelAddresses } from "./cli-tunnels.js";
 import { handler } from "./http-routes.js";
+import { displayRole } from "./types.js";
 import { upgradeWebSocket } from "./ws.js";
 
 const AUTH_TIMEOUT_MS = 5000;
@@ -141,7 +142,7 @@ server.on("upgrade", (req, socket, head) => {
 			ws.send(
 				JSON.stringify({
 					type: "welcome",
-					role: session.role,
+					role: displayRole(session),
 					tableId: state.table.tableId,
 					gameId: state.table.gameId,
 					seq: state.seq,
@@ -160,7 +161,7 @@ server.on("upgrade", (req, socket, head) => {
 			state.peerInfo.set(peerId, {
 				peerId,
 				name: session.name,
-				role: session.role,
+				role: displayRole(session),
 				room: "square",
 				hearSquareQuietly: true,
 				muted: false,
@@ -234,7 +235,7 @@ server.on("upgrade", (req, socket, head) => {
 				ack.participant = {
 					name: participant.name,
 					...(participant.pronouns ? { pronouns: participant.pronouns } : {}),
-					role: participant.role,
+					role: displayRole(participant),
 					seatNumber: participant.seatNumber,
 				};
 			}

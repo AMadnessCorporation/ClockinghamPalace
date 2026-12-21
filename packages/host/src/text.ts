@@ -8,6 +8,7 @@ import type {
 	TextMessageView,
 	TextView,
 } from "./types.js";
+import { displayRole, isSpectator } from "./types.js";
 
 export type TextContext = {
 	state: TableState;
@@ -37,13 +38,13 @@ export function createText(ctx: TextContext) {
 			kind,
 			fromSeatId: from.seatId,
 			fromName: from.name,
-			fromRole: from.role,
+			fromRole: displayRole(from),
 			text,
 		};
 		if (to) {
 			payload.toSeatId = to.seatId;
 			payload.toName = to.name;
-			payload.toRole = to.role;
+			payload.toRole = displayRole(to);
 		}
 		if (kind === "thread" && to) {
 			const player = from.role === "player" ? from : to;
@@ -71,6 +72,9 @@ export function createText(ctx: TextContext) {
 		const auth = authorize(token);
 		if (!auth.ok) return auth;
 		const participant = auth.participant;
+		const spectator = isSpectator(participant);
+		const seatedPlayer =
+			participant.role === "player" && participant.seatNumber !== null;
 		const text = typeof request.text === "string" ? request.text : "";
 		if (text.trim().length === 0) {
 			return {
@@ -87,7 +91,7 @@ export function createText(ctx: TextContext) {
 			};
 		}
 		if (request.channel === "public") {
-			if (participant.role === "spectator") {
+			if (spectator) {
 				return {
 					ok: false,
 					code: "FORBIDDEN",
@@ -98,7 +102,7 @@ export function createText(ctx: TextContext) {
 			return { ok: true };
 		}
 		if (request.channel === "spectators") {
-			if (participant.role === "player") {
+			if (seatedPlayer) {
 				return {
 					ok: false,
 					code: "FORBIDDEN",
@@ -129,9 +133,9 @@ export function createText(ctx: TextContext) {
 		}
 		if (participant.role === "player" && target.role === "player") {
 			if (
-				participant.seatNumber === null ||
+				!seatedPlayer ||
 				target.seatNumber === null ||
-				!areAdjacent(participant.seatNumber, target.seatNumber)
+				!areAdjacent(participant.seatNumber as number, target.seatNumber)
 			) {
 				return {
 					ok: false,
@@ -152,8 +156,10 @@ export function createText(ctx: TextContext) {
 			};
 		}
 		if (
-			(participant.role === "player" && target.role === "storyteller") ||
-			(participant.role === "storyteller" && target.role === "player")
+			(seatedPlayer && target.role === "storyteller") ||
+			(participant.role === "storyteller" &&
+				target.role === "player" &&
+				target.seatNumber !== null)
 		) {
 			recordTextMessage("thread", participant, text, target);
 			return { ok: true };
@@ -173,27 +179,23 @@ export function createText(ctx: TextContext) {
 		);
 		if (!participant) return null;
 		const tabs: string[] = ["Public"];
-		if (participant.role === "player") {
-			if (participant.seatNumber !== null) {
-				const left =
-					participant.seatNumber === 1
-						? state.seatCount
-						: participant.seatNumber - 1;
-				const right =
-					participant.seatNumber === state.seatCount
-						? 1
-						: participant.seatNumber + 1;
-				const adjacent = state.participants
-					.filter(
-						(p) =>
-							p.role === "player" &&
-							p.seatId !== participant.seatId &&
-							p.seatNumber !== null &&
-							(p.seatNumber === left || p.seatNumber === right),
-					)
-					.sort((a, b) => (a.seatNumber ?? 0) - (b.seatNumber ?? 0));
-				for (const neighbour of adjacent) tabs.push(neighbour.name);
-			}
+		const spectator = isSpectator(participant);
+		const seatedPlayer =
+			participant.role === "player" && participant.seatNumber !== null;
+		if (seatedPlayer) {
+			const seatNumber = participant.seatNumber as number;
+			const left = seatNumber === 1 ? state.seatCount : seatNumber - 1;
+			const right = seatNumber === state.seatCount ? 1 : seatNumber + 1;
+			const adjacent = state.participants
+				.filter(
+					(p) =>
+						p.role === "player" &&
+						p.seatId !== participant.seatId &&
+						p.seatNumber !== null &&
+						(p.seatNumber === left || p.seatNumber === right),
+				)
+				.sort((a, b) => (a.seatNumber ?? 0) - (b.seatNumber ?? 0));
+			for (const neighbour of adjacent) tabs.push(neighbour.name);
 			const seen = new Set<string>();
 			for (const p of state.participants) {
 				if (p.role !== "storyteller" || seen.has(p.name)) continue;
@@ -262,22 +264,16 @@ export function createText(ctx: TextContext) {
 				continue;
 			}
 			if (kind === "spectators") {
-				if (
-					participant.role === "spectator" ||
-					participant.role === "storyteller"
-				) {
+				if (spectator || participant.role === "storyteller") {
 					messages.push({ ...base, tab: "Spectators" });
 				}
 				continue;
 			}
 			if (kind === "whisper") {
-				if (
-					participant.role === "storyteller" ||
-					participant.role === "spectator"
-				) {
+				if (spectator || participant.role === "storyteller") {
 					messages.push({ ...base, tab: "Whispers", to });
 				} else if (
-					participant.role === "player" &&
+					seatedPlayer &&
 					(participant.seatId === payload.fromSeatId ||
 						participant.seatId === payload.toSeatId)
 				) {
@@ -293,7 +289,10 @@ export function createText(ctx: TextContext) {
 					tab: String(payload.playerName ?? ""),
 					to,
 				});
-			} else if (participant.seatId === payload.playerSeatId) {
+			} else if (
+				seatedPlayer &&
+				participant.seatId === payload.playerSeatId
+			) {
 				messages.push({
 					...base,
 					tab: String(payload.storytellerName ?? ""),

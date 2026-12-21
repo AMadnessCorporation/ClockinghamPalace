@@ -507,17 +507,20 @@ export function renderSeatElements(
 			seat.append(tile);
 		} else {
 			const claimable = seatData?.claimable === true;
-			const seatlessPlayer =
-				me.role === "player" && me.seatNumber === null;
+			const seatedPlayer =
+				me.role === "player" && me.seatNumber !== null;
+			const spectator =
+				me.role === "spectator" && me.seatNumber === null;
 			const playerMayClaim =
-				me.role === "player" &&
-				(state.seatingLocked !== true || (seatlessPlayer && claimable));
-			const spectatorMayClaim = me.role === "spectator" && claimable;
+				seatedPlayer && state.seatingLocked !== true;
+			const spectatorMayClaim =
+				spectator &&
+				(state.seatingLocked !== true || claimable);
 			const showClaimButton = playerMayClaim || spectatorMayClaim;
 			const hideClaimText =
-				me.role === "player" &&
+				me.role !== "storyteller" &&
 				state.seatingLocked === true &&
-				!playerMayClaim;
+				!showClaimButton;
 			const content = hideClaimText
 				? [el("span", "seat-label", `Seat ${seatNumber}`)]
 				: [

@@ -1,4 +1,5 @@
 import type { TableState } from "./state.js";
+import { displayRole } from "./types.js";
 
 export type PresenceContext = {
 	state: TableState;
@@ -49,7 +50,7 @@ export function createPresence(ctx: PresenceContext) {
 			const payload = {
 				seatId: target.seatId,
 				name: target.name,
-				role: target.role,
+				role: displayRole(target),
 				seatNumber: target.seatNumber,
 			};
 			state.connectedSeatIds.delete(seatId);
