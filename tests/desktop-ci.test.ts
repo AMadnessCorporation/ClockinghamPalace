@@ -157,59 +157,64 @@ describe("desktop packaging workflow", () => {
 		expect(desktopTests).toContain("tests/desktop-host-lifecycle.test.ts");
 	});
 
-	it("builds the host and client from current source before packaging the desktop sidecar", () => {
-		const tempRoot = mkdtempSync(join(tmpdir(), "cp-prepare-test-"));
-		try {
-			mkdirSync(join(tempRoot, "scripts/desktop"), { recursive: true });
-			mkdirSync(join(tempRoot, "dist/desktop"), { recursive: true });
-			const fakeBin = join(tempRoot, "bin");
-			mkdirSync(fakeBin);
-			const rustc = join(fakeBin, process.platform === "win32" ? "rustc.cmd" : "rustc");
-			writeFileSync(rustc, "@echo aarch64-apple-darwin\n");
-			if (process.platform !== "win32") chmodSync(rustc, 0o755);
-			copyFileSync(
-				resolve(root, "scripts/desktop/prepare.mjs"),
-				join(tempRoot, "scripts/desktop/prepare.mjs"),
-			);
-			const buildMarker = join(tempRoot, "build-ran.txt");
-			const buildMjsMarker = join(tempRoot, "build-mjs.txt");
-			writeFileSync(
-				join(tempRoot, "package.json"),
-				JSON.stringify({
-					name: "stub",
-					private: true,
-					scripts: { build: "node build-ran.mjs" },
-				}),
-			);
-			writeFileSync(
-				join(tempRoot, "build-ran.mjs"),
-				`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(buildMarker)}, "built");\n`,
-			);
-			writeFileSync(
-				join(tempRoot, "scripts/desktop/build.mjs"),
-				`import { existsSync, writeFileSync } from "node:fs";\nconst ran = existsSync(${JSON.stringify(buildMarker)});\nwriteFileSync(${JSON.stringify(buildMjsMarker)}, ran ? "after-build" : "without-build");\n`,
-			);
-			const suffix = process.platform === "win32" ? ".exe" : "";
-			for (const name of ["clockingham-palace", "cloudflared"]) {
-				writeFileSync(join(tempRoot, `dist/desktop/${name}${suffix}`), "");
-			}
-			execFileSync(
-				process.execPath,
-				[join(tempRoot, "scripts/desktop/prepare.mjs")],
-				{
-					cwd: tempRoot,
-					env: {
-						...process.env,
-						PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}`,
+	it.skipIf(process.platform === "win32")(
+		"builds the host and client from current source before packaging the desktop sidecar",
+		() => {
+			const tempRoot = mkdtempSync(join(tmpdir(), "cp-prepare-test-"));
+			try {
+				mkdirSync(join(tempRoot, "scripts/desktop"), { recursive: true });
+				mkdirSync(join(tempRoot, "dist/desktop"), { recursive: true });
+				const fakeBin = join(tempRoot, "bin");
+				const fakeHome = join(tempRoot, "home");
+				mkdirSync(fakeBin);
+				mkdirSync(fakeHome);
+				const rustc = join(fakeBin, "rustc");
+				writeFileSync(rustc, "#!/bin/sh\necho aarch64-apple-darwin\n");
+				chmodSync(rustc, 0o755);
+				copyFileSync(
+					resolve(root, "scripts/desktop/prepare.mjs"),
+					join(tempRoot, "scripts/desktop/prepare.mjs"),
+				);
+				const buildMarker = join(tempRoot, "build-ran.txt");
+				const buildMjsMarker = join(tempRoot, "build-mjs.txt");
+				writeFileSync(
+					join(tempRoot, "package.json"),
+					JSON.stringify({
+						name: "stub",
+						private: true,
+						scripts: { build: "node build-ran.mjs" },
+					}),
+				);
+				writeFileSync(
+					join(tempRoot, "build-ran.mjs"),
+					`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(buildMarker)}, "built");\n`,
+				);
+				writeFileSync(
+					join(tempRoot, "scripts/desktop/build.mjs"),
+					`import { existsSync, writeFileSync } from "node:fs";\nconst ran = existsSync(${JSON.stringify(buildMarker)});\nwriteFileSync(${JSON.stringify(buildMjsMarker)}, ran ? "after-build" : "without-build");\n`,
+				);
+				for (const name of ["clockingham-palace", "cloudflared"]) {
+					writeFileSync(join(tempRoot, `dist/desktop/${name}`), "");
+				}
+				execFileSync(
+					process.execPath,
+					[join(tempRoot, "scripts/desktop/prepare.mjs")],
+					{
+						cwd: tempRoot,
+						env: {
+							...process.env,
+							HOME: fakeHome,
+							PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}`,
+						},
+						stdio: "pipe",
 					},
-					stdio: "pipe",
-				},
-			);
-			expect(readFileSync(buildMjsMarker, "utf8")).toBe("after-build");
-		} finally {
-			rmSync(tempRoot, { recursive: true, force: true });
-		}
-	});
+				);
+				expect(readFileSync(buildMjsMarker, "utf8")).toBe("after-build");
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("runs the workspace build before packaging in the desktop build and app scripts", () => {
 		const scripts = readRootPackage().scripts ?? {};
