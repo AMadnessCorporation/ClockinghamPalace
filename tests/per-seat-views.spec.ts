@@ -279,7 +279,7 @@ test.describe("M1a.3 per-seat views and leak check", () => {
 			await specPage.goto(host.joinUrl);
 			await specPage.getByLabel(/display name/i).fill("Sora");
 			await specPage
-				.getByRole("button", { name: /watch as spectator/i })
+				.getByRole("button", { name: /join without microphone/i })
 				.click();
 			await expect(specPage.getByTestId("join-screen")).toBeHidden();
 

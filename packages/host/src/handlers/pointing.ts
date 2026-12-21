@@ -72,6 +72,13 @@ export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandler
 				return { ok: true };
 			},
 			"pointing.point": (participant, payload, clientMessageId) => {
+				if (participant.seatNumber === null) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "You cannot point right now.",
+					};
+				}
 				if (!state.pointing) {
 					return {
 						ok: false,
@@ -125,6 +132,13 @@ export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandler
 				return { ok: true };
 			},
 			"pointing.withdraw": (participant, _payload, clientMessageId) => {
+				if (participant.seatNumber === null) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "You cannot point right now.",
+					};
+				}
 				if (!state.pointing) {
 					return {
 						ok: false,

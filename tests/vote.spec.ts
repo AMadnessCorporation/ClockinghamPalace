@@ -77,7 +77,7 @@ async function apiJoin(
 	host: RunningHost,
 	body: {
 		name: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -1107,7 +1107,7 @@ test.describe("M1d.2 vote sweep", () => {
 			await apiClaim(host, playerToken, 1);
 			const spectatorToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const stSocket = await WsClient.connect(host, stToken);
 			const playerSocket = await WsClient.connect(host, playerToken);
@@ -2018,7 +2018,7 @@ test.describe("M1d.4 secret vote and exile mode", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const rae = await joinStorytellerWithSecretVoteFlag(browser, host);
 			contexts.push(rae.context);

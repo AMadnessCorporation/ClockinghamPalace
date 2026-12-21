@@ -88,7 +88,7 @@ function setup(options: { dataDir?: string } = {}) {
 	});
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	) => {
 		const result = table.join({
@@ -102,7 +102,7 @@ function setup(options: { dataDir?: string } = {}) {
 	const st = join("Rae", "storyteller", table.hostToken);
 	const ines = join("Ines", "player");
 	const teo = join("Teo", "player");
-	const sora = join("Sora", "spectator");
+	const sora = join("Sora", "player");
 	expect(table.claimSeat(ines.token, 1)).toMatchObject({ ok: true });
 	expect(table.claimSeat(teo.token, 2)).toMatchObject({ ok: true });
 	return { table, st, ines, teo, sora };

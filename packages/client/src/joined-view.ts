@@ -135,14 +135,15 @@ export function renderJoinedViewInner(): void {
 		}
 		app.majorityEditing = false;
 	}
-	const me =
-		state.participants.find(
-			(p) => p.name === app.current?.name && p.role === app.current?.role,
-		) ?? {
-			name: app.current.name,
-			role: app.current.role,
-			seatNumber: null,
-		};
+	const found = state.participants.find(
+		(p) => p.name === app.current?.name,
+	);
+	if (found) app.current.role = found.role;
+	const me = found ?? {
+		name: app.current.name,
+		role: app.current.role,
+		seatNumber: null,
+	};
 	if (me.role === "player") {
 		const cards = state.nightCards ?? [];
 		let hasNewCard = false;

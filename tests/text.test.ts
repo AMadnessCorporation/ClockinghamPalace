@@ -15,7 +15,7 @@ function setup(seatCount = 6) {
 	let commandCounter = 0;
 	const join = (
 		name: string,
-		role: "player" | "spectator" | "storyteller",
+		role: "player" | "storyteller",
 	): Joined => {
 		const result = table.join({
 			name,
@@ -49,8 +49,8 @@ describe("M1f.4 text", () => {
 		const juno = join("Juno", "player");
 		claim(juno, 3);
 		const rae = join("Rae", "storyteller");
-		const sora = join("Sora", "spectator");
-		const tam = join("Tam", "spectator");
+		const sora = join("Sora", "player");
+		const tam = join("Tam", "player");
 
 		expect(
 			table.sendText(ines.token, {
@@ -150,7 +150,7 @@ describe("M1f.4 text", () => {
 		claim(juno, 3);
 		const rae = join("Rae", "storyteller");
 		const quinn = join("Quinn", "storyteller");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 
 		expect(table.textFor(ines.token)?.tabs).toEqual([
 			"Public",
@@ -243,7 +243,7 @@ describe("M1f.4 text", () => {
 		claim(teo, 2);
 		const rae = join("Rae", "storyteller");
 		const quinn = join("Quinn", "storyteller");
-		const sora = join("Sora", "spectator");
+		const sora = join("Sora", "player");
 		const exact = "a".repeat(300);
 		const tooLong = "a".repeat(301);
 		const cases = [
@@ -307,5 +307,65 @@ describe("M1f.4 text", () => {
 		]);
 		expect(stored).not.toContain(tooLong);
 		expect(stored).toContain(exact);
+	});
+
+	it("gives an unseated player spectator text rules, player text rules after claiming, and spectator rules again after unseating", () => {
+		const { table, join, claim } = setup();
+		const ines = join("Ines", "player");
+		claim(ines, 1);
+		const teo = join("Teo", "player");
+		claim(teo, 2);
+		const rae = join("Rae", "storyteller");
+		const kit = join("Kit", "player");
+
+		// Unseated: spectator tabs, read-only Public, writable Spectators chat.
+		expect(table.textFor(kit.token)?.tabs).toEqual([
+			"Public",
+			"Whispers",
+			"Spectators",
+		]);
+		expect(
+			table.sendText(kit.token, { channel: "public", text: "nope" }),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(
+			table.sendText(kit.token, { channel: "spectators", text: "hello" }),
+		).toEqual({ ok: true });
+
+		// Claiming a seat makes them a player with player text rules.
+		claim(kit, 3);
+		expect(table.textFor(kit.token)?.tabs).toEqual(["Public", "Teo", "Rae"]);
+		expect(
+			table.sendText(kit.token, { channel: "public", text: "hi players" }),
+		).toEqual({ ok: true });
+		expect(
+			table.sendText(kit.token, { channel: "spectators", text: "nope" }),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(
+			table.sendText(ines.token, { to: "Teo", text: "whisper-secret" }),
+		).toMatchObject({ ok: true });
+		expect(JSON.stringify(table.textFor(kit.token))).not.toContain(
+			"whisper-secret",
+		);
+		expect(
+			table.sendText(kit.token, { to: "Rae", text: "kit-thread" }),
+		).toMatchObject({ ok: true });
+
+		// Losing the seat makes them a spectator again.
+		expect(
+			table.command(rae.token, {
+				type: "seat.unseat",
+				payload: { seatNumber: 3 },
+			}),
+		).toMatchObject({ ok: true });
+		const kitText = table.textFor(kit.token);
+		expect(kitText?.tabs).toEqual(["Public", "Whispers", "Spectators"]);
+		expect(JSON.stringify(kitText)).not.toContain("kit-thread");
+		expect(JSON.stringify(kitText)).toContain("whisper-secret");
+		expect(
+			table.sendText(kit.token, { channel: "public", text: "nope" }),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(
+			table.sendText(kit.token, { channel: "spectators", text: "back" }),
+		).toEqual({ ok: true });
 	});
 });

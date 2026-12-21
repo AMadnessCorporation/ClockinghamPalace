@@ -58,7 +58,7 @@ async function apiJoin(
 	host: RunningHost,
 	body: {
 		name: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 	},
 ): Promise<string> {
 	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
@@ -276,7 +276,7 @@ test.describe("replace-character reveal rule", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);
@@ -341,7 +341,7 @@ test.describe("replace-character reveal rule", () => {
 			]);
 			const soraToken = await apiJoin(host, {
 				name: "Sora",
-				role: "spectator",
+				role: "player",
 			});
 			const st = await joinStorytellerPage(browser, host);
 			contexts.push(st.context);

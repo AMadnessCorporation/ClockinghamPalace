@@ -125,7 +125,7 @@ function setup(options: { dataDir: string; seatCount?: number }) {
 	);
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	) => {
 		const result = table.join({
@@ -143,7 +143,7 @@ function setup(options: { dataDir: string; seatCount?: number }) {
 	const teo = join("Teo", "player");
 	const bram = join("Bram", "player");
 	const juno = join("Juno", "player");
-	const sora = join("Sora", "spectator");
+	const sora = join("Sora", "player");
 	for (const [joined, seatNumber] of [
 		[ines, 1],
 		[priya, 2],

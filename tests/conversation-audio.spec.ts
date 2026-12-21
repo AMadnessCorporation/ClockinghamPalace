@@ -580,7 +580,7 @@ async function joinSpectatorWithMic(
 		{
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name, role: "spectator" }),
+			body: JSON.stringify({ name, role: "player" }),
 		},
 	);
 	expect(res.ok).toBe(true);
@@ -637,7 +637,7 @@ async function openAudioTable(
 	}> = [
 		...seatedNames.map((name) => ({ name, role: "player" as const })),
 		...(options.spectatorName
-			? [{ name: options.spectatorName, role: "spectator" as const }]
+			? [{ name: options.spectatorName, role: "player" as const }]
 			: []),
 		...(options.storytellerName
 			? [{ name: options.storytellerName, role: "storyteller" as const }]

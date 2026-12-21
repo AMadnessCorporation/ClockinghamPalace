@@ -115,8 +115,8 @@ describe("spectator grimoire requests: host memory", () => {
 			hostToken: table.hostToken,
 		});
 		const ines = table.join({ name: "Ines", role: "player" });
-		const sora = table.join({ name: "Sora", role: "spectator" });
-		const tam = table.join({ name: "Tam", role: "spectator" });
+		const sora = table.join({ name: "Sora", role: "player" });
+		const tam = table.join({ name: "Tam", role: "player" });
 		expect(rae.ok && ines.ok && sora.ok && tam.ok).toBe(true);
 		if (!rae.ok || !ines.ok || !sora.ok || !tam.ok) {
 			throw new Error("join failed");

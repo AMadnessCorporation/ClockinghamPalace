@@ -219,7 +219,7 @@ async function apiJoin(
 	body: {
 		name: string;
 		pronouns?: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -1621,7 +1621,7 @@ test.describe("M1i.1 UI fixes", () => {
 		const contexts: BrowserContext[] = [];
 		try {
 			await apiJoin(host, { name: "Quinn", role: "storyteller" });
-			await apiJoin(host, { name: "Sora", role: "spectator" });
+			await apiJoin(host, { name: "Sora", role: "player" });
 			const st = await joinStoryteller(browser, host);
 			contexts.push(st.context);
 			const ines = await joinPlayer(browser, host, "Ines", 1);

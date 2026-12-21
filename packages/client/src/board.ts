@@ -134,7 +134,7 @@ export function renderBoard(
 	if (!state.nomination?.locked && !pointing) {
 		const prompt = el("div", "center-prompt");
 		prompt.id = "center-prompt";
-		if (me.role === "player" && me.seatNumber === null) {
+		if (me.role !== "storyteller" && me.seatNumber === null && state.gameStarted !== true) {
 			prompt.append(el("h2", undefined, "Pick a seat"));
 			prompt.append(
 				el(

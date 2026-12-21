@@ -10,7 +10,7 @@ import { createTable } from "../packages/host/src/index.js";
 describe("M0.3 token issue and verify", () => {
 	it("issues and verifies tokens bound to (tableId, seatId, role) for each role", () => {
 		const key = createSigningKey();
-		const roles: TokenRole[] = ["storyteller", "player", "spectator"];
+		const roles: TokenRole[] = ["storyteller", "player"];
 
 		for (const role of roles) {
 			const payload = {
@@ -134,11 +134,18 @@ describe("M0.3 table creation, unique names, and sessions", () => {
 		expect(st.participant.role).toBe("storyteller");
 		expect(st.participant.seatNumber).toBeNull();
 
-		const spec = table.join({ name: "Sora", role: "spectator" });
-		expect(spec.ok).toBe(true);
-		if (!spec.ok) return;
-		expect(spec.participant.role).toBe("spectator");
-		expect(spec.participant.seatNumber).toBeNull();
+		// Nobody chooses to be a spectator: only storyteller and player joins exist.
+		const spec = table.join({
+			name: "Sora",
+			role: "spectator" as unknown as TokenRole,
+		});
+		expect(spec).toMatchObject({ ok: false, code: "INVALID_ROLE" });
+
+		const unseated = table.join({ name: "Sora", role: "player" });
+		expect(unseated.ok).toBe(true);
+		if (!unseated.ok) return;
+		expect(unseated.participant.role).toBe("player");
+		expect(unseated.participant.seatNumber).toBeNull();
 
 		expect(table.verifySession(kit.token)).toMatchObject({
 			name: "Kit",
@@ -152,20 +159,21 @@ describe("M0.3 table creation, unique names, and sessions", () => {
 			role: "storyteller",
 			seatId: st.participant.seatId,
 		});
-		expect(table.verifySession(spec.token)).toMatchObject({
+		expect(table.verifySession(unseated.token)).toMatchObject({
 			name: "Sora",
-			role: "spectator",
-			seatId: spec.participant.seatId,
+			role: "player",
+			seatId: unseated.participant.seatId,
+			seatNumber: null,
 		});
 
 		const pub = table.publicState();
 		const serialized = JSON.stringify(pub);
 		expect(serialized).not.toContain(kit.token);
 		expect(serialized).not.toContain(st.token);
-		expect(serialized).not.toContain(spec.token);
+		expect(serialized).not.toContain(unseated.token);
 		expect(serialized).not.toContain(kit.participant.seatId);
 		expect(serialized).not.toContain(st.participant.seatId);
-		expect(serialized).not.toContain(spec.participant.seatId);
+		expect(serialized).not.toContain(unseated.participant.seatId);
 		expect(serialized).not.toContain(table.hostToken);
 		expect(pub.storytellerName).toBe("Rae");
 		expect(pub.seatCount).toBe(12);

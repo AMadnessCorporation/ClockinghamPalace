@@ -75,7 +75,7 @@ async function apiJoin(
 	host: RunningHost,
 	body: {
 		name: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -164,7 +164,7 @@ async function joinSpectatorPage(browser: Browser, host: RunningHost) {
 	await page.goto(host.joinUrl);
 	await page.getByLabel(/display name/i).fill("Sora");
 	await page
-		.getByRole("button", { name: /watch as spectator/i })
+		.getByRole("button", { name: /join without microphone/i })
 		.click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();
 	await expect(page.getByTestId("board")).toBeVisible();

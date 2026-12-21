@@ -127,7 +127,7 @@ async function joinSpectatorPage(
 	await page.goto(host.joinUrl);
 	await page.getByLabel(/display name/i).fill(name);
 	await page
-		.getByRole("button", { name: /watch as spectator/i })
+		.getByRole("button", { name: /join without microphone/i })
 		.click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();
 	return { context, page, capture };
@@ -136,7 +136,7 @@ async function joinSpectatorPage(
 async function apiJoin(
 	host: RunningHost,
 	name: string,
-	role: "storyteller" | "player" | "spectator",
+	role: "storyteller" | "player",
 ): Promise<string> {
 	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
 		method: "POST",
@@ -790,8 +790,8 @@ test.describe("M1b.3 distribution", () => {
 				await joinPlayerViaApi(host, "Teo", 2);
 				await joinPlayerViaApi(host, "Juno", 3);
 				await joinPlayerViaApi(host, "Bram", 4);
-				await apiJoin(host, "Sora", "spectator");
-				await apiJoin(host, "Tam", "spectator");
+				await apiJoin(host, "Sora", "player");
+				await apiJoin(host, "Tam", "player");
 				await apiAssign(host, stToken, {
 					seatNumber: 1,
 					character: { id: "peeping-tom", name: "Peeping Tom", type: "townsfolk" },

@@ -203,7 +203,7 @@ function setup(options: { dataDir: string; seatCount?: number }) {
 		hostToken: table.hostToken,
 	});
 	const player = table.join({ name: "Ines", role: "player" });
-	const spectator = table.join({ name: "Sora", role: "spectator" });
+	const spectator = table.join({ name: "Sora", role: "player" });
 	if (!storyteller.ok || !player.ok || !spectator.ok) {
 		throw new Error("join failed");
 	}
@@ -388,13 +388,13 @@ describe("M1a.2 command list", () => {
 				clientMessageId: "st-claim",
 			}),
 		).toMatchObject({ ok: false, code: "FORBIDDEN" });
-		expect(
-			table.command(spectatorToken, {
-				type: "seat.claim",
-				payload: { seatNumber: 1 },
-				clientMessageId: "spec-claim",
-			}),
-		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		const spectatorClaim = table.command(spectatorToken, {
+			type: "seat.claim",
+			payload: { seatNumber: 1 },
+			clientMessageId: "spec-claim",
+		});
+		expect(spectatorClaim.ok).toBe(true);
+		expect(table.verifySession(spectatorToken)?.seatNumber).toBe(1);
 
 		const claim = table.command(playerToken, {
 			type: "seat.claim",
@@ -406,8 +406,12 @@ describe("M1a.2 command list", () => {
 		table.close();
 
 		const events = storedEvents(dataDir);
-		expect(events.map((event) => event.type)).toEqual(["seat.claim"]);
-		expect(events[0].payload).toMatchObject({ seatNumber: 2 });
+		expect(events.map((event) => event.type)).toEqual([
+			"seat.claim",
+			"seat.claim",
+		]);
+		expect(events[0].payload).toMatchObject({ seatNumber: 1 });
+		expect(events[1].payload).toMatchObject({ seatNumber: 2 });
 	});
 
 	it("gives co-storytellers equal permissions and applies commands in host receipt order", () => {

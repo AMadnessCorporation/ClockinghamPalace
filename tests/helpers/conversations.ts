@@ -118,7 +118,9 @@ export async function joinSpectator(
 	const capture = attachCapture(page);
 	await page.goto(host.joinUrl);
 	await page.getByLabel(/display name/i).fill(name);
-	await page.getByRole("button", { name: /watch as spectator/i }).click();
+	await page
+		.getByRole("button", { name: /join without microphone/i })
+		.click();
 	await expect(page.getByTestId("join-screen")).toBeHidden();
 	await expect(page.getByTestId("board")).toBeVisible();
 	return { context, page, capture };

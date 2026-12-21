@@ -93,7 +93,7 @@ function setup(dataDir: string) {
 		seatCount: 5,
 		dataDir,
 	});
-	type Role = "storyteller" | "player" | "spectator";
+	type Role = "storyteller" | "player";
 	const join = (name: string, role: Role, hostToken?: string) => {
 		const result = table.join({
 			name,
@@ -113,7 +113,7 @@ function setup(dataDir: string) {
 		});
 		return { ...player, seatNumber };
 	});
-	const spectator = join("Sora", "spectator");
+	const spectator = join("Sora", "player");
 	return { table, st, players, spectator };
 }
 

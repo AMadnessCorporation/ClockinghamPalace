@@ -83,7 +83,7 @@ async function apiJoin(
 	body: {
 		name: string;
 		pronouns?: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -119,7 +119,7 @@ async function apiClaim(
 async function joinApiParticipant(
 	host: RunningHost,
 	name: string,
-	role: "storyteller" | "player" | "spectator",
+	role: "storyteller" | "player",
 	seatNumber?: number,
 ): Promise<string> {
 	const token = await apiJoin(host, {
@@ -218,8 +218,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await joinApiParticipant(host, "Quinn", "storyteller");
 			await joinApiParticipant(host, "Ines", "player", 1);
 			await joinApiParticipant(host, "Teo", "player", 2);
-			await joinApiParticipant(host, "Sora", "spectator");
-			await joinApiParticipant(host, "Tam", "spectator");
+			await joinApiParticipant(host, "Sora", "player");
+			await joinApiParticipant(host, "Tam", "player");
 
 			const voice = st.page.getByTestId("voice-panel");
 			await expect(voice).toBeVisible();
@@ -296,8 +296,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 		let playerContext: BrowserContext | null = null;
 		try {
 			await joinApiParticipant(host, "Rae", "storyteller");
-			await joinApiParticipant(host, "Sora", "spectator");
-			await joinApiParticipant(host, "Tam", "spectator");
+			await joinApiParticipant(host, "Sora", "player");
+			await joinApiParticipant(host, "Tam", "player");
 			await joinApiParticipant(host, "Teo", "player", 2);
 
 			const player = await joinPlayerPage(browser, host, "Ines", 1);
@@ -622,7 +622,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 		try {
 			await joinApiParticipant(host, "Rae", "storyteller");
 			await joinApiParticipant(host, "Teo", "player", 2);
-			await joinApiParticipant(host, "Sora", "spectator");
+			await joinApiParticipant(host, "Sora", "player");
 			const player = await joinPlayerPage(browser, host, "Ines", 1, PHONE);
 			playerContext = player.context;
 			const page = player.page;
@@ -721,8 +721,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				await joinApiParticipant(host, "Teo", "player", 2);
 				await joinApiParticipant(host, "Juno", "player", 3);
 				await joinApiParticipant(host, "Bram", "player", 4);
-				await joinApiParticipant(host, "Sora", "spectator");
-				await joinApiParticipant(host, "Tam", "spectator");
+				await joinApiParticipant(host, "Sora", "player");
+				await joinApiParticipant(host, "Tam", "player");
 				const player = await joinPlayerPage(
 					browser,
 					host,
@@ -765,8 +765,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				await joinApiParticipant(host, "Teo", "player", 2);
 				await joinApiParticipant(host, "Juno", "player", 3);
 				await joinApiParticipant(host, "Bram", "player", 4);
-				await joinApiParticipant(host, "Sora", "spectator");
-				await joinApiParticipant(host, "Tam", "spectator");
+				await joinApiParticipant(host, "Sora", "player");
+				await joinApiParticipant(host, "Tam", "player");
 				const player = await joinPlayerPage(
 					browser,
 					host,
@@ -810,8 +810,8 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				await joinApiParticipant(host, "Teo", "player", 2);
 				await joinApiParticipant(host, "Juno", "player", 3);
 				await joinApiParticipant(host, "Bram", "player", 4);
-				await joinApiParticipant(host, "Sora", "spectator");
-				await joinApiParticipant(host, "Tam", "spectator");
+				await joinApiParticipant(host, "Sora", "player");
+				await joinApiParticipant(host, "Tam", "player");
 				const player = await joinPlayerPage(
 					browser,
 					host,

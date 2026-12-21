@@ -12,10 +12,9 @@ export const canHear = (
 	speaker: HearingActor,
 ): boolean | "quiet" => {
 	const audible =
-		speaker.role === "storyteller" ||
-		(speaker.role === "player" && speaker.seatNumber !== null);
+		speaker.role === "storyteller" || speaker.seatNumber !== null;
 	if (!audible) return false;
-	if (listener.role === "spectator") {
+	if (listener.role !== "storyteller" && listener.seatNumber === null) {
 		if (listener.listeningConversationId !== null) {
 			return speaker.conversationId === listener.listeningConversationId;
 		}

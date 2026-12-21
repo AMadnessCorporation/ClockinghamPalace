@@ -480,7 +480,7 @@ describe("M1a.1 event log and undo", () => {
 		const dataDir = tempDataDir();
 		const { table, stToken } = setup({ dataDir });
 		const player = table.join({ name: "Ines", role: "player" });
-		const spectator = table.join({ name: "Sora", role: "spectator" });
+		const spectator = table.join({ name: "Sora", role: "player" });
 		if (!player.ok || !spectator.ok) throw new Error("join failed");
 
 		expect(table.pendingUndo(stToken)).toEqual({ ok: true, action: null });

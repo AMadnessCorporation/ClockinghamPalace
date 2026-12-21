@@ -30,13 +30,7 @@ export function createDispatch(ctx: DispatchContext) {
 					message: "Unknown command.",
 				};
 			}
-			if (
-				auth.participant.role !== descriptor.role &&
-				!(
-					descriptor.type === "seat.claim" &&
-					auth.participant.role === "spectator"
-				)
-			) {
+			if (auth.participant.role !== descriptor.role) {
 				return {
 					ok: false,
 					code: "FORBIDDEN",

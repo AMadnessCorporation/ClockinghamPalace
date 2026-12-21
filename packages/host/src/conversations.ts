@@ -1,12 +1,19 @@
 import type { ProjectedTableView } from "@clockingham/palace-engine";
 import type { SignalingHub } from "./comms.js";
 import { canHear, type HearingActor } from "./hearing.js";
-import type { Session, Table, TextView, TokenRole } from "./index.js";
+import {
+	type DisplayRole,
+	displayRole,
+	type Session,
+	type Table,
+	type TextView,
+	type TokenRole,
+} from "./index.js";
 
 export type ConnectedPeerInfo = {
 	peerId: string;
 	name: string;
-	role: TokenRole;
+	role: DisplayRole;
 	room: string;
 	hearSquareQuietly: boolean;
 	muted: boolean;
@@ -16,7 +23,7 @@ export type ConnectedPeerInfo = {
 type ChatParticipant = {
 	seatId: string;
 	name: string;
-	role: TokenRole;
+	role: DisplayRole;
 	seatNumber: number | null;
 };
 type ChatConversation = {
@@ -34,7 +41,7 @@ type ChatRequest = {
 	expiresAt?: number;
 	timer?: NodeJS.Timeout;
 };
-type ChatMemberView = { name: string; role: TokenRole; seatNumber: number | null };
+type ChatMemberView = { name: string; role: DisplayRole; seatNumber: number | null };
 type ChatConversationView = {
 	id: string;
 	members: ChatMemberView[];
@@ -80,13 +87,13 @@ export function createConversations({
 	const rememberParticipant = (participant: {
 		seatId: string;
 		name: string;
-		role: TokenRole;
+		role: TokenRole | DisplayRole;
 		seatNumber: number | null;
 	}): void => {
 		knownParticipants.set(participant.seatId, {
 			seatId: participant.seatId,
 			name: participant.name,
-			role: participant.role,
+			role: displayRole(participant),
 			seatNumber: participant.seatNumber,
 		});
 	};
@@ -109,7 +116,7 @@ export function createConversations({
 		const session = info && getTable().verifySession(info.token);
 		if (!info || !session) return null;
 		return {
-			role: session.role,
+			role: displayRole(session),
 			seatNumber: session.seatNumber,
 			room: roomOf(peerId),
 			conversationId: conversationOfSeat(session.seatId)?.id ?? null,
@@ -129,7 +136,9 @@ export function createConversations({
 
 	const chatViewFor = (
 		session: Session | null,
-	): Pick<EnrichedTableView, "conversations" | "requests"> => ({
+	): Pick<EnrichedTableView, "conversations" | "requests"> => {
+		const viewerRole = session ? displayRole(session) : null;
+		return {
 		conversations: [...conversations.values()]
 			.filter((conversation) => {
 				const hasStoryteller = conversation.members.some(
@@ -138,7 +147,7 @@ export function createConversations({
 				);
 				return (
 					!hasStoryteller ||
-					session?.role === "spectator" ||
+					viewerRole === "spectator" ||
 					Boolean(session && conversation.members.includes(session.seatId))
 				);
 			})
@@ -159,7 +168,7 @@ export function createConversations({
 					? conversation.members.includes(session.seatId)
 					: false,
 				...(session &&
-				session.role === "spectator" &&
+				viewerRole === "spectator" &&
 				conversation.listeners.has(session.seatId)
 					? { listening: true }
 					: {}),
@@ -168,7 +177,7 @@ export function createConversations({
 			? chatRequests.flatMap((request): ChatRequestView[] => {
 					if (request.kind === "grimoire") {
 						if (
-							session.role === "spectator" &&
+							viewerRole === "spectator" &&
 							request.from === session.seatId
 						) {
 							return [
@@ -180,7 +189,7 @@ export function createConversations({
 								},
 							];
 						}
-						if (session.role === "storyteller") {
+						if (viewerRole === "storyteller") {
 							return [
 								{
 									id: request.id,
@@ -215,7 +224,8 @@ export function createConversations({
 					];
 				})
 			: [],
-	});
+		};
+	};
 
 	function cleanupChatForSeat(seatId: string): void {
 		removeRequestsWhere(
@@ -427,7 +437,7 @@ export function createConversations({
 	}
 
 	function grimoireAccessFor(session: Session): boolean {
-		if (session.role !== "spectator") return false;
+		if (displayRole(session) !== "spectator") return false;
 		const table = getTable();
 		const phase = table.revealPhase ?? null;
 		if (phase !== null && phase !== "countdown") return false;

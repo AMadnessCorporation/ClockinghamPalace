@@ -1,7 +1,22 @@
 import type { CharacterToken, ProjectedTableView, RevealState } from "@clockingham/palace-engine";
-import type { TokenRole } from "./auth.js";
+import type { DisplayRole, TokenRole } from "./auth.js";
 
-export type { TokenRole } from "./auth.js";
+export type { DisplayRole, TokenRole } from "./auth.js";
+
+export function displayRole(participant: {
+	role: TokenRole | DisplayRole;
+	seatNumber: number | null;
+}): DisplayRole {
+	if (participant.role === "storyteller") return "storyteller";
+	return participant.seatNumber === null ? "spectator" : "player";
+}
+
+export function isSpectator(participant: {
+	role: TokenRole | DisplayRole;
+	seatNumber: number | null;
+}): boolean {
+	return participant.role !== "storyteller" && participant.seatNumber === null;
+}
 
 export type Participant = {
 	seatId: string;
@@ -14,7 +29,7 @@ export type Participant = {
 export type PublicParticipant = {
 	name: string;
 	pronouns?: string;
-	role: TokenRole;
+	role: DisplayRole;
 	seatNumber: number | null;
 	disconnected?: boolean;
 };

@@ -98,7 +98,7 @@ function setup(options: { dataDir: string }) {
 	});
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	): JoinedPlayer => {
 		const result = table.join({
@@ -132,7 +132,7 @@ function setup(options: { dataDir: string }) {
 	const bram = join("Bram", "player");
 	claim(bram, 4);
 	const wren = join("Wren", "player");
-	const sora = join("Sora", "spectator");
+	const sora = join("Sora", "player");
 	return { table, st, ines, juno, teo, bram, wren, sora };
 }
 

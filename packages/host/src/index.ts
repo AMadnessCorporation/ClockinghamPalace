@@ -1,4 +1,4 @@
-export type { TokenPayload, TokenRole } from "./auth.js";
+export type { DisplayRole, TokenPayload, TokenRole } from "./auth.js";
 export {
 	createSigningKey,
 	issueToken,
@@ -35,6 +35,8 @@ export type {
 } from "./types.js";
 export {
 	DEFAULT_SEAT_COUNT,
+	displayRole,
+	isSpectator,
 	MAX_SEATS,
 	MIN_SEATS,
 } from "./types.js";

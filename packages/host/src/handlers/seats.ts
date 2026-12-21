@@ -1,4 +1,3 @@
-import { issueToken } from "../auth.js";
 import { MAX_SEATS, MIN_SEATS } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
@@ -22,19 +21,11 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 					(p) => p.seatNumber === seatNumber,
 				);
 				const hasGameState = seatHasGameState(seatNumber);
-				const wasSpectator = participant.role === "spectator";
-				if (wasSpectator && (!seatEmpty || !hasGameState)) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot do that.",
-					};
-				}
 				const seatlessPlayer =
 					participant.role === "player" && participant.seatNumber === null;
 				if (
 					state.seatingLocked &&
-					!((seatlessPlayer || wasSpectator) && seatEmpty && hasGameState)
+					!(seatlessPlayer && seatEmpty && hasGameState)
 				) {
 					return {
 						ok: false,
@@ -62,20 +53,11 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 							actorSeatId: participant.seatId,
 							actorName: participant.name,
 							seatNumber,
-							...(wasSpectator ? { roleChanged: true } : {}),
 						},
 						clientMessageId,
 					),
 					["all"],
 				);
-				if (wasSpectator) {
-					saveRecord();
-					const token = issueToken(
-						{ tableId: state.tableId, seatId: participant.seatId, role: participant.role },
-						state.signingKey,
-					);
-					return { ok: true, participant, token };
-				}
 				return { ok: true, participant };
 			},
 			"seat.add": (participant, clientMessageId) => {

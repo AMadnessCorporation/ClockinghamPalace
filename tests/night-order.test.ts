@@ -115,7 +115,7 @@ function setup(options: { seatCount?: number; dataDir: string }) {
 	});
 	const player = table.join({ name: "Ines", role: "player" });
 	const secondPlayer = table.join({ name: "Teo", role: "player" });
-	const spectator = table.join({ name: "Sora", role: "spectator" });
+	const spectator = table.join({ name: "Sora", role: "player" });
 	if (
 		!storyteller.ok ||
 		!player.ok ||

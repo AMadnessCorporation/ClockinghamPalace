@@ -157,7 +157,7 @@ function setup(dataDir: string) {
 	});
 	const join = (
 		name: string,
-		role: "storyteller" | "player" | "spectator",
+		role: "storyteller" | "player",
 		hostToken?: string,
 	): Joined => {
 		const result = table.join({
@@ -187,7 +187,7 @@ function setup(dataDir: string) {
 		});
 		return { ...player, seatNumber };
 	});
-	const sora = join("Sora", "spectator");
+	const sora = join("Sora", "player");
 
 	expect(table.assignCharacter(st.token, 1, CLAIRVOYANT)).toMatchObject({
 		ok: true,

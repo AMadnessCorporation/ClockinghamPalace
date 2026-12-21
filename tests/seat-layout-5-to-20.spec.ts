@@ -32,7 +32,7 @@ async function apiJoin(
 	body: {
 		name: string;
 		pronouns?: string;
-		role: "storyteller" | "player" | "spectator";
+		role: "storyteller" | "player";
 		hostToken?: string;
 	},
 ): Promise<string> {
@@ -75,8 +75,8 @@ async function seedTable(host: RunningHost, seatCount: number): Promise<void> {
 		role: "storyteller",
 		hostToken: host.hostToken,
 	});
-	await apiJoin(host, { name: "Ren", role: "spectator" });
-	await apiJoin(host, { name: "Tal", role: "spectator" });
+	await apiJoin(host, { name: "Ren", role: "player" });
+	await apiJoin(host, { name: "Tal", role: "player" });
 
 	// Leave 2-3 seats open so both occupied and clickable empty seats are visible
 	const openSeats =

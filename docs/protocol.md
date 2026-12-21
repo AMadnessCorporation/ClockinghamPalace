@@ -5,7 +5,7 @@ The host is the sole authority in both desktop and server modes. Clients send co
 ## Identity and tokens
 
 - When the host creates a table, it generates a table-scoped signing key.
-- The storyteller receives a storyteller token; seated players receive a seat token upon claiming a seat; spectators receive a spectator token.
+- The storyteller receives a storyteller token; everyone else receives a player token (a player without a seat is a spectator).
 - Tokens are signed with the table's key and bound to `(tableId, seatId, role)` rather than a single game, so they stay valid across New game and host transfers.
 - Seat ids and tokens are never broadcast to other clients.
 - In V2 video mode, the host also mints each client's media-server token using the seat id as identity and role-scoped grants.

@@ -22,7 +22,7 @@ const TOUCH_PHONE = { hasTouch: true, isMobile: true };
 async function apiJoin(
 	host: RunningHost,
 	name: string,
-	role: "player" | "spectator",
+	role: "player",
 ): Promise<string> {
 	const res = await fetch(
 		`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/join`,
@@ -358,7 +358,7 @@ test.describe("phone scrolling", () => {
 			const desktop = await joinStoryteller(browser, host, "Rae", DESKTOP);
 			desktopContext = desktop.context;
 			for (let index = 0; index < 70; index += 1) {
-				await apiJoin(host, `Spectator ${index}`, "spectator");
+				await apiJoin(host, `Spectator ${index}`, "player");
 			}
 
 			await blurActive(phone.page);
@@ -381,7 +381,7 @@ test.describe("phone scrolling", () => {
 			expect(await scrollTopOf(phone.page, overlaySelector)).toBe(150);
 			await expectSameNode(phone.page, overlaySelector);
 
-			await apiJoin(host, "Late Spectator", "spectator");
+			await apiJoin(host, "Late Spectator", "player");
 			await expect
 				.poll(() => overlay.getByTestId("users-chip").count())
 				.toBe(73);

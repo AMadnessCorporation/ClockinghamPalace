@@ -373,7 +373,7 @@ describe("M1a.3 per-seat views: host table projection and permissions", () => {
 			role: "storyteller",
 			hostToken: table.hostToken,
 		});
-		const spec = table.join({ name: "Sora", role: "spectator" });
+		const spec = table.join({ name: "Sora", role: "player" });
 		const names = ["Ines", "Teo", "Juno", "Bram", "Odile"];
 		const players = names.map((name) => table.join({ name, role: "player" }));
 

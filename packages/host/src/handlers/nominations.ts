@@ -313,6 +313,14 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 				return { ok: true };
 			},
 			"nomination.request": (participant, payload, clientMessageId) => {
+				const nominatorSeat = participant.seatNumber;
+				if (nominatorSeat === null) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "You cannot do that.",
+					};
+				}
 				if (state.reveal && state.reveal.phase !== "countdown") {
 					return {
 						ok: false,
@@ -321,12 +329,7 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 					};
 				}
 				const nomineeSeat = payload.nomineeSeat;
-				const nominatorSeat = participant.seatNumber;
-				if (
-					nominatorSeat === null ||
-					!validSeat(nominatorSeat) ||
-					!validSeat(nomineeSeat)
-				) {
+				if (!validSeat(nominatorSeat) || !validSeat(nomineeSeat)) {
 					return {
 						ok: false,
 						code: "INVALID_SEAT",

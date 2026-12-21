@@ -410,7 +410,7 @@ async function joinSpectatorWithMic(
 		{
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ name, role: "spectator" }),
+			body: JSON.stringify({ name, role: "player" }),
 		},
 	);
 	expect(res.ok).toBe(true);
@@ -674,31 +674,82 @@ test.describe("seated-only audio", () => {
 				}
 			});
 
-			test("a player's tone is heard after taking a seat, stops after leaving it, and returns after taking another seat", async ({
+			test("a person who joins without a seat is a spectator, becomes a player when picking a seat, and becomes a spectator again after leaving the seat", async ({
 				browser,
 			}) => {
-				test.setTimeout(45_000);
+				test.setTimeout(60_000);
 				const pair = await openPair(browser, mode, `Seat Toggle ${mode}`);
 				try {
 					await setFakeMicTone(pair.pageInes, true);
 
-					// Taking a seat makes Ines audible to Teo.
+					// Before picking a seat Ines is a spectator: Teo sees her in
+					// the Users overlay as a spectator and does not hear her tone.
+					await pair.pageTeo.keyboard.press("u");
+					const overlay = pair.pageTeo.getByTestId("users-overlay");
+					await expect(overlay).toBeVisible();
+					await expect(
+						overlay.getByTestId("users-group-spectators"),
+					).toContainText("Ines");
+					await expect(
+						overlay.getByTestId("users-group-players"),
+					).not.toContainText("Ines");
+					await pair.pageTeo.keyboard.press("Escape");
+					await expect(overlay).toBeHidden();
+					await resetHeard(pair.pageTeo);
+					await expectNeverHeard(pair.pageTeo, 1_500);
+
+					// Taking a seat makes Ines a player and audible to Teo.
 					await claimSeat(pair.pageInes, 1);
 					await resetHeard(pair.pageTeo);
 					await waitUntilHeard(pair.pageTeo);
+					await pair.pageTeo.keyboard.press("u");
+					await expect(overlay).toBeVisible();
+					await expect(
+						overlay.getByTestId("users-group-players"),
+					).toContainText("Ines");
+					await expect(
+						overlay.getByTestId("users-group-spectators"),
+					).not.toContainText("Ines");
+					await pair.pageTeo.keyboard.press("Escape");
+					await expect(overlay).toBeHidden();
 
-					// Removing her seat unseats her mid-call; she must go quiet
-					// on Teo's screen without a reload.
+					// Removing her seat makes her a spectator again mid-call: she
+					// must go quiet on Teo's screen without a reload, with the
+					// spectator rules applying.
 					const storytellerToken = await joinStorytellerToken(pair.host);
 					await unseatSeat(pair.host, storytellerToken, 1);
 					await expect(
 						pair.pageInes.getByText("Pick a seat", { exact: true }),
 					).toBeVisible();
+					await expect(
+						pair.pageInes.getByTestId("topbar"),
+					).toContainText(/watching/i);
+					await expect(
+						pair.pageInes.getByTestId("hand-card"),
+					).toHaveCount(0);
+					await expect(
+						pair.pageInes.getByTestId("text-input"),
+					).toHaveCount(0);
+					await expect(
+						pair.pageInes.locator(
+							'[data-testid="text-tab"][data-tab="Spectators"]',
+						),
+					).toBeVisible();
 					await pair.pageInes.waitForTimeout(1_000);
 					await resetHeard(pair.pageTeo);
 					await expectNeverHeard(pair.pageTeo, 1_500);
+					await pair.pageTeo.keyboard.press("u");
+					await expect(overlay).toBeVisible();
+					await expect(
+						overlay.getByTestId("users-group-spectators"),
+					).toContainText("Ines");
+					await expect(
+						overlay.getByTestId("users-group-players"),
+					).not.toContainText("Ines");
+					await pair.pageTeo.keyboard.press("Escape");
+					await expect(overlay).toBeHidden();
 
-					// Taking another seat makes her audible again.
+					// Taking another seat makes her a player and audible again.
 					await claimSeat(pair.pageInes, 2);
 					await resetHeard(pair.pageTeo);
 					await waitUntilHeard(pair.pageTeo);
