@@ -153,6 +153,24 @@ describe("M0.4 seats: claiming, moving, and storyteller add/remove", () => {
 		expect(
 			table.sendText(ines.token, { channel: "public", text: "hello" }),
 		).toEqual({ ok: true });
+		expect(
+			table.command(st.token, {
+				type: "phase.set",
+				payload: { phase: "night" },
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			table.command(st.token, {
+				type: "night-card.send",
+				payload: {
+					recipientNames: ["Ines"],
+					message: [{ kind: "text", text: "A night card" }],
+				},
+			}),
+		).toMatchObject({ ok: true });
+		const cardId = table.viewFor(st.token)?.nightCards?.[0]?.id;
+		expect(cardId).toBeTruthy();
+		if (!cardId) return;
 
 		expect(
 			table.command(st.token, {
@@ -185,6 +203,21 @@ describe("M0.4 seats: claiming, moving, and storyteller add/remove", () => {
 		expect(
 			table.sendText(ines.token, { channel: "spectators", text: "hello" }),
 		).toEqual({ ok: true });
+		expect(
+			table.command(ines.token, {
+				type: "night-card.open",
+				payload: { cardIds: [cardId] },
+			}),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
+		expect(
+			table.command(ines.token, {
+				type: "night-card.reply",
+				payload: {
+					cardId,
+					message: [{ kind: "icon", icon: "got-it" }],
+				},
+			}),
+		).toMatchObject({ ok: false, code: "FORBIDDEN" });
 		expect(table.claimSeat(ines.token, 2)).toMatchObject({
 			ok: true,
 			participant: { role: "player", seatNumber: 2 },
