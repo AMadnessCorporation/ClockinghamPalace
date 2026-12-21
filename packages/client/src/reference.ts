@@ -230,7 +230,11 @@ export function renderNightOrder(
 		step.id = `night-order-step-${encodeURIComponent(character.id)}`;
 		step.dataset.testid = "night-order-step";
 		step.dataset.characterId = character.id;
-		const roleName = el("span", "night-order-role", character.name);
+		const roleName = el(
+			"span",
+			`night-order-role team-${character.type}`,
+			character.name,
+		);
 		roleName.id = `night-order-role-${encodeURIComponent(character.id)}`;
 		step.append(roleName);
 		const instruction = character.instructions?.[selected];
