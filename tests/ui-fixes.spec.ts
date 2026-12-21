@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import {
 	type BrowserContext,
 	expect,
+	type Locator,
 	type Page,
 	test,
 } from "@playwright/test";
@@ -1606,6 +1607,100 @@ test.describe("M1i.1 UI fixes", () => {
 			await expect(picker).toHaveCount(0);
 			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);
 			for (const joined of [st, ines, teo, juno]) {
+				expect(joined.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a player's guessed token looks exactly like the official token for its character type", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const stToken = await apiStoryteller(host);
+			const st = await joinStoryteller(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			for (const [name, seat] of [
+				["Teo", 2],
+				["Juno", 3],
+				["Bram", 4],
+				["Odile", 5],
+				["Ash", 6],
+			] as const) {
+				const token = await apiJoin(host, { name, role: "player" });
+				await apiClaim(host, token, seat);
+			}
+			const cases = [
+				{
+					seatNumber: 2,
+					character: { id: "cook", name: "Cook", type: "townsfolk" },
+				},
+				{
+					seatNumber: 3,
+					character: { id: "alcoholic", name: "Alcoholic", type: "outsider" },
+				},
+				{
+					seatNumber: 4,
+					character: { id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
+				},
+				{
+					seatNumber: 5,
+					character: { id: "devil", name: "Devil", type: "demon" },
+				},
+				{
+					seatNumber: 6,
+					character: { id: "bandit", name: "Bandit", type: "drifter" },
+				},
+			] as const;
+			for (const { seatNumber, character } of cases) {
+				await wsCommand(host, stToken, "character.assign", {
+					seatNumber,
+					character,
+				});
+			}
+			const tokenStyle = (locator: Locator) =>
+				locator.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return {
+						borderStyle: style.borderTopStyle,
+						borderColor: style.borderTopColor,
+						backgroundImage: style.backgroundImage,
+						backgroundColor: style.backgroundColor,
+					};
+				});
+			for (const { seatNumber, character } of cases) {
+				const official = seatLocator(st.page, seatNumber).getByTestId(
+					"token-official",
+				);
+				await expect(official).toHaveText(character.name);
+				const guessToken = seatLocator(ines.page, seatNumber).getByTestId(
+					"guess-token",
+				);
+				await expect(guessToken).toBeVisible();
+				await guessToken.click();
+				const picker = ines.page.getByTestId("guess-picker");
+				await expect(picker).toBeVisible();
+				await picker
+					.locator(
+						`[data-testid="character-option"][data-character-id="${character.id}"]`,
+					)
+					.click();
+				await expect(picker).toHaveCount(0);
+				await expect(guessToken).toContainText(character.name);
+				const [guessStyle, officialStyle] = await Promise.all([
+					tokenStyle(guessToken),
+					tokenStyle(official),
+				]);
+				expect(guessStyle, character.type).toEqual(officialStyle);
+				expect(guessStyle.borderStyle, character.type).not.toBe("dashed");
+			}
+			for (const joined of [st, ines]) {
 				expect(joined.capture.errors).toEqual([]);
 			}
 		} finally {

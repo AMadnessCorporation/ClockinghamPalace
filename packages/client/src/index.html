@@ -708,7 +708,8 @@
 				left: 2px;
 				z-index: 7;
 			}
-			.seat-tile .disconnected-icon {
+			.seat-tile .disconnected-icon,
+			.storyteller-tile .disconnected-icon {
 				position: absolute;
 				top: 2px;
 				right: 2px;
@@ -773,17 +774,6 @@
 			.seat-token.clickable {
 				pointer-events: auto;
 				cursor: pointer;
-			}
-			.guess-token.has-guess {
-				display: grid;
-				place-items: center;
-				container-type: size;
-				padding: 1px;
-				overflow: hidden;
-				text-align: center;
-				background: linear-gradient(145deg, #3a2c52, #241a35);
-				border-style: dashed;
-				border-color: #6ea8ff;
 			}
 			.claim-marker {
 				position: absolute;
@@ -2331,6 +2321,22 @@
 			.night-order-role {
 				font-size: 12.5px;
 				font-weight: 600;
+			}
+			.night-order-role.team-townsfolk {
+				color: #6ea8ff;
+			}
+			.night-order-role.team-outsider {
+				color: #a8dcff;
+			}
+			.night-order-role.team-minion,
+			.night-order-role.team-demon {
+				color: #ff6b7a;
+			}
+			.night-order-role.team-drifter {
+				color: transparent;
+				background-image: linear-gradient(90deg, #6ea8ff, #ff6b7a);
+				-webkit-background-clip: text;
+				background-clip: text;
 			}
 			.night-order-instruction {
 				margin: 0;

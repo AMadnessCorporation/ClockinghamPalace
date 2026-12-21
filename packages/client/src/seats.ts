@@ -307,15 +307,18 @@ export function renderSeatElements(
 					me,
 					occupant.name,
 				);
-				const guessedName = guessedId
-					? (app.referenceCharacters.find(
+				const guessedCharacter = guessedId
+					? app.referenceCharacters.find(
 							(character) => character.id === guessedId,
-						)?.name ?? guessedId)
+						)
+					: undefined;
+				const guessedName = guessedId
+					? (guessedCharacter?.name ?? guessedId)
 					: null;
 				const guessToken = el(
 					"div",
-					guessedName
-						? "seat-token clickable guess-token has-guess"
+					guessedCharacter
+						? `seat-token has-character clickable guess-token team-${guessedCharacter.type}`
 						: "seat-token clickable guess-token",
 				);
 				guessToken.id = `guess-token-${seatNumber}`;

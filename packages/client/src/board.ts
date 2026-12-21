@@ -94,6 +94,13 @@ export function renderBoard(
 		const role = el("div", "storyteller-role", "Storyteller");
 		stTile.append(square, name, role);
 		if (st.muted === true) stTile.append(mutedMarker());
+		if (st.disconnected === true) {
+			const icon = el("span", "disconnected-icon", "!");
+			icon.dataset.testid = "disconnected-icon";
+			icon.setAttribute("aria-label", "Disconnected");
+			icon.title = "Disconnected";
+			stTile.append(icon);
+		}
 		if (me.role === "player") {
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {

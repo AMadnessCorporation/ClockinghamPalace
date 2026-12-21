@@ -822,7 +822,7 @@ test.describe("M1j.1 disconnected players", () => {
 		}
 	});
 
-	test("removes a player and a spectator at the full timeout and not before, never removes storytellers, rejects old tokens, and frees names with no rejoin block", async () => {
+	test("removes a player, a spectator and a storyteller at the full timeout and not before, rejects old tokens, and frees names with no rejoin block", async () => {
 		test.setTimeout(30_000);
 		const host = await startTimedHost({ graceMs: 200, removeMs: 1000 });
 		const sockets: RawSocket[] = [];
@@ -875,13 +875,266 @@ test.describe("M1j.1 disconnected players", () => {
 
 			raeSocket.close();
 			await waitForDisconnected(host, teo.token, "Rae", true, 3000);
-			await new Promise((resolveDelay) => setTimeout(resolveDelay, 1450));
-			expect(
-				participantIn((await sessionOf(host, teo.token)).table, "Rae"),
-			).toBeDefined();
-			expect((await sessionOf(host, rae.token)).session).not.toBeNull();
+			await waitForParticipant(host, teo.token, "Rae", false, 4000);
+			expect((await sessionOf(host, rae.token)).session).toBeNull();
+			expect(await expectSocketRejected(socketUrl, rae.token)).toBe(4401);
 		} finally {
 			for (const socket of sockets) socket.close();
+			await host.stop();
+		}
+	});
+
+	test("a storyteller disconnect shows on every screen while players keep chatting and raising hands, and the storyteller link restores the same view", async ({
+		browser,
+	}) => {
+		test.setTimeout(40_000);
+		const host = await startTimedHost({ graceMs: 300, removeMs: 20_000 });
+		const contexts: BrowserContext[] = [];
+		const sockets: RawSocket[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+			const raeToken = await waitForToken(rae.page, host.tableId);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const inesToken = await waitForToken(ines.page, host.tableId);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const socketUrl = wsUrlFor(host.url, host.tableId);
+			const juno = await apiJoin(host, { name: "Juno", role: "player" });
+			expect((await apiClaim(host, juno.token, 3)).status).toBe(200);
+			const junoSocket = await connectRaw(socketUrl, juno.token);
+			sockets.push(junoSocket);
+			const stSocket = await connectRaw(socketUrl, raeToken);
+			sockets.push(stSocket);
+			await stSocket.command("character.assign", {
+				seatNumber: 1,
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+			});
+			await stSocket.command("distribute");
+			await stSocket.command("phase.set", { phase: "night" });
+			stSocket.close();
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("token-official"),
+			).toHaveText("Clairvoyant");
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("token-own"),
+			).toHaveText("Clairvoyant");
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+
+			await rae.page.close();
+			junoSocket.close();
+			await waitForDisconnected(host, inesToken, "Rae", true, 4000);
+			await waitForDisconnected(host, inesToken, "Juno", true, 4000);
+
+			const iconStyle = (locator: Locator) =>
+				locator.evaluate((element) => {
+					const style = window.getComputedStyle(element);
+					return {
+						width: style.width,
+						height: style.height,
+						borderRadius: style.borderRadius,
+						backgroundColor: style.backgroundColor,
+						borderColor: style.borderTopColor,
+						color: style.color,
+						fontSize: style.fontSize,
+					};
+				});
+			for (const page of [ines.page, teo.page]) {
+				const raeTile = page
+					.locator(".storyteller-tile")
+					.filter({ hasText: "Rae" });
+				const raeIcon = raeTile.getByTestId("disconnected-icon");
+				await expect(raeIcon).toBeVisible({ timeout: 5000 });
+				expect(await iconLabel(raeIcon)).toMatch(/disconnected/i);
+				const junoIcon = seatLocator(page, 3)
+					.getByTestId("seat-tile")
+					.getByTestId("disconnected-icon");
+				await expect(junoIcon).toBeVisible({ timeout: 5000 });
+				expect(await iconStyle(raeIcon)).toEqual(await iconStyle(junoIcon));
+			}
+
+			await ines.page.keyboard.press("u");
+			const overlay = ines.page.getByTestId("users-overlay");
+			await expect(overlay).toBeVisible();
+			const raeChip = overlay
+				.getByTestId("users-group-storytellers")
+				.getByTestId("users-chip")
+				.filter({ hasText: /^Rae$/ });
+			const teoChip = overlay
+				.getByTestId("users-group-players")
+				.getByTestId("users-chip")
+				.filter({ hasText: /^Teo$/ });
+			await expectChipGreyed(raeChip, teoChip);
+			await ines.page.keyboard.press("Escape");
+			await expect(overlay).toBeHidden();
+
+			await ines.page.keyboard.press("Space");
+			await expect(
+				seatLocator(teo.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			await ines.page.getByTestId("text-input").fill(
+				"still here while the storyteller is away",
+			);
+			await ines.page.getByTestId("text-send").click();
+			await expect(
+				teo.page
+					.getByTestId("text-message")
+					.filter({ hasText: "still here while the storyteller is away" }),
+			).toBeVisible();
+
+			const back = await rae.context.newPage();
+			await back.goto(host.hostUrl);
+			await expect(back.getByTestId("join-screen")).toBeHidden({
+				timeout: 5000,
+			});
+			await expect(back.getByTestId("board")).toBeVisible();
+			await expect(
+				seatLocator(back, 1).getByTestId("token-official"),
+			).toHaveText("Clairvoyant");
+			await expect(back.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await waitForDisconnected(host, inesToken, "Rae", false, 4000);
+			for (const page of [ines.page, teo.page]) {
+				await expect(
+					page
+						.locator(".storyteller-tile")
+						.filter({ hasText: "Rae" })
+						.getByTestId("disconnected-icon"),
+				).toHaveCount(0, { timeout: 5000 });
+			}
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+		} finally {
+			for (const socket of sockets) socket.close();
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("a table with no storyteller stays up and a removed storyteller rejoins through the storyteller link", async ({
+		browser,
+	}) => {
+		test.setTimeout(40_000);
+		const host = await startTimedHost({ graceMs: 150, removeMs: 700 });
+		const contexts: BrowserContext[] = [];
+		const sockets: RawSocket[] = [];
+		try {
+			const rae = await joinStoryteller(browser, host, "Rae");
+			contexts.push(rae.context);
+			const raeToken = await waitForToken(rae.page, host.tableId);
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const inesToken = await waitForToken(ines.page, host.tableId);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const socketUrl = wsUrlFor(host.url, host.tableId);
+			const stSocket = await connectRaw(socketUrl, raeToken);
+			sockets.push(stSocket);
+			await stSocket.command("character.assign", {
+				seatNumber: 1,
+				character: { id: "clairvoyant", name: "Clairvoyant", type: "townsfolk" },
+			});
+			await stSocket.command("distribute");
+			await stSocket.command("phase.set", { phase: "night" });
+			stSocket.close();
+			await expect(
+				seatLocator(rae.page, 1).getByTestId("token-official"),
+			).toHaveText("Clairvoyant");
+
+			await rae.page.close();
+			await waitForDisconnected(host, inesToken, "Rae", true, 4000);
+			await waitForParticipant(host, inesToken, "Rae", false, 5000);
+
+			// The host process and table keep running with no storyteller.
+			await expect
+				.poll(async () => {
+					const body = await sessionOf(host, inesToken);
+					return {
+						rae: participantIn(body.table, "Rae") !== undefined,
+						seated: participantIn(body.table, "Ines")?.seatNumber ?? null,
+					};
+				})
+				.toEqual({ rae: false, seated: 1 });
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("token-own"),
+			).toHaveText("Clairvoyant");
+			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await ines.page.keyboard.press("Space");
+			await expect(
+				seatLocator(teo.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+
+			// Commands from the removed storyteller's old connection are refused.
+			expect((await sessionOf(host, raeToken)).session).toBeNull();
+			expect(await expectSocketRejected(socketUrl, raeToken)).toBe(4401);
+			const staleCommand = await fetch(
+				`${host.url}/api/tables/${encodeURIComponent(host.tableId)}/seats/add`,
+				{
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						Authorization: `Bearer ${raeToken}`,
+					},
+					body: "{}",
+				},
+			);
+			expect(staleCommand.status).toBe(401);
+
+			// Rejoin through the storyteller link with the same name and see the same table.
+			const back = await rae.context.newPage();
+			const backCapture = attachCapture(back);
+			await back.goto(host.hostUrl);
+			await expect(back.getByTestId("join-screen")).toBeVisible();
+			await expect(back.getByLabel(/display name/i)).toHaveValue("Rae");
+			await back
+				.getByRole("button", { name: /join as storyteller/i })
+				.click();
+			await expect(back.getByTestId("join-screen")).toBeHidden();
+			await expect(back.getByTestId("board")).toBeVisible();
+			await expect(
+				seatLocator(back, 1).getByTestId("token-official"),
+			).toHaveText("Clairvoyant");
+			await expect(back.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			const rejoinedToken = await waitForToken(back, host.tableId);
+			const rejoined = await sessionOf(host, rejoinedToken);
+			expect(rejoined.session).toMatchObject({
+				name: "Rae",
+				role: "storyteller",
+			});
+			expect(rejoined.table.seats?.find((seat) => seat.seatNumber === 1)?.character).toMatchObject({
+				id: "clairvoyant",
+			});
+			await expect(
+				ines.page
+					.locator(".storyteller-tile")
+					.filter({ hasText: "Rae" }),
+			).toBeVisible();
+			await expect(
+				ines.page
+					.locator(".storyteller-tile")
+					.filter({ hasText: "Rae" })
+					.getByTestId("disconnected-icon"),
+			).toHaveCount(0);
+			expect(backCapture.errors).toEqual([]);
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(teo.capture.errors).toEqual([]);
+		} finally {
+			for (const socket of sockets) socket.close();
+			for (const context of contexts) await context.close();
 			await host.stop();
 		}
 	});

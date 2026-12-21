@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTable, type Table } from "../packages/host/src/index.js";
 
 type StoredEvent = {
@@ -33,6 +33,7 @@ const TOKEN_C = {
 const tempDirs: string[] = [];
 
 afterEach(() => {
+	vi.useRealTimers();
 	for (const dir of tempDirs.splice(0)) {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -548,5 +549,193 @@ describe("M1a.1 event log and undo", () => {
 			second.seq,
 			first.seq,
 		]);
+	});
+
+	it("leaves nothing to undo after only player and spectator actions", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken } = setup({ dataDir });
+		const ines = table.join({ name: "Ines", role: "player" });
+		const sora = table.join({ name: "Sora", role: "player" });
+		if (!ines.ok || !sora.ok) throw new Error("join failed");
+		let counter = 0;
+		const send = (
+			token: string,
+			type: string,
+			payload: Record<string, unknown> = {},
+		) =>
+			table.command(token, {
+				type,
+				payload,
+				clientMessageId: `actor-${++counter}`,
+			});
+		expect(send(ines.token, "seat.claim", { seatNumber: 1 })).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(ines.token, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(
+			table.sendText(ines.token, {
+				channel: "public",
+				text: "hello from the seat",
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			table.sendText(sora.token, {
+				channel: "spectators",
+				text: "hello from the gallery",
+			}),
+		).toMatchObject({ ok: true });
+
+		expect(table.pendingUndo(stToken)).toEqual({ ok: true, action: null });
+		expect(table.undo(stToken, 0)).toMatchObject({
+			ok: false,
+			code: "NOTHING_TO_UNDO",
+		});
+		const view = table.viewFor(stToken);
+		expect(
+			view?.participants.find((person) => person.name === "Ines")?.seatNumber,
+		).toBe(1);
+		expect(view?.raisedHands).toEqual([1]);
+		const text = JSON.stringify(table.textFor(stToken));
+		expect(text).toContain("hello from the seat");
+		expect(text).toContain("hello from the gallery");
+		table.close();
+	});
+
+	it("undoes the most recent storyteller action after player actions and leaves those player actions in place", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+		const ines = table.join({ name: "Ines", role: "player" });
+		if (!ines.ok) throw new Error("join failed");
+		let counter = 0;
+		const send = (
+			token: string,
+			type: string,
+			payload: Record<string, unknown> = {},
+		) =>
+			table.command(token, {
+				type,
+				payload,
+				clientMessageId: `actor-${++counter}`,
+			});
+		expect(send(ines.token, "seat.claim", { seatNumber: 1 })).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send(ines.token, "nomination.hand", { raised: true }),
+		).toMatchObject({ ok: true });
+		expect(
+			table.sendText(ines.token, {
+				channel: "public",
+				text: "before the storyteller acted",
+			}),
+		).toMatchObject({ ok: true });
+
+		expect(
+			send(stToken, "pointing.open", { eligibleSeats: [1] }),
+		).toMatchObject({ ok: true });
+		expect(table.viewFor(stToken)?.pointing).toBeDefined();
+		expect(
+			table.sendText(ines.token, {
+				channel: "public",
+				text: "after pointing opened",
+			}),
+		).toMatchObject({ ok: true });
+
+		const pointing = latestAction(table, stToken);
+		expect(pointing).toMatchObject({
+			type: "pointing.open",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, pointing.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.pointing).toBeUndefined();
+		expect(table.viewFor(stToken)?.raisedHands).toEqual([1]);
+		expect(
+			table
+				.viewFor(stToken)
+				?.participants.find((person) => person.name === "Ines")?.seatNumber,
+		).toBe(1);
+		const textAfterPointing = JSON.stringify(table.textFor(stToken));
+		expect(textAfterPointing).toContain("before the storyteller acted");
+		expect(textAfterPointing).toContain("after pointing opened");
+
+		expect(
+			send(stToken, "timer.start", { durationSeconds: 60 }),
+		).toMatchObject({ ok: true });
+		expect(table.viewFor(stToken)?.timer).toBeDefined();
+		expect(
+			send(ines.token, "nomination.hand", { raised: false }),
+		).toMatchObject({ ok: true });
+		const timer = latestAction(table, stToken);
+		expect(timer).toMatchObject({
+			type: "timer.start",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, timer.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.timer).toBeUndefined();
+		expect(table.viewFor(stToken)?.raisedHands).toBeUndefined();
+		expect(table.pendingUndo(stToken)).toEqual({ ok: true, action: null });
+		table.close();
+	});
+
+	it("undo reverts reveal and victory actions and keeps the reveal timer in sync", () => {
+		vi.useFakeTimers();
+		const dataDir = tempDataDir();
+		const { table, stToken, stSeatId } = setup({ dataDir });
+		let counter = 0;
+		const send = (
+			type: string,
+			payload: Record<string, unknown> = {},
+		) =>
+			table.command(stToken, {
+				type,
+				payload,
+				clientMessageId: `reveal-undo-${++counter}`,
+			});
+		expect(table.assignCharacter(stToken, 1, TOKEN_A).ok).toBe(true);
+		expect(table.assignCharacter(stToken, 2, TOKEN_B).ok).toBe(true);
+		expect(send("phase.set", { phase: "night" })).toMatchObject({ ok: true });
+		expect(send("reveal.start", { countdownSeconds: 5 })).toMatchObject({
+			ok: true,
+		});
+		vi.advanceTimersByTime(5000);
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1],
+		});
+		expect(send("reveal.halt")).toMatchObject({ ok: true });
+		expect(table.viewFor(stToken)?.reveal?.phase).toBe("halted");
+		const halt = latestAction(table, stToken);
+		expect(halt).toMatchObject({
+			type: "reveal.halt",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, halt.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "revealing",
+			revealedSeats: [1],
+		});
+		vi.advanceTimersByTime(1000);
+		expect(table.viewFor(stToken)?.reveal).toMatchObject({
+			phase: "complete",
+			revealedSeats: [1, 2],
+		});
+		expect(send("victory.show", { winner: "good" })).toMatchObject({
+			ok: true,
+		});
+		expect(table.viewFor(stToken)?.victory).toMatchObject({ winner: "good" });
+		const victory = latestAction(table, stToken);
+		expect(victory).toMatchObject({
+			type: "victory.show",
+			actorName: "Rae",
+			actorSeatId: stSeatId,
+		});
+		expect(table.undo(stToken, victory.seq)).toEqual({ ok: true });
+		expect(table.viewFor(stToken)?.victory).toBeUndefined();
+		table.close();
 	});
 });
