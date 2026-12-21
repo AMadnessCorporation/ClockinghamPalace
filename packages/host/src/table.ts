@@ -355,17 +355,7 @@ export function createTable(options: TableOptions = {}): Table {
 					message: `${trimmedName} was removed from this table. Try again later.`,
 				};
 			}
-			const existing = state.participants.find(
-				(p) => p.name.toLowerCase() === lowered,
-			);
-			if (existing) {
-				if (existing.role === "storyteller" && joinOptions.role === "storyteller") {
-					const token = issueToken(
-						{ tableId: state.tableId, seatId: existing.seatId, role: existing.role },
-						state.signingKey,
-					);
-					return { ok: true, token, participant: existing };
-				}
+			if (state.participants.some((p) => p.name.toLowerCase() === lowered)) {
 				return {
 					ok: false,
 					code: "NAME_TAKEN",
