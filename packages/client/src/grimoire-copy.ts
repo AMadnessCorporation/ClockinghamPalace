@@ -1,3 +1,4 @@
+import { tokenFor } from "@clockingham/palace-engine";
 import { el } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
@@ -191,11 +192,7 @@ export function renderGrimoireCopyOverlay(
 			option.dataset.testid = "grimoire-copy-character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => {
-				const token = {
-					id: character.id,
-					name: character.name,
-					type: character.type,
-				};
+				const token = tokenFor(character);
 				if (target.kind === "seat") {
 					const seat = editor.snapshot.seats[target.seatIndex];
 					if (seat) {
@@ -312,7 +309,7 @@ export function renderGrimoireCopyOverlay(
 					}
 				}
 				for (const character of app.packCharacters) {
-					for (const reminder of character.globalReminders ?? []) {
+					for (const reminder of character.remindersGlobal ?? []) {
 						addReminderOption("global", reminder);
 					}
 				}

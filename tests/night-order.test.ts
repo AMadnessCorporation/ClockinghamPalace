@@ -186,10 +186,18 @@ describe("M1c.1 seed pack night order data", () => {
 	it("gives waking characters first and other night order numbers", () => {
 		const characters = packCharacters().map((character) => ({
 			id: character.id,
-			night: {
-				first: character.firstNight,
-				other: character.otherNight,
-			},
+			night:
+				character.firstNight === undefined &&
+				character.otherNight === undefined
+					? undefined
+					: {
+							...(character.firstNight !== undefined
+								? { first: character.firstNight }
+								: {}),
+							...(character.otherNight !== undefined
+								? { other: character.otherNight }
+								: {}),
+						},
 		}));
 		const nightById = new Map(
 			characters.map((character) => [character.id, character.night]),

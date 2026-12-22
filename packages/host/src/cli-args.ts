@@ -2,9 +2,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSeaRuntime, readSeaAssetText } from "./assets.js";
+import { isSeaRuntime } from "./assets.js";
 import { type IceOptions, iceOptionsFromEnv } from "./comms.js";
 import { MAX_SEATS, MIN_SEATS } from "./index.js";
+import { packRooms } from "./pack.js";
 import { resolveScenarioPath } from "./scenario.js";
 
 export function portFromArgs(): number {
@@ -131,25 +132,7 @@ function defaultAppDataDir(): string {
 	return join(xdg || join(homedir(), ".local", "share"), app);
 }
 
-export const PACK_ROOMS: string[] = (() => {
-	const raw = isSeaRuntime()
-		? readSeaAssetText("pack/theme/rooms.json")
-		: readFileSync(
-				fileURLToPath(
-					new URL(
-						"../../../packs/issues-arising/theme/rooms.json",
-						import.meta.url,
-					),
-				),
-				"utf8",
-			);
-	const parsed = JSON.parse(raw) as {
-		rooms?: unknown;
-	};
-	return Array.isArray(parsed.rooms)
-		? parsed.rooms.filter((room): room is string => typeof room === "string")
-		: [];
-})();
+export const PACK_ROOMS: string[] = packRooms();
 export const ALLOWED_ROOMS = new Set(["square", ...PACK_ROOMS]);
 
 type FailPair = [string, string];

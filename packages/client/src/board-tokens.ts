@@ -1,3 +1,8 @@
+import {
+	SCRIPT_TEAMS,
+	TEAM_NAMES,
+	tokenFor,
+} from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el, notifyToggle } from "./dom.js";
 import {
@@ -26,7 +31,7 @@ export function assignTokenToSeat(
 	});
 }
 
-export function characterPicker<T extends { id: string; name: string; type: string }>(
+export function characterPicker<T extends { id: string; name: string; team: string }>(
 	characters: ReadonlyArray<T>,
 	onPick: (character: T) => void,
 	idPrefix: string,
@@ -40,7 +45,7 @@ export function characterPicker<T extends { id: string; name: string; type: stri
 		const options = el("div", "character-options");
 		options.id = `${idPrefix}-character-options-${type}`;
 		for (const character of characters.filter(
-			(candidate) => candidate.type === type,
+			(candidate) => candidate.team === type,
 		)) {
 			const option = el("button", "character-option", character.name);
 			option.type = "button";
@@ -204,7 +209,7 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 					app.packCharacters.find(
 						(candidate) => candidate.id === character.id,
 					) ?? character;
-				assignTokenToSeat(seatNumber, latest, notifyChecked());
+				assignTokenToSeat(seatNumber, tokenFor(latest), notifyChecked());
 			},
 			`token-editor-${seatNumber}`,
 		),
@@ -221,16 +226,10 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 	typeSelect.id = `off-pack-type-${seatNumber}`;
 	typeSelect.dataset.testid = "off-pack-type";
 	typeSelect.setAttribute("aria-label", "Off-pack character type");
-	for (const [type, label] of [
-		["townsfolk", "Townsfolk"],
-		["outsider", "Outsiders"],
-		["minion", "Minions"],
-		["demon", "Demon"],
-		["drifter", "Drifter"],
-	]) {
+	for (const type of SCRIPT_TEAMS) {
 		const option = document.createElement("option");
 		option.value = type;
-		option.textContent = label;
+		option.textContent = TEAM_NAMES[type];
 		typeSelect.append(option);
 	}
 	const add = el("button", "secondary off-pack-add", "Add off-pack");
@@ -245,7 +244,7 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 			{
 				id: slugify(name),
 				name,
-				type: typeSelect.value,
+				type: typeSelect.value as CharacterToken["type"],
 			},
 			notifyChecked(),
 		);

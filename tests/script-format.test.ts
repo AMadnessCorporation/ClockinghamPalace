@@ -266,7 +266,9 @@ describe("script format: reading and writing other scripts", () => {
 		const script = readScript([unknown]);
 		const written = writeScript({ ...script, meta: { id: "_meta", name: "Test", author: "Me" } });
 		expect(written[0]).toEqual({ id: "_meta", name: "Test", author: "Me" });
-		expect(written[1]).toEqual(unknown);
+		// Every character is written as a full object, so defaults are filled in.
+		expect(written[1]).toMatchObject(unknown);
+		expect(written[1]).toMatchObject({ reminders: [], setup: false });
 		expect(written).toHaveLength(2);
 	});
 

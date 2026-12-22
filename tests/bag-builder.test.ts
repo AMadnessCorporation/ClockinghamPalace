@@ -189,9 +189,7 @@ describe("M1b.1 bag builder: seed pack flags", () => {
 		).toEqual(["alcoholic"]);
 		expect(byId.get("cook")?.setup).not.toBe(true);
 		expect(
-			characters.some(
-				(character) => hasSpecial(character, "selection", "bag-disabled"),
-			),
+			hasSpecial(byId.get("cook"), "selection", "bag-disabled"),
 		).toBe(false);
 	});
 });

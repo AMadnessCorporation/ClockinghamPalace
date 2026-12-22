@@ -121,7 +121,7 @@ export function renderCharacterReference(state: PublicTableState): HTMLElement {
 		group.dataset.type = type;
 		group.append(el("h3", "reference-group-heading", headingText));
 		for (const character of app.referenceCharacters.filter(
-			(candidate) => candidate.type === type,
+			(candidate) => candidate.team === type,
 		)) {
 			const entry = el("article", "reference-character");
 			entry.id = `reference-character-${encodeURIComponent(character.id)}`;
@@ -129,7 +129,7 @@ export function renderCharacterReference(state: PublicTableState): HTMLElement {
 			entry.dataset.characterId = character.id;
 			const icon = el(
 				"span",
-				`reference-character-icon team-${character.type}`,
+				`reference-character-icon team-${character.team}`,
 				initials(character.name),
 			);
 			icon.dataset.testid = "reference-character-icon";
@@ -209,11 +209,13 @@ export function renderNightOrder(
 	const seatedIds = new Set(
 		(state.seats ?? []).map((seat) => seat.character?.id),
 	);
+	const nightNumber = (character: ReferenceCharacter) =>
+		selected === "first" ? character.firstNight : character.otherNight;
 	const roles = app.referenceCharacters
 		.filter((character) => {
-			const number = character.night?.[selected];
+			const number = nightNumber(character);
 			if (
-				character.type === "drifter" &&
+				character.team === "traveller" &&
 				!seatedIds.has(character.id)
 			) {
 				return false;
@@ -221,8 +223,7 @@ export function renderNightOrder(
 			return typeof number === "number" && number > 0;
 		})
 		.sort((a, b) => {
-			const diff =
-				(a.night?.[selected] ?? 0) - (b.night?.[selected] ?? 0);
+			const diff = (nightNumber(a) ?? 0) - (nightNumber(b) ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
 	for (const character of roles) {
@@ -232,12 +233,15 @@ export function renderNightOrder(
 		step.dataset.characterId = character.id;
 		const roleName = el(
 			"span",
-			`night-order-role team-${character.type}`,
+			`night-order-role team-${character.team}`,
 			character.name,
 		);
 		roleName.id = `night-order-role-${encodeURIComponent(character.id)}`;
 		step.append(roleName);
-		const instruction = character.instructions?.[selected];
+		const instruction =
+			selected === "first"
+				? character.firstNightReminder
+				: character.otherNightReminder;
 		if (typeof instruction === "string" && instruction.length > 0) {
 			const note = el("p", "night-order-instruction", instruction);
 			note.id = `night-order-instruction-${encodeURIComponent(character.id)}`;

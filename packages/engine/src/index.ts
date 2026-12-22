@@ -1,13 +1,10 @@
+import type { CharacterType } from "./script.js";
+
+export * from "./script.js";
+
 export const packageName = "@clockingham/palace-engine";
 
 export type ViewerRole = "storyteller" | "player" | "spectator" | "public";
-
-export type CharacterType =
-	| "townsfolk"
-	| "outsider"
-	| "minion"
-	| "demon"
-	| "drifter";
 
 export type CharacterToken = {
 	id: string;
@@ -523,7 +520,7 @@ export function projectTableView(
 				distributed &&
 				!revealHidesBoard &&
 				viewer.role !== "public" &&
-				assignment?.officialToken.type === "drifter"
+				assignment?.officialToken.type === "traveller"
 			) {
 				seat.character = cloneToken(assignment.officialToken);
 			}

@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import type { CharacterToken, CharacterType, SeatReminder } from "@clockingham/palace-engine";
+import { type CharacterToken, type CharacterType, SCRIPT_TEAMS, type SeatReminder } from "@clockingham/palace-engine";
 import type { TableState } from "./state.js";
 
 export function sameSecret(a: string, b: string): boolean {
@@ -81,6 +81,7 @@ const legacyCharacterTypes: Record<string, CharacterType> = {
 	stranger: "outsider",
 	henchman: "minion",
 	"boss-monster": "demon",
+	drifter: "traveller",
 };
 
 export function normalizeCharacterToken(
@@ -144,13 +145,7 @@ export function reminderFromPayload(value: unknown): SeatReminder | null {
 	};
 }
 
-const characterTypes: readonly CharacterType[] = [
-	"townsfolk",
-	"outsider",
-	"minion",
-	"demon",
-	"drifter",
-];
+const characterTypes: readonly string[] = [...SCRIPT_TEAMS, "drifter"];
 
 export function isCharacterToken(value: unknown): value is CharacterToken {
 	if (typeof value !== "object" || value === null) return false;
@@ -161,7 +156,7 @@ export function isCharacterToken(value: unknown): value is CharacterToken {
 		typeof token.name === "string" &&
 		token.name.trim().length > 0 &&
 		typeof token.type === "string" &&
-		characterTypes.includes(token.type as CharacterType)
+		characterTypes.includes(token.type)
 	);
 }
 

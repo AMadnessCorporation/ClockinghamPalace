@@ -318,7 +318,7 @@ export function renderSeatElements(
 				const guessToken = el(
 					"div",
 					guessedCharacter
-						? `seat-token has-character clickable guess-token team-${guessedCharacter.type}`
+						? `seat-token has-character clickable guess-token team-${guessedCharacter.team}`
 						: "seat-token clickable guess-token",
 				);
 				guessToken.id = `guess-token-${seatNumber}`;

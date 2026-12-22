@@ -1,5 +1,5 @@
 import { resolve, sep } from "node:path";
-import type { CharacterToken, CharacterType } from "@clockingham/palace-engine";
+import { type CharacterToken, type CharacterType, SCRIPT_TEAMS } from "@clockingham/palace-engine";
 import {
 	normalizeCharacterToken,
 	normalizeSourceCharacterId,
@@ -69,13 +69,7 @@ export type SeededScenario = {
 	stepLabel: string;
 };
 
-const characterTypes: readonly CharacterType[] = [
-	"townsfolk",
-	"outsider",
-	"minion",
-	"demon",
-	"drifter",
-];
+const characterTypes: readonly CharacterType[] = SCRIPT_TEAMS;
 
 const reminderKinds: readonly ScenarioReminder["kind"][] = [
 	"character",

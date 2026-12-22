@@ -1,3 +1,4 @@
+import { hasSpecial } from "@clockingham/palace-engine";
 import { sendChat, sendCommand } from "./commands.js";
 import { el, isPhoneViewport, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
@@ -42,7 +43,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 	};
 	const pointingCharacter = app.packCharacters.find(
 		(character) =>
-			character.flags?.includes("pointing") === true &&
+			hasSpecial(character, "ability", "pointing") &&
 			character.id ===
 				app.current?.state.seats?.find(
 					(seat) => seat.seatNumber === seatNumber,

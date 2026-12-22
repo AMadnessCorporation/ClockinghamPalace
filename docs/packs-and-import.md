@@ -73,7 +73,7 @@ No character stores a hash of another id.
 | `reminders` | `reminders` (labels or `{ id, label }` pairs) |
 | `globalReminders` | `remindersGlobal` |
 | `setupModifier` | `setup` (`true` marks a character that changes setup counts) |
-| `flags`, `reminderEffects`, `bagDisabled` | entries in `special` (one per flag or per reminder effect, naming the reminder it binds) |
+| `flags`, `reminderEffects`, `bagDisabled` | entries in `special` (one per flag or per reminder effect; a vote multiplier binds to the first reminder, a reveal rule to the first global reminder) |
 | `hooks` | none: the pack attaches hooks, keyed by character id |
 | — | `jinxes` (new; empty for Issues Arising) |
 

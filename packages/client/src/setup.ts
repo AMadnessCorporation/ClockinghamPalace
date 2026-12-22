@@ -1,9 +1,16 @@
+import {
+	hasSpecial,
+	SCRIPT_TEAMS,
+	type ScriptCharacter,
+	TEAM_NAMES,
+	tokenFor,
+} from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { characterGroups, slugify } from "./shared.js";
 import { app } from "./state.js";
-import type { CharacterToken, PublicTableState } from "./types.js";
+import type { PublicTableState } from "./types.js";
 
 export async function loadPack(tableId: string, token: string): Promise<void> {
 	try {
@@ -12,7 +19,7 @@ export async function loadPack(tableId: string, token: string): Promise<void> {
 			{ headers: { Authorization: `Bearer ${token}` } },
 		);
 		if (!res.ok) return;
-		const body = (await res.json()) as { characters?: CharacterToken[] };
+		const body = (await res.json()) as { characters?: ScriptCharacter[] };
 		if (app.current?.role !== "storyteller") return;
 		app.packCharacters = Array.isArray(body.characters) ? body.characters : [];
 		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
@@ -52,14 +59,10 @@ export function referenceCountsFor(seatCount: number): Record<string, number> {
 	return setupReferenceCounts[clamped] ?? setupReferenceCounts[12];
 }
 
-export function allowedSetupCharacters(): CharacterToken[] {
+export function allowedSetupCharacters(): ScriptCharacter[] {
 	return app.packCharacters.filter((character) =>
-		setupCharacterTypes.has(character.type),
+		setupCharacterTypes.has(character.team),
 	);
-}
-
-export function toCharacterToken(character: CharacterToken): CharacterToken {
-	return { id: character.id, name: character.name, type: character.type };
 }
 
 export function renderSetupScreen(state: PublicTableState): HTMLElement {
@@ -211,30 +214,30 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		group.dataset.type = type;
 		group.append(el("h3", "setup-group-heading", headingText));
 		for (const character of allowed.filter(
-			(candidate) => candidate.type === type,
+			(candidate) => candidate.team === type,
 		)) {
 			const selectedCount = setup.bag.filter(
 				(token) => token.id === character.id,
 			).length;
 			const row = el(
 				"div",
-				`setup-character team-${character.type}${selectedCount > 0 ? " selected" : ""}`,
+				`setup-character team-${character.team}${selectedCount > 0 ? " selected" : ""}`,
 			);
 			row.id = `setup-character-${encodeURIComponent(character.id)}`;
 			row.dataset.testid = "setup-character";
 			row.dataset.characterId = character.id;
-			row.dataset.type = character.type;
+			row.dataset.type = character.team;
 			row.append(
 				el("span", "setup-team-dot"),
 				el("span", "setup-character-name", character.name),
 			);
-			if (character.setupModifier === true) {
+			if (character.setup === true) {
 				const indicator = el("span", "setup-modifier-indicator", "!");
 				indicator.dataset.testid = "setup-modifier-indicator";
 				indicator.title = "Setup modifier";
 				row.append(indicator);
 			}
-			if (character.bagDisabled === true) {
+			if (hasSpecial(character, "selection", "bag-disabled")) {
 				row.append(el("span", "setup-never-bag", "never in the bag"));
 			}
 			if (selectedCount > 0) {
@@ -258,7 +261,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 						(candidate) => candidate.id === character.id,
 					) ?? character;
 				sendCommand("bag.remove", {
-					character: toCharacterToken(latest),
+					character: tokenFor(latest),
 				});
 			});
 			const add = el("button", "setup-character-add", "+");
@@ -273,7 +276,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 						(candidate) => candidate.id === character.id,
 					) ?? character;
 				sendCommand("bag.add", {
-					character: toCharacterToken(latest),
+					character: tokenFor(latest),
 				});
 			});
 			row.append(remove, add);
@@ -332,16 +335,10 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	typeSelect.id = "bag-offscript-type";
 	typeSelect.dataset.testid = "bag-offscript-type";
 	typeSelect.setAttribute("aria-label", "Off-script character type");
-	for (const [type, label] of [
-		["townsfolk", "Townsfolk"],
-		["outsider", "Outsiders"],
-		["minion", "Minions"],
-		["demon", "Demon"],
-		["drifter", "Drifter"],
-	]) {
+	for (const type of SCRIPT_TEAMS) {
 		const option = document.createElement("option");
 		option.value = type;
-		option.textContent = label;
+		option.textContent = TEAM_NAMES[type];
 		typeSelect.append(option);
 	}
 	const addOffScript = el("button", "secondary", "Add off-script");
@@ -415,7 +412,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	bluffRow.id = "setup-bluff-row";
 	const bluffCharacters = allowed.filter(
 		(character) =>
-			character.type === "townsfolk" || character.type === "outsider",
+			character.team === "townsfolk" || character.team === "outsider",
 	);
 	for (let slot = 0; slot < 3; slot += 1) {
 		const select = document.createElement("select");
@@ -442,7 +439,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			);
 			sendCommand("bluff.set", {
 				slot,
-				character: character ? toCharacterToken(character) : null,
+				character: character ? tokenFor(character) : null,
 			});
 		});
 		bluffRow.append(select);
@@ -504,7 +501,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			if (!token) return;
 			sendCommand("character.assign", {
 				seatNumber,
-				character: toCharacterToken(token),
+				character: token,
 			});
 		});
 		const officialText = el(
@@ -552,11 +549,16 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			const chosen =
 				currentOfficial?.id === id
 					? currentOfficial
-					: app.packCharacters.find((character) => character.id === id);
+					: (() => {
+							const character = app.packCharacters.find(
+								(character) => character.id === id,
+							);
+							return character ? tokenFor(character) : null;
+						})();
 			if (!chosen) return;
 			sendCommand("character.assign", {
 				seatNumber,
-				character: toCharacterToken(chosen),
+				character: chosen,
 			});
 		});
 		const rowChildren = [

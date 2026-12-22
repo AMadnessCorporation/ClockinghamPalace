@@ -1,3 +1,4 @@
+import { hasSpecial } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { unlockVoteAudio } from "./comms/vote-sound.js";
 import { el } from "./dom.js";
@@ -797,7 +798,11 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 		label.append(input, document.createTextNode(labelText));
 		panel.append(label);
 	};
-	if (app.packCharacters.some((character) => character.flags?.includes("secret-vote"))) {
+	if (
+		app.packCharacters.some((character) =>
+			hasSpecial(character, "vote", "hidden"),
+		)
+	) {
 		addToggle("Secret vote", "nomination-secret", nomination.secret === true, "nomination.secret");
 	}
 	addToggle("Exile mode", "nomination-exile", nomination.exile === true, "nomination.exile");

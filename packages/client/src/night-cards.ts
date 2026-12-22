@@ -1,3 +1,4 @@
+import { hasSpecial } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -271,7 +272,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		: undefined;
 	const reminderLabels = [
 		...(packCharacter?.reminders ?? []),
-		...(packCharacter?.globalReminders ?? []),
+		...(packCharacter?.remindersGlobal ?? []),
 	];
 	if (reminderLabels.length > 0) {
 		const reminder = el("p", "night-reminder");
@@ -441,7 +442,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	}
 	card.append(iconRow);
 
-	if (official && packCharacter?.flags?.includes("grimoire")) {
+	if (official && hasSpecial(packCharacter, "signal", "grimoire")) {
 		const showGrimoire = el(
 			"button",
 			"night-show-grimoire",
@@ -511,7 +512,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 							kind: "character",
 							id: character.id,
 							name: character.name,
-							type: character.type,
+							type: character.team,
 						},
 					],
 				});
