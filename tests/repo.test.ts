@@ -73,6 +73,13 @@ describe("repo workspaces and build", () => {
 			String(project.testMatch).includes("relay-latency"),
 		);
 		expect(timing?.workers).toBe(1);
+		// A one-worker project still shares the run with other specs; the lock is what
+		// keeps the timing test alone.
+		const spec = readFileSync(
+			resolve(root, "tests/relay-latency.spec.ts"),
+			"utf8",
+		);
+		expect(spec).toContain('lock: "-exclusive-"');
 		for (const project of projects) {
 			if (project !== timing) {
 				expect(String(project.testIgnore)).toContain("relay-latency");
