@@ -20,7 +20,8 @@ describe("character type names", () => {
 			always: string[];
 			packOnly: string[];
 		};
-		expect(hashes.always).toHaveLength(103);
+		// 101 since the two storyteller-only team words were allowed.
+		expect(hashes.always).toHaveLength(101);
 		expect(hashes.packOnly).toHaveLength(120);
 		expect(hashes.always).not.toContain(sha256("townsfolk"));
 		expect(hashes.always).not.toContain(sha256("traveller"));
