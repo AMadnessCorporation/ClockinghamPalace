@@ -302,6 +302,18 @@ async function pickFiles(page: Page, launcher: Launcher, names: string[]) {
 const importCalls = (calls: Call[]) =>
 	calls.filter((call) => call.cmd === "import_files");
 
+/** Waits for one more import call than `before` and returns it. */
+async function nextImport(launcher: Launcher, before: number) {
+	let calls: Call[] = [];
+	await expect
+		.poll(async () => {
+			calls = importCalls(await launcher.calls());
+			return calls.length;
+		})
+		.toBe(before + 1);
+	return calls.at(-1)?.args;
+}
+
 const row = (page: Page, name: string) =>
 	page.getByTestId("script-row").filter({ hasText: name });
 
@@ -446,11 +458,11 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	// Keep both: the new one is saved beside the existing character.
 	await pickFiles(page, launcher, ["conflicting.json"]);
 	await expect(dialog).toBeVisible();
+	let before = importCalls(await launcher.calls()).length;
 	await dialog.getByTestId("conflict-row").getByLabel("Keep both").check();
 	await dialog.getByRole("button", { name: "Import", exact: true }).click();
 	await expect(dialog).toBeHidden();
-	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(3);
-	expect(importCalls(await launcher.calls())[2]?.args).toEqual({
+	expect(await nextImport(launcher, before)).toEqual({
 		paths: [expect.any(String)],
 		choices: { lantern_keeper: "keep" },
 	});
@@ -480,14 +492,14 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	}, path);
 	await page.getByTestId("add-scripts").click();
 	await expect(dialog).toBeVisible();
+	before = importCalls(await launcher.calls()).length;
 	for (const choice of await dialog.getByLabel("Replace").all()) await choice.check();
 	await dialog.getByRole("button", { name: "Import", exact: true }).click();
 	await expect(dialog).toBeHidden();
-	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(4);
-	const thirdCall = importCalls(await launcher.calls())[3]?.args as
+	const replaced = (await nextImport(launcher, before)) as
 		| { choices: Record<string, string> }
 		| undefined;
-	const choices = thirdCall?.choices ?? {};
+	const choices = replaced?.choices ?? {};
 	expect(Object.values(choices)).toEqual(["replace", "replace"]);
 	expect(
 		launcher.library
