@@ -477,6 +477,7 @@ test.describe("the script dropdown on the role assignment screen", () => {
 			await expect(
 				page.locator('[data-testid="night-order-step"][data-character-id]'),
 			).toHaveCount(2);
+			await page.keyboard.press("c");
 
 			await dropdown.selectOption({ label: "Quay At Dawn" });
 			await expect(page.locator("#setup-script h2")).toHaveText(
@@ -544,6 +545,24 @@ test.describe("the script dropdown on the role assignment screen", () => {
 		}
 	});
 
+	test("the dropdown works on a phone", async ({ browser }) => {
+		const st = await joinStoryteller(browser, host, "Kit", PHONE, {
+			hasTouch: true,
+			isMobile: true,
+		});
+		try {
+			const dropdown = await openRoleAssignment(st.page);
+			await expect(dropdown).toBeVisible();
+			await dropdown.selectOption({ label: "Quay At Dawn" });
+			await expect(st.page.locator("#setup-script h2")).toHaveText(
+				"Script: Quay At Dawn",
+			);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await st.context.close();
+		}
+	});
+
 	test("it stays visible but locked after Distribute characters, while the role assignment controls keep working", async ({
 		browser,
 	}) => {
@@ -551,6 +570,8 @@ test.describe("the script dropdown on the role assignment screen", () => {
 		const page = st.page;
 		try {
 			const dropdown = await openRoleAssignment(page);
+			// The phone test chose another script; the bag is empty, so this asks nothing.
+			await dropdown.selectOption({ label: "Harbour Lights" });
 			await expect(dropdown.locator("option:checked")).toHaveText(
 				"Harbour Lights",
 			);
@@ -603,21 +624,4 @@ test.describe("the script dropdown on the role assignment screen", () => {
 		}
 	});
 
-	test("the dropdown works on a phone", async ({ browser }) => {
-		const st = await joinStoryteller(browser, host, "Kit", PHONE, {
-			hasTouch: true,
-			isMobile: true,
-		});
-		try {
-			const dropdown = await openRoleAssignment(st.page);
-			await expect(dropdown).toBeVisible();
-			await dropdown.selectOption({ label: "Quay At Dawn" });
-			await expect(st.page.locator("#setup-script h2")).toHaveText(
-				"Script: Quay At Dawn",
-			);
-			expect(st.capture.errors).toEqual([]);
-		} finally {
-			await st.context.close();
-		}
-	});
 });
