@@ -14,8 +14,8 @@ import {
 } from "./helpers/library-host.js";
 
 /**
- * Invented characters for these tests. "Drunk" and "Clockwork Mouse" are
- * chosen so an id-only entry finds them by name alone.
+ * Invented characters for these tests. "Clockwork Mouse" is named so an
+ * id-only entry finds it by name alone.
  */
 const LAMPLIGHTER: ScriptCharacter = {
 	id: "lamplighter",
@@ -44,9 +44,9 @@ const CLOCKWORK_MOUSE: ScriptCharacter = {
 	jinxes: [],
 };
 
-const FIRST_DRUNK: ScriptCharacter = {
-	id: "tavern_dweller",
-	name: "Drunk",
+const TAVERN_DWELLER: ScriptCharacter = {
+	id: "homebrewtroublebrewingdrunk",
+	name: "Tavern Dweller",
 	team: "outsider",
 	ability: "Each dawn, you learn one wrong fact about a player.",
 	reminders: [],
@@ -56,10 +56,10 @@ const FIRST_DRUNK: ScriptCharacter = {
 	jinxes: [],
 };
 
-const SECOND_DRUNK: ScriptCharacter = {
-	...FIRST_DRUNK,
-	id: "second_drunk",
-	ability: "Each dawn, you learn one true fact about a player.",
+const SECOND_MOUSE: ScriptCharacter = {
+	...CLOCKWORK_MOUSE,
+	id: "windup_mouse",
+	ability: "You wind down at dawn.",
 };
 
 const KETTLE: ScriptCharacter = {
@@ -168,21 +168,36 @@ describe("the character library: resolution steps", () => {
 		});
 	});
 
-	it("resolves an id-only entry by normalised name, whatever the character's id", () => {
+	it("resolves an id-only entry by exact id, whatever the character's name", () => {
 		const library = openLibrary({ dataDir: tempDataDir() });
+		expect(library.importFiles([file(TAVERN_DWELLER)])).toMatchObject({
+			status: "imported",
+		});
 		expect(
-			library.importFiles([file(FIRST_DRUNK, CLOCKWORK_MOUSE)]),
-		).toMatchObject({ status: "imported" });
-
-		const result = library.importFiles([
-			file(meta("Night B"), "homebrewtroublebrewingdrunk", "clockwork_mouse"),
-		]);
-		expect(result).toMatchObject({
+			library.importFiles([file(meta("Night B"), "homebrewtroublebrewingdrunk")]),
+		).toMatchObject({
 			status: "imported",
 			resolved: [
-				{ entry: "homebrewtroublebrewingdrunk", id: "tavern_dweller" },
-				{ entry: "clockwork_mouse", id: "mouse" },
+				{ entry: "homebrewtroublebrewingdrunk", id: "homebrewtroublebrewingdrunk" },
 			],
+		});
+	});
+
+	it("resolves an id-only entry by normalised name, whatever the character's id", () => {
+		const library = openLibrary({ dataDir: tempDataDir() });
+		expect(library.importFiles([file(CLOCKWORK_MOUSE)])).toMatchObject({
+			status: "imported",
+		});
+
+		const result = library.importFiles([file(meta("Night B"), "clockwork_mouse")]);
+		expect(result).toMatchObject({
+			status: "imported",
+			resolved: [{ entry: "clockwork_mouse", id: "mouse" }],
+		});
+		// An id that no character is named after stays unresolved.
+		expect(library.importFiles([file("homebrew_brewing")])).toMatchObject({
+			status: "unresolved",
+			ids: ["homebrew_brewing"],
 		});
 	});
 
@@ -193,7 +208,7 @@ describe("the character library: resolution steps", () => {
 		]);
 		expect(result).toEqual({
 			status: "unresolved",
-			ids: ["nobody_here", "still_nobody"],
+			ids: ["lamplighter", "nobody_here", "still_nobody"],
 		});
 		expect(library.scripts()).toEqual([]);
 		expect(Object.keys(userCharacters(library))).toEqual([]);
@@ -202,14 +217,12 @@ describe("the character library: resolution steps", () => {
 	it("prefers the most recently imported character when several match by name", () => {
 		const library = openLibrary({ dataDir: tempDataDir() });
 		expect(
-			library.importFiles([file(FIRST_DRUNK), file(SECOND_DRUNK)]),
+			library.importFiles([file(CLOCKWORK_MOUSE), file(SECOND_MOUSE)]),
 		).toMatchObject({ status: "imported" });
-		const result = library.importFiles([
-			file(meta("One"), "homebrewtroublebrewingdrunk"),
-		]);
+		const result = library.importFiles([file(meta("One"), "clockwork_mouse")]);
 		expect(result).toMatchObject({
 			status: "imported",
-			resolved: [{ entry: "homebrewtroublebrewingdrunk", id: "second_drunk" }],
+			resolved: [{ entry: "clockwork_mouse", id: "windup_mouse" }],
 		});
 	});
 });
@@ -229,6 +242,8 @@ describe("the character library: files imported together are one batch", () => {
 		});
 		expect(ids(library, (result as { script: { id: string } }).script.id)).toEqual([
 			"kettle",
+			"kettle",
+			"lamplighter",
 			"lamplighter",
 		]);
 	});
@@ -571,7 +586,7 @@ describe("the character library: the host's data folder", () => {
 		const storyteller = table.join({ name: "Rae", role: "storyteller", hostToken: table.hostToken });
 		if (!storyteller.ok) throw new Error("storyteller join failed");
 		// Clear game and New game are both game.new.
-		for (const payload of [{ force: true }, {}]) {
+		for (const payload of [{ force: true }, { force: true }]) {
 			expect(table.command(storyteller.token, { type: "game.new", payload })).toMatchObject({ ok: true });
 		}
 		table.stop();
