@@ -32,6 +32,7 @@ import {
 } from "./comms.js";
 import { createConversations } from "./conversations.js";
 import { createTable } from "./index.js";
+import { openLibrary } from "./library.js";
 import { parseScenario, seedTableFromScenario } from "./scenario.js";
 import type { TunnelHandle } from "./tunnel.js";
 import { createHostServer } from "./ws-server.js";
@@ -90,6 +91,7 @@ try {
 	process.exit(1);
 }
 
+let dataDir: string | undefined;
 if (scenarioArg !== undefined) {
 	state.scenarioFilePath = resolveScenarioFile(scenarioArg);
 	try {
@@ -106,7 +108,7 @@ if (scenarioArg !== undefined) {
 		process.exit(1);
 	}
 } else {
-	const dataDir = dataDirFromArgs();
+	dataDir = dataDirFromArgs();
 	state.table = createTable({
 		name: nameFromArgs(),
 		seatCount: seatsFromArgs(),
@@ -119,6 +121,7 @@ if (scenarioArg !== undefined) {
 			: {}),
 	});
 }
+state.library = openLibrary(dataDir ? { dataDir } : {});
 if (state.tunnelEnabled) state.table.setTunnelsUp(false);
 
 const turnEnabled = ["--turn", "--turn-url", "--turn-user", "--turn-pass"].some(

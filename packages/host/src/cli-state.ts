@@ -3,6 +3,7 @@ import type { ServerResponse } from "node:http";
 import type { createSignalingHub } from "./comms.js";
 import type { ConnectedPeerInfo, createConversations } from "./conversations.js";
 import type { Table } from "./index.js";
+import type { Library } from "./library.js";
 import type { ScenarioDefinition, SeededScenario } from "./scenario.js";
 import type { TunnelHandle } from "./tunnel.js";
 import type { WebSocketConnection } from "./ws.js";
@@ -11,6 +12,7 @@ export type SocketClient = { token: string; ws: WebSocketConnection };
 
 export const state = {
 	table: undefined as unknown as Table,
+	library: undefined as unknown as Library,
 	scenarioDefinition: null as ScenarioDefinition | null,
 	scenarioFilePath: null as string | null,
 	seededScenario: null as SeededScenario | null,

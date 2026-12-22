@@ -22,6 +22,8 @@ import { tableViewHtml } from "./table-page.js";
 
 const distDir = fileURLToPath(new URL("../../client/dist", import.meta.url));
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_IMPORT_FILE_BYTES = 6 * 1024 * 1024;
+const MAX_IMPORT_READ_BYTES = 64 * 1024 * 1024;
 
 const types: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
@@ -38,6 +40,17 @@ function bearerToken(req: IncomingMessage): string {
 	return auth.startsWith("Bearer ") ? auth.slice(7) : "";
 }
 
+function isLocalRequest(req: IncomingMessage): boolean {
+	const host = (req.headers.host ?? "").replace(/:\d+$/, "");
+	const proxied = [
+		"cf-connecting-ip",
+		"x-forwarded-for",
+		"x-forwarded-host",
+		"forwarded",
+	].some((name) => req.headers[name] !== undefined);
+	return (host === "127.0.0.1" || host === "localhost") && !proxied;
+}
+
 function seatErrorStatus(code: string): number {
 	if (code === "UNAUTHORIZED") return 401;
 	if (code === "FORBIDDEN" || code === "KICKED") return 403;
@@ -49,8 +62,19 @@ async function readJsonObject(
 	req: IncomingMessage,
 	res: ServerResponse,
 	allowEmpty: boolean,
+	maxBytes = MAX_BODY_BYTES,
 ): Promise<Record<string, unknown> | undefined> {
-	const bodyResult = await readBody(req);
+	const parsed = await readJson(req, res, allowEmpty, maxBytes);
+	return parsed?.body;
+}
+
+async function readJson(
+	req: IncomingMessage,
+	res: ServerResponse,
+	allowEmpty: boolean,
+	maxBytes = MAX_BODY_BYTES,
+): Promise<{ body: Record<string, unknown>; size: number } | undefined> {
+	const bodyResult = await readBody(req, maxBytes);
 	if (!bodyResult.ok) {
 		if (bodyResult.status === 413) {
 			res.once("finish", () => req.destroy());
@@ -62,7 +86,7 @@ async function readJsonObject(
 		return undefined;
 	}
 	if (!bodyResult.body.trim()) {
-		if (allowEmpty) return {};
+		if (allowEmpty) return { body: {}, size: 0 };
 		sendJson(res, 400, {
 			error: "INVALID_BODY",
 			message: "Send a JSON body.",
@@ -82,7 +106,10 @@ async function readJsonObject(
 		});
 		return undefined;
 	}
-	return parsed as Record<string, unknown>;
+	return {
+		body: parsed as Record<string, unknown>,
+		size: Buffer.byteLength(bodyResult.body),
+	};
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -98,7 +125,10 @@ type BodyResult =
 	| { ok: true; body: string }
 	| { ok: false; status: 400 | 413; message: string };
 
-function readBody(req: IncomingMessage): Promise<BodyResult> {
+function readBody(
+	req: IncomingMessage,
+	maxBytes = MAX_BODY_BYTES,
+): Promise<BodyResult> {
 	return new Promise((resolveBody) => {
 		let settled = false;
 		let size = 0;
@@ -115,7 +145,7 @@ function readBody(req: IncomingMessage): Promise<BodyResult> {
 		};
 		const onData = (chunk: Buffer) => {
 			size += chunk.length;
-			if (size > MAX_BODY_BYTES) {
+			if (size > maxBytes) {
 				req.pause();
 				finish({
 					ok: false,
@@ -275,14 +305,7 @@ export async function handler(
 				res.writeHead(405).end();
 				return;
 			}
-			const host = (req.headers.host ?? "").replace(/:\d+$/, "");
-			const proxied = [
-				"cf-connecting-ip",
-				"x-forwarded-for",
-				"x-forwarded-host",
-				"forwarded",
-			].some((name) => req.headers[name] !== undefined);
-			if ((host !== "127.0.0.1" && host !== "localhost") || proxied) {
+			if (!isLocalRequest(req)) {
 				sendJson(res, 404, { error: "Not found" });
 				return;
 			}
@@ -312,6 +335,121 @@ export async function handler(
 				.map((s) => decodeURIComponent(s));
 		} catch {
 			sendJson(res, 400, { error: "Bad path" });
+			return;
+		}
+
+		if (segments[0] === "api" && segments[1] === "library") {
+			if (!isLocalRequest(req)) {
+				sendJson(res, 404, { error: "Not found" });
+				return;
+			}
+			if (method === "POST" && segments.length === 3 && segments[2] === "import") {
+				// shortcut: body is read up to 64 MB before the per-file limit is checked.
+				const parsed = await readJson(req, res, false, MAX_IMPORT_READ_BYTES);
+				if (parsed === undefined) return;
+				const { body, size } = parsed;
+				const files = body.files;
+				if (
+					!Array.isArray(files) ||
+					!files.every((entry): entry is string => typeof entry === "string")
+				) {
+					sendJson(res, 400, {
+						error: "INVALID_BODY",
+						message: "Send a files array of strings.",
+					});
+					return;
+				}
+				if (size > files.length * MAX_IMPORT_FILE_BYTES + 64 * 1024) {
+					sendJson(res, 413, {
+						error: "BODY_TOO_LARGE",
+						message: "Request body is too large.",
+					});
+					return;
+				}
+				const choices: Record<string, "replace" | "keep"> = {};
+				if (body.choices !== undefined) {
+					if (
+						typeof body.choices !== "object" ||
+						body.choices === null ||
+						Array.isArray(body.choices)
+					) {
+						sendJson(res, 400, {
+							error: "INVALID_BODY",
+							message: "choices must be an object.",
+						});
+						return;
+					}
+					for (const [key, value] of Object.entries(
+						body.choices as Record<string, unknown>,
+					)) {
+						if (value === "replace" || value === "keep") {
+							choices[key] = value;
+						}
+					}
+				}
+				const result = state.library.importFiles(files, choices);
+				sendJson(res, result.status === "invalid" ? 400 : 200, result);
+				return;
+			}
+			if (method === "GET" && segments.length === 2) {
+				sendJson(res, 200, {
+					characters: state.library.characters().map(({ character, builtin }) => ({
+						...character,
+						builtin,
+					})),
+					scripts: state.library.scripts().map((script) => ({
+						id: script.id,
+						name: script.meta?.name ?? null,
+						meta: script.meta,
+						characterIds: script.characterIds,
+					})),
+				});
+				return;
+			}
+			if (
+				method === "GET" &&
+				segments.length === 5 &&
+				segments[2] === "scripts" &&
+				segments[4] === "export"
+			) {
+				const exported = state.library.exportScript(segments[3]);
+				if (exported === null) {
+					sendJson(res, 404, { error: "Not found" });
+					return;
+				}
+				sendJson(res, 200, exported);
+				return;
+			}
+			if (
+				method === "DELETE" &&
+				segments.length === 4 &&
+				segments[2] === "scripts"
+			) {
+				if (!state.library.deleteScript(segments[3])) {
+					sendJson(res, 404, { error: "NOT_FOUND" });
+					return;
+				}
+				sendJson(res, 200, { ok: true });
+				return;
+			}
+			if (
+				method === "DELETE" &&
+				segments.length === 4 &&
+				segments[2] === "characters"
+			) {
+				const outcome = state.library.deleteCharacter(segments[3]);
+				if (outcome === "deleted") {
+					sendJson(res, 200, { ok: true });
+				} else if (outcome === "builtin") {
+					sendJson(res, 403, { error: "BUILTIN" });
+				} else if (outcome === "in use") {
+					sendJson(res, 409, { error: "IN_USE" });
+				} else {
+					sendJson(res, 404, { error: "NOT_FOUND" });
+				}
+				return;
+			}
+			sendJson(res, 404, { error: "Not found" });
 			return;
 		}
 
