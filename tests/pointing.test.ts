@@ -2,18 +2,19 @@ import {
 	cpSync,
 	mkdtempSync,
 	readdirSync,
-	readFileSync,
 	rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { hasSpecial } from "@clockingham/palace-engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createTable,
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 
 const T0 = Date.parse("2026-01-01T12:00:00.000Z");
 
@@ -241,26 +242,8 @@ function closePointing(
 
 describe("M1e.1 pointing countdown", () => {
 	it("marks the seed pack Hero with the pointing flag", () => {
-		const dir = join(
-			import.meta.dirname,
-			"..",
-			"packs",
-			"issues-arising",
-			"characters",
-		);
-		const characters = readdirSync(dir)
-			.filter((file) => file.endsWith(".json"))
-			.map(
-				(file) =>
-					JSON.parse(readFileSync(join(dir, file), "utf8")) as {
-						id: string;
-						flags?: unknown;
-					},
-			);
-		const pointing = characters.filter(
-			(character) =>
-				Array.isArray(character.flags) &&
-				character.flags.includes("pointing"),
+		const pointing = packCharacters().filter((character) =>
+			hasSpecial(character, "ability", "pointing"),
 		);
 		expect(pointing.map((character) => character.id)).toEqual(["hero"]);
 	});

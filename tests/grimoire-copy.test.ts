@@ -1,21 +1,17 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FullTableState } from "../packages/engine/src/index.js";
-import { projectTableView } from "../packages/engine/src/index.js";
+import {
+	hasSpecial,
+	projectTableView,
+} from "../packages/engine/src/index.js";
 import { createTable, type Table } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 
-const root = resolve(import.meta.dirname, "..");
-const packCharactersDir = resolve(root, "packs", "issues-arising", "characters");
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	flags?: unknown;
-};
 
 type StoredEvent = {
 	gameId: string;
@@ -61,7 +57,7 @@ const PEEPING_TOM = {
 	name: "Peeping Tom",
 	type: "townsfolk",
 } as const;
-const BANDIT = { id: "bandit", name: "Bandit", type: "drifter" } as const;
+const BANDIT = { id: "bandit", name: "Bandit", type: "traveller" } as const;
 
 type Token = { id: string; name: string; type: string };
 
@@ -246,29 +242,12 @@ function viewOf(table: Table, token: string): AnyView {
 
 describe("M1c.4 grimoire copy: seed pack flag", () => {
 	it("marks Spook with the grimoire signal flag and no other seed pack character", () => {
-		const characters = readdirSync(packCharactersDir)
-			.filter((file) => file.endsWith(".json"))
-			.sort()
-			.map(
-				(file) =>
-					JSON.parse(
-						readFileSync(join(packCharactersDir, file), "utf8"),
-					) as PackCharacter,
-			);
-		const byId = new Map(characters.map((character) => [character.id, character]));
-
-		expect(byId.get("spook")?.flags).toEqual(
-			expect.arrayContaining(["grimoire"]),
-		);
-		expect(
+		const marked = (characters: ReturnType<typeof packCharacters>) =>
 			characters
-				.filter(
-					(character) =>
-						Array.isArray(character.flags) &&
-						character.flags.includes("grimoire"),
-				)
-				.map((character) => character.id),
-		).toEqual(["spook"]);
+				.filter((character) => hasSpecial(character, "signal", "grimoire"))
+				.map((character) => character.id);
+
+		expect(marked(packCharacters())).toEqual(["spook"]);
 	});
 });
 

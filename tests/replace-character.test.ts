@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, } from "node:path";
+import { type CharacterToken, reminderEffect } from "@clockingham/palace-engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CharacterToken } from "../packages/engine/src/index.js";
 import { createTable, type Table } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 
-const root = resolve(import.meta.dirname, "..");
 
 const ALCOHOLIC: CharacterToken = {
 	id: "alcoholic",
@@ -154,17 +154,11 @@ function revealAll(table: Table, stToken: string): void {
 
 describe("replace-character reveal rule: pack marking", () => {
 	it("the seed pack's Is The Alcoholic reminder carries the replace-character reveal rule", () => {
-		const alcoholic = JSON.parse(
-			readFileSync(
-				join(root, "packs/issues-arising/characters/alcoholic.json"),
-				"utf8",
-			),
-		) as {
-			globalReminders?: string[];
-			reminderEffects?: Record<string, Record<string, unknown>>;
-		};
-		expect(alcoholic.globalReminders).toContain("Is The Alcoholic");
-		expect(alcoholic.reminderEffects?.["Is The Alcoholic"]).toMatchObject({
+		const alcoholic = packCharacters().find(
+			(character) => character.id === "alcoholic",
+		);
+		expect(alcoholic?.remindersGlobal).toContain("Is The Alcoholic");
+		expect(reminderEffect(alcoholic, "Is The Alcoholic")).toMatchObject({
 			revealRule: "replace-character",
 		});
 	});

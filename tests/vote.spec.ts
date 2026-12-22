@@ -1880,11 +1880,11 @@ test.describe("M1d.4 secret vote and exile mode", () => {
 					if (index !== 0) return character;
 					return {
 						...character,
-						flags: [
-							...(Array.isArray(character.flags)
-								? (character.flags as unknown[])
+						special: [
+							...(Array.isArray(character.special)
+								? (character.special as unknown[])
 								: []),
-							"secret-vote",
+							{ type: "vote", name: "hidden" },
 						],
 					};
 				});

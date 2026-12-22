@@ -1,6 +1,6 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -10,14 +10,8 @@ import {
 } from "../packages/engine/src/index.js";
 import { listCommands } from "../packages/host/src/commands.js";
 import { createTable } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 
-const root = resolve(import.meta.dirname, "..");
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
 
 const COOK: CharacterToken = { id: "cook", name: "Cook", type: "townsfolk" };
 const TOXIN_MIXER: CharacterToken = {
@@ -35,7 +29,7 @@ const ALCOHOLIC: CharacterToken = {
 	name: "Alcoholic",
 	type: "outsider",
 };
-const PEEPING_TOM: CharacterToken = {
+const _PEEPING_TOM: CharacterToken = {
 	id: "peeping-tom",
 	name: "Peeping Tom",
 	type: "townsfolk",
@@ -43,7 +37,7 @@ const PEEPING_TOM: CharacterToken = {
 const BANDIT: CharacterToken = {
 	id: "bandit",
 	name: "Bandit",
-	type: "drifter",
+	type: "traveller",
 };
 const OFF_PACK: CharacterToken = {
 	id: "lamplighter",
@@ -51,26 +45,13 @@ const OFF_PACK: CharacterToken = {
 	type: "townsfolk",
 };
 
-type SeedPackCharacter = {
-	id: string;
-	name: string;
-	team: CharacterToken["type"];
-};
 
 function seedPackTokens(): CharacterToken[] {
-	return readdirSync(packCharactersDir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map((file) => {
-			const character = JSON.parse(
-				readFileSync(join(packCharactersDir, file), "utf8"),
-			) as SeedPackCharacter;
-			return {
-				id: character.id,
-				name: character.name,
-				type: character.team,
-			};
-		});
+	return packCharacters().map((character) => ({
+		id: character.id,
+		name: character.name,
+		type: character.team,
+	}));
 }
 
 const tempDirs: string[] = [];
@@ -182,7 +163,7 @@ describe("M1a.3 character tokens: command list, seed pack and duplicates", () =>
 
 		expect(packTokens).toHaveLength(27);
 		expect(new Set(packTokens.map((token) => token.type))).toEqual(
-			new Set(["townsfolk", "outsider", "minion", "demon", "drifter"]),
+			new Set(["townsfolk", "outsider", "minion", "demon", "traveller"]),
 		);
 		expect(packTokens).toContainEqual(BANDIT);
 
@@ -274,7 +255,7 @@ describe("M1a.3 character tokens: command list, seed pack and duplicates", () =>
 		);
 		expect(banditEvent?.payload).toMatchObject({
 			seatNumber: 1,
-			officialToken: { id: "bandit", type: "drifter" },
+			officialToken: { id: "bandit", type: "traveller" },
 		});
 		expect(events.at(-1)?.payload).toMatchObject({
 			seatNumber: 4,

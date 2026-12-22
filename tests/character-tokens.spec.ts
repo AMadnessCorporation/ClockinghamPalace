@@ -1,6 +1,6 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	type Browser,
@@ -10,7 +10,8 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { packCharacters } from "../packages/host/src/pack.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, ensureGameStarted } from "./helpers/ui.js";
 
 type CharacterToken = {
@@ -19,18 +20,8 @@ type CharacterToken = {
 	type: string;
 };
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-};
+type PackCharacter = ReturnType<typeof packCharacters>[number];
 
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
 
 const PLAYERS = [
 	{ name: "Ines", pronouns: "she/her" },
@@ -62,7 +53,7 @@ const typeGroups: ReadonlyArray<[string, string]> = [
 	["outsider", "Outsiders"],
 	["minion", "Minions"],
 	["demon", "Demon"],
-	["drifter", "Drifters"],
+	["traveller", "Drifters"],
 ];
 
 type CapturedTraffic = {
@@ -117,15 +108,7 @@ function parseMessage(raw: string): Record<string, unknown> | null {
 }
 
 function seedPack(): PackCharacter[] {
-	return readdirSync(packCharactersDir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map(
-			(file) =>
-				JSON.parse(
-					readFileSync(join(packCharactersDir, file), "utf8"),
-				) as PackCharacter,
-		);
+	return packCharacters();
 }
 
 async function apiJoin(
@@ -755,7 +738,7 @@ test.describe("M1a.3 character tokens", () => {
 				character: { id: "cook" },
 			});
 			expect(table.seats[2]).toMatchObject({
-				character: { id: "bandit", type: "drifter" },
+				character: { id: "bandit", type: "traveller" },
 			});
 			expect(table.seats[3].character).toMatchObject({
 				name: "Lamplighter",

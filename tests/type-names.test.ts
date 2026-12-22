@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readScript } from "../packages/engine/src/index.js";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -47,21 +48,19 @@ describe("character type names", () => {
 		expect(ci).toMatch(/allowed|not forbidden|permitted/i);
 	});
 
-	it("changes every seed pack character to the new type ids and counts", () => {
-		const dir = resolve(root, "packs", "issues-arising", "characters");
-		const characters = readdirSync(dir)
-			.filter((file) => file.endsWith(".json"))
-			.map(
-				(file) =>
-					JSON.parse(readFileSync(join(dir, file), "utf8")) as {
-						id: string;
-						team: string;
-					},
-			);
+	it("gives every built-in script character the format team ids and keeps the counts", () => {
+		const characters = readScript(
+			JSON.parse(
+				readFileSync(
+					resolve(root, "packs", "issues-arising", "scripts", "issues-arising.json"),
+					"utf8",
+			),
+			),
+		).characters;
 		const counts: Record<string, number> = {};
 		for (const character of characters) {
 			expect(
-				["townsfolk", "outsider", "minion", "demon", "drifter"],
+				["townsfolk", "outsider", "minion", "demon", "traveller"],
 				character.id,
 			).toContain(character.team);
 			counts[character.team] = (counts[character.team] ?? 0) + 1;

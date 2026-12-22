@@ -182,7 +182,7 @@ test.describe("M1b.1 bag builder", () => {
 				"outsider",
 				"minion",
 				"demon",
-				"drifter",
+				"traveller",
 			]);
 			const expectedHeadings: Record<string, RegExp> = {
 				townsfolk: /Townsfolk/i,
@@ -542,7 +542,7 @@ test.describe("M1b.1 bag builder", () => {
 				"outsider",
 				"minion",
 				"demon",
-				"drifter",
+				"traveller",
 			]);
 			expect(st.capture.errors).toEqual([]);
 		} finally {

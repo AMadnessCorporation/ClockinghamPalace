@@ -1,6 +1,6 @@
+
 import {
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	rmSync,
 } from "node:fs";
@@ -8,16 +8,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTable } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 import { parseScenario } from "../packages/host/src/scenario.js";
 
 const root = resolve(import.meta.dirname, "..");
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
-
 const tempDirs: string[] = [];
 
 afterEach(() => {
@@ -32,25 +26,18 @@ function tempDataDir(): string {
 	return dir;
 }
 
-function readPack(): Array<{ id: string; name: string; type: string }> {
-	return readdirSync(packCharactersDir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map(
-			(file) =>
-				JSON.parse(
-					readFileSync(join(packCharactersDir, file), "utf8"),
-				) as { id: string; name: string; type: string },
-		);
+function readPack() {
+	return packCharacters();
 }
 
 describe("Peeping Tom rename", () => {
 	it("ships Peeping Tom in the seed pack under the new id and no old character name or id", () => {
-		const files = readdirSync(packCharactersDir);
-		expect(files).toContain("peeping-tom.json");
-		expect(files.map((file) => file.toLowerCase())).not.toContain(
-			"altruist.json",
+		const scriptText = readFileSync(
+			resolve(root, "packs", "issues-arising", "scripts", "issues-arising.json"),
+			"utf8",
 		);
+		expect(scriptText).toContain("peeping-tom");
+		expect(scriptText.toLowerCase()).not.toContain("altruist");
 		const characters = readPack();
 		expect(
 			characters.find((character) => character.id === "peeping-tom"),

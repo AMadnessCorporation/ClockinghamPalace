@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+
 import {
 	type BrowserContext,
 	expect,
@@ -7,6 +6,7 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
+import { packCharacters } from "../packages/host/src/pack.js";
 import {
 	DESKTOP,
 	joinPlayer,
@@ -14,7 +14,7 @@ import {
 	joinStoryteller,
 	PHONE,
 } from "./helpers/conversations.js";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 type Rgba = { r: number; g: number; b: number; a: number };
@@ -142,37 +142,21 @@ async function boardDirectLabels(
 	});
 }
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	ability: string;
-	night?: { first?: number; other?: number };
-	instructions?: { first?: string; other?: string };
-};
+type PackCharacter = ReturnType<typeof packCharacters>[number];
 
-function readPackCharacters(): Array<PackCharacter & { team: string }> {
-	const dir = resolve(root, "packs", "issues-arising", "characters");
-	return readdirSync(dir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map(
-			(file) =>
-				JSON.parse(
-					readFileSync(resolve(dir, file), "utf8"),
-				) as PackCharacter & { team: string },
-		);
+function readPackCharacters() {
+	return packCharacters();
 }
 
 function expectedNightOrder(type: "first" | "other"): PackCharacter[] {
 	return readPackCharacters()
 		.filter((character) => {
-			if (character.team === "drifter") return false;
-			const instruction = character.instructions?.[type];
+			if (character.team === "traveller") return false;
+			const instruction = (type === "first" ? character.firstNightReminder : character.otherNightReminder);
 			return typeof instruction === "string" && instruction.trim().length > 0;
 		})
 		.sort((a, b) => {
-			const diff = (a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);
+			const diff = ((type === "first" ? a.firstNight : a.otherNight) ?? 0) - ((type === "first" ? b.firstNight : b.otherNight) ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
 }
@@ -183,7 +167,7 @@ function expectedPickerCharacterIds(): string[] {
 		["outsider", "Outsiders"],
 		["minion", "Minions"],
 		["demon", "Demon"],
-		["drifter", "Drifters"],
+		["traveller", "Drifters"],
 	];
 	const characters = readPackCharacters();
 	return groups.flatMap(([type]) =>
@@ -1683,7 +1667,7 @@ test.describe("M1i.1 UI fixes", () => {
 				},
 				{
 					seatNumber: 6,
-					character: { id: "bandit", name: "Bandit", type: "drifter" },
+					character: { id: "bandit", name: "Bandit", type: "traveller" },
 				},
 			] as const;
 			for (const { seatNumber, character } of cases) {

@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+
 import {
 	type Browser,
 	type BrowserContext,
@@ -8,7 +7,8 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { packCharacters } from "../packages/host/src/pack.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
@@ -322,15 +322,8 @@ async function seededTable(
 }
 
 function packAbilities(): string[] {
-	const dir = join(root, "packs", "issues-arising", "characters");
-	return readdirSync(dir)
-		.filter((file) => file.endsWith(".json"))
-		.map((file) => {
-			const character = JSON.parse(
-				readFileSync(join(dir, file), "utf8"),
-			) as { ability?: unknown };
-			return typeof character.ability === "string" ? character.ability : "";
-		})
+	return packCharacters()
+		.map((character) => character.ability)
 		.filter((ability) => ability.length > 0);
 }
 

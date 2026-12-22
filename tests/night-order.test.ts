@@ -1,11 +1,11 @@
+
 import {
 	mkdtempSync,
 	readdirSync,
-	readFileSync,
 	rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -17,15 +17,9 @@ import {
 	listCommands,
 	type Table,
 } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 import { withoutDisconnectMarks } from "./helpers/views.js";
 
-const root = resolve(import.meta.dirname, "..");
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
 
 const CLAIRVOYANT = {
 	id: "clairvoyant",
@@ -190,18 +184,13 @@ function latestAction(table: Table, token: string) {
 
 describe("M1c.1 seed pack night order data", () => {
 	it("gives waking characters first and other night order numbers", () => {
-		const characters = readdirSync(packCharactersDir)
-			.filter((file) => file.endsWith(".json"))
-			.sort()
-			.map(
-				(file) =>
-					JSON.parse(
-						readFileSync(join(packCharactersDir, file), "utf8"),
-					) as {
-						id: string;
-						night?: { first?: number; other?: number };
-					},
-			);
+		const characters = packCharacters().map((character) => ({
+			id: character.id,
+			night: {
+				first: character.firstNight,
+				other: character.otherNight,
+			},
+		}));
 		const nightById = new Map(
 			characters.map((character) => [character.id, character.night]),
 		);
@@ -241,25 +230,16 @@ describe("M1c.1 seed pack night order data", () => {
 	});
 
 	it("ships an instruction only for the nights each character has an action", () => {
-		const characters = readdirSync(packCharactersDir)
-			.filter((file) => file.endsWith(".json"))
-			.sort()
-			.map(
-				(file) =>
-					JSON.parse(
-						readFileSync(join(packCharactersDir, file), "utf8"),
-					) as {
-						id: string;
-						ability?: string;
-						night?: { first?: number; other?: number };
-						instructions?: { first?: unknown; other?: unknown };
-					},
-			);
+		const characters = packCharacters();
 		expect(characters).toHaveLength(27);
 		for (const character of characters) {
 			for (const night of ["first", "other"] as const) {
-				const instruction = character.instructions?.[night];
-				const number = character.night?.[night];
+				const instruction =
+					night === "first"
+						? character.firstNightReminder
+						: character.otherNightReminder;
+				const number =
+					night === "first" ? character.firstNight : character.otherNight;
 				const hasAction = typeof number === "number" && number > 0;
 				if (!hasAction) {
 					expect(
@@ -287,7 +267,7 @@ describe("M1c.1 seed pack night order data", () => {
 			}
 		}
 		const cook = characters.find((character) => character.id === "cook");
-		expect(String(cook?.instructions?.first)).toMatch(
+		expect(String(cook?.firstNightReminder)).toMatch(
 			/number of evil pairs/i,
 		);
 	});
