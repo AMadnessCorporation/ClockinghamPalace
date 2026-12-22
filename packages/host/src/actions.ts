@@ -81,6 +81,9 @@ function describeStorytellerAction(
 	if (type === "distribute") {
 		return `${actorName} distributed characters`;
 	}
+	if (type === "script.set") {
+		return `${actorName} changed the script`;
+	}
 	if (type === "seating.set") {
 		return payload.locked === true
 			? `${actorName} locked seating`

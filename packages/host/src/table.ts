@@ -28,6 +28,7 @@ import {
 	validSeat,
 	withClientMessageId,
 } from "./helpers.js";
+import { defaultScript } from "./library.js";
 import { defaultPackDir, readPackInfo } from "./pack.js";
 import { createPresence } from "./presence.js";
 import { rebuildFromLog as rebuildStateFromLog } from "./replay.js";
@@ -66,6 +67,9 @@ export function createTable(options: TableOptions = {}): Table {
 		hostToken: "",
 		name: "",
 		scriptName: "",
+		script: defaultScript(),
+		startingScript: defaultScript(),
+		library: options.library ?? null,
 		initialSeatCount: 0,
 		baseSeatCount: 0,
 		baseParticipantSeats: null,
@@ -128,13 +132,26 @@ export function createTable(options: TableOptions = {}): Table {
 		appliedCommands: new Map<string, AppliedCommand>(),
 	};
 	const stored = state.store.loadRecord() as StoredTableRecord | null;
+	let initialScript = defaultScript();
+	const rememberedScript = options.library?.lastScript() ?? null;
+	const overrideName = options.scriptName?.trim();
 	if (stored) {
 		state.tableId = stored.tableId;
 		state.gameId = stored.gameId;
 		state.signingKey = Buffer.from(stored.signingKey, "base64url");
 		state.hostToken = stored.hostToken;
 		state.name = stored.name;
-		state.scriptName = stored.scriptName;
+		if (
+			stored.script &&
+			typeof stored.script.id === "string" &&
+			typeof stored.script.name === "string" &&
+			Array.isArray(stored.script.characters)
+		) {
+			initialScript = { ...stored.script, meta: stored.script.meta ?? null };
+		} else if (stored.scriptName) {
+			initialScript = { ...initialScript, name: stored.scriptName };
+		}
+		state.scriptName = initialScript.name;
 		state.initialSeatCount = stored.initialSeatCount;
 		state.baseSeatCount =
 			typeof stored.baseSeatCount === "number"
@@ -161,7 +178,9 @@ export function createTable(options: TableOptions = {}): Table {
 		state.signingKey = state.bytes(32);
 		state.hostToken = state.bytes(24).toString("base64url");
 		state.name = options.name ?? "Clockingham Palace";
-		state.scriptName = options.scriptName ?? "Issues Arising";
+		if (rememberedScript) initialScript = rememberedScript;
+		if (overrideName) initialScript = { ...initialScript, name: overrideName };
+		state.scriptName = initialScript.name;
 		state.initialSeatCount = options.seatCount ?? DEFAULT_SEAT_COUNT;
 		if (
 			!Number.isInteger(state.initialSeatCount) ||
@@ -176,6 +195,8 @@ export function createTable(options: TableOptions = {}): Table {
 		state.baseParticipantSeats = null;
 		state.participants = [];
 	}
+	state.startingScript = initialScript;
+	state.script = initialScript;
 	state.seatCount = state.initialSeatCount;
 	state.eventLog = state.store.loadEvents(state.gameId);
 
@@ -185,6 +206,7 @@ export function createTable(options: TableOptions = {}): Table {
 			gameId: state.gameId,
 			name: state.name,
 			scriptName: state.scriptName,
+			script: state.startingScript,
 			initialSeatCount: state.initialSeatCount,
 			...(state.baseParticipantSeats !== null
 				? {
@@ -314,6 +336,15 @@ export function createTable(options: TableOptions = {}): Table {
 		name: state.name,
 		get scriptName() {
 			return state.scriptName;
+		},
+		get scriptId() {
+			return state.script.id;
+		},
+		get scriptCharacters() {
+			return state.script.characters;
+		},
+		get scriptMeta() {
+			return state.script.meta;
 		},
 		hostToken: state.hostToken,
 		packId: state.packInfo.packId,

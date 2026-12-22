@@ -21,9 +21,11 @@ import type { StoredEvent } from "./event-store.js";
 import { applyGameEvent } from "./replay-game.js";
 import { applySeatEvent } from "./replay-seats.js";
 import type { TableState } from "./state.js";
+import type { FrozenScript } from "./types.js";
 
 export type ReplayDraft = {
 	seatCount: number;
+	script: FrozenScript;
 	seatTokens: Map<number, SeatAssignment>;
 	seatReminders: Map<number, SeatReminder[]>;
 	phase: Phase;
@@ -74,6 +76,7 @@ export type ReplayDraft = {
 export function createReplayDraft(state: TableState): ReplayDraft {
 	const draft: ReplayDraft = {
 		seatCount: state.baseSeatCount,
+		script: state.startingScript,
 		seatTokens: new Map<number, SeatAssignment>(),
 		seatReminders: new Map<number, SeatReminder[]>(),
 		phase: "day",
@@ -371,6 +374,8 @@ export function rebuildFromLog(state: TableState): void {
 		applyReplayEvent(draft, state, event, reverted);
 	}
 	state.seatCount = draft.seatCount;
+	state.script = draft.script;
+	state.scriptName = draft.script.name;
 	state.seatTokens = draft.seatTokens;
 	state.seatReminders = draft.seatReminders;
 	state.phase = draft.phase;

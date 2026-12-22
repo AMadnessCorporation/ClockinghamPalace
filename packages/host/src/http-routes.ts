@@ -2,6 +2,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nightOrder } from "@clockingham/palace-engine";
 import {
 	isSeaRuntime,
 	readSeaAsset,
@@ -18,7 +19,7 @@ import {
 import { state } from "./cli-state.js";
 import type { Table, TokenRole } from "./index.js";
 import { handleLibraryRequest } from "./library.js";
-import { packCharacters } from "./pack.js";
+import { packScripts } from "./pack.js";
 import { tableViewHtml } from "./table-page.js";
 
 const distDir = fileURLToPath(new URL("../../client/dist", import.meta.url));
@@ -424,8 +425,12 @@ export async function handler(
 					sendJson(res, 401, { error: "UNAUTHORIZED" });
 					return;
 				}
+				const script = {
+					meta: state.table.scriptMeta,
+					characters: state.table.scriptCharacters,
+				};
 				sendJson(res, 200, {
-					characters: packCharacters().map(
+					characters: script.characters.map(
 						({
 							id,
 							name,
@@ -450,6 +455,10 @@ export async function handler(
 								: {}),
 						}),
 					),
+					nightOrder: {
+						first: nightOrder(script, "first"),
+						other: nightOrder(script, "other"),
+					},
 				});
 				return;
 			}
@@ -468,7 +477,22 @@ export async function handler(
 					sendJson(res, 403, { error: "FORBIDDEN" });
 					return;
 				}
-				sendJson(res, 200, { characters: packCharacters() });
+				sendJson(res, 200, {
+					characters: state.table.scriptCharacters,
+					scripts: [
+						...packScripts().map((script) => ({
+							id: script.id,
+							name: script.meta?.name ?? null,
+							builtin: true,
+						})),
+						...state.library.scripts().map((script) => ({
+							id: script.id,
+							name: script.meta?.name ?? null,
+							builtin: false,
+						})),
+					],
+					scriptId: state.table.scriptId,
+				});
 				return;
 			}
 			if (

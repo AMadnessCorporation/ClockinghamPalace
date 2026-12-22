@@ -345,6 +345,8 @@ test.describe("choosing the script in setup", () => {
 		const page = st.page;
 		try {
 			const token = await storedToken(page);
+			await page.keyboard.press("5");
+			await expect(page.getByTestId("setup-layout")).toBeVisible();
 			await page.locator("#distribute-characters").click();
 			const select = await openScriptStep(page);
 			await expect(select).toBeDisabled();
@@ -356,11 +358,14 @@ test.describe("choosing the script in setup", () => {
 			);
 			expect(refused).toMatchObject({ type: "reject" });
 
+			await wsCommand(host, token, "phase.set", { phase: "night" });
 			await wsCommand(host, token, "reveal.start", { countdownSeconds: 300 });
 			await page.getByTestId("game-result-button").click();
 			await page.getByTestId("game-result-panel").getByTestId("victory-good").click();
 			await page.getByTestId("new-game-button").click();
 			await page.getByTestId("new-game-dialog").getByTestId("confirm-new-game").click();
+			// Wait for the new game's state to arrive before reopening setup.
+			await expect(page.getByTestId("setup-screen")).toHaveCount(0);
 			const afterNewGame = await openScriptStep(page);
 			await expect(afterNewGame).toBeEnabled();
 			await openBagStep(page);

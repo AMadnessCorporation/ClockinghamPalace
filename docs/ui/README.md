@@ -28,6 +28,8 @@ Claiming a seat. Empty seats are clickable; a player can move until the storytel
 
 Storyteller setup. Left: the script's characters by type with + and remove (−) buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with one character token per seat (for example the Alcoholic; a player who believes they are the Peeping Tom is sent a `You are` Peeping Tom night card). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
 
+The setup steps include a Script step (`2`) with a select of every script on the host, disabled after Distribute characters; changing it asks for confirmation when the bag, a bluff or an assigned character would be cleared.
+
 The engineer removed the "Duplicates and characters off the script are allowed." line from the setup bag step on purpose.
 
 ## Player view, day

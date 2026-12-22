@@ -40,6 +40,7 @@ import {
 import { renderPlayerNightCard } from "./player-night-card.js";
 import {
 	ensureReferenceLoaded,
+	fetchReference,
 	renderRightPanel,
 } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -48,7 +49,7 @@ import {
 	renderGameResultPanel,
 	renderNewGameDialog,
 } from "./reveal-victory.js";
-import { renderSetupScreen } from "./setup.js";
+import { loadPack, renderSetupScreen } from "./setup.js";
 import {
 	renderSettingsPanel,
 	renderShortcutsOverlay,
@@ -148,6 +149,41 @@ export function renderJoinedViewInner(): void {
 		role: app.current.role,
 		seatNumber: null,
 	};
+	if (
+		app.renderedScriptName !== null &&
+		app.renderedScriptName !== state.scriptName
+	) {
+		if (!app.scriptRefreshPending) {
+			app.scriptRefreshPending = true;
+			app.scriptChangeConfirm = null;
+			app.referenceLoaded = false;
+			app.referenceLoading = true;
+			app.referenceCharacters = [];
+			app.referenceNightOrder = null;
+			const storyteller = me.role === "storyteller";
+			if (storyteller) app.packCharacters = [];
+			const tableId = state.tableId;
+			const token = app.current.token;
+			const scriptName = state.scriptName;
+			void (async () => {
+				try {
+					await Promise.all([
+						fetchReference(),
+						storyteller ? loadPack(tableId, token) : Promise.resolve(),
+					]);
+				} finally {
+					app.referenceLoading = false;
+					app.scriptRefreshPending = false;
+					if (app.current?.state.scriptName === scriptName) {
+						app.renderedScriptName = scriptName;
+					}
+					if (app.current?.state.tableId === tableId) renderJoinedView();
+				}
+			})();
+		}
+		return;
+	}
+	app.renderedScriptName = state.scriptName;
 	if (me.role === "player") {
 		const cards = state.nightCards ?? [];
 		let hasNewCard = false;
@@ -258,6 +294,7 @@ export function renderJoinedViewInner(): void {
 			view.append(renderClearGameDialog());
 		}
 		if (app.recallActive) view.append(renderRecallIndicator());
+		if (app.rightPanelOpen) view.append(renderRightPanel(state, me));
 		mountTableView(view);
 		return;
 	}

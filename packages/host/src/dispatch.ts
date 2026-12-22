@@ -220,6 +220,13 @@ export function createDispatch(ctx: DispatchContext) {
 						clientMessageId,
 					);
 					break;
+				case "script.set":
+					result = commandHandlers["script.set"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "seating.set":
 					result = commandHandlers["seating.set"](
 						auth.participant,

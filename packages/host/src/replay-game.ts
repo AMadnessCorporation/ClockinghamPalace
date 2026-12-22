@@ -3,6 +3,8 @@ import type {
 	NominationState,
 	PointingState,
 	RevealState,
+	ScriptCharacter,
+	ScriptMeta,
 	TimerState,
 	VoteSeatState,
 } from "@clockingham/palace-engine";
@@ -15,7 +17,30 @@ export function applyGameEvent(
 	state: TableState,
 	event: StoredEvent,
 ): boolean {
-	if (event.type === "nomination.speed") {
+	if (event.type === "script.set") {
+		const id = event.payload.scriptId;
+		const name = event.payload.scriptName;
+		const characters = event.payload.characters;
+		if (
+			typeof id === "string" &&
+			typeof name === "string" &&
+			Array.isArray(characters)
+		) {
+			const meta = event.payload.meta;
+			draft.script = {
+				id,
+				name,
+				meta:
+					typeof meta === "object" && meta !== null
+						? (meta as ScriptMeta)
+						: null,
+				characters: characters as ScriptCharacter[],
+			};
+			draft.bag = [];
+			draft.bluffs = [null, null, null];
+			draft.seatTokens.clear();
+		}
+	} else if (event.type === "nomination.speed") {
 		const seconds = event.payload.seconds;
 		if (
 			typeof seconds === "number" &&

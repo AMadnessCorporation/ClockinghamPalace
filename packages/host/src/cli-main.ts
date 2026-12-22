@@ -142,10 +142,13 @@ if (scenarioArg !== undefined) {
 	}
 } else {
 	dataDir = dataDirFromArgs();
+	const library = openLibrary(dataDir ? { dataDir } : {});
+	state.library = library;
 	state.table = createTable({
 		name: nameFromArgs(),
 		seatCount: seatsFromArgs(),
 		...(dataDir ? { dataDir } : {}),
+		library,
 		...(testDisconnectGraceMs !== undefined
 			? { disconnectGraceMs: testDisconnectGraceMs }
 			: {}),
@@ -154,7 +157,7 @@ if (scenarioArg !== undefined) {
 			: {}),
 	});
 }
-state.library = openLibrary(dataDir ? { dataDir } : {});
+if (!state.library) state.library = openLibrary(dataDir ? { dataDir } : {});
 if (state.tunnelEnabled) state.table.setTunnelsUp(false);
 
 const turnEnabled = ["--turn", "--turn-url", "--turn-user", "--turn-pass"].some(

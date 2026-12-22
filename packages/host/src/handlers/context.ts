@@ -200,6 +200,11 @@ export type CommandHandlers = {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"script.set": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
 		"seating.set": (
 			participant: Participant,
 			payload: Record<string, unknown>,

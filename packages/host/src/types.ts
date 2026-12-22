@@ -1,5 +1,19 @@
-import type { CharacterToken, ProjectedTableView, RevealState } from "@clockingham/palace-engine";
+import type {
+	CharacterToken,
+	ProjectedTableView,
+	RevealState,
+	ScriptCharacter,
+	ScriptMeta,
+} from "@clockingham/palace-engine";
 import type { DisplayRole, TokenRole } from "./auth.js";
+import type { Library } from "./library.js";
+
+export type FrozenScript = {
+	id: string;
+	name: string;
+	meta: ScriptMeta | null;
+	characters: ScriptCharacter[];
+};
 
 export type { DisplayRole, TokenRole } from "./auth.js";
 
@@ -120,6 +134,7 @@ export type TableOptions = {
 	packDir?: string;
 	disconnectGraceMs?: number;
 	disconnectRemoveMs?: number;
+	library?: Library;
 };
 
 export const DEFAULT_SEAT_COUNT = 12;
@@ -223,6 +238,7 @@ export type CommandType =
 	| "seat.kick"
 	| "seat.empty"
 	| "distribute"
+	| "script.set"
 	| "seating.set"
 	| "timer.start"
 	| "timer.cancel"
@@ -331,6 +347,9 @@ export type Table = {
 	revealPhase?: RevealState["phase"] | null;
 	name: string;
 	scriptName: string;
+	scriptId: string;
+	scriptCharacters: ScriptCharacter[];
+	scriptMeta: ScriptMeta | null;
 	hostToken: string;
 	packId: string;
 	manifestHash: string;
@@ -369,6 +388,7 @@ export type StoredTableRecord = {
 	gameId: string;
 	name: string;
 	scriptName: string;
+	script?: FrozenScript;
 	initialSeatCount: number;
 	signingKey: string;
 	hostToken: string;

@@ -42,8 +42,14 @@ type ClientState = {
 	storytellingControlsOpen: boolean;
 	clearGameDialogOpen: boolean;
 	referenceCharacters: ReferenceCharacter[];
+	referenceNightOrder: { first: string[]; other: string[] } | null;
 	referenceLoaded: boolean;
 	referenceLoading: boolean;
+	scripts: Array<{ id: string; name: string | null; builtin: boolean }>;
+	scriptId: string | null;
+	scriptChangeConfirm: { scriptId: string; scriptName: string } | null;
+	renderedScriptName: string | null;
+	scriptRefreshPending: boolean;
 	playerNightGuesses: Record<string, Record<string, string[]>>;
 	guessPickerSeat: number | null;
 	latencyMs: number | null;
@@ -167,8 +173,14 @@ export const app: ClientState = {
 	storytellingControlsOpen: false,
 	clearGameDialogOpen: false,
 	referenceCharacters: [],
+	referenceNightOrder: null,
 	referenceLoaded: false,
 	referenceLoading: false,
+	scripts: [],
+	scriptId: null,
+	scriptChangeConfirm: null,
+	renderedScriptName: null,
+	scriptRefreshPending: false,
 	playerNightGuesses: {},
 	guessPickerSeat: null,
 	latencyMs: null,
@@ -243,8 +255,11 @@ export const app: ClientState = {
 export function resetForNewGame(): void {
 	app.packCharacters = [];
 	app.referenceCharacters = [];
+	app.referenceNightOrder = null;
 	app.referenceLoaded = false;
 	app.referenceLoading = false;
+	app.scriptChangeConfirm = null;
+	app.scriptRefreshPending = false;
 	app.playerNightGuesses = {};
 	app.guessPickerSeat = null;
 	app.setupStep = null;
@@ -378,6 +393,10 @@ export function closeOpenPopup(): boolean {
 	}
 	if (app.unseatConfirmSeat !== null) {
 		app.unseatConfirmSeat = null;
+		closed = true;
+	}
+	if (app.scriptChangeConfirm !== null) {
+		app.scriptChangeConfirm = null;
 		closed = true;
 	}
 	if (app.nightCardDialog !== null) {

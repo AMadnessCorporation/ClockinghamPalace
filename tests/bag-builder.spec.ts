@@ -575,7 +575,9 @@ test.describe("M1b.1 bag builder", () => {
 
 			await st.page.keyboard.press("2");
 			await expect(setupScreen(st.page)).toHaveAttribute("data-step", "edition");
-			await expect(setupScreen(st.page)).toContainText(/select edition/i);
+			await expect(
+				setupScreen(st.page).getByTestId("setup-script-select"),
+			).toBeVisible();
 			await expect(setupScreen(st.page)).toContainText(/Issues Arising/);
 
 			await st.page.keyboard.press("3");
