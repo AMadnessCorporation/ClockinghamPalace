@@ -44,7 +44,7 @@ const SAMPLE_TOKENS: CharacterToken[] = [
 	{ id: "toxin-mixer", name: "Toxin Mixer", type: "minion" },
 	{ id: "devil", name: "Devil", type: "demon" },
 	{ id: "spook", name: "Spook", type: "townsfolk" },
-	{ id: "troubled-soul", name: "Troubled Soul", type: "drifter" },
+	{ id: "troubled-soul", name: "Troubled Soul", type: "traveller" },
 ];
 
 const VIEWPORTS = [

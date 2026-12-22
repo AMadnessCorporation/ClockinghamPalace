@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+
 import {
 	type Browser,
 	type BrowserContext,
@@ -8,39 +7,19 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { packCharacters } from "../packages/host/src/pack.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
 	seatLocator,
 } from "./helpers/ui.js";
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	ability: string;
-	night?: { first?: number; other?: number };
-	instructions?: { first?: string; other?: string };
-};
+type PackCharacter = ReturnType<typeof packCharacters>[number];
 
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
 
-function readPack(): PackCharacter[] {
-	return readdirSync(packCharactersDir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map(
-			(file) =>
-				JSON.parse(
-					readFileSync(resolve(packCharactersDir, file), "utf8"),
-				) as PackCharacter,
-		);
+function readPack() {
+	return packCharacters();
 }
 
 function expectedNightOrder(
@@ -49,17 +28,17 @@ function expectedNightOrder(
 ): PackCharacter[] {
 	return readPack()
 		.filter((character) => {
-			const instruction = character.instructions?.[type];
+			const instruction = (type === "first" ? character.firstNightReminder : character.otherNightReminder);
 			const hasAction =
 				typeof instruction === "string" && instruction.trim().length > 0;
 			const inPlayDrifter =
-				character.team !== "drifter" ||
+				character.team !== "traveller" ||
 				presentDrifterIds.includes(character.id);
 			return hasAction && inPlayDrifter;
 		})
 		.sort((a, b) => {
 			const diff =
-				(a.night?.[type] ?? 0) - (b.night?.[type] ?? 0);
+				((type === "first" ? a.firstNight : a.otherNight) ?? 0) - ((type === "first" ? b.firstNight : b.otherNight) ?? 0);
 			return diff !== 0 ? diff : a.id.localeCompare(b.id);
 		});
 }
@@ -910,7 +889,7 @@ test.describe("M1c.1 night order and waking", () => {
 				await selectNightOrderTab(stOrder, night);
 				await selectNightOrderTab(playerOrder, night);
 				for (const character of expected) {
-					const instruction = character.instructions?.[night] ?? "";
+					const instruction = (night === "first" ? character.firstNightReminder : character.otherNightReminder) ?? "";
 					const step = (order: Locator) =>
 						order.locator(
 							`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
@@ -958,7 +937,7 @@ test.describe("M1c.1 night order and waking", () => {
 				await selectNightOrderTab(stOrder, night);
 				await selectNightOrderTab(specOrder, night);
 				for (const character of expected) {
-					const instruction = character.instructions?.[night] ?? "";
+					const instruction = (night === "first" ? character.firstNightReminder : character.otherNightReminder) ?? "";
 					const step = (order: Locator) =>
 						order.locator(
 							`[data-testid="night-order-step"][data-character-id="${character.id}"]`,
@@ -1119,7 +1098,7 @@ test.describe("M1c.1 night order and waking", () => {
 						`${entry === st ? "storyteller" : "player"} ${night} list`,
 					).toEqual(expected);
 					for (const character of pack) {
-						const instruction = character.instructions?.[night];
+						const instruction = (night === "first" ? character.firstNightReminder : character.otherNightReminder);
 						const hasInstruction =
 							typeof instruction === "string" &&
 							instruction.trim().length > 0;
@@ -1129,7 +1108,7 @@ test.describe("M1c.1 night order and waking", () => {
 							),
 							`${character.id} ${night}`,
 						).toHaveCount(
-							character.team === "drifter"
+							character.team === "traveller"
 								? 0
 								: hasInstruction
 									? 1

@@ -952,14 +952,14 @@ test.describe("M1a.4 reminders", () => {
 				characters: Array<{
 					id: string;
 					reminders?: string[];
-					globalReminders?: string[];
+					remindersGlobal?: string[];
 				}>;
 			};
 			const byId = new Map(
 				body.characters.map((character) => [character.id, character]),
 			);
 			expect(byId.get("clairvoyant")?.reminders).toContain("Red Herring");
-			expect(byId.get("alcoholic")?.globalReminders).toContain(
+			expect(byId.get("alcoholic")?.remindersGlobal).toContain(
 				"Is The Alcoholic",
 			);
 

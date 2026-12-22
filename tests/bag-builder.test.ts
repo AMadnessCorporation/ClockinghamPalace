@@ -1,3 +1,4 @@
+
 import {
 	mkdtempSync,
 	readdirSync,
@@ -8,16 +9,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CharacterToken } from "../packages/engine/src/index.js";
+import {
+	type CharacterToken,
+	hasSpecial,
+} from "../packages/engine/src/index.js";
 import { createTable, type Table } from "../packages/host/src/index.js";
+import { packCharacters } from "../packages/host/src/pack.js";
 
 const root = resolve(import.meta.dirname, "..");
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
 
 const CLAIRVOYANT: CharacterToken = {
 	id: "clairvoyant",
@@ -42,7 +41,7 @@ const DEVIL: CharacterToken = {
 const BANDIT: CharacterToken = {
 	id: "bandit",
 	name: "Bandit",
-	type: "drifter",
+	type: "traveller",
 };
 const OFF_SCRIPT: CharacterToken = {
 	id: "lamplighter",
@@ -68,13 +67,6 @@ type SetupView = {
 	};
 };
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	setupModifier?: boolean;
-	bagDisabled?: boolean;
-};
 
 type StoredEvent = {
 	gameId: string;
@@ -181,30 +173,26 @@ function pendingAction(table: Table, token: string) {
 
 describe("M1b.1 bag builder: seed pack flags", () => {
 	it("marks setup-modifier and never-in-the-bag characters in the seed pack", () => {
-		const characters = readdirSync(packCharactersDir)
-			.filter((file) => file.endsWith(".json"))
-			.sort()
-			.map(
-				(file) =>
-					JSON.parse(
-						readFileSync(join(packCharactersDir, file), "utf8"),
-					) as PackCharacter,
-			);
+		const characters = packCharacters();
 		const byId = new Map(characters.map((character) => [character.id, character]));
 
 		expect(
 			characters
-				.filter((character) => character.setupModifier === true)
+				.filter((character) => character.setup === true)
 				.map((character) => character.id)
 				.sort(),
 		).toEqual(["alcoholic", "aristocrat"]);
 		expect(
 			characters
-				.filter((character) => character.bagDisabled === true)
+				.filter((character) => hasSpecial(character, "selection", "bag-disabled"))
 				.map((character) => character.id),
 		).toEqual(["alcoholic"]);
-		expect(byId.get("cook")?.setupModifier).not.toBe(true);
-		expect(byId.get("cook")?.bagDisabled).not.toBe(true);
+		expect(byId.get("cook")?.setup).not.toBe(true);
+		expect(
+			characters.some(
+				(character) => hasSpecial(character, "selection", "bag-disabled"),
+			),
+		).toBe(false);
 	});
 });
 

@@ -8,7 +8,7 @@ import {
 const BANDIT: CharacterToken = {
 	id: "bandit",
 	name: "Bandit",
-	type: "drifter",
+	type: "traveller",
 };
 
 const COOK: CharacterToken = {

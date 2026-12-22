@@ -191,7 +191,7 @@ test.describe("drifter tokens and night order", () => {
 			).toHaveAttribute("data-character-id", "bandit");
 			await expect(
 				seatLocator(st.page, 2).getByTestId("token-official"),
-			).toHaveClass(/team-drifter/);
+			).toHaveClass(/team-traveller/);
 
 			await distributeCharacters(st.page);
 			await expect(

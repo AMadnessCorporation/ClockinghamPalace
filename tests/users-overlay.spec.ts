@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+
 import {
 	type Browser,
 	type BrowserContext,
@@ -8,7 +7,8 @@ import {
 	type Page,
 	test,
 } from "@playwright/test";
-import { type RunningHost, root, startHost } from "./helpers/host.js";
+import { packCharacters } from "../packages/host/src/pack.js";
+import { type RunningHost, startHost } from "./helpers/host.js";
 import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
 import { seatLocator } from "./helpers/ui.js";
 
@@ -16,30 +16,9 @@ import { seatLocator } from "./helpers/ui.js";
 const STABLE_CONNECTION_STYLE =
 	".users-connection { display: inline-flex; justify-content: flex-end; width: 140px; }";
 
-type PackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	ability: string;
-};
 
-const packCharactersDir = resolve(
-	root,
-	"packs",
-	"issues-arising",
-	"characters",
-);
-
-function readPack(): PackCharacter[] {
-	return readdirSync(packCharactersDir)
-		.filter((file) => file.endsWith(".json"))
-		.sort()
-		.map(
-			(file) =>
-				JSON.parse(
-					readFileSync(resolve(packCharactersDir, file), "utf8"),
-				) as PackCharacter,
-		);
+function readPack() {
+	return packCharacters();
 }
 
 type CapturedTraffic = {
@@ -428,7 +407,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				"outsider",
 				"minion",
 				"demon",
-				"drifter",
+				"traveller",
 			]);
 			const headings = [
 				/townsfolk/i,
@@ -447,7 +426,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 				"outsider",
 				"minion",
 				"demon",
-				"drifter",
+				"traveller",
 			];
 			for (const type of expectedTypes) {
 				const expected = pack.filter(
