@@ -19,9 +19,10 @@ describe("character type names", () => {
 			always: string[];
 			packOnly: string[];
 		};
-		expect(hashes.always).toHaveLength(104);
+		expect(hashes.always).toHaveLength(103);
 		expect(hashes.packOnly).toHaveLength(120);
 		expect(hashes.always).not.toContain(sha256("townsfolk"));
+		expect(hashes.always).not.toContain(sha256("traveller"));
 		for (const word of ["outsider", "minion", "demon"]) {
 			expect(hashes.packOnly, word).not.toContain(sha256(word));
 			expect(hashes.always, word).not.toContain(sha256(word));
