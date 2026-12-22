@@ -16,7 +16,7 @@ import {
 	type ScriptCharacter,
 	writeScript,
 } from "@clockingham/palace-engine";
-import { packCharacters } from "./pack.js";
+import { packCharacters, packScripts } from "./pack.js";
 
 type StoredCharacter = {
 	imported: number;
@@ -246,6 +246,13 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 
 	const exportScript = (id: string): Array<Record<string, unknown>> | null => {
 		load();
+		const builtin = packScripts().find((candidate) => candidate.id === id);
+		if (builtin) {
+			return writeScript({
+				meta: builtin.meta,
+				characters: builtin.characters,
+			});
+		}
 		const script = scriptEntries.find((candidate) => candidate.id === id);
 		if (!script) return null;
 		const byId = new Map<string, ScriptCharacter>();
@@ -269,4 +276,139 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 		deleteCharacter,
 		exportScript,
 	};
+}
+
+export function handleLibraryRequest(
+	library: Library,
+	method: string,
+	path: string,
+	body?: unknown,
+): { status: number; body: unknown } {
+	let segments: string[];
+	try {
+		segments = path
+			.split("/")
+			.filter(Boolean)
+			.map((s) => decodeURIComponent(s));
+	} catch {
+		return { status: 400, body: { error: "Bad path" } };
+	}
+	if (!(segments[0] === "api" && segments[1] === "library")) {
+		return { status: 404, body: { error: "Not found" } };
+	}
+	if (method === "POST" && segments.length === 3 && segments[2] === "import") {
+		const record =
+			typeof body === "object" && body !== null && !Array.isArray(body)
+				? (body as Record<string, unknown>)
+				: {};
+		const files = record.files;
+		if (
+			!Array.isArray(files) ||
+			!files.every((entry): entry is string => typeof entry === "string")
+		) {
+			return {
+				status: 400,
+				body: {
+					error: "INVALID_BODY",
+					message: "Send a files array of strings.",
+				},
+			};
+		}
+		const choices: Record<string, ImportChoice> = {};
+		if (record.choices !== undefined) {
+			if (
+				typeof record.choices !== "object" ||
+				record.choices === null ||
+				Array.isArray(record.choices)
+			) {
+				return {
+					status: 400,
+					body: { error: "INVALID_BODY", message: "choices must be an object." },
+				};
+			}
+			for (const [key, value] of Object.entries(
+				record.choices as Record<string, unknown>,
+			)) {
+				if (value === "replace" || value === "keep") {
+					choices[key] = value;
+				}
+			}
+		}
+		const result = library.importFiles(files, choices);
+		return { status: result.status === "invalid" ? 400 : 200, body: result };
+	}
+	if (method === "GET" && segments.length === 2) {
+		return {
+			status: 200,
+			body: {
+				characters: library
+					.characters()
+					.map(({ character, builtin }) => ({ ...character, builtin })),
+				scripts: [
+					...packScripts().map((script) => ({
+						id: script.id,
+						name: script.meta?.name ?? null,
+						author:
+							typeof script.meta?.author === "string"
+								? script.meta.author
+								: null,
+						meta: script.meta,
+						characterIds: script.characters.map((character) => character.id),
+						builtin: true,
+					})),
+					...library.scripts().map((script) => ({
+						id: script.id,
+						name: script.meta?.name ?? null,
+						author:
+							typeof script.meta?.author === "string"
+								? script.meta.author
+								: null,
+						meta: script.meta,
+						characterIds: script.characterIds,
+						builtin: false,
+					})),
+				],
+			},
+		};
+	}
+	if (
+		method === "GET" &&
+		segments.length === 5 &&
+		segments[2] === "scripts" &&
+		segments[4] === "export"
+	) {
+		const exported = library.exportScript(segments[3] ?? "");
+		if (exported === null) {
+			return { status: 404, body: { error: "Not found" } };
+		}
+		return { status: 200, body: exported };
+	}
+	if (
+		method === "DELETE" &&
+		segments.length === 4 &&
+		segments[2] === "scripts"
+	) {
+		const id = segments[3] ?? "";
+		if (packScripts().some((script) => script.id === id)) {
+			return { status: 403, body: { error: "BUILTIN" } };
+		}
+		if (!library.deleteScript(id)) {
+			return { status: 404, body: { error: "NOT_FOUND" } };
+		}
+		return { status: 200, body: { ok: true } };
+	}
+	if (
+		method === "DELETE" &&
+		segments.length === 4 &&
+		segments[2] === "characters"
+	) {
+		const outcome = library.deleteCharacter(segments[3] ?? "");
+		if (outcome === "deleted") return { status: 200, body: { ok: true } };
+		if (outcome === "builtin") return { status: 403, body: { error: "BUILTIN" } };
+		if (outcome === "in use") {
+			return { status: 409, body: { error: "IN_USE" } };
+		}
+		return { status: 404, body: { error: "NOT_FOUND" } };
+	}
+	return { status: 404, body: { error: "Not found" } };
 }

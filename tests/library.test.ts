@@ -642,7 +642,9 @@ describe("the desktop API for the library", () => {
 			expect(list.characters).toEqual(
 				expect.arrayContaining([expect.objectContaining({ id: "kettle", builtin: false })]),
 			);
-			const scriptId = list.scripts[0].id;
+			const scriptId = list.scripts.find(
+				(script: { name: string | null }) => script.name === "Kettle Night",
+			).id;
 
 			const exported = await fetch(`${base}/api/library/scripts/${scriptId}/export`);
 			expect(exported.headers.get("content-type")).toMatch(/json/);

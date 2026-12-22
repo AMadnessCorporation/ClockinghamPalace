@@ -29,6 +29,16 @@ const updateNotes = byTestId("update-notes");
 const installUpdateButton = byTestId("install-update");
 const updateError = byTestId("update-error");
 const translocation = byTestId("translocation");
+const addScriptsButton = byTestId("add-scripts");
+const scriptList = byTestId("script-list");
+const importSummary = byTestId("import-summary");
+const importError = byTestId("import-error");
+const exportSaved = byTestId("export-saved");
+const conflictsDialog = byTestId("conflicts-dialog");
+const conflictsFile = byTestId("conflicts-file");
+const conflictList = byTestId("conflict-list");
+const cancelImportButton = byTestId("cancel-import");
+const confirmImportButton = byTestId("confirm-import");
 
 let state = {
 	running: false,
@@ -43,6 +53,309 @@ let installingUpdate = false;
 let launchChecked = false;
 // A poll can come back with no info while the table runs; keep the last links we were given.
 let shownLinks = { joinUrl: null, storytellerUrl: null };
+let libraryList = { characters: [], scripts: [] };
+let pendingImport = { paths: [], choices: {} };
+
+function errorMessage(error) {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function baseName(path) {
+	const parts = String(path).split(/[\\/]/);
+	return parts[parts.length - 1] || String(path);
+}
+
+function make(tag, className, testId, text) {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	if (testId) node.setAttribute("data-testid", testId);
+	if (text !== undefined) node.textContent = text;
+	return node;
+}
+
+function clearChildren(node) {
+	while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function renderScripts() {
+	clearChildren(scriptList);
+	const scripts = Array.isArray(libraryList.scripts) ? libraryList.scripts : [];
+	for (const script of scripts) {
+		const row = make("div", "script-row", "script-row");
+		const head = make("div", "script-head");
+		head.append(
+			make("span", "script-name", "script-name", script.name ?? "Untitled script"),
+		);
+		if (script.builtin) {
+			head.append(make("span", "script-builtin", "script-builtin", "Built-in"));
+		}
+		const meta = make("div", "script-meta");
+		const author = make("span", "script-author", "script-author", script.author ?? "");
+		author.hidden = !script.author;
+		const count = (script.characterIds ?? []).length;
+		const countText = `${count} character${count === 1 ? "" : "s"}`;
+		meta.append(
+			author,
+			make("span", "script-count", "script-count", countText),
+		);
+		const actions = make("div", "actions");
+		const exportButton = make("button", "", "export-script", "Export");
+		exportButton.type = "button";
+		exportButton.setAttribute("aria-label", `Export ${script.name ?? "script"}`);
+		exportButton.addEventListener("click", () => void exportScript(script.id));
+		actions.append(exportButton);
+		if (!script.builtin) {
+			const deleteButton = make("button", "", "delete-script", "Delete");
+			deleteButton.type = "button";
+			deleteButton.addEventListener("click", () => void deleteScript(script.id));
+			actions.append(deleteButton);
+		}
+		row.append(head, meta, actions);
+		scriptList.append(row);
+	}
+}
+
+async function refreshScripts() {
+	const result = await invoke("list_scripts");
+	if (result && typeof result === "object") {
+		libraryList = {
+			characters: Array.isArray(result.characters) ? result.characters : [],
+			scripts: Array.isArray(result.scripts) ? result.scripts : [],
+		};
+	}
+	renderScripts();
+}
+
+function showImportError(message) {
+	importError.textContent = message;
+	importError.hidden = !message;
+	if (message) {
+		importSummary.hidden = true;
+		clearChildren(importSummary);
+	}
+}
+
+function renderSummary(files, paths) {
+	clearChildren(importSummary);
+	const nameById = new Map();
+	for (const entry of Array.isArray(libraryList.characters)
+		? libraryList.characters
+		: []) {
+		if (entry && typeof entry.id === "string") nameById.set(entry.id, entry.name);
+	}
+	const list = Array.isArray(files) ? files : [];
+	list.forEach((file, index) => {
+		const block = make("div", "import-file", "import-file");
+		block.append(
+			make(
+				"div",
+				"import-file-name",
+				"import-file-name",
+				baseName(paths[index] ?? `file ${index + 1}`),
+			),
+		);
+		const added = Array.isArray(file?.added) ? file.added : [];
+		const addedText =
+			added.length === 0
+				? "No characters added"
+				: `${added.length} character${added.length === 1 ? "" : "s"} added: ${added
+						.map((character) => character?.name ?? character?.id ?? "")
+						.join(", ")}`;
+		block.append(make("p", "import-added", "import-added", addedText));
+		const resolved = Array.isArray(file?.resolved) ? file.resolved : [];
+		const resolvedEl = make("div", "import-resolved", "import-resolved");
+		if (resolved.length > 0) {
+			resolvedEl.append(
+				make(
+					"div",
+					"import-resolved-title",
+					undefined,
+					`${resolved.length} ${resolved.length === 1 ? "entry" : "entries"} resolved from the library`,
+				),
+			);
+			for (const item of resolved) {
+				const entry = item?.entry ?? "";
+				const id = item?.id ?? "";
+				const name = nameById.get(id) ?? id;
+				resolvedEl.append(
+					make(
+						"div",
+						"import-resolved-item",
+						undefined,
+						`${entry} → ${name}`,
+					),
+				);
+			}
+		}
+		resolvedEl.hidden = resolved.length === 0;
+		block.append(resolvedEl);
+		const script = file?.script ?? null;
+		const savedText = script
+			? `Script saved: ${script.meta?.name ?? "Untitled script"}`
+			: "No script saved";
+		block.append(make("p", "import-saved", "import-saved", savedText));
+		importSummary.append(block);
+	});
+	importSummary.hidden = false;
+	importError.hidden = true;
+	importError.textContent = "";
+}
+
+function openConflicts(conflicts, paths) {
+	pendingImport = { paths: [...paths], choices: {} };
+	clearChildren(conflictList);
+	conflictsFile.textContent = `Conflicts in ${paths.map(baseName).join(", ")}`;
+	confirmImportButton.disabled = true;
+	conflicts.forEach((conflict, index) => {
+		const row = make("div", "conflict-row", "conflict-row");
+		row.append(
+			make(
+				"strong",
+				"conflict-name",
+				"conflict-name",
+				conflict.existing?.name ?? conflict.incoming?.name ?? conflict.id,
+			),
+		);
+		const columns = make("div", "conflict-columns");
+		const existing = make("div", "conflict-column");
+		existing.append(make("h3", undefined, undefined, "Existing"));
+		existing.append(
+			make(
+				"p",
+				"conflict-ability",
+				"conflict-existing",
+				conflict.existing?.ability ?? "",
+			),
+		);
+		const incoming = make("div", "conflict-column");
+		incoming.append(make("h3", undefined, undefined, "New"));
+		incoming.append(
+			make(
+				"p",
+				"conflict-ability",
+				"conflict-incoming",
+				conflict.incoming?.ability ?? "",
+			),
+		);
+		columns.append(existing, incoming);
+		const choices = make("div", "conflict-choices");
+		for (const [value, label] of [
+			["replace", "Replace"],
+			["keep", "Keep both"],
+		]) {
+			const labelEl = make("label", "conflict-choice");
+			const input = document.createElement("input");
+			input.type = "radio";
+			input.name = `conflict-${index}`;
+			input.value = value;
+			input.addEventListener("change", () => {
+				if (!input.checked) return;
+				pendingImport.choices[conflict.id] = value;
+				confirmImportButton.disabled = !conflicts.every(
+					(item) => pendingImport.choices[item.id] !== undefined,
+				);
+			});
+			labelEl.append(input, document.createTextNode(` ${label}`));
+			choices.append(labelEl);
+		}
+		row.append(columns, choices);
+		conflictList.append(row);
+	});
+	if (!conflictsDialog.open) conflictsDialog.showModal();
+}
+
+async function applyImportResult(result, paths) {
+	if (!result || typeof result !== "object") {
+		showImportError("The import gave no answer.");
+		return;
+	}
+	if (result.status === "imported") {
+		await refreshScripts();
+		renderSummary(result.files, paths);
+		return;
+	}
+	if (result.status === "invalid") {
+		showImportError(result.message ?? "The file could not be imported.");
+		return;
+	}
+	if (result.status === "unresolved") {
+		const ids = Array.isArray(result.ids) ? result.ids : [];
+		showImportError(
+			`${ids.join(", ")}\nAdd a file that includes these characters first, then try again.`,
+		);
+		return;
+	}
+	if (result.status === "conflicts") {
+		importSummary.hidden = true;
+		clearChildren(importSummary);
+		importError.hidden = true;
+		importError.textContent = "";
+		openConflicts(
+			Array.isArray(result.conflicts) ? result.conflicts : [],
+			paths,
+		);
+		return;
+	}
+	showImportError("The import gave an unexpected answer.");
+}
+
+async function importPaths(paths, choices) {
+	try {
+		const result = await invoke("import_files", { paths, choices });
+		await applyImportResult(result, paths);
+	} catch (error) {
+		showImportError(errorMessage(error));
+	}
+}
+
+async function exportScript(id) {
+	try {
+		const result = await invoke("export_script", { id });
+		const path = result && typeof result === "object" ? result.path ?? "" : "";
+		exportSaved.textContent = `Saved to ${path}`;
+		exportSaved.hidden = false;
+		importError.hidden = true;
+		importError.textContent = "";
+	} catch (error) {
+		exportSaved.hidden = true;
+		showImportError(errorMessage(error));
+	}
+}
+
+async function deleteScript(id) {
+	try {
+		await invoke("delete_script", { id });
+		await refreshScripts();
+	} catch (error) {
+		showImportError(errorMessage(error));
+	}
+}
+
+addScriptsButton.addEventListener("click", async () => {
+	let picked;
+	try {
+		picked = await invoke("pick_script_files");
+	} catch (error) {
+		showImportError(errorMessage(error));
+		return;
+	}
+	const paths = Array.isArray(picked) ? picked : [];
+	if (paths.length === 0) return;
+	await importPaths(paths, {});
+});
+
+cancelImportButton.addEventListener("click", () => {
+	pendingImport = { paths: [], choices: {} };
+	conflictsDialog.close();
+});
+
+confirmImportButton.addEventListener("click", async () => {
+	if (confirmImportButton.disabled) return;
+	const paths = [...pendingImport.paths];
+	const choices = { ...pendingImport.choices };
+	conflictsDialog.close();
+	await importPaths(paths, choices);
+});
 
 function renderUpdate() {
 	updateVersion.textContent = availableUpdate
@@ -225,4 +538,5 @@ byTestId("save-turn").addEventListener("click", async () => {
 render();
 void refresh();
 void loadTurnSettings();
+void refreshScripts().catch((error) => showImportError(errorMessage(error)));
 setInterval(() => void refresh(), 300);

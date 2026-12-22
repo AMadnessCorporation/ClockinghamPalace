@@ -2,5 +2,5 @@
   "identifier": "default",
   "description": "Default capability for the launch window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:allow-open"]
 }

@@ -30,6 +30,23 @@
 				</div>
 			</section>
 
+			<section class="card" data-testid="scripts-section">
+				<h2>Scripts</h2>
+				<div class="actions">
+					<button data-testid="add-scripts" type="button">
+						Add script or characters…
+					</button>
+				</div>
+				<div class="script-list" data-testid="script-list"></div>
+				<p class="export-saved" data-testid="export-saved" hidden></p>
+				<p class="error" data-testid="import-error" hidden></p>
+				<div
+					class="import-summary"
+					data-testid="import-summary"
+					hidden
+				></div>
+			</section>
+
 			<section class="card">
 				<div class="link-row" data-testid="join-row" hidden>
 					<span class="label">Join link</span>
@@ -117,6 +134,29 @@
 			<div class="actions">
 				<button data-testid="cancel-close" type="button">Cancel</button>
 				<button data-testid="quit-app" class="primary" type="button">Quit</button>
+			</div>
+		</dialog>
+
+		<dialog
+			data-testid="conflicts-dialog"
+			class="conflicts-dialog"
+			aria-label="Import conflicts"
+		>
+			<h2>Import conflicts</h2>
+			<p class="conflicts-file" data-testid="conflicts-file"></p>
+			<div class="conflict-list" data-testid="conflict-list"></div>
+			<div class="actions">
+				<button data-testid="cancel-import" type="button">
+					Cancel import
+				</button>
+				<button
+					data-testid="confirm-import"
+					class="primary"
+					type="button"
+					disabled
+				>
+					Import
+				</button>
 			</div>
 		</dialog>
 
