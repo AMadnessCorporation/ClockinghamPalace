@@ -447,7 +447,7 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	await pickFiles(page, launcher, ["conflicting.json"]);
 	await expect(dialog).toBeVisible();
 	await dialog.getByTestId("conflict-row").getByLabel("Keep both").check();
-	await dialog.getByRole("button", { name: "Import" }).click();
+	await dialog.getByRole("button", { name: "Import", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(3);
 	expect(importCalls(await launcher.calls())[2]?.args).toEqual({
@@ -481,7 +481,7 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	await page.getByTestId("add-scripts").click();
 	await expect(dialog).toBeVisible();
 	for (const choice of await dialog.getByLabel("Replace").all()) await choice.check();
-	await dialog.getByRole("button", { name: "Import" }).click();
+	await dialog.getByRole("button", { name: "Import", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(4);
 	const thirdCall = importCalls(await launcher.calls())[3]?.args as
