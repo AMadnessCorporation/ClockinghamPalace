@@ -25,28 +25,26 @@ interface Workflow {
 	on?: {
 		pull_request?: unknown;
 		push?: { branches?: string[] };
+		workflow_dispatch?: unknown;
 	};
 	jobs?: Record<string, WorkflowJob>;
 }
 
-function loadWorkflow(): Workflow {
-	const raw = readFileSync(
-		resolve(root, ".github/workflows/ci.yml"),
-		"utf8",
-	);
+function loadWorkflow(file: string): Workflow {
+	const raw = readFileSync(resolve(root, ".github/workflows", file), "utf8");
 	return parse(raw) as Workflow;
 }
 
 describe("CI workflow", () => {
 	it("triggers on pull requests and pushes to main", () => {
-		const wf = loadWorkflow();
+		const wf = loadWorkflow("ci.yml");
 		expect(wf.on).toBeDefined();
 		expect(wf.on).toHaveProperty("pull_request");
 		expect(wf.on?.push?.branches).toContain("main");
 	});
 
 	it("defines a Linux test job in Playwright's official container with all checks", () => {
-		const wf = loadWorkflow();
+		const wf = loadWorkflow("ci.yml");
 		const job = wf.jobs?.test;
 		expect(job).toBeDefined();
 		expect(job?.["runs-on"]).toBe("ubuntu-latest");
@@ -71,7 +69,7 @@ describe("CI workflow", () => {
 	});
 
 	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
-		const wf = loadWorkflow();
+		const wf = loadWorkflow("ci.yml");
 		const job = wf.jobs?.smoke;
 		expect(job).toBeDefined();
 		expect(job?.if).toContain("push");
@@ -87,5 +85,24 @@ describe("CI workflow", () => {
 		expect(runs).toMatch(/\bnpm\s+(ci|install)\b/);
 		expect(runs).toMatch(/\bnpm\s+run\s+build\b/);
 		expect(runs).not.toMatch(/vitest|playwright|biome/);
+	});
+
+	it("regenerates the Linux baselines in the same Playwright image as the test job", () => {
+		const wf = loadWorkflow("baselines.yml");
+		expect(wf.on).toHaveProperty("workflow_dispatch");
+		const job = wf.jobs?.baselines;
+		const image =
+			typeof job?.container === "string"
+				? job.container
+				: job?.container?.image;
+		expect(image).toMatch(/^mcr\.microsoft\.com\/playwright:/);
+
+		const runs = (job?.steps ?? [])
+			.map((s) => s.run ?? "")
+			.join("\n");
+		expect(runs).toMatch(
+			/npm run test:e2e -- --update-snapshots(=all)?(\s|$)/,
+		);
+		expect(runs).not.toMatch(/snapshot-path|snapshotDir/);
 	});
 });
