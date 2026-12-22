@@ -74,6 +74,37 @@ const KETTLE: ScriptCharacter = {
 	jinxes: [],
 };
 
+/** A character of each storyteller-only type: stored by the library, never used in a game until V2. */
+const LANTERN_KEEPER: ScriptCharacter = {
+	id: "lantern_keeper",
+	name: "Lantern Keeper",
+	team: "fabled",
+	ability: "Once per game, name a player: they learn a fact.",
+	firstNight: 1,
+	otherNight: 2,
+	firstNightReminder: "The Lantern Keeper points at a player.",
+	otherNightReminder: "The Lantern Keeper points at a player.",
+	reminders: ["Lit"],
+	remindersGlobal: [],
+	setup: false,
+	special: [],
+	jinxes: [],
+};
+
+const BELL_RINGER: ScriptCharacter = {
+	id: "bell_ringer",
+	name: "Bell Ringer",
+	team: "loric",
+	ability: "Once per game, ring the bell: the day ends early.",
+	reminders: [],
+	remindersGlobal: [],
+	setup: false,
+	special: [],
+	jinxes: [],
+};
+
+const STORYTELLER_ONLY_TERMS = ["lantern_keeper", "Lantern Keeper", "bell_ringer", "Bell Ringer"];
+
 const file = (...entries: unknown[]) => JSON.stringify(entries);
 const meta = (name: string, extra: Record<string, unknown> = {}) => ({
 	id: "_meta",
@@ -457,6 +488,89 @@ describe("the character library: scripts", () => {
 		expect(library.deleteScript(script.id)).toBe(false);
 		expect(library.deleteCharacter("kettle")).toBe("deleted");
 		expect(userCharacters(library)).toEqual({});
+	});
+});
+
+describe("the character library: the two storyteller-only types", () => {
+	it("imports a file holding both types whole and saves them to the library and the script", () => {
+		const dataDir = tempDataDir();
+		const library = openLibrary({ dataDir });
+		const result = library.importFiles([
+			file(meta("Lantern Night"), LANTERN_KEEPER, KETTLE, BELL_RINGER),
+		]) as { status: string; added: ScriptCharacter[]; script: { id: string } };
+		expect(result.status).toBe("imported");
+		expect(result.added.map((character) => character.id)).toEqual([
+			"lantern_keeper",
+			"kettle",
+			"bell_ringer",
+		]);
+		expect(ids(library, result.script.id)).toEqual(["lantern_keeper", "kettle", "bell_ringer"]);
+		const reopened = openLibrary({ dataDir });
+		expect(userCharacters(reopened)["lantern_keeper"]?.team).toBe("fabled");
+		expect(userCharacters(reopened)["bell_ringer"]?.team).toBe("loric");
+	});
+
+	it("resolves id-only entries that refer to them", () => {
+		const library = openLibrary({ dataDir: tempDataDir() });
+		const result = library.importFiles([
+			file(meta("Lantern Night"), "lantern_keeper", { id: "bell_ringer" }, "bell_ringer"),
+			file(LANTERN_KEEPER, BELL_RINGER),
+		]) as { status: string; added: ScriptCharacter[]; script: { id: string } };
+		expect(result.status).toBe("imported");
+		expect(result.added.map((character) => character.id)).toEqual(["lantern_keeper", "bell_ringer"]);
+		expect(ids(library, result.script.id)).toEqual(["lantern_keeper", "bell_ringer", "bell_ringer"]);
+	});
+
+	it("keeps them on export, and the exported file imports again", () => {
+		const library = openLibrary({ dataDir: tempDataDir() });
+		const { script } = library.importFiles([
+			file(meta("Lantern Night"), LANTERN_KEEPER, BELL_RINGER),
+		]) as { script: { id: string } };
+		const exported = library.exportScript(script.id) as Array<Record<string, unknown>>;
+		expect(exported.map((entry) => [entry.id, entry.team])).toEqual([
+			["_meta", undefined],
+			["lantern_keeper", "fabled"],
+			["bell_ringer", "loric"],
+		]);
+		const again = library.importFiles([JSON.stringify(exported)]) as {
+			status: string;
+			added: unknown[];
+		};
+		expect(again).toMatchObject({ status: "imported", added: [] });
+	});
+
+	it("never shows or uses them in a game: not the table's characters, any view or the bag", () => {
+		const dataDir = tempDataDir();
+		const library = openLibrary({ dataDir });
+		const { script } = library.importFiles([
+			file(meta("Lantern Night"), LANTERN_KEEPER, KETTLE, BELL_RINGER),
+		]) as { script: { id: string } };
+		const table = createTable({ name: "Thornfield", seatCount: 5, dataDir });
+		tables.push(table);
+		const storyteller = table.join({ name: "Rae", role: "storyteller", hostToken: table.hostToken });
+		const player = table.join({ name: "Ines", role: "player" });
+		if (!storyteller.ok || !player.ok) throw new Error("join failed");
+		expect(table.command(storyteller.token, { type: "script.set", payload: { scriptId: script.id } })).toMatchObject({ ok: true });
+
+		expect(table.scriptCharacters.map((character) => character.id)).toEqual(["kettle"]);
+		for (const view of [table.viewFor(storyteller.token), table.viewFor(player.token)]) {
+			const wire = JSON.stringify(view ?? {});
+			for (const term of STORYTELLER_ONLY_TERMS) {
+				expect(wire, `view mentions ${term}`).not.toContain(term);
+			}
+		}
+		expect(
+			table.command(storyteller.token, {
+				type: "bag.add",
+				payload: { character: { id: "lantern_keeper", name: "Lantern Keeper", type: "fabled" } },
+			}),
+		).toMatchObject({ ok: false });
+		expect(
+			table.command(storyteller.token, {
+				type: "bluff.set",
+				payload: { slot: 0, character: { id: "bell_ringer", name: "Bell Ringer", type: "loric" } },
+			}),
+		).toMatchObject({ ok: false });
 	});
 });
 

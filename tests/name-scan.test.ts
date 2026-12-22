@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -226,6 +226,17 @@ describe("name-scan script", () => {
 
 		const res = runScan(dir, hashesPath);
 		expect(res.status).toBe(0);
+	});
+
+	it("no longer forbids the two storyteller-only type words, and keeps every other entry", () => {
+		const hashes = JSON.parse(
+			readFileSync(resolve(root, "scripts", "name-hashes.json"), "utf8"),
+		) as { always: string[]; packOnly: string[] };
+		const all = [...hashes.always, ...hashes.packOnly];
+		for (const word of ["fabled", "loric"]) {
+			expect(all, word).not.toContain(sha256(word));
+		}
+		expect(hashes.always).toContain(sha256("traveler"));
 	});
 
 	it(
