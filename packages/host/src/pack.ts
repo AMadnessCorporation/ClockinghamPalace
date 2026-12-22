@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	readScript,
+	type ScriptCharacter,
+} from "@clockingham/palace-engine";
+import {
 	isSeaRuntime,
 	readSeaAsset,
 	readSeaAssetText,
@@ -17,131 +21,53 @@ export const defaultPackDir = fileURLToPath(
 );
 
 // shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
-export type PackCharacter = {
-	id: string;
-	name: string;
-	type: string;
-	ability: string;
-	reminders: string[];
-	globalReminders: string[];
-	reminderEffects?: Record<string, Record<string, unknown>>;
-	flags?: string[];
-	setupModifier?: boolean;
-	bagDisabled?: boolean;
-	night?: { first?: number; other?: number };
-	instructions?: { first?: string; other?: string };
-};
-let cachedPackCharacters: PackCharacter[] | null = null;
+let cachedPackCharacters: ScriptCharacter[] | null = null;
 
-type RawPackCharacter = {
-	id: string;
-	name: string;
-	team: string;
-	ability?: unknown;
-	reminders?: unknown;
-	globalReminders?: unknown;
-	reminderEffects?: unknown;
-	flags?: unknown;
-	setupModifier?: unknown;
-	bagDisabled?: unknown;
-	night?: unknown;
-	instructions?: unknown;
-};
-
-function rawPackCharacters(): RawPackCharacter[] {
+function rawScripts(): unknown[] {
 	if (isSeaRuntime()) {
 		return seaAssetIndex()
 			.pack.filter(
-				(file) =>
-					file.startsWith("characters/") && file.endsWith(".json"),
+				(file) => file.startsWith("scripts/") && file.endsWith(".json"),
 			)
 			.sort()
-			.map(
-				(file) =>
-					JSON.parse(
-						readSeaAssetText(`pack/${file}`),
-					) as RawPackCharacter,
-			);
+			.map((file) => JSON.parse(readSeaAssetText(`pack/${file}`)) as unknown);
 	}
 	const dir = fileURLToPath(
-		new URL("../../../packs/issues-arising/characters/", import.meta.url),
+		new URL("../../../packs/issues-arising/scripts/", import.meta.url),
 	);
 	return readdirSync(dir)
 		.filter((file) => file.endsWith(".json"))
 		.sort()
 		.map(
 			(file) =>
-				JSON.parse(readFileSync(join(dir, file), "utf8")) as RawPackCharacter,
+				JSON.parse(readFileSync(join(dir, file), "utf8")) as unknown,
 		);
 }
 
-export function packCharacters(): PackCharacter[] {
+export function packCharacters(): ScriptCharacter[] {
 	if (cachedPackCharacters) return cachedPackCharacters;
-	cachedPackCharacters = rawPackCharacters().map((raw) => {
-			const night =
-				typeof raw.night === "object" &&
-				raw.night !== null &&
-				!Array.isArray(raw.night)
-					? (raw.night as { first?: number; other?: number })
-					: undefined;
-			const rawInstructions =
-				typeof raw.instructions === "object" &&
-				raw.instructions !== null &&
-				!Array.isArray(raw.instructions)
-					? (raw.instructions as { first?: unknown; other?: unknown })
-					: undefined;
-			const instructions =
-				rawInstructions &&
-				(typeof rawInstructions.first === "string" ||
-					typeof rawInstructions.other === "string")
-					? {
-							...(typeof rawInstructions.first === "string"
-								? { first: rawInstructions.first }
-								: {}),
-							...(typeof rawInstructions.other === "string"
-								? { other: rawInstructions.other }
-								: {}),
-						}
-					: undefined;
-			return {
-				id: raw.id,
-				name: raw.name,
-				type: raw.team,
-				ability: typeof raw.ability === "string" ? raw.ability : "",
-				reminders: Array.isArray(raw.reminders)
-					? raw.reminders.filter(
-							(item): item is string => typeof item === "string",
-						)
-					: [],
-				globalReminders: Array.isArray(raw.globalReminders)
-					? raw.globalReminders.filter(
-							(item): item is string => typeof item === "string",
-						)
-					: [],
-				...(typeof raw.reminderEffects === "object" &&
-				raw.reminderEffects !== null &&
-				!Array.isArray(raw.reminderEffects)
-					? {
-							reminderEffects: raw.reminderEffects as Record<
-								string,
-								Record<string, unknown>
-							>,
-						}
-					: {}),
-				...(Array.isArray(raw.flags)
-					? {
-							flags: raw.flags.filter(
-								(item): item is string => typeof item === "string",
-							),
-						}
-					: {}),
-				...(raw.setupModifier === true ? { setupModifier: true } : {}),
-				...(raw.bagDisabled === true ? { bagDisabled: true } : {}),
-				...(night ? { night } : {}),
-				...(instructions ? { instructions } : {}),
-			};
-		});
+	cachedPackCharacters = rawScripts().flatMap(
+		(script) => readScript(script).characters,
+	);
 	return cachedPackCharacters;
+}
+
+export function packRooms(): string[] {
+	const raw = isSeaRuntime()
+		? readSeaAssetText("pack/theme/rooms.json")
+		: readFileSync(
+				fileURLToPath(
+					new URL(
+						"../../../packs/issues-arising/theme/rooms.json",
+						import.meta.url,
+					),
+				),
+				"utf8",
+			);
+	const parsed = JSON.parse(raw) as { rooms?: unknown };
+	return Array.isArray(parsed.rooms)
+		? parsed.rooms.filter((room): room is string => typeof room === "string")
+		: [];
 }
 
 export function readPackInfo(packDir: string): PackInfo {

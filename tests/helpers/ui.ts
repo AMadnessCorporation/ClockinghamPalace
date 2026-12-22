@@ -66,13 +66,13 @@ export async function assignCharacterOnBoard(
 				const response = await fetch(`${base}/characters`, { headers });
 				if (!response.ok) throw new Error("Could not load pack characters");
 				const body = (await response.json()) as {
-					characters?: Array<{ id: string; name: string; type: string }>;
+					characters?: Array<{ id: string; name: string; team: string }>;
 				};
 				const found = (body.characters ?? []).find(
 					(character) => character.id === id,
 				);
 				if (!found) throw new Error(`Unknown character ${id}`);
-				return { id: found.id, name: found.name, type: found.type };
+				return { id: found.id, name: found.name, type: found.team };
 			};
 			const official =
 				characterId === null ? null : await resolveToken(characterId);

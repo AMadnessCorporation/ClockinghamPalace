@@ -1,8 +1,8 @@
+import type { ScriptCharacter } from "@clockingham/palace-engine";
 import type { BoardPhase } from "./board-theme.js";
 import type { CommsTransport } from "./comms/index.js";
 import type {
 	CardChip,
-	CharacterToken,
 	GrimoireSnapshot,
 	PublicTableState,
 	ReferenceCharacter,
@@ -57,7 +57,7 @@ type ClientState = {
 	pendingCommandId: string | null;
 	commandQueue: string[];
 	commandCounter: number;
-	packCharacters: CharacterToken[];
+	packCharacters: ScriptCharacter[];
 	setupStep: "characters" | "edition" | "rules" | "seats" | null;
 	editorState: { seat: number } | null;
 	reminderPickerSeat: number | null;

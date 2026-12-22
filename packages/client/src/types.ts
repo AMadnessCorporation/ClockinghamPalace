@@ -1,3 +1,5 @@
+import type { Team } from "@clockingham/palace-engine";
+
 export type TokenRole = "storyteller" | "player" | "spectator";
 
 export type PublicParticipant = {
@@ -14,13 +16,7 @@ export type PublicParticipant = {
 export type CharacterToken = {
 	id: string;
 	name: string;
-	type: string;
-	reminders?: string[];
-	globalReminders?: string[];
-	reminderEffects?: Record<string, Record<string, unknown>>;
-	flags?: string[];
-	setupModifier?: boolean;
-	bagDisabled?: boolean;
+	type: Team;
 };
 
 export type SetupState = {
@@ -31,10 +27,12 @@ export type SetupState = {
 export type ReferenceCharacter = {
 	id: string;
 	name: string;
-	type: string;
+	team: Team;
 	ability: string;
-	night?: { first?: number; other?: number };
-	instructions?: { first?: string; other?: string };
+	firstNight?: number;
+	otherNight?: number;
+	firstNightReminder?: string;
+	otherNightReminder?: string;
 };
 
 export type Reminder = {

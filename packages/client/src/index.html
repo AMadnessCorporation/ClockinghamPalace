@@ -1091,7 +1091,7 @@
 			.seat-token.has-character.team-demon {
 				border-color: #ff6b7a;
 			}
-			.seat-token.has-character.team-drifter {
+			.seat-token.has-character.team-traveller {
 				border-color: #6ea8ff;
 				background-image: linear-gradient(90deg, #6ea8ff, #ff6b7a);
 			}
@@ -1591,7 +1591,7 @@
 			.team-demon .setup-team-dot {
 				background: #ff6b7a;
 			}
-			.team-drifter .setup-team-dot {
+			.team-traveller .setup-team-dot {
 				background: linear-gradient(90deg, #6ea8ff 0 50%, #ff6b7a 50% 100%);
 			}
 			.setup-character-name {
@@ -1673,7 +1673,7 @@
 			.setup-bag-chip.team-demon {
 				border-color: #ff6b7a;
 			}
-			.setup-bag-chip.team-drifter {
+			.setup-bag-chip.team-traveller {
 				border-color: transparent;
 				background:
 					linear-gradient(#241a35, #241a35) padding-box,
@@ -2236,7 +2236,7 @@
 			.reference-character-icon.team-demon {
 				border-color: #ff6b7a;
 			}
-			.reference-character-icon.team-drifter {
+			.reference-character-icon.team-traveller {
 				border-color: #6ea8ff;
 				background-image: linear-gradient(90deg, #6ea8ff, #ff6b7a);
 			}
@@ -2341,7 +2341,7 @@
 			.night-order-role.team-demon {
 				color: #ff6b7a;
 			}
-			.night-order-role.team-drifter {
+			.night-order-role.team-traveller {
 				color: transparent;
 				background-image: linear-gradient(90deg, #6ea8ff, #ff6b7a);
 				-webkit-background-clip: text;
@@ -2791,8 +2791,8 @@
 				color: #ff6b7a;
 				background-color: rgba(255, 107, 122, 0.12);
 			}
-			.grimoire-copy-token.team-drifter,
-			.grimoire-copy-bluff.team-drifter {
+			.grimoire-copy-token.team-traveller,
+			.grimoire-copy-bluff.team-traveller {
 				border-color: #ff6b7a;
 				color: #6ea8ff;
 				background: linear-gradient(
@@ -4505,7 +4505,12 @@
 	<body>
 		<div id="app"></div>
 		<script type="importmap">
-			{ "imports": { "idiomorph": "/idiomorph.esm.js" } }
+			{
+				"imports": {
+					"idiomorph": "/idiomorph.esm.js",
+					"@clockingham/palace-engine": "/engine/index.js"
+				}
+			}
 		</script>
 		<script type="module" src="/index.js"></script>
 	</body>

@@ -1,0 +1,415 @@
+[
+	{
+		"id": "_meta",
+		"name": "Issues Arising",
+		"author": "ClockinghamPalace"
+	},
+	{
+		"id": "adulterer",
+		"name": "Adulterer",
+		"team": "minion",
+		"ability": "If there are 5 or more players alive & the Demon dies, you become the Demon. (Drifters don't count.)",
+		"otherNight": 19,
+		"otherNightReminder": "Wake if the Demon died with 5 or more players alive; tell this player they are now the Demon.",
+		"reminders": [
+			"Is The Demon"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "alcoholic",
+		"name": "Alcoholic",
+		"team": "outsider",
+		"ability": "You do not know you are the Alcoholic. You think you are a Townsfolk character, but you are not.",
+		"reminders": [],
+		"remindersGlobal": [
+			"Is The Alcoholic"
+		],
+		"setup": true,
+		"special": [
+			{
+				"type": "reveal",
+				"name": "replace-character"
+			},
+			{
+				"type": "selection",
+				"name": "bag-disabled"
+			}
+		],
+		"jinxes": []
+	},
+	{
+		"id": "aristocrat",
+		"name": "Aristocrat",
+		"team": "minion",
+		"ability": "There are extra Outsiders in play. [+2 Outsiders]",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": true,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "bandit",
+		"name": "Bandit",
+		"team": "traveller",
+		"ability": "Each night, choose a player (not yourself): their vote counts negatively tomorrow.",
+		"firstNight": 12,
+		"otherNight": 8,
+		"firstNightReminder": "Wake. Ask them to choose a player other than themself; place the Negative Vote reminder on that player for tomorrow.",
+		"otherNightReminder": "Wake. Ask them to choose a player other than themself; place the Negative Vote reminder on that player for tomorrow.",
+		"reminders": [
+			"Negative Vote"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [
+			{
+				"type": "vote",
+				"name": "multiplier",
+				"value": -1
+			}
+		],
+		"jinxes": []
+	},
+	{
+		"id": "bookkeeper",
+		"name": "Bookkeeper",
+		"team": "townsfolk",
+		"ability": "You start knowing that 1 of 2 players is a particular Outsider. (Or that zero are in play.)",
+		"firstNight": 27,
+		"firstNightReminder": "Wake. Point to two players, one of whom is a particular Outsider, and tell them which character it is; place the Outsider reminder on that player and the Wrong reminder on the other. If no Outsider is in play, tell them zero are in play.",
+		"reminders": [
+			"Outsider",
+			"Wrong"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "clairvoyant",
+		"name": "Clairvoyant",
+		"team": "townsfolk",
+		"ability": "Each night, choose 2 players: you learn if either is a Demon. There is a good player that registers as a Demon to you.",
+		"firstNight": 31,
+		"otherNight": 53,
+		"firstNightReminder": "Wake. Ask them to choose two players; answer Yes if either is the Demon, counting your Red Herring player as the Demon.",
+		"otherNightReminder": "Wake. Ask them to choose two players; answer Yes if either is the Demon, counting your Red Herring player as the Demon.",
+		"reminders": [
+			"Red Herring"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "cook",
+		"name": "Cook",
+		"team": "townsfolk",
+		"ability": "You start knowing how many pairs of evil players there are.",
+		"firstNight": 29,
+		"firstNightReminder": "Give the number of evil pairs.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "councilmember",
+		"name": "Councilmember",
+		"team": "townsfolk",
+		"ability": "If only 3 players live & no execution occurs, your team wins. If you die at night, another player might die instead.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "cowboy",
+		"name": "Cowboy",
+		"team": "traveller",
+		"ability": "Each day, after the 1st vote has been tallied, you may choose a player that voted: they die.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "detective",
+		"name": "Detective",
+		"team": "townsfolk",
+		"ability": "You start knowing that 1 of 2 players is a particular Minion.",
+		"firstNight": 28,
+		"firstNightReminder": "Wake. Point to two players, one of whom is a particular Minion, and tell them which character it is; place the Minion reminder on them and the Wrong reminder on the other.",
+		"reminders": [
+			"Minion",
+			"Wrong"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "devil",
+		"name": "Devil",
+		"team": "demon",
+		"ability": "Each night*, choose a player: they die. If you kill yourself this way, a Minion becomes the Devil.",
+		"otherNight": 22,
+		"otherNightReminder": "Wake. Ask them to choose a player; mark that player with the Dead reminder. If they chose themself, a Minion becomes the Devil.",
+		"reminders": [
+			"Dead"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "escape-hatch",
+		"name": "Escape Hatch",
+		"team": "traveller",
+		"ability": "You must use a vote token to vote. If a dead player gives you theirs, you learn their alignment. You are sober & healthy.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "friar",
+		"name": "Friar",
+		"team": "townsfolk",
+		"ability": "Each night*, choose a player (not yourself): they are safe from the Demon tonight.",
+		"otherNight": 11,
+		"otherNightReminder": "Wake. Ask them to choose a player other than themself; place the Safe reminder on that player.",
+		"reminders": [
+			"Safe"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "gravedigger",
+		"name": "Gravedigger",
+		"team": "townsfolk",
+		"ability": "Each night*, you learn which character died by execution today.",
+		"otherNight": 54,
+		"otherNightReminder": "Wake. Tell them which character died by execution today; mark the seat with the Died Today reminder.",
+		"reminders": [
+			"Died Today"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "hero",
+		"name": "Hero",
+		"team": "townsfolk",
+		"ability": "Once per game, during the day, publicly choose a player: if they are the Demon, they die.",
+		"reminders": [
+			"No Ability"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [
+			{
+				"type": "ability",
+				"name": "pointing"
+			}
+		],
+		"jinxes": []
+	},
+	{
+		"id": "introvert",
+		"name": "Introvert",
+		"team": "outsider",
+		"ability": "You might register as evil & as a Minion or Demon, even if dead.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "laundry-attendant",
+		"name": "Laundry Attendant",
+		"team": "townsfolk",
+		"ability": "You start knowing that 1 of 2 players is a particular Townsfolk.",
+		"firstNight": 26,
+		"firstNightReminder": "Wake. Point to two players, one of whom is a particular Townsfolk, and tell them which character it is; place the Townsfolk reminder on them and the Wrong reminder on the other.",
+		"reminders": [
+			"Townsfolk",
+			"Wrong"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "majordomo",
+		"name": "Majordomo",
+		"team": "outsider",
+		"ability": "Each night, choose a player (not yourself): tomorrow, you may only vote if they are voting too.",
+		"firstNight": 32,
+		"otherNight": 56,
+		"firstNightReminder": "Wake. Ask them to choose a player other than themself; place the Master reminder on that player.",
+		"otherNightReminder": "Wake. Ask them to choose a player other than themself; place the Master reminder on that player.",
+		"reminders": [
+			"Master"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "martyr",
+		"name": "Martyr",
+		"team": "outsider",
+		"ability": "If you die by execution, your team loses.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "paper-pusher",
+		"name": "Paper Pusher",
+		"team": "traveller",
+		"ability": "If a player of your alignment is executed, you might be executed instead.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "peeping-tom",
+		"name": "Peeping Tom",
+		"team": "townsfolk",
+		"ability": "Each night, you learn how many of your 2 alive neighbors are evil.",
+		"firstNight": 30,
+		"otherNight": 52,
+		"firstNightReminder": "Wake. Tell them how many of their two alive neighbors are evil.",
+		"otherNightReminder": "Wake. Tell them how many of their two alive neighbors are evil.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "poboy",
+		"name": "Poboy",
+		"team": "traveller",
+		"ability": "Each night, choose a player (not yourself): their vote counts as 3 votes tomorrow.",
+		"firstNight": 11,
+		"otherNight": 7,
+		"firstNightReminder": "Wake. Ask them to choose a player other than themself; place the 3 Votes reminder on that player.",
+		"otherNightReminder": "Wake. Ask them to choose a player other than themself; place the 3 Votes reminder on that player.",
+		"reminders": [
+			"3 Votes"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [
+			{
+				"type": "vote",
+				"name": "multiplier",
+				"value": 3
+			}
+		],
+		"jinxes": []
+	},
+	{
+		"id": "spook",
+		"name": "Spook",
+		"team": "minion",
+		"ability": "Each night, you see the Grimoire. You might register as good & as a Townsfolk or Outsider, even if dead.",
+		"firstNight": 48,
+		"otherNight": 68,
+		"firstNightReminder": "Wake. Show them the Grimoire read-only; they may register as good as a Townsfolk or Outsider, even if dead.",
+		"otherNightReminder": "Wake. Show them the Grimoire read-only; they may register as good as a Townsfolk or Outsider, even if dead.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [
+			{
+				"type": "signal",
+				"name": "grimoire",
+				"time": "night"
+			}
+		],
+		"jinxes": []
+	},
+	{
+		"id": "swordsman",
+		"name": "Swordsman",
+		"team": "townsfolk",
+		"ability": "You are safe from the Demon.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "toxin-mixer",
+		"name": "Toxin Mixer",
+		"team": "minion",
+		"ability": "Each night, choose a player: they are poisoned tonight and tomorrow day.",
+		"firstNight": 17,
+		"otherNight": 7,
+		"firstNightReminder": "Wake. Ask them to choose a player; place the Poisoned reminder on that player for tonight and tomorrow day.",
+		"otherNightReminder": "Wake. Ask them to choose a player; place the Poisoned reminder on that player for tonight and tomorrow day.",
+		"reminders": [
+			"Poisoned"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "troubled-soul",
+		"name": "Troubled Soul",
+		"team": "townsfolk",
+		"ability": "If you die at night, you are woken to choose a player: you learn their character.",
+		"otherNight": 55,
+		"otherNightReminder": "If they died tonight, wake them and ask them to choose a player; tell them that player's character.",
+		"reminders": [],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	},
+	{
+		"id": "unwed-youth",
+		"name": "Unwed Youth",
+		"team": "townsfolk",
+		"ability": "The 1st time you are nominated, if the nominator is a Townsfolk, they are executed immediately.",
+		"reminders": [
+			"No Ability"
+		],
+		"remindersGlobal": [],
+		"setup": false,
+		"special": [],
+		"jinxes": []
+	}
+]

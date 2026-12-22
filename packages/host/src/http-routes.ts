@@ -372,13 +372,28 @@ export async function handler(
 				}
 				sendJson(res, 200, {
 					characters: packCharacters().map(
-						({ id, name, type, ability, night, instructions }) => ({
+						({
 							id,
 							name,
-							type,
+							team,
 							ability,
-							...(night ? { night } : {}),
-							...(instructions ? { instructions } : {}),
+							firstNight,
+							otherNight,
+							firstNightReminder,
+							otherNightReminder,
+						}) => ({
+							id,
+							name,
+							team,
+							ability,
+							...(firstNight !== undefined ? { firstNight } : {}),
+							...(otherNight !== undefined ? { otherNight } : {}),
+							...(firstNightReminder !== undefined
+								? { firstNightReminder }
+								: {}),
+							...(otherNightReminder !== undefined
+								? { otherNightReminder }
+								: {}),
 						}),
 					),
 				});

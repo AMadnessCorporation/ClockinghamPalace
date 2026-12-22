@@ -189,7 +189,7 @@ test.describe("M1b.1 bag builder", () => {
 				outsider: /Outsiders/i,
 				minion: /Minions/i,
 				"demon": /Demon/i,
-				drifter: /Drifters/i,
+				traveller: /Drifters/i,
 			};
 			for (const group of groups) {
 				expect(group.text, group.type).toMatch(expectedHeadings[group.type]);
@@ -493,16 +493,16 @@ test.describe("M1b.1 bag builder", () => {
 							{
 								id: "regular-one",
 								name: "Regular One",
-								type: "regular",
+								team: "regular",
 								reminders: [],
-								globalReminders: [],
+								remindersGlobal: [],
 							},
 							{
 								id: "house-rule-one",
 								name: "House Rule One",
-								type: "house-rule",
+								team: "house-rule",
 								reminders: [],
-								globalReminders: [],
+								remindersGlobal: [],
 							},
 						);
 						await route.fulfill({ response, json: body });

@@ -70,7 +70,7 @@ describe("character type names", () => {
 			outsider: 4,
 			minion: 4,
 			demon: 1,
-			drifter: 5,
+			traveller: 5,
 		});
 	});
 

@@ -1,3 +1,4 @@
+import { SCRIPT_TEAMS, TEAM_NAMES } from "@clockingham/palace-engine";
 import type { PublicTableState } from "./types.js";
 
 export function initials(name: string): string {
@@ -41,10 +42,9 @@ export function slugify(name: string): string {
 	);
 }
 
-export const characterGroups: ReadonlyArray<[string, string]> = [
-	["townsfolk", "Townsfolk"],
-	["outsider", "Outsiders"],
-	["minion", "Minions"],
-	["demon", "Demon"],
-	["drifter", "Drifters"],
-];
+export const characterGroups: ReadonlyArray<[string, string]> = SCRIPT_TEAMS.map(
+	(team): [string, string] => [
+		team,
+		team === "traveller" ? "Drifters" : TEAM_NAMES[team],
+	],
+);

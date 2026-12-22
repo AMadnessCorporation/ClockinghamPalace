@@ -1,3 +1,4 @@
+import { reminderEffect } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el, isPhoneViewport } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -269,7 +270,7 @@ export function renderReminderPicker(
 		const characterReminders = inPlay.has(character.id)
 			? (character.reminders ?? [])
 			: [];
-		const globalReminders = character.globalReminders ?? [];
+		const globalReminders = character.remindersGlobal ?? [];
 		if (characterReminders.length === 0 && globalReminders.length === 0) {
 			continue;
 		}
@@ -288,7 +289,7 @@ export function renderReminderPicker(
 				"character",
 				reminder,
 				character.id,
-				character.reminderEffects?.[reminder],
+				reminderEffect(character, reminder),
 			);
 		}
 		for (const reminder of globalReminders) {
@@ -297,7 +298,7 @@ export function renderReminderPicker(
 				"global",
 				reminder,
 				character.id,
-				character.reminderEffects?.[reminder],
+				reminderEffect(character, reminder),
 			);
 		}
 		group.append(groupOptions);
