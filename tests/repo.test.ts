@@ -88,7 +88,7 @@ describe("repo workspaces and build", () => {
 	});
 
 	const trackedBaselines = () =>
-		execFileSync("git", ["ls-files", "tests/baselines"], {
+		execFileSync("git", ["-c", "safe.directory=*", "ls-files", "tests/baselines"], {
 			cwd: root,
 			encoding: "utf8",
 		})
