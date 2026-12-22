@@ -20,6 +20,7 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 mod settings;
 mod updater;
@@ -413,6 +414,292 @@ fn get_launch(base_url: &str) -> Option<LaunchInfo> {
     serde_json::from_slice(&response[split + 4..]).ok()
 }
 
+fn library_error(body: &serde_json::Value, status: u16) -> String {
+    body.get("error")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+        .or_else(|| {
+            body.get("message")
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| format!("Request failed (HTTP {status})"))
+}
+
+fn library_http_call(
+    base_url: &str,
+    method: &str,
+    path: &str,
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, serde_json::Value), String> {
+    let host = base_url
+        .trim()
+        .trim_end_matches('/')
+        .strip_prefix("http://")
+        .ok_or_else(|| "Host address is not local.".to_string())?;
+    let addr: SocketAddr = host
+        .parse()
+        .map_err(|_| "Host address is not local.".to_string())?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+        .map_err(|error| format!("Could not reach the host: {error}"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let payload = match body {
+        Some(value) => serde_json::to_vec(value).map_err(|error| error.to_string())?,
+        None => Vec::new(),
+    };
+    let mut request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
+    );
+    if body.is_some() {
+        request.push_str("Content-Type: application/json\r\n");
+        request.push_str(&format!("Content-Length: {}\r\n", payload.len()));
+    }
+    request.push_str("\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("Could not send the request: {error}"))?;
+    if !payload.is_empty() {
+        stream
+            .write_all(&payload)
+            .map_err(|error| format!("Could not send the request: {error}"))?;
+    }
+    let _ = stream.flush();
+    let mut response = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => response.extend_from_slice(&chunk[..count]),
+            Err(_) => break,
+        }
+    }
+    let split = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .ok_or_else(|| "The host gave an incomplete answer.".to_string())?;
+    let head = String::from_utf8_lossy(&response[..split]);
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or_else(|| "The host gave an invalid answer.".to_string())?;
+    let body = serde_json::from_slice(&response[split + 4..])
+        .unwrap_or(serde_json::Value::Null);
+    Ok((status, body))
+}
+
+fn library_oneshot_call(
+    method: &str,
+    path: &str,
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, serde_json::Value), String> {
+    let host = Supervisor::host_path();
+    if !host.exists() {
+        return Err(format!("Host executable not found at {}", host.display()));
+    }
+    let mut command = Command::new(&host);
+    command
+        .arg("--library-request")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not start host: {error}"))?;
+    let request = serde_json::json!({
+        "method": method,
+        "path": path,
+        "body": body,
+    });
+    let payload = serde_json::to_vec(&request).map_err(|error| error.to_string())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&payload);
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("Could not run host: {error}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Host failed: {}", stderr.trim()));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with('{'))
+        .ok_or_else(|| "The host gave no answer.".to_string())?;
+    let answer: serde_json::Value =
+        serde_json::from_str(line).map_err(|error| error.to_string())?;
+    let status = answer
+        .get("status")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(500) as u16;
+    let body = answer.get("body").cloned().unwrap_or(serde_json::Value::Null);
+    Ok((status, body))
+}
+
+fn library_call(
+    supervisor: &Supervisor,
+    method: &str,
+    path: &str,
+    body: Option<&serde_json::Value>,
+) -> Result<(u16, serde_json::Value), String> {
+    match supervisor.local_base_url() {
+        Some(base_url) => library_http_call(&base_url, method, path, body),
+        None => library_oneshot_call(method, path, body),
+    }
+}
+
+fn library_list(supervisor: &Supervisor) -> Result<serde_json::Value, String> {
+    let (status, body) = library_call(supervisor, "GET", "/api/library", None)?;
+    if status == 200 {
+        Ok(body)
+    } else {
+        Err(library_error(&body, status))
+    }
+}
+
+fn library_import(
+    supervisor: &Supervisor,
+    paths: &[String],
+    choices: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let mut files = Vec::new();
+    for path in paths {
+        let contents = std::fs::read_to_string(path)
+            .map_err(|error| format!("Could not read {path}: {error}"))?;
+        files.push(contents);
+    }
+    let body = serde_json::json!({ "files": files, "choices": choices });
+    let (status, result) =
+        library_call(supervisor, "POST", "/api/library/import", Some(&body))?;
+    if status == 200 || status == 400 {
+        Ok(result)
+    } else {
+        Err(library_error(&result, status))
+    }
+}
+
+fn library_delete(supervisor: &Supervisor, id: &str) -> Result<(), String> {
+    let path = format!("/api/library/scripts/{id}");
+    let (status, body) = library_call(supervisor, "DELETE", &path, None)?;
+    if status == 200 {
+        Ok(())
+    } else {
+        Err(library_error(&body, status))
+    }
+}
+
+fn library_export(
+    supervisor: &Supervisor,
+    id: &str,
+    dir: &Path,
+) -> Result<String, String> {
+    let path = format!("/api/library/scripts/{id}/export");
+    let (status, exported) = library_call(supervisor, "GET", &path, None)?;
+    if status != 200 {
+        return Err(library_error(&exported, status));
+    }
+    let raw_name = exported
+        .as_array()
+        .and_then(|entries| entries.first())
+        .and_then(|entry| entry.get("name"))
+        .and_then(|name| name.as_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("script");
+    let name: String = raw_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let stem = if name.is_empty() {
+        "script".to_string()
+    } else {
+        name
+    };
+    std::fs::create_dir_all(dir)
+        .map_err(|error| format!("Could not create the export folder: {error}"))?;
+    let mut index = 1;
+    let target = loop {
+        let file_name = if index == 1 {
+            format!("{stem}.json")
+        } else {
+            format!("{stem}-{index}.json")
+        };
+        let candidate = dir.join(file_name);
+        if !candidate.exists() {
+            break candidate;
+        }
+        index += 1;
+    };
+    let text = serde_json::to_string_pretty(&exported)
+        .map_err(|error| error.to_string())?;
+    std::fs::write(&target, text)
+        .map_err(|error| format!("Could not save the script: {error}"))?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+fn library_op(supervisor: &Supervisor, op: &serde_json::Value) -> serde_json::Value {
+    let kind = op.get("op").and_then(|value| value.as_str()).unwrap_or("");
+    let result: Result<serde_json::Value, String> = match kind {
+        "import" => {
+            let paths: Vec<String> = op
+                .get("paths")
+                .and_then(|value| value.as_array())
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| item.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let choices = op
+                .get("choices")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+            library_import(supervisor, &paths, &choices)
+        }
+        "list" => library_list(supervisor),
+        "export" => {
+            let id = op.get("id").and_then(|value| value.as_str()).unwrap_or("");
+            let dir = op
+                .get("dir")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
+            let dir_path = if dir.is_empty() {
+                std::env::temp_dir()
+            } else {
+                PathBuf::from(dir)
+            };
+            library_export(supervisor, id, &dir_path).map(|path| serde_json::json!(path))
+        }
+        "delete" => {
+            let id = op.get("id").and_then(|value| value.as_str()).unwrap_or("");
+            library_delete(supervisor, id).map(|_| serde_json::Value::Null)
+        }
+        other => Err(format!("Unknown library operation: {other}")),
+    };
+    match result {
+        Ok(value) => serde_json::json!({ "ok": value }),
+        Err(error) => serde_json::json!({ "error": error }),
+    }
+}
+
+fn run_library_ops(
+    supervisor: &Supervisor,
+    ops: &[serde_json::Value],
+) -> Vec<serde_json::Value> {
+    ops.iter().map(|op| library_op(supervisor, op)).collect()
+}
+
 #[cfg(debug_assertions)]
 fn run_fake_tunnel(args: &[String]) {
     let primary = args.iter().any(|arg| arg == "--url");
@@ -484,8 +771,24 @@ fn run_probe(name: Option<String>) {
         match stdin.lock().read_line(&mut line) {
             Ok(0) | Err(_) => break,
             Ok(_) => {
-                if line.trim() == "stop" {
+                let trimmed = line.trim();
+                if trimmed == "stop" {
                     break;
+                }
+                if trimmed.starts_with('{') {
+                    if let Ok(value) =
+                        serde_json::from_str::<serde_json::Value>(trimmed)
+                    {
+                        if let Some(ops) =
+                            value.get("ops").and_then(|item| item.as_array())
+                        {
+                            for answer in run_library_ops(&supervisor, ops) {
+                                let message = serde_json::json!({ "library": answer });
+                                println!("{message}");
+                            }
+                            let _ = std::io::stdout().flush();
+                        }
+                    }
                 }
             }
         }
@@ -497,6 +800,42 @@ fn run_probe(name: Option<String>) {
         "closeAction": close_action(false),
     });
     println!("{stopped}");
+    let _ = std::io::stdout().flush();
+    std::process::exit(0);
+}
+
+#[cfg(debug_assertions)]
+fn run_library_probe() {
+    let supervisor = Supervisor::new();
+    let path = match std::env::var("CLOCKINGHAM_LIBRARY_PROBE") {
+        Ok(path) => path,
+        Err(_) => {
+            eprintln!("CLOCKINGHAM_LIBRARY_PROBE is not set");
+            std::process::exit(1);
+        }
+    };
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) => {
+            eprintln!("Could not read library probe file: {error}");
+            std::process::exit(1);
+        }
+    };
+    let value: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("Could not parse library probe file: {error}");
+            std::process::exit(1);
+        }
+    };
+    let ops = value
+        .get("ops")
+        .and_then(|item| item.as_array())
+        .cloned()
+        .unwrap_or_default();
+    for answer in run_library_ops(&supervisor, &ops) {
+        println!("{answer}");
+    }
     let _ = std::io::stdout().flush();
     std::process::exit(0);
 }
@@ -784,6 +1123,78 @@ fn run_smoke_update(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+async fn pick_script_files(app: tauri::AppHandle) -> Result<Option<Vec<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_files();
+        Ok(picked.map(|paths| {
+            paths
+                .into_iter()
+                .map(|path| path.to_string())
+                .collect::<Vec<String>>()
+        }))
+    })
+    .await
+    .map_err(|error| format!("Could not pick files: {error}"))?
+}
+
+#[tauri::command]
+async fn list_scripts(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let supervisor = Arc::clone(&state.supervisor);
+    tauri::async_runtime::spawn_blocking(move || library_list(&supervisor))
+        .await
+        .map_err(|error| format!("Could not list scripts: {error}"))?
+}
+
+#[tauri::command]
+async fn import_files(
+    state: tauri::State<'_, AppState>,
+    paths: Vec<String>,
+    choices: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let supervisor = Arc::clone(&state.supervisor);
+    tauri::async_runtime::spawn_blocking(move || {
+        library_import(&supervisor, &paths, &choices)
+    })
+    .await
+    .map_err(|error| format!("Could not import files: {error}"))?
+}
+
+#[tauri::command]
+async fn export_script(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    let supervisor = Arc::clone(&state.supervisor);
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .unwrap_or_else(|_| std::env::temp_dir());
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = library_export(&supervisor, &id, &dir)?;
+        Ok::<serde_json::Value, String>(serde_json::json!({ "path": path }))
+    })
+    .await
+    .map_err(|error| format!("Could not export the script: {error}"))?
+}
+
+#[tauri::command]
+async fn delete_script(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    let supervisor = Arc::clone(&state.supervisor);
+    tauri::async_runtime::spawn_blocking(move || library_delete(&supervisor, &id))
+        .await
+        .map_err(|error| format!("Could not delete the script: {error}"))?
+}
+
+#[tauri::command]
 fn quit_app(app: tauri::AppHandle, state: tauri::State<AppState>) {
     state.supervisor.stop();
     app.exit(0);
@@ -792,6 +1203,7 @@ fn quit_app(app: tauri::AppHandle, state: tauri::State<AppState>) {
 fn run_app() {
     let supervisor = Arc::new(Supervisor::new());
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_keyring_store::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
@@ -808,6 +1220,11 @@ fn run_app() {
             save_turn_settings,
             get_table_name,
             set_table_name,
+            pick_script_files,
+            list_scripts,
+            import_files,
+            export_script,
+            delete_script,
             quit_app
         ])
         .on_window_event(|window, event| {
@@ -863,6 +1280,10 @@ fn main() {
         }
         if args.iter().any(|arg| arg == "--turn-probe") {
             run_turn_probe();
+            return;
+        }
+        if args.iter().any(|arg| arg == "--library-probe") {
+            run_library_probe();
             return;
         }
         if args.iter().any(|arg| arg == "--probe") {

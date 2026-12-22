@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	readScript,
 	type ScriptCharacter,
+	type ScriptMeta,
 } from "@clockingham/palace-engine";
 import {
 	isSeaRuntime,
@@ -20,17 +21,27 @@ export const defaultPackDir = fileURLToPath(
 	new URL("../../../packs/issues-arising", import.meta.url),
 );
 
+export type PackScript = {
+	id: string;
+	meta: ScriptMeta | null;
+	characters: ScriptCharacter[];
+};
+
 // shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
 let cachedPackCharacters: ScriptCharacter[] | null = null;
+let cachedPackScripts: PackScript[] | null = null;
 
-function rawScripts(): unknown[] {
+function rawScripts(): Array<{ id: string; value: unknown }> {
 	if (isSeaRuntime()) {
 		return seaAssetIndex()
 			.pack.filter(
 				(file) => file.startsWith("scripts/") && file.endsWith(".json"),
 			)
 			.sort()
-			.map((file) => JSON.parse(readSeaAssetText(`pack/${file}`)) as unknown);
+			.map((file) => ({
+				id: file.slice("scripts/".length, -".json".length),
+				value: JSON.parse(readSeaAssetText(`pack/${file}`)) as unknown,
+			}));
 	}
 	const dir = fileURLToPath(
 		new URL("../../../packs/issues-arising/scripts/", import.meta.url),
@@ -38,16 +49,25 @@ function rawScripts(): unknown[] {
 	return readdirSync(dir)
 		.filter((file) => file.endsWith(".json"))
 		.sort()
-		.map(
-			(file) =>
-				JSON.parse(readFileSync(join(dir, file), "utf8")) as unknown,
-		);
+		.map((file) => ({
+			id: file.slice(0, -".json".length),
+			value: JSON.parse(readFileSync(join(dir, file), "utf8")) as unknown,
+		}));
+}
+
+export function packScripts(): PackScript[] {
+	if (cachedPackScripts) return cachedPackScripts;
+	cachedPackScripts = rawScripts().map(({ id, value }) => {
+		const script = readScript(value);
+		return { id, meta: script.meta, characters: script.characters };
+	});
+	return cachedPackScripts;
 }
 
 export function packCharacters(): ScriptCharacter[] {
 	if (cachedPackCharacters) return cachedPackCharacters;
-	cachedPackCharacters = rawScripts().flatMap(
-		(script) => readScript(script).characters,
+	cachedPackCharacters = packScripts().flatMap(
+		(script) => script.characters,
 	);
 	return cachedPackCharacters;
 }

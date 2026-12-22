@@ -119,7 +119,7 @@ For now the desktop launcher is the only way to add scripts and characters. Ther
 - **Rejection:** if any id is unresolved after the whole batch, or a conflict has no choice, the whole import is rejected and nothing is saved.
 - **Scripts:** a file with a `_meta` entry or any id-only entries saves a script; a plain array of full characters adds characters only. Scripts export in the homebrew format with every character as a full object.
 - **Validation:** field lengths, teams and `special` entries are checked, and slightly malformed scripts load with warnings.
-- **Desktop API:** localhost only: `POST /api/library/import`, `GET /api/library`, `GET /api/library/scripts/:id/export`, `DELETE /api/library/scripts/:id` and `DELETE /api/library/characters/:id`.
+- **Desktop API:** localhost only: `POST /api/library/import`, `GET /api/library`, `GET /api/library/scripts/:id/export`, `DELETE /api/library/scripts/:id` and `DELETE /api/library/characters/:id`. The list includes built-in scripts marked as such, and an import answer carries a per-file summary. A built-in script can be exported but not deleted. With no table running, the launcher runs the host once with `--library-request` (no table, no port).
 
 ## Hook API and sandbox
 

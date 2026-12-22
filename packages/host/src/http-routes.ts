@@ -17,6 +17,7 @@ import {
 } from "./cli-runtime.js";
 import { state } from "./cli-state.js";
 import type { Table, TokenRole } from "./index.js";
+import { handleLibraryRequest } from "./library.js";
 import { packCharacters } from "./pack.js";
 import { tableViewHtml } from "./table-page.js";
 
@@ -343,113 +344,28 @@ export async function handler(
 				sendJson(res, 404, { error: "Not found" });
 				return;
 			}
+			let body: unknown;
 			if (method === "POST" && segments.length === 3 && segments[2] === "import") {
 				// shortcut: body is read up to 64 MB before the per-file limit is checked.
 				const parsed = await readJson(req, res, false, MAX_IMPORT_READ_BYTES);
 				if (parsed === undefined) return;
-				const { body, size } = parsed;
-				const files = body.files;
+				const { body: rawBody, size } = parsed;
+				const files = rawBody.files;
 				if (
-					!Array.isArray(files) ||
-					!files.every((entry): entry is string => typeof entry === "string")
+					Array.isArray(files) &&
+					files.every((entry): entry is string => typeof entry === "string") &&
+					size > files.length * MAX_IMPORT_FILE_BYTES + 64 * 1024
 				) {
-					sendJson(res, 400, {
-						error: "INVALID_BODY",
-						message: "Send a files array of strings.",
-					});
-					return;
-				}
-				if (size > files.length * MAX_IMPORT_FILE_BYTES + 64 * 1024) {
 					sendJson(res, 413, {
 						error: "BODY_TOO_LARGE",
 						message: "Request body is too large.",
 					});
 					return;
 				}
-				const choices: Record<string, "replace" | "keep"> = {};
-				if (body.choices !== undefined) {
-					if (
-						typeof body.choices !== "object" ||
-						body.choices === null ||
-						Array.isArray(body.choices)
-					) {
-						sendJson(res, 400, {
-							error: "INVALID_BODY",
-							message: "choices must be an object.",
-						});
-						return;
-					}
-					for (const [key, value] of Object.entries(
-						body.choices as Record<string, unknown>,
-					)) {
-						if (value === "replace" || value === "keep") {
-							choices[key] = value;
-						}
-					}
-				}
-				const result = state.library.importFiles(files, choices);
-				sendJson(res, result.status === "invalid" ? 400 : 200, result);
-				return;
+				body = rawBody;
 			}
-			if (method === "GET" && segments.length === 2) {
-				sendJson(res, 200, {
-					characters: state.library.characters().map(({ character, builtin }) => ({
-						...character,
-						builtin,
-					})),
-					scripts: state.library.scripts().map((script) => ({
-						id: script.id,
-						name: script.meta?.name ?? null,
-						meta: script.meta,
-						characterIds: script.characterIds,
-					})),
-				});
-				return;
-			}
-			if (
-				method === "GET" &&
-				segments.length === 5 &&
-				segments[2] === "scripts" &&
-				segments[4] === "export"
-			) {
-				const exported = state.library.exportScript(segments[3]);
-				if (exported === null) {
-					sendJson(res, 404, { error: "Not found" });
-					return;
-				}
-				sendJson(res, 200, exported);
-				return;
-			}
-			if (
-				method === "DELETE" &&
-				segments.length === 4 &&
-				segments[2] === "scripts"
-			) {
-				if (!state.library.deleteScript(segments[3])) {
-					sendJson(res, 404, { error: "NOT_FOUND" });
-					return;
-				}
-				sendJson(res, 200, { ok: true });
-				return;
-			}
-			if (
-				method === "DELETE" &&
-				segments.length === 4 &&
-				segments[2] === "characters"
-			) {
-				const outcome = state.library.deleteCharacter(segments[3]);
-				if (outcome === "deleted") {
-					sendJson(res, 200, { ok: true });
-				} else if (outcome === "builtin") {
-					sendJson(res, 403, { error: "BUILTIN" });
-				} else if (outcome === "in use") {
-					sendJson(res, 409, { error: "IN_USE" });
-				} else {
-					sendJson(res, 404, { error: "NOT_FOUND" });
-				}
-				return;
-			}
-			sendJson(res, 404, { error: "Not found" });
+			const answer = handleLibraryRequest(state.library, method, rawPath, body);
+			sendJson(res, answer.status, answer.body);
 			return;
 		}
 

@@ -25,6 +25,12 @@ export type ImportConflict = {
 
 export type ImportChoice = "replace" | "keep";
 
+export type ImportFileSummary = {
+	added: ScriptCharacter[];
+	resolved: Array<{ entry: string; id: string }>;
+	script: LibraryScript | null;
+};
+
 export type ImportResult =
 	| { status: "invalid"; message: string }
 	| { status: "unresolved"; ids: string[] }
@@ -36,6 +42,7 @@ export type ImportResult =
 			script: LibraryScript | null;
 			scripts?: LibraryScript[];
 			replaced: Array<{ from: string; to: string }>;
+			files: ImportFileSummary[];
 	  };
 
 export type ImportPlan =
@@ -170,6 +177,7 @@ export function planImport(
 		builtin: boolean;
 		batch: boolean;
 		alive: boolean;
+		fileIndex: number;
 	};
 	let importedCounter = library.characters.reduce(
 		(max, entry) => Math.max(max, entry.imported),
@@ -182,6 +190,7 @@ export function planImport(
 			builtin: true,
 			batch: false,
 			alive: true,
+			fileIndex: -1,
 		})),
 		...library.characters.map((entry) => ({
 			character: entry.character,
@@ -189,6 +198,7 @@ export function planImport(
 			builtin: false,
 			batch: false,
 			alive: true,
+			fileIndex: -1,
 		})),
 	];
 	const workingScripts = library.scripts.map((script) => ({
@@ -215,7 +225,7 @@ export function planImport(
 		}
 		replaced.push({ from, to });
 	};
-	const addCharacter = (character: ScriptCharacter) => {
+	const addCharacter = (character: ScriptCharacter, fileIndex: number) => {
 		importedCounter += 1;
 		working.push({
 			character,
@@ -223,11 +233,24 @@ export function planImport(
 			builtin: false,
 			batch: true,
 			alive: true,
+			fileIndex,
 		});
 	};
 	const resolved: Array<{ entry: string; id: string }> = [];
+	const fileResolved: Array<Array<{ entry: string; id: string }>> =
+		parsedFiles.map(() => []);
+	const recordResolved = (
+		fileIndex: number,
+		entry: string,
+		id: string,
+	) => {
+		const item = { entry, id };
+		resolved.push(item);
+		fileResolved[fileIndex].push(item);
+	};
 
-	for (const file of parsedFiles) {
+	for (let fileIndex = 0; fileIndex < parsedFiles.length; fileIndex += 1) {
+		const file = parsedFiles[fileIndex];
 		for (const entry of file.entries) {
 			if (entry.kind !== "full") continue;
 			const incoming = entry.character;
@@ -248,7 +271,7 @@ export function planImport(
 			if (reused) {
 				entry.resolvedId = reused.character.id;
 				if (reused.character.id !== incoming.id) {
-					resolved.push({ entry: incoming.id, id: reused.character.id });
+					recordResolved(fileIndex, incoming.id, reused.character.id);
 				}
 				continue;
 			}
@@ -289,10 +312,10 @@ export function planImport(
 					rewriteScriptIds(candidate.character.id, finalId);
 				}
 				const saved: ScriptCharacter = { ...incoming, id: finalId };
-				addCharacter(saved);
+				addCharacter(saved, fileIndex);
 				entry.resolvedId = finalId;
 				if (finalId !== incoming.id) {
-					resolved.push({ entry: incoming.id, id: finalId });
+					recordResolved(fileIndex, incoming.id, finalId);
 				}
 				continue;
 			}
@@ -305,17 +328,18 @@ export function planImport(
 			);
 			if (builtinSameId || idTaken(finalId)) finalId = suffixId(finalId);
 			const saved: ScriptCharacter = { ...incoming, id: finalId };
-			addCharacter(saved);
+			addCharacter(saved, fileIndex);
 			entry.resolvedId = finalId;
 			if (finalId !== incoming.id) {
-				resolved.push({ entry: incoming.id, id: finalId });
+				recordResolved(fileIndex, incoming.id, finalId);
 			}
 		}
 	}
 
 	const unresolved: string[] = [];
 	const unresolvedSet = new Set<string>();
-	for (const file of parsedFiles) {
+	for (let fileIndex = 0; fileIndex < parsedFiles.length; fileIndex += 1) {
+		const file = parsedFiles[fileIndex];
 		for (const entry of file.entries) {
 			if (entry.kind !== "idOnly") continue;
 			const wanted = entry.entry;
@@ -350,7 +374,7 @@ export function planImport(
 				continue;
 			}
 			entry.resolvedId = found.character.id;
-			resolved.push({ entry: wanted, id: found.character.id });
+			recordResolved(fileIndex, wanted, found.character.id);
 		}
 	}
 	if (unresolved.length > 0) {
@@ -362,14 +386,18 @@ export function planImport(
 
 	let nextScriptNumber = library.nextScriptNumber;
 	const newScripts: LibraryScript[] = [];
-	for (const file of parsedFiles) {
+	const fileScripts: Array<LibraryScript | null> = parsedFiles.map(() => null);
+	for (let fileIndex = 0; fileIndex < parsedFiles.length; fileIndex += 1) {
+		const file = parsedFiles[fileIndex];
 		if (!file.hasMeta && !file.hasIdOnly) continue;
 		const characterIds = file.entries.map((entry) => entry.resolvedId ?? "");
-		newScripts.push({
+		const savedScript = {
 			id: `script-${nextScriptNumber}`,
 			meta: file.meta,
 			characterIds,
-		});
+		};
+		newScripts.push(savedScript);
+		fileScripts[fileIndex] = savedScript;
 		nextScriptNumber += 1;
 	}
 	const addedEntries = working.filter((entry) => entry.batch && entry.alive);
@@ -382,6 +410,13 @@ export function planImport(
 			script,
 			...(newScripts.length > 1 ? { scripts: newScripts } : {}),
 			replaced,
+			files: parsedFiles.map((_, fileIndex) => ({
+				added: addedEntries
+					.filter((entry) => entry.fileIndex === fileIndex)
+					.map((entry) => entry.character),
+				resolved: fileResolved[fileIndex] ?? [],
+				script: fileScripts[fileIndex] ?? null,
+			})),
 		},
 		removeCharacterIds: [...removedIds],
 		addedCharacters: addedEntries.map((entry) => ({

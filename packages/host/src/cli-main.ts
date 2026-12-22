@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import {
 	dataDirFromArgs,
 	failPairsFromArgs,
@@ -32,7 +32,7 @@ import {
 } from "./comms.js";
 import { createConversations } from "./conversations.js";
 import { createTable } from "./index.js";
-import { openLibrary } from "./library.js";
+import { handleLibraryRequest, openLibrary } from "./library.js";
 import { parseScenario, seedTableFromScenario } from "./scenario.js";
 import type { TunnelHandle } from "./tunnel.js";
 import { createHostServer } from "./ws-server.js";
@@ -46,6 +46,39 @@ try {
 			: "Could not load settings file\n",
 	);
 	process.exit(1);
+}
+
+if (process.argv.includes("--library-request")) {
+	const dataDir = dataDirFromArgs();
+	const request = JSON.parse(readFileSync(0, "utf8")) as {
+		method?: unknown;
+		path?: unknown;
+		body?: unknown;
+	};
+	const answer = handleLibraryRequest(
+		openLibrary(dataDir ? { dataDir } : {}),
+		typeof request.method === "string" ? request.method : "",
+		typeof request.path === "string" ? request.path : "",
+		request.body,
+	);
+	const data = Buffer.from(`${JSON.stringify(answer)}\n`);
+	let offset = 0;
+	while (offset < data.length) {
+		try {
+			offset += writeSync(1, data, offset, data.length - offset);
+		} catch (error) {
+			if (
+				error &&
+				typeof error === "object" &&
+				"code" in error &&
+				error.code === "EAGAIN"
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
+	process.exit(0);
 }
 
 const scenarioArg = scenarioFromArgs();
