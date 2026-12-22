@@ -38,6 +38,7 @@ Every interaction gets a runnable scenario that opens straight into the target s
 - **Visual tests:** captures each seat's view at desktop and phone widths and compares against approved baselines with `maxDiffPixels: 20`, so a picture passes when at most 20 pixels differ. Baselines are only created or updated with the engineer's explicit approval, and each new baseline is checked by eye against the notes in `docs/ui/README.md`.
 - **Leak checks (run on every scenario):** records every WebSocket message each context receives and fails if any seat receives hidden data outside its audience (another seat's character, someone else's night card, hidden votes, Spectators chat).
 - **Audio tests:** Chromium's fake microphone flag runs audio scenarios without real hardware.
+- **Audio timing tests:** `tests/relay-latency.spec.ts` runs in its own Playwright project (`audio-timing`) with one worker and holds Playwright's built-in exclusive lock, so it runs only when no other test is running and nothing competes for the machine while its frame-gap limits are measured.
 
 ### Baselines per platform
 
