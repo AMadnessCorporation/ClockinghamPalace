@@ -1,9 +1,9 @@
 import type {
 	DayNominationView,
+	GameCharacter,
 	NominationState,
 	PointingState,
 	RevealState,
-	ScriptCharacter,
 	ScriptMeta,
 	TimerState,
 	VoteSeatState,
@@ -34,7 +34,7 @@ export function applyGameEvent(
 					typeof meta === "object" && meta !== null
 						? (meta as ScriptMeta)
 						: null,
-				characters: characters as ScriptCharacter[],
+				characters: characters as GameCharacter[],
 			};
 			draft.bag = [];
 			draft.bluffs = [null, null, null];

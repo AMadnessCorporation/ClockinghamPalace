@@ -92,7 +92,7 @@ No character stores a hash of another id.
 | `demon` | Demon | evil | red |
 | `traveller` | Drifter | either | split blue and red |
 
-Team ids are the format's. Display names stay ours. The two storyteller-only types, Regular and House Rule, stay V2: they are still recognised by hash on import and are never written out, appear in no script we ship and are never assigned to a player (never in the bag, on a seat or in the assignment list).
+Team ids are the format's. Display names stay ours. The importer accepts the format team values `fabled` and `loric` for the two storyteller-only types: they are stored in the library, resolved from id-only entries, kept in their script and exported. Until V2 they never reach a game: they are not in the bag, seats, assignment, bluffs, night order, night cards or character reference, and they have no display name of ours.
 
 ## Reminders
 

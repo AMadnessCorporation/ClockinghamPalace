@@ -1,8 +1,8 @@
 import type {
 	CharacterToken,
+	GameCharacter,
 	ProjectedTableView,
 	RevealState,
-	ScriptCharacter,
 	ScriptMeta,
 } from "@clockingham/palace-engine";
 import type { DisplayRole, TokenRole } from "./auth.js";
@@ -12,7 +12,7 @@ export type FrozenScript = {
 	id: string;
 	name: string;
 	meta: ScriptMeta | null;
-	characters: ScriptCharacter[];
+	characters: GameCharacter[];
 };
 
 export type { DisplayRole, TokenRole } from "./auth.js";
@@ -348,7 +348,7 @@ export type Table = {
 	name: string;
 	scriptName: string;
 	scriptId: string;
-	scriptCharacters: ScriptCharacter[];
+	scriptCharacters: GameCharacter[];
 	scriptMeta: ScriptMeta | null;
 	hostToken: string;
 	packId: string;

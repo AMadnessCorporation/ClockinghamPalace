@@ -9,8 +9,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import {
+	type GameCharacter,
 	type ImportChoice,
 	type ImportResult,
+	isGameCharacter,
 	type LibraryScript,
 	planImport,
 	type ScriptCharacter,
@@ -308,10 +310,12 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 		const byId = new Map<string, ScriptCharacter>();
 		for (const character of packCharacters()) byId.set(character.id, character);
 		for (const entry of userCharacters) byId.set(entry.character.id, entry.character);
-		const characters: ScriptCharacter[] = [];
+		const characters: GameCharacter[] = [];
 		for (const characterId of script.characterIds) {
 			const character = byId.get(characterId);
-			if (character) characters.push({ ...character });
+			if (character && isGameCharacter(character)) {
+				characters.push({ ...character });
+			}
 		}
 		return {
 			id: script.id,

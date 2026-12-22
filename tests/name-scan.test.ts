@@ -236,7 +236,8 @@ describe("name-scan script", () => {
 		for (const word of ["fabled", "loric"]) {
 			expect(all, word).not.toContain(sha256(word));
 		}
-		expect(hashes.always).toContain(sha256("traveler"));
+		// Every other entry stays: one of them, as its hash.
+		expect(hashes.always).toContain("cd50fc998e7e535b8908c8efc8233cfc25ffa79ed9067abf1ebd32c52ffc87df");
 	});
 
 	it(

@@ -6,11 +6,15 @@ export const SCRIPT_TEAMS = [
 	"traveller",
 ] as const;
 
-export type Team = (typeof SCRIPT_TEAMS)[number];
+export const STORYTELLER_ONLY_TEAMS = ["fabled", "loric"] as const;
 
-export type CharacterType = Team;
+export type Team =
+	| (typeof SCRIPT_TEAMS)[number]
+	| (typeof STORYTELLER_ONLY_TEAMS)[number];
 
-export const TEAM_NAMES: Record<Team, string> = {
+export type CharacterType = (typeof SCRIPT_TEAMS)[number];
+
+export const TEAM_NAMES: Record<CharacterType, string> = {
 	townsfolk: "Townsfolk",
 	outsider: "Outsiders",
 	minion: "Minions",
@@ -18,12 +22,17 @@ export const TEAM_NAMES: Record<Team, string> = {
 	traveller: "Drifter",
 };
 
+const ALL_TEAMS: readonly string[] = [...SCRIPT_TEAMS, ...STORYTELLER_ONLY_TEAMS];
+const GAME_TEAMS: readonly string[] = SCRIPT_TEAMS;
+
+function isTeam(value: string): value is Team {
+	return ALL_TEAMS.includes(value);
+}
+
 export function toTeam(value: unknown): Team | null {
 	if (typeof value !== "string") return null;
 	if (value === "drifter") return "traveller";
-	return (SCRIPT_TEAMS as readonly string[]).includes(value)
-		? (value as Team)
-		: null;
+	return isTeam(value) ? value : null;
 }
 
 export type SpecialEntry = {
@@ -47,6 +56,14 @@ export type ScriptCharacter = {
 	jinxes: unknown[];
 	[field: string]: unknown;
 };
+
+export type GameCharacter = ScriptCharacter & { team: CharacterType };
+
+export function isGameCharacter(
+	character: ScriptCharacter,
+): character is GameCharacter {
+	return GAME_TEAMS.includes(character.team);
+}
 
 export type ScriptMeta = {
 	id: "_meta";
@@ -259,10 +276,10 @@ export function reminderEffect(
 
 export function tokenFor(
 	character:
-		| Pick<ScriptCharacter, "id" | "name" | "team">
+		| Pick<GameCharacter, "id" | "name" | "team">
 		| null
 		| undefined,
-): { id: string; name: string; type: Team } {
+): { id: string; name: string; type: CharacterType } {
 	if (!character) throw new Error("No character to make a token from.");
 	return {
 		id: character.id,
