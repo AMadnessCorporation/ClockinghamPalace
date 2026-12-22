@@ -344,6 +344,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 						["toolbar-pointing", "Pointing"],
 						["assign-roles", "Assign roles"],
 						["shuffle-seats", "Shuffle seats"],
+						["undo-button", "Undo last action"],
 					] as const) {
 						await expect(controlsMenu.getByTestId(id), id).toBeVisible();
 						await expect(controlsMenu.getByTestId(id), id).toHaveText(label);
@@ -362,7 +363,7 @@ test.describe("M3a.3 storytelling controls menu", () => {
 		}
 	});
 
-	test("the Storytelling controls menu lists Clear game in red, Pointing, Assign roles and Shuffle seats", async ({
+	test("the Storytelling controls menu lists Clear game in red, Pointing, Assign roles, Shuffle seats and Undo", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -377,12 +378,14 @@ test.describe("M3a.3 storytelling controls menu", () => {
 				"Pointing",
 				"Assign roles",
 				"Shuffle seats",
+				"Undo last action",
 			]);
 			for (const [id, label] of [
 				["clear-game", "Clear game"],
 				["toolbar-pointing", "Pointing"],
 				["assign-roles", "Assign roles"],
 				["shuffle-seats", "Shuffle seats"],
+				["undo-button", "Undo last action"],
 			] as const) {
 				const item = menu.getByTestId(id);
 				await expect(item, id).toBeVisible();
@@ -577,6 +580,77 @@ test.describe("M3a.3 storytelling controls menu", () => {
 			await stContext?.close();
 			await inesContext?.close();
 			await teoContext?.close();
+			await host.stop();
+		}
+	});
+
+	test("Undo is an item in the Storytelling controls menu, not a toolbar button, and it undoes the last action", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let stContext: Awaited<ReturnType<typeof joinStoryteller>>["context"] | null =
+			null;
+		try {
+			const st = await joinStoryteller(browser, host);
+			stContext = st.context;
+			const page = st.page;
+			const token = await authTokenOf(st.capture);
+			const chip = () =>
+				seatLocator(page, 1)
+					.locator('[data-testid="reminder-chip"][data-reminder-text="Checked"]')
+					.first();
+			const placeReminder = async () => {
+				await wsCommand(host, token, "reminder.add", {
+					seatNumber: 1,
+					reminder: { kind: "custom", text: "Checked" },
+				});
+				await expect(chip()).toBeVisible();
+			};
+
+			// On the board: no Undo button on the toolbar, only the menu item.
+			await placeReminder();
+			await expect(page.locator(".topbar").getByTestId("undo-button")).toHaveCount(
+				0,
+			);
+			await expect(page.getByTestId("undo-button")).toHaveCount(0);
+			let menu = await openControlsMenu(page);
+			const undo = menu.getByTestId("undo-button");
+			await expect(undo).toHaveText("Undo last action");
+			await expect(undo).toBeEnabled();
+			await undo.click();
+			const dialog = page.getByTestId("undo-confirm");
+			await expect(dialog).toBeVisible();
+			await expect(dialog).toContainText("Rae");
+			await expect(menu).toHaveCount(0);
+			await dialog.getByTestId("cancel-undo").click();
+			await expect(dialog).toHaveCount(0);
+			await expect(chip()).toBeVisible();
+
+			await openControlsMenu(page);
+			await page
+				.getByTestId("storytelling-controls-menu")
+				.getByTestId("undo-button")
+				.click();
+			await expect(dialog).toBeVisible();
+			await dialog.getByTestId("confirm-undo").click();
+			await expect(dialog).toHaveCount(0);
+			await expect(chip()).toHaveCount(0);
+
+			// With the role assignment screen open the same item works.
+			await placeReminder();
+			menu = await openControlsMenu(page);
+			await menu.getByTestId("assign-roles").click();
+			await expect(page.getByTestId("setup-screen")).toBeVisible();
+			menu = await openControlsMenu(page);
+			await menu.getByTestId("undo-button").click();
+			await expect(dialog).toBeVisible();
+			await expect(dialog).toContainText("Rae");
+			await dialog.getByTestId("confirm-undo").click();
+			await expect(dialog).toHaveCount(0);
+			await expect(page.getByTestId("setup-screen")).toBeVisible();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await stContext?.close();
 			await host.stop();
 		}
 	});

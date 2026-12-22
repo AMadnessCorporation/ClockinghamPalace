@@ -533,12 +533,13 @@ test.describe("M1i.1 UI fixes", () => {
 			for (const id of [
 				"storytelling-controls",
 				"reveal-grimoire",
-				"undo-button",
 				"game-result-button",
 				"open-users",
 			]) {
 				await expect(menu.getByTestId(id), id).toBeVisible();
 			}
+			// Undo is an item in the Storytelling controls menu, not in More.
+			await expect(menu.getByTestId("undo-button")).toHaveCount(0);
 			await expect(menu.getByTestId("toolbar-pointing")).toHaveCount(0);
 			await expect(menu.getByTestId("assign-roles")).toHaveCount(0);
 			await expect(menu.getByTestId("new-game-button")).toHaveCount(0);
@@ -560,6 +561,7 @@ test.describe("M1i.1 UI fixes", () => {
 				["clear-game", "Clear game"],
 				["toolbar-pointing", "Pointing"],
 				["shuffle-seats", "Shuffle seats"],
+				["undo-button", "Undo last action"],
 			] as const) {
 				await expect(controlsMenu.getByTestId(id), id).toBeVisible();
 				await expect(controlsMenu.getByTestId(id), id).toHaveText(label);

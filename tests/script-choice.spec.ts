@@ -393,3 +393,231 @@ test.describe("choosing the script in setup", () => {
 		}
 	});
 });
+
+test.describe("the script dropdown on the role assignment screen", () => {
+	let host: RunningHost;
+
+	test.beforeAll(async () => {
+		host = await startWithScripts();
+	});
+	test.afterAll(async () => {
+		await host.stop();
+	});
+
+	async function openRoleAssignment(page: Page) {
+		await page.keyboard.press("5");
+		await expect(page.getByTestId("setup-layout")).toBeVisible();
+		return page.getByTestId("setup-script-dropdown");
+	}
+
+	test("it lists every script with the current one shown, and choosing one updates every character list", async ({
+		browser,
+	}) => {
+		const st = await joinStoryteller(browser, host, "Noor");
+		const page = st.page;
+		try {
+			const dropdown = await openRoleAssignment(page);
+			await expect(dropdown).toBeVisible();
+			await expect(dropdown).toBeEnabled();
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Issues Arising",
+			);
+			expect(await dropdown.locator("option").allTextContents()).toEqual(
+				expect.arrayContaining([
+					"Issues Arising",
+					"Harbour Lights",
+					"Quay At Dawn",
+				]),
+			);
+
+			await dropdown.selectOption({ label: "Harbour Lights" });
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+			await expect(page.locator("#setup-script h2")).toHaveText(
+				"Script: Harbour Lights",
+			);
+			// The bag builder, the bluffs and each seat's character menu follow.
+			await expect(
+				await page
+					.getByTestId("setup-character")
+					.evaluateAll((elements) =>
+						elements.map((element) => element.getAttribute("data-character-id") ?? ""),
+					),
+			).toEqual(
+				expect.arrayContaining([
+					"lamplighter",
+					"bell_ringer",
+					"moth_catcher",
+					"hollow_king",
+				]),
+			);
+			await expect(page.getByTestId("setup-character")).toHaveCount(4);
+			await expect(
+				await page
+					.getByTestId("bluff-select")
+					.first()
+					.locator("option")
+					.allTextContents(),
+			).toEqual(["None", "Lamplighter", "Bell Ringer"]);
+			await expect(
+				await page
+					.locator('[data-testid="setup-seat-row"][data-seat="1"]')
+					.getByTestId("setup-seat-official-select")
+					.locator("option")
+					.allTextContents(),
+			).toEqual(["None", "Lamplighter", "Bell Ringer", "Moth Catcher", "Hollow King"]);
+
+			// The character reference and the night order follow too.
+			await page.keyboard.press("c");
+			await expect(page.getByTestId("character-reference-title")).toHaveText(
+				"Harbour Lights",
+			);
+			await page.keyboard.press("o");
+			await expect(
+				page.locator('[data-testid="night-order-step"][data-character-id]'),
+			).toHaveCount(2);
+
+			await dropdown.selectOption({ label: "Quay At Dawn" });
+			await expect(page.locator("#setup-script h2")).toHaveText(
+				"Script: Quay At Dawn",
+			);
+			expect(
+				await page
+					.getByTestId("setup-character")
+					.evaluateAll((elements) =>
+						elements.map((element) => element.getAttribute("data-character-id") ?? ""),
+					),
+			).toEqual(["lamplighter", "hollow_king"]);
+			await expect(page.getByTestId("character-reference-title")).toHaveText(
+				"Quay At Dawn",
+			);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await st.context.close();
+		}
+	});
+
+	test("it asks before clearing the bag", async ({ browser }) => {
+		const st = await joinStoryteller(browser, host, "Mira");
+		const page = st.page;
+		try {
+			const dropdown = await openRoleAssignment(page);
+			// An empty bag means nothing to clear, so this switches straight over.
+			await dropdown.selectOption({ label: "Harbour Lights" });
+			await expect(page.getByTestId("script-change-confirm")).toHaveCount(0);
+			await page
+				.locator(
+					'[data-testid="setup-character-add"][data-character-id="lamplighter"]',
+				)
+				.click();
+			await expect(page.getByTestId("setup-bag-chip")).toHaveCount(1);
+
+			await dropdown.selectOption({ label: "Quay At Dawn" });
+			const dialog = page.getByTestId("script-change-confirm");
+			await expect(dialog).toBeVisible();
+			await expect(dialog).toContainText(/bag/i);
+			await page.getByTestId("cancel-script-change").click();
+			await expect(dialog).toHaveCount(0);
+			await expect(page.getByTestId("setup-bag-chip")).toHaveCount(1);
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+
+			await dropdown.selectOption({ label: "Quay At Dawn" });
+			await expect(dialog).toBeVisible();
+			await page.getByTestId("confirm-script-change").click();
+			await expect(dialog).toHaveCount(0);
+			await expect(page.getByTestId("setup-bag-empty")).toBeVisible();
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Quay At Dawn",
+			);
+
+			// Leave Harbour Lights chosen for the next test.
+			await dropdown.selectOption({ label: "Harbour Lights" });
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await st.context.close();
+		}
+	});
+
+	test("it stays visible but locked after Distribute characters, while the role assignment controls keep working", async ({
+		browser,
+	}) => {
+		const st = await joinStoryteller(browser, host, "Ada");
+		const page = st.page;
+		try {
+			const dropdown = await openRoleAssignment(page);
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+			await page.locator("#distribute-characters").click();
+			await expect(page.getByTestId("distribute-characters")).toBeDisabled();
+
+			await expect(dropdown).toBeVisible();
+			await expect(dropdown).toBeDisabled();
+			await expect(page.getByTestId("setup-screen")).toContainText(
+				"cannot be changed after Distribute characters",
+			);
+			// It looks disabled and the keyboard cannot change it.
+			expect(
+				Number(await dropdown.evaluate((element) => getComputedStyle(element).opacity)),
+			).toBeLessThan(0.9);
+			await dropdown.focus();
+			await page.keyboard.press("ArrowDown");
+			await page.keyboard.press("ArrowUp");
+			await page.keyboard.press("Tab");
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+			await expect(page.locator("#setup-script h2")).toHaveText(
+				"Script: Harbour Lights",
+			);
+
+			// Only the script is locked: tokens can still be set by hand and the bag edited.
+			const row = page.locator('[data-testid="setup-seat-row"][data-seat="1"]');
+			const tokenSelect = row.getByTestId("setup-seat-official-select");
+			await expect(tokenSelect).toBeEnabled();
+			await tokenSelect.selectOption({ label: "Bell Ringer" });
+			await expect(row.getByTestId("setup-seat-official")).toHaveText(
+				"Bell Ringer",
+			);
+			const add = page.locator(
+				'[data-testid="setup-character-add"][data-character-id="moth_catcher"]',
+			);
+			await expect(add).toBeEnabled();
+			await add.click();
+			await expect(page.getByTestId("setup-bag-chip")).toHaveCount(1);
+			await page
+				.locator(
+					'[data-testid="setup-character-remove"][data-character-id="moth_catcher"]',
+				)
+				.click();
+			await expect(page.getByTestId("setup-bag-empty")).toBeVisible();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await st.context.close();
+		}
+	});
+
+	test("the dropdown works on a phone", async ({ browser }) => {
+		const st = await joinStoryteller(browser, host, "Kit", PHONE, {
+			hasTouch: true,
+			isMobile: true,
+		});
+		try {
+			const dropdown = await openRoleAssignment(st.page);
+			await expect(dropdown).toBeVisible();
+			await dropdown.selectOption({ label: "Quay At Dawn" });
+			await expect(st.page.locator("#setup-script h2")).toHaveText(
+				"Script: Quay At Dawn",
+			);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await st.context.close();
+		}
+	});
+});
