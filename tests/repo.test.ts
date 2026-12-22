@@ -61,8 +61,37 @@ describe("repo workspaces and build", () => {
 		const configPath = resolve(root, "playwright.config.ts");
 		expect(existsSync(configPath)).toBe(true);
 		const configText = readFileSync(configPath, "utf8");
-		expect(configText).toContain("tests/baselines");
+		expect(configText).toContain(
+			'snapshotPathTemplate: "tests/baselines/{testFileName}/{arg}-{platform}{ext}"',
+		);
 	});
+
+	const trackedBaselines = () =>
+		execFileSync("git", ["ls-files", "tests/baselines"], {
+			cwd: root,
+			encoding: "utf8",
+		})
+			.split("\n")
+			.filter((file) => file.endsWith(".png"));
+
+	it("keeps every baseline in a platform set, including the Linux set CI compares", () => {
+		const files = trackedBaselines();
+		expect(files.length).toBeGreaterThan(0);
+		for (const file of files) expect(file, file).toMatch(/-[a-z]+\.png$/);
+		expect(files.some((file) => file.endsWith("-linux.png"))).toBe(true);
+	});
+
+	for (const doc of ["docs/testing.md", "docs/ci.md"]) {
+		it(`${doc} describes baselines kept per platform`, () => {
+			const text = readFileSync(resolve(root, doc), "utf8");
+			expect(text).not.toContain(
+				"Never generate baselines on a developer machine",
+			);
+			expect(text).toMatch(/baselines?\s+(are\s+)?kept per platform/i);
+			expect(text).toMatch(/generated and compared on its own platform/i);
+			expect(text).toContain("Baselines workflow");
+		});
+	}
 
 	it("declares Node 22.5 or newer in root package.json engines", () => {
 		expect(readRootPackage().engines?.node).toBe(">=22.5");
