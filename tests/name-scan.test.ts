@@ -228,7 +228,7 @@ describe("name-scan script", () => {
 		expect(res.status).toBe(0);
 	});
 
-	it("no longer forbids the two storyteller-only type words, and keeps every other entry", () => {
+	it("no longer forbids the two storyteller-only type words and keeps the rest of the list", () => {
 		const hashes = JSON.parse(
 			readFileSync(resolve(root, "scripts", "name-hashes.json"), "utf8"),
 		) as { always: string[]; packOnly: string[] };

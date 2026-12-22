@@ -571,6 +571,12 @@ describe("the character library: the two storyteller-only types", () => {
 				payload: { slot: 0, character: { id: "bell_ringer", name: "Bell Ringer", type: "loric" } },
 			}),
 		).toMatchObject({ ok: false });
+
+		// A restarted host rebuilds the table's script from the event log.
+		table.close();
+		const restarted = createTable({ dataDir, library });
+		tables.push(restarted);
+		expect(restarted.scriptCharacters.map((character) => character.id)).toEqual(["kettle"]);
 	});
 });
 
