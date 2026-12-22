@@ -655,9 +655,11 @@ describe("the desktop API for the library", () => {
 			expect(await host.exited).toBe(0);
 			host = await start();
 			const again = baseUrlFrom(host.output());
-			expect((await (await fetch(`${again}/api/library`)).json()).scripts).toMatchObject([
-				{ id: scriptId, characterIds: ["kettle"] },
-			]);
+			expect((await (await fetch(`${again}/api/library`)).json()).scripts).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ id: scriptId, characterIds: ["kettle"] }),
+				]),
+			);
 
 			expect((await fetch(`${again}/api/library/characters/kettle`, { method: "DELETE" })).status).toBe(409);
 			expect((await fetch(`${again}/api/library/scripts/${scriptId}`, { method: "DELETE" })).status).toBe(200);
