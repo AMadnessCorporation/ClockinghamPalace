@@ -426,3 +426,41 @@ test("closing the window while a table is running asks first", async ({
 		.poll(async () => (await invoked(page)).includes("quit_app"))
 		.toBe(true);
 });
+
+test("the table's link rows come before the Scripts section, and the Scripts section is last", async ({
+	page,
+	context,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+		origin: baseUrl,
+	});
+	if (!runningState.info) throw new Error("Running fixture has info");
+	await openWindow(page, runningState);
+
+	const order = await page.evaluate(() =>
+		Array.from(
+			document.querySelectorAll("main > section"),
+			(section) =>
+				section.getAttribute("data-testid") ??
+				section.querySelector("[data-testid]")?.getAttribute("data-testid"),
+		),
+	);
+	const name = order.indexOf("table-name-input");
+	const links = order.indexOf("join-row");
+	const scripts = order.indexOf("scripts-section");
+	expect(name).toBeGreaterThanOrEqual(0);
+	expect(links).toBeGreaterThan(name);
+	expect(scripts).toBeGreaterThan(links);
+	expect(order.at(-1)).toBe("scripts-section");
+	expect(order.indexOf("storyteller-row")).toBe(links + 1);
+
+	await page.getByTestId("copy-join").click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe(runningState.info?.joinUrl);
+	await page.getByTestId("copy-storyteller").click();
+	await expect
+		.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+		.toBe(runningState.info?.storytellerUrl);
+});
