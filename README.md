@@ -6,6 +6,12 @@ Clockingham Palace is an open-source, self-hostable table for storyteller-run so
 
 Download the desktop app for macOS (Apple Silicon and Intel), Windows or Linux from [the download page](https://amadnesscorporation.github.io/ClockinghamPalace/).
 
+## Adding characters
+
+The app comes with one script, Issues Arising. To add more scripts and characters, open the Scripts section of the desktop app and choose **Add script or characters…**; what you add stays on that computer, through restarts and updates. Many people start from the community project [Released-as-Homebrew](https://github.com/GrayPockets/Released-as-Homebrew), which recreates released characters in a format the app can read. On its GitHub page choose **Code**, then **Download ZIP**, and unzip the file. In the desktop app, choose **Add script or characters…** and pick `Homebrew/CommunityResource/Released_Homebrew_CommunityResource.json` together with any script files from the project you want, such as the three base script files in the Original folder, in one pick; files picked together are added as one batch so the scripts find the characters they list. Then choose a script in setup. For characters, add only that Released file, not the per-script files beside it, which repeat the same characters under different ids.
+
+Clockingham Palace is not affiliated with Released-as-Homebrew or with the game's publisher. Their files come under their own licence and terms, and this project includes none of them.
+
 ## Requirements
 
 - **Node 22.5 or newer.** The host stores data with Node's built-in SQLite support, which is available from Node 22.5.
