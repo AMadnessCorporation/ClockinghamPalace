@@ -165,6 +165,10 @@ pre {
 	color: var(--secondary);
 }
 
+[data-testid="import-error"] {
+	white-space: pre-line;
+}
+
 .script-list,
 .import-summary,
 .conflict-list {

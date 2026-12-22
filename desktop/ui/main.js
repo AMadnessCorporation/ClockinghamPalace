@@ -281,7 +281,7 @@ async function applyImportResult(result, paths) {
 	if (result.status === "unresolved") {
 		const ids = Array.isArray(result.ids) ? result.ids : [];
 		showImportError(
-			`${ids.join(", ")}\nAdd a file that includes these characters first, then try again.`,
+			`These characters are not in the library: ${ids.join(", ")}\nAdd a file that includes these characters first, then try again.`,
 		);
 		return;
 	}
