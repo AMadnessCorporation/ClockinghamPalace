@@ -9,6 +9,7 @@ const root = resolve(import.meta.dirname, "..");
 const pageUrl = "https://amadnesscorporation.github.io/ClockinghamPalace/";
 const releaseAssetBase =
 	"https://github.com/AMadnessCorporation/ClockinghamPalace/releases/latest/download";
+const homebrewProject = "https://github.com/GrayPockets/Released-as-Homebrew";
 
 const expectedInstallers = {
 	"macos-arm64": "clockingham-palace_macos-arm64.dmg",
@@ -101,6 +102,43 @@ describe("download page", () => {
 		expect(html).not.toContain("screenshots/");
 		const css = readFileSync(resolve(root, "site", "styles.css"), "utf8");
 		expect(css).not.toMatch(/\.screenshot/);
+	});
+
+	it("has an Adding characters section after First launch, linked to the community project", () => {
+		const html = readFileSync(resolve(root, "site", "index.html"), "utf8");
+		const firstLaunch = html.indexOf("<h2>First launch</h2>");
+		const adding = html.indexOf("<h2>Adding characters</h2>");
+		expect(firstLaunch).toBeGreaterThan(-1);
+		expect(adding).toBeGreaterThan(firstLaunch);
+		expect(adding).toBeLessThan(html.indexOf("<script"));
+
+		for (const text of [
+			"Issues Arising",
+			"Add script or characters…",
+			`href="${homebrewProject}"`,
+			"Download ZIP",
+			"Homebrew/CommunityResource/Released_Homebrew_CommunityResource.json",
+			"Original folder",
+			"not affiliated",
+			"licence",
+		]) {
+			expect(html).toContain(text);
+		}
+	});
+
+	it("has the shortened Adding characters steps in the README", () => {
+		const readme = readFileSync(resolve(root, "README.md"), "utf8");
+		expect(readme).toMatch(/^## Adding characters\s*$/m);
+		for (const text of [
+			"Issues Arising",
+			"Add script or characters…",
+			`[Released-as-Homebrew](${homebrewProject})`,
+			"Released_Homebrew_CommunityResource.json",
+			"not affiliated",
+			"licence",
+		]) {
+			expect(readme).toContain(text);
+		}
 	});
 
 	it("links to the page from the README install section", () => {
