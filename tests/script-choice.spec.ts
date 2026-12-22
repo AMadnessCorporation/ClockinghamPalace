@@ -591,6 +591,10 @@ test.describe("the script dropdown on the role assignment screen", () => {
 			await page.keyboard.press("ArrowDown");
 			await page.keyboard.press("ArrowUp");
 			await page.keyboard.press("Tab");
+			// A locked dropdown cannot even take keyboard focus.
+			expect(
+				await dropdown.evaluate((element) => document.activeElement === element),
+			).toBe(false);
 			await expect(dropdown.locator("option:checked")).toHaveText(
 				"Harbour Lights",
 			);
