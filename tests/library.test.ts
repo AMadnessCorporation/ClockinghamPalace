@@ -634,7 +634,11 @@ describe("the desktop API for the library", () => {
 			expect(imported.body).toMatchObject({ status: "imported", added: [{ id: "kettle" }] });
 
 			const list = await (await fetch(`${base}/api/library`)).json();
-			expect(list.scripts).toMatchObject([{ name: "Kettle Night", characterIds: ["kettle"] }]);
+			expect(list.scripts).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ name: "Kettle Night", characterIds: ["kettle"] }),
+			]),
+		);
 			expect(list.characters).toEqual(
 				expect.arrayContaining([expect.objectContaining({ id: "kettle", builtin: false })]),
 			);

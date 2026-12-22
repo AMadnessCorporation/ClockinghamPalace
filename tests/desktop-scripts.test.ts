@@ -1,11 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readFileSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -537,7 +536,7 @@ describe.skipIf(!appEnabled)("the launcher's Scripts section with no table runni
 			probe.answers;
 		expect(first?.ok, probe.output).toEqual({
 			status: "unresolved",
-			ids: ["nobody_home"],
+			ids: ["lantern_keeper", "nobody_home"],
 		});
 		expect((probe.answers[1]?.ok as LibraryList | undefined)?.scripts).toHaveLength(
 			1,

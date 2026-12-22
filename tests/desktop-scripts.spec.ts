@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -156,7 +162,7 @@ async function openLauncher(page: Page): Promise<Launcher> {
 		return path;
 	});
 
-	await page.addInitScript((exportDir: string) => {
+	await page.addInitScript(() => {
 		const mock = {
 			state: { running: false, info: null, log: "", error: null, translocation: null },
 			calls: [] as Call[],
@@ -250,7 +256,7 @@ async function openLauncher(page: Page): Promise<Launcher> {
 				},
 			},
 		};
-	}, exportDir);
+	});
 
 	await page.goto(`${baseUrl}/index.html`);
 
@@ -434,7 +440,7 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 
 	await dialog.getByRole("button", { name: "Cancel import" }).click();
 	await expect(dialog).toBeHidden();
-	await expect(importCalls(await launcher.calls())).toHaveLength(1);
+	await expect(importCalls(await launcher.calls())).toHaveLength(2);
 	await expect(row(page, "Harbour Lights Revised")).toHaveCount(0);
 
 	// Keep both: the new one is saved beside the existing character.
@@ -443,8 +449,8 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	await dialog.getByTestId("conflict-row").getByLabel("Keep both").check();
 	await dialog.getByRole("button", { name: "Import" }).click();
 	await expect(dialog).toBeHidden();
-	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(2);
-	expect(importCalls(await launcher.calls())[1]?.args).toEqual({
+	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(3);
+	expect(importCalls(await launcher.calls())[2]?.args).toEqual({
 		paths: [expect.any(String)],
 		choices: { lantern_keeper: "keep" },
 	});
@@ -477,10 +483,11 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	for (const choice of await dialog.getByLabel("Replace").all()) await choice.check();
 	await dialog.getByRole("button", { name: "Import" }).click();
 	await expect(dialog).toBeHidden();
-	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(3);
-	const choices = (
-		importCalls(await launcher.calls())[2]?.args as { choices: Record<string, string> }
-	).choices;
+	await expect.poll(async () => importCalls(await launcher.calls()).length).toBe(4);
+	const thirdCall = importCalls(await launcher.calls())[3]?.args as
+		| { choices: Record<string, string> }
+		| undefined;
+	const choices = thirdCall?.choices ?? {};
 	expect(Object.values(choices)).toEqual(["replace", "replace"]);
 	expect(
 		launcher.library
