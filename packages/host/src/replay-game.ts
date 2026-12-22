@@ -1,12 +1,13 @@
-import type {
-	DayNominationView,
-	GameCharacter,
-	NominationState,
-	PointingState,
-	RevealState,
-	ScriptMeta,
-	TimerState,
-	VoteSeatState,
+import {
+	type DayNominationView,
+	isGameCharacter,
+	type NominationState,
+	type PointingState,
+	type RevealState,
+	type ScriptCharacter,
+	type ScriptMeta,
+	type TimerState,
+	type VoteSeatState,
 } from "@clockingham/palace-engine";
 import type { StoredEvent } from "./event-store.js";
 import type { ReplayDraft } from "./replay.js";
@@ -34,7 +35,7 @@ export function applyGameEvent(
 					typeof meta === "object" && meta !== null
 						? (meta as ScriptMeta)
 						: null,
-				characters: characters as GameCharacter[],
+				characters: (characters as ScriptCharacter[]).filter(isGameCharacter),
 			};
 			draft.bag = [];
 			draft.bluffs = [null, null, null];
