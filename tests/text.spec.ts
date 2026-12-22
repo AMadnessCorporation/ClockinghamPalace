@@ -31,9 +31,11 @@ const variants = [
 	{ name: "phone", viewport: PHONE },
 ] as const;
 
-// Fixed-width timestamp boxes keep the screenshot mask rectangle the same size across runs.
+// Fixed-width, single-line timestamp boxes keep the screenshot mask rectangle the
+// same size across runs: Inter's digits have different widths, so some clock times
+// would otherwise wrap inside the box and make every message row taller.
 const STABLE_TIMESTAMP_STYLE =
-	'[data-testid="text-message-time"] { display: inline-block; width: 4.6em; overflow: hidden; }';
+	'[data-testid="text-message-time"] { display: inline-block; width: 4.6em; overflow: hidden; white-space: nowrap; }';
 
 async function joinApiPlayer(
 	host: RunningHost,
