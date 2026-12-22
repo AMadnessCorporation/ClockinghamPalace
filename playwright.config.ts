@@ -5,4 +5,8 @@ export default defineConfig({
 	testMatch: "**/*.spec.ts",
 	globalSetup: "./tests/global-setup.ts",
 	snapshotPathTemplate: "tests/baselines/{testFileName}/{arg}-{platform}{ext}",
+	projects: [
+		{ name: "e2e", testIgnore: "**/relay-latency.spec.ts" },
+		{ name: "audio-timing", testMatch: "**/relay-latency.spec.ts", workers: 1 },
+	],
 });
