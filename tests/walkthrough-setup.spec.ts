@@ -233,10 +233,15 @@ test.describe("M1a.6 walkthrough setup", () => {
 			await editor.getByTestId("close-token-editor").click();
 			await expect(seat7.getByTestId("token-official")).toHaveText("Hero");
 
-			const undo = page.getByTestId("undo-button");
-			await expect(undo).toBeVisible();
-			await expect(undo).toContainText(/undo/i);
-			await undo.click();
+			// Undo is an item in the Storytelling controls menu.
+			const undoFromMenu = async () => {
+				await page.getByTestId("storytelling-controls").click();
+				const controls = page.getByTestId("storytelling-controls-menu");
+				const undo = controls.getByTestId("undo-button");
+				await expect(undo).toHaveText("Undo last action");
+				await undo.click();
+			};
+			await undoFromMenu();
 			const confirm = page.getByTestId("undo-confirm");
 			await expect(confirm).toBeVisible();
 			await expect(confirm).toContainText("Rae");
@@ -244,7 +249,7 @@ test.describe("M1a.6 walkthrough setup", () => {
 			await expect(confirm).toBeHidden();
 			await expect(seat7.getByTestId("token-official")).toHaveText("Hero");
 
-			await undo.click();
+			await undoFromMenu();
 			await expect(confirm).toBeVisible();
 			await expect(confirm).toContainText("Rae");
 			await page.getByTestId("confirm-undo").click();
