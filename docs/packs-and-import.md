@@ -104,23 +104,22 @@ Team ids are the format's. Display names stay ours. The two storyteller-only typ
 
 The host keeps, in its data folder:
 
-- **Built-in scripts:** read-only. Issues Arising is one; a pack may ship others in its `scripts/` folder.
-- **The character library:** every character the host can resolve an id against.
+- **The character library:** every character the host can resolve an id against. User characters are stored one JSON file each in `characters/`, separate from `table.sqlite`.
+- **Scripts:** user scripts are stored one JSON file each in `scripts/`. Built-in scripts are read-only: Issues Arising is one; a pack may ship others in its `scripts/` folder.
 - **Each table's script:** the storyteller chooses the game's script in setup, before distribution, and its characters are frozen into the table. New game keeps the script. The table's pack stays Issues Arising for now.
+
+Stop table, New game, Clear game and a table restart leave `characters/` and `scripts/` untouched.
 
 ## Import
 
 For now the desktop launcher is the only way to add scripts and characters. There is no in-game upload, pasted JSON or URL import.
 
-- **Input:** a script file or a plain array of character objects.
-- **Resolution order, per entry (first match wins):**
-  1. A full character object: used as given and saved to the library.
-  2. An exact id match in the library.
-  3. A library character whose name, lowercased with everything except letters and digits removed, equals the id normalised the same way. If several match, the most recently imported wins.
-- **Rejection:** if any entry is unresolved, the whole import is rejected and lists the unresolved ids, and nothing is saved.
-- **Conflicts:** a full character whose id already exists with different data is a conflict: replace the library character or keep both (the copy's id gets `-2`, `-3` and so on). Built-ins are never replaced.
+- **Input:** one or more script files imported together as one batch; each file is a JSON array with an optional `_meta` entry anywhere, and entries that are a character id string, `{ "id": "..." }` or a full character object. Limits: 5 MB per file and 300 character entries per file.
+- **Resolution order:** every full character in the batch is taken first, in file order then entry order, then id-only entries resolve. A full character whose normalised name and ability text match a library character reuses it. Otherwise a non-built-in library character with the same id or same normalised name is a conflict: replace it, or keep both (the copy's id gets `-2`, `-3` and so on). Built-ins are never replaced; a conflicting upload is kept as a copy. An id-only entry matches an exact id first, then a library character whose normalised name equals the normalised entry; if several match, the most recently imported wins.
+- **Rejection:** if any id is unresolved after the whole batch, or a conflict has no choice, the whole import is rejected and nothing is saved.
+- **Scripts:** a file with a `_meta` entry or any id-only entries saves a script; a plain array of full characters adds characters only. Scripts export in the homebrew format with every character as a full object.
 - **Validation:** field lengths, teams and `special` entries are checked, and slightly malformed scripts load with warnings.
-- **Export:** scripts export in the homebrew format with every character as a full object.
+- **Desktop API:** localhost only: `POST /api/library/import`, `GET /api/library`, `GET /api/library/scripts/:id/export`, `DELETE /api/library/scripts/:id` and `DELETE /api/library/characters/:id`.
 
 ## Hook API and sandbox
 
