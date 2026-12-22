@@ -22,7 +22,7 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 
 ### `.github/workflows/baselines.yml`
 
-Manual (`workflow_dispatch`) workflow that regenerates all screenshot baselines inside the same Playwright Linux image as the `test` job and uploads `tests/baselines` as an artifact. GitHub only dispatches workflows that exist on the default branch, so this file must be on `main` before running it on another branch.
+Manual (`workflow_dispatch`) workflow that regenerates the Linux screenshot baselines (`tests/baselines/<spec>/<name>-linux.png`) inside the same Playwright Linux image as the `test` job and uploads `tests/baselines` as an artifact. GitHub only dispatches workflows that exist on the default branch, so this file must be on `main` before running it on another branch.
 
 ### `.github/workflows/desktop.yml`
 
@@ -44,7 +44,7 @@ Publishes the static `site/` download page to GitHub Pages on pushes to `main` (
 
 ## Visual baselines and repository settings
 
-- **Visual baselines:** compared only on Linux inside the same Playwright Docker image CI uses so font rendering matches. A picture passes when at most 20 pixels differ (`maxDiffPixels: 20`). A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved. To regenerate them, run the `Baselines` workflow by hand on the branch, download the artifact, review the pictures against the notes in `docs/ui/README.md`, and commit the files exactly as produced. Never generate baselines on a developer machine.
+- **Visual baselines:** kept per platform. Each picture is stored as `<name>-<platform>.png`, each set is generated and compared on its own platform (font rendering differs between macOS, Linux and Windows), and `npx playwright test` reads and writes only its own platform's files. CI compares the `-linux` files inside the same Playwright Docker image they were made in; the Linux set comes from the `Baselines` workflow: run it by hand on the branch, download the artifact, review the pictures against the notes in `docs/ui/README.md`, and commit the `-linux` files exactly as produced. A chunk that changes `packages/client` regenerates the baselines of the specs it affects in the same PR: its own platform's set locally, and the `-linux` set through the `Baselines` workflow. A picture passes when at most 20 pixels differ (`maxDiffPixels: 20`). A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved.
 - **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
 - **Intentionally left out of CI for now:** the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
 

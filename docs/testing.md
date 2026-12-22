@@ -36,6 +36,10 @@ Every interaction gets a runnable scenario that opens straight into the target s
 - **Table view:** `npm run scenario <name>` starts a host in that state and opens all seats plus the storyteller side by side in one window, with step controls (next, previous, jump, reset) and hot reload.
 - **Functional tests:** Playwright opens one browser context per seat and per storyteller (including phone viewports with touch) against a real host process, acting as any participant and asserting what every other context sees.
 - **Visual tests:** captures each seat's view at desktop and phone widths and compares against approved baselines with `maxDiffPixels: 20`, so a picture passes when at most 20 pixels differ. Baselines are only created or updated with the engineer's explicit approval, and each new baseline is checked by eye against the notes in `docs/ui/README.md`.
+
+### Baselines per platform
+
+Baselines are kept per platform: each picture is stored as `<name>-<platform>.png` (for example `main-linux.png` and `main-darwin.png`), and `npx playwright test` compares and writes only the file for the platform it runs on. Each set is generated and compared on its own platform, because fonts and rendering differ between macOS, Linux and Windows. The Linux set is made by the `Baselines` workflow and compared by CI; a chunk that changes `packages/client` regenerates the baselines of the specs it affects on the machine it is developed on and commits them in the same PR, alongside the matching `-linux` files from the `Baselines` workflow. A picture that differs between two runs is fixed in the test (freeze the clock, mask the value or wait for the element), never by raising the pixel allowance.
 - **Leak checks (run on every scenario):** records every WebSocket message each context receives and fails if any seat receives hidden data outside its audience (another seat's character, someone else's night card, hidden votes, Spectators chat).
 - **Audio tests:** Chromium's fake microphone flag runs audio scenarios without real hardware.
 
