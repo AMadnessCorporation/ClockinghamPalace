@@ -62,7 +62,7 @@ Every interaction gets a runnable scenario that opens straight into the target s
 | `host-transfer-mid-night` | handoff during open night card with 3 s tunnel delay; voice, tokens and timers survive |
 | `host-transfer-rollback` | failed `/health` check aborts transfer with zero disconnects |
 | `refresh-after-transfer` | refresh after old host stops lands on new host via service worker cache |
-| `multi-game-pack-switch` | archive game 1, start game 2 with new pack; seats/audio stay; assets hot-swap |
+| `multi-game-script-switch` | archive game 1, start game 2 with a new script (M3); seats/audio stay; New game alone keeps the script |
 | `reconnect-across-new-game` | offline client reconnects with old game id and receives new game snapshot |
 | `reconnect-gap` | client misses events and resyncs cleanly |
 

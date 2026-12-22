@@ -1,16 +1,33 @@
-# Content Packs and Import Compatibility
+# Packs, Scripts and Import
 
-All game content lives in content packs: characters, optional hook modules, token art, scripts, room names and visual themes. Aside from the seed pack, the engine ships with no built-in game content.
+Packs and scripts are separate things. A **pack** is the look and feel of the table: rooms, theme, images and optional hooks. A **script** is a list of characters. Packs hold no characters, and characters are never defined inside a pack.
 
-## Seed pack: Issues Arising
+## Packs
 
-V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Drifters. It ships with M1 so the table core can be developed and tested end to end.
+```text
+my-pack/
+  pack.json          id, name, version, author, license, engine API range
+  theme/             rooms, background, token frame, fonts, colours, sounds
+  images/            token art (WebP/AVIF/PNG)
+  hooks/*.ts         optional behaviour modules, compiled at load
+  scripts/*.json     optional built-in scripts the pack ships with
+```
 
-- Ability mechanics match standard introductory play using our type names and character names; reminder labels match (e.g., `"Is the Alcoholic"`).
-- Default tokens are drawn in code from the character's name and team color until community art is contributed (never AI-generated).
-- Each character stores a one-way SHA-256 hash of the corresponding official character id — never the official id itself — so id-only imported scripts resolve cleanly without any official names in the repository.
+- A pack's theme may customize display labels while internal ids stay fixed.
+- Hooks are attached by the pack, keyed by character id, so a character file never points at code.
+- Packs declare a supported engine API range; the host rejects incompatible packs with a clear error.
+
+### Issues Arising
+
+V1 ships one pack, **Issues Arising**, holding its rooms and theme and no characters. Its characters ship as one built-in script (below). Default tokens are drawn in code from the character's name and team colour until community art is contributed (never AI-generated).
+
+## Scripts
+
+A script is a file in the homebrew script format: the JSON format community script tools use. It is an array with an optional `_meta` entry first (`name`, `author`, `logo`, `background`, `hideTitle`, `almanac`, house-rule notes, `firstNight` and `otherNight` arrays), followed by entries that are either a character id (a string) or a full character object.
 
 ### Issues Arising roster
+
+The built-in Issues Arising script lists its 22 characters and 5 Drifters as full character objects.
 
 - **Townsfolk (13):** Laundry Attendant, Bookkeeper, Detective, Cook, Peeping Tom, Clairvoyant, Gravedigger, Friar, Troubled Soul, Unwed Youth, Hero, Swordsman, Councilmember
 - **Outsiders (4):** Majordomo, Alcoholic, Introvert, Martyr
@@ -18,38 +35,11 @@ V1 ships one seed pack, **Issues Arising**, containing 22 characters plus 5 Drif
 - **Demon (1):** Devil
 - **Drifter (5):** Paper Pusher, Bandit, Cowboy, Escape Hatch, Poboy
 
-## Character type names
+Ability mechanics match standard introductory play using our type names and character names; reminder labels match (for example, `"Is the Alcoholic"`).
 
-Our software and seed pack use our own character type names everywhere in the UI (team breakdown, bag builder, character sheet, night order):
+## Character fields
 
-| Our name | Team | Internal id |
-| --- | --- | --- |
-| Townsfolk | good | `townsfolk` |
-| Outsiders | good | `outsider` |
-| Minions | evil | `minion` |
-| Demon | evil | `demon` |
-| Drifter | either | `drifter` |
-| Regular | storyteller | `regular` (also accepts the community id for this type, matched by hash and never written in the repo) |
-| House Rule | storyteller | `house-rule` (also accepts the community id for this type, matched by hash and never written in the repo) |
-
-- **V2 types:** Regular and House Rule are V2. Neither is ever assigned to a player: they never go in the bag, on a seat or in the assignment list; the storyteller adds them to the table, and they show beside the board for everyone.
-- **Import compatibility:** the importer hashes each incoming type key (case-insensitive) and looks it up against SHA-256 hashes of both our ids and official community type ids, so scripts written in either vocabulary load seamlessly without storing official names in the repo.
-- **Export compatibility:** because hashes are one-way, the host keeps the original type keys from an imported script with the table and writes them back on export. Packs written in our own format export with our own ids.
-- A pack's theme may customize display labels while internal ids stay fixed.
-
-## Pack layout
-
-```text
-my-pack/
-  pack.json          id, name, version, author, license, engine API range
-  characters/*.json  one file per character
-  hooks/*.ts         optional behavior modules, compiled at load
-  scripts/*.json     character lists with night order
-  images/            token art (WebP/AVIF/PNG)
-  theme/             background, token frame, fonts, colors, sounds, room names
-```
-
-## Character definition
+Characters use the homebrew format's fields:
 
 ```json
 {
@@ -58,21 +48,79 @@ my-pack/
   "team": "townsfolk",
   "ability": "Each night, choose a player: you learn if they are evil.",
   "image": "images/lamplighter.webp",
-  "night": { "first": 32, "other": 41 },
+  "firstNight": 32,
+  "otherNight": 41,
+  "firstNightReminder": "The Lamplighter points at a player.",
+  "otherNightReminder": "The Lamplighter points at a player.",
   "reminders": ["Checked"],
-  "hooks": "hooks/lamplighter.ts"
+  "remindersGlobal": [],
+  "setup": false,
+  "special": [],
+  "jinxes": []
 }
 ```
 
-Optional `"instructions": { "first": "...", "other": "..." }` gives a first-night and other-nights note shown under the character in the night order for every role. Instructions are present only for nights with an action, and a character with no action that night is left out of that night's list for every role. A Drifter appears in Night order only while a seat holds it, and is left out for every role otherwise. Optional boolean flags: `setupModifier` marks a character that changes setup counts (the bag builder shows `!` and never adjusts the reference counts), and `bagDisabled` marks a character whose token never goes in the bag (for example one whose player is sent a character card at night). A character may also set `"flags": ["grimoire"]` so their night card offers `"<Character>: Show Grimoire"`; the copy snapshot still only goes to the card audience. A character may set `"flags": ["secret-vote"]` so the storyteller's vote panel offers a `Secret vote` toggle.
+No character stores a hash of another id.
 
-Omitting `hooks` produces a **data-only character** that appears in the bag builder, grimoire and night order and is run manually by the storyteller. That covers the vast majority of characters; hooks are only for characters that alter software behavior.
+### How our current fields map
+
+| Current field | Homebrew field |
+| --- | --- |
+| `id`, `name`, `ability`, `image` | `id`, `name`, `ability`, `image` (a file in the pack's `images/` folder, or a URL) |
+| `team` | `team`, with the format's team ids |
+| `night: { first, other }` | `firstNight`, `otherNight` (the order number; omitted or `0` means no action) |
+| `instructions: { first, other }` | `firstNightReminder`, `otherNightReminder` |
+| `reminders` | `reminders` (labels or `{ id, label }` pairs) |
+| `globalReminders` | `remindersGlobal` |
+| `setupModifier` | `setup` (`true` marks a character that changes setup counts) |
+| `flags`, `reminderEffects`, `bagDisabled` | entries in `special` (one per flag or per reminder effect, naming the reminder it binds) |
+| `hooks` | none: the pack attaches hooks, keyed by character id |
+| — | `jinxes` (new; empty for Issues Arising) |
+
+- Night order rules are unchanged: `firstNightReminder` and `otherNightReminder` are shown under the character in the night order for every role, only for nights with an action. A character with no action that night is left out of that night's list for every role. A Drifter appears in Night order only while a seat holds it.
+- `special` keeps every behaviour the flags had: `setup` shows `!` in the bag builder and never adjusts reference counts; the `bagDisabled` entry keeps a character's token out of the bag; the grimoire, secret-vote and pointing entries add their night card, vote panel and seat menu items; reminder effects keep their vote multiplier, is-character, public visibility and reveal rules.
+- Bag notes (`bag-disabled`, `bag-duplicate`, `evil-duplicate`, `good-duplicate`) display as non-enforced notes. Unknown `special` entries import as data-only with a warning.
+- Omitting a hook produces a **data-only character** that appears in the bag builder, grimoire and night order and is run manually by the storyteller. That covers the vast majority of characters; hooks are only for characters that alter software behavior.
+
+### Teams
+
+| Team id | Display name | Alignment | Colour |
+| --- | --- | --- | --- |
+| `townsfolk` | Townsfolk | good | blue |
+| `outsider` | Outsiders | good | light blue |
+| `minion` | Minions | evil | red |
+| `demon` | Demon | evil | red |
+| `traveller` | Drifter | either | split blue and red |
+
+Team ids are the format's. Display names stay ours. The two storyteller-only types, Regular and House Rule, stay V2: they are still recognised by hash on import and are never written out, appear in no script we ship and are never assigned to a player (never in the bag, on a seat or in the assignment list).
 
 ## Reminders
 
-- `reminders` become available when the character is in play; `globalReminders` are available whenever the character is on the script (e.g., an `"Is the Alcoholic"` tag for a disguised seat).
-- A reminder may bind to software effects such as a **vote multiplier** (`+3`, `-1`), **is-character** (marks the reminder as naming the seat's true character; grimoire reveal uses the true token), **public visibility**, or a **reveal rule** (`revealRule: "replace-character"` for a non-custom reminder makes the grimoire reveal turn the seat to its source character). Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
-- **Custom reminders:** free-text notes (capped around 16 characters, dashed outline, italic text, no icon) can be placed on any seat. They never bind to state and are preserved in the log for reveals and replays. Personal boards support the same reminders without binding.
+- `reminders` become available when the character is in play; `remindersGlobal` are available whenever the character is on the script (for example, an `"Is the Alcoholic"` tag for a disguised seat).
+- A reminder may bind to software effects such as a **vote multiplier** (`+3`, `-1`), **is-character** (marks the reminder as naming the seat's true character; the grimoire reveal uses the true token), **public visibility**, or a **reveal rule** (`revealRule: "replace-character"` for a non-custom reminder makes the grimoire reveal turn the seat to its source character). Effects persist only while the storyteller leaves the reminder on the seat; the engine never places or removes reminders automatically.
+- **Custom reminders:** free-text notes (capped around 16 characters, dashed outline, italic text, no icon) can be placed on any seat. They never bind to state and are preserved in the log for reveals and replays.
+
+## The host's data folder
+
+The host keeps, in its data folder:
+
+- **Built-in scripts:** read-only. Issues Arising is one; a pack may ship others in its `scripts/` folder.
+- **The character library:** every character the host can resolve an id against.
+- **Each table's script:** the storyteller chooses the game's script in setup, before distribution, and its characters are frozen into the table. New game keeps the script. The table's pack stays Issues Arising for now.
+
+## Import
+
+For now the desktop launcher is the only way to add scripts and characters. There is no in-game upload, pasted JSON or URL import.
+
+- **Input:** a script file or a plain array of character objects.
+- **Resolution order, per entry (first match wins):**
+  1. A full character object: used as given and saved to the library.
+  2. An exact id match in the library.
+  3. A library character whose name, lowercased with everything except letters and digits removed, equals the id normalised the same way. If several match, the most recently imported wins.
+- **Rejection:** if any entry is unresolved, the whole import is rejected and lists the unresolved ids, and nothing is saved.
+- **Conflicts:** a full character whose id already exists with different data is a conflict: replace the library character or keep both (the copy's id gets `-2`, `-3` and so on). Built-ins are never replaced.
+- **Validation:** field lengths, teams and `special` entries are checked, and slightly malformed scripts load with warnings.
+- **Export:** scripts export in the homebrew format with every character as a full object.
 
 ## Hook API and sandbox
 
@@ -81,21 +129,13 @@ Omitting `hooks` produces a **data-only character** that appears in the bag buil
 - TypeScript definitions ship as an npm package for author autocomplete and type-checking.
 - **QuickJS sandbox:** each game executes hooks inside an isolated QuickJS instance (`quickjs-emscripten`): synchronous only, no network/file/clock access, seeded logged randomness, memory cap (starting at 32 MB) and per-call CPU budget (starting at 50 ms). If a hook throws or times out, that step pauses with an error shown to the storyteller and play continues manually.
 
-## Import compatibility (V1.1)
-
-V1 ships with Issues Arising plus any pack copied into `PACKS_DIR`. In-app script/pack upload (file, pasted JSON or URL, scoped to the current table and carried across restarts and host transfers) arrives in V1.1. Uploaded packs are data-only in V1.1 (hooks skipped with a warning).
-
-- **Script JSON format:** supports official script arrays (optional `_meta` entry with `name`, `author`, `logo`, `background`, `hideTitle`, `almanac`, house-rule notes, `firstNight` and `otherNight` arrays, followed by character ids or full character objects) as well as legacy community custom-character files.
-- **Resolution order (first match wins):**
-  1. Full character object in the script (used verbatim, including its name).
-  2. Installed pack character with matching normalized id (ignoring case, spaces, hyphens and underscores).
-  3. Installed pack character whose stand-in SHA-256 hash matches the normalized id.
-  4. Placeholder token showing the raw id, with a storyteller warning.
-- **Image caching:** the host downloads referenced token images once (supporting 1-icon, 2-icon alignment-flip, and 3-icon Drifter lists), stores them with the table, and serves them locally so client CSP stays strict and transfers keep them. Failed downloads fall back to drawn tokens with a warning.
-- **Schema and special flags:** validates against standard script limits (5–201 entries, field lengths, teams, flags) while still loading slightly malformed scripts with warnings. Bag flags (`bag-disabled`, `bag-duplicate`, `evil-duplicate`, `good-duplicate`) display as non-enforced bag notes; supported flags map to built-in features (pointing, ghost-votes, distribute-roles, `open-eyes`, signal types, hidden votes, vote multipliers, replace-character, public reminders); unknown flags import as data-only with a warning.
-
 ## Tooling
 
 - `pack lint`: validates pack schemas and type-checks hook modules.
 - `pack test`: runs scripted scenario files against the engine.
-- Packs declare a supported engine API range; the host rejects incompatible packs with a clear error.
+
+## Later work
+
+- Downloading and caching character images referenced by URL (including 1-icon, 2-icon alignment-flip and 3-icon Drifter lists); failed downloads fall back to drawn tokens with a warning.
+- In-game upload, pasted JSON and URL import.
+- Switching script on New game.

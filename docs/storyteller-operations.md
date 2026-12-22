@@ -4,6 +4,7 @@ Storytellers run the game through manual table operations. The software never ad
 
 ## Building the bag
 
+- The storyteller chooses the game's script in setup, before distribution, from the built-in scripts or scripts added through the desktop launcher. Its characters are then frozen into the table, and New game keeps the script.
 - Lists script characters grouped by type, with `+` controls to add any character (including duplicates and off-script characters) and `−` controls to take one copy back out.
 - Displays selected vs expected counts per type from the base reference table, plus a `!` indicator when a character has a setup-modifier flag. Expected counts are reference-only and never enforced or auto-adjusted.
 - Characters whose token never goes in the bag (such as an Alcoholic) are handled by putting the perceived character in the bag and sending a `You are` night card with that character while the seat holds the true token.
@@ -61,7 +62,7 @@ Pressing `G` (or **Reveal grimoire**) starts a cancellable countdown (default 3 
 - When the countdown finishes, the whisper box closes, new nominations are blocked, timers stop, spectator grimoire access ends, and unrevealed tokens flip clockwise from the top seat at ~1 per second.
 - Storytellers can **halt** at any point, reveal seats in any order by clicking them, **resume** clockwise reveal (`Remaining players`), or reveal all at once. Clicking a token turns it over for everyone at the same moment, and stays available while the automatic reveal runs.
 - **Close** on the reveal card ends the reveal at any point: during the countdown (exposing nothing), while seats are revealing, or after it has halted or completed.
-- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals use the seat's true token, except when the seat carries a reminder with the `replace-character` reveal rule: it turns over to the reminder's source character instead (the seed pack's "Is The Alcoholic" reminder carries this rule).
+- Each seat's true token leaves the host only when that seat is revealed, so cancelled or halted reveals never leak unshown seats. Reveals use the seat's true token, except when the seat carries a reminder with the `replace-character` reveal rule: it turns over to the reminder's source character instead (the Issues Arising script's "Is The Alcoholic" reminder carries this rule).
 
 ## Victory reveal
 
@@ -105,7 +106,7 @@ Storytellers disconnect and are removed the same way as players: disconnected af
 
 ## New game
 
-A table outlives individual games. **New game** appears only after the storyteller has shown the win result. Clicking **New game** (optionally picking a different script/pack):
+A table outlives individual games. **New game** appears only after the storyteller has shown the win result. Clicking **New game** (the script stays the same):
 
 1. Archives the finished game's event log to compressed replays.
 2. Creates a new `gameId` at sequence `0`, resetting tokens, reminders, shrouds, ghost votes, night cards and timers.

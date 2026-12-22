@@ -26,7 +26,7 @@ Game flow is an ordered list of named steps:
 3. **Day:** deaths announced, discussion, nominations (nominate, defend, vote, tally), execution, end of day.
 4. **Other nights:** dusk, character wakes in order, dawn, then back to day.
 
-Hooks can edit this list by inserting steps, replacing or wrapping steps, constraining who may nominate or vote, running counters/clocks, or loading script rule modules.
+Hooks can edit this list by inserting steps, replacing or wrapping steps, constraining who may nominate or vote, running counters/clocks, or loading hook modules from the table's pack.
 
 ### Hook points
 
@@ -65,10 +65,16 @@ Most characters are data-only. To run all standard playstyles without special ca
 
 ## Storage and persistence
 
-- **Desktop (V1):** one SQLite database plus a local folder for packs and compressed replays.
+- **Desktop (V1):** one SQLite database plus a local folder for packs, built-in scripts, the character library and compressed replays.
+
+### Scripts and the character library
+
+- Packs and scripts are separate: a pack holds `pack.json`, `theme/`, `images/` and `hooks/` and no characters. Characters live in script files in the homebrew script format (see `docs/packs-and-import.md`).
+- The host's data folder holds a read-only list of built-in scripts and the character library. For now the desktop launcher is the only way to add scripts and characters; there is no in-game upload.
+- The storyteller chooses the game's script in setup, before distribution, and its characters are frozen into the table so later imports cannot change a game in progress. New game keeps the script.
 - **Server (V2):** Postgres for events and metadata, plus a folder or S3 for files.
 - **Interfaces:** storage hides behind three small interfaces (`events`, `metadata`, `files`) so the engine is backend-agnostic.
-- **Tables and games:** a table record holds persistent session state (table id, join address, seats, display names, pronouns, storyteller roles, signing key, allowed origins, rooms). Each game has a game id, pack/script, event log `(game_id, seq, timestamp, type, payload_json, audience_json)` starting at sequence 0, and periodic snapshots (every 200 events).
+- **Tables and games:** a table record holds persistent session state (table id, join address, seats, display names, pronouns, storyteller roles, signing key, allowed origins, rooms). Each game has a game id, the table's pack and frozen script, event log `(game_id, seq, timestamp, type, payload_json, audience_json)` starting at sequence 0, and periodic snapshots (every 200 events).
 - **Recovery and archives:** restarts resume from SQLite; a stopped table starts with an empty game and empty seats, keeping its table ID, name and seat count, while a host that died without being stopped resumes its saved game with saved people shown as disconnected straight away. Finished games compress into the replays folder on New game or table stop. Migrations run automatically on startup.
 
 ## Hosting
@@ -100,5 +106,6 @@ Transfers work across desktop and server hosts. The new host accepts WebSocket o
 
 - **Projection isolation:** clients only receive their own view, preventing accidental UI leaks. (A host inspecting its own machine is an accepted trust model since any participant may host.)
 - **Command auth:** table-scoped signed tokens verified against role and seat on every command.
-- **Pack safety:** hooks run in a QuickJS sandbox (no I/O, memory/CPU caps); uploaded images are type/size-checked with SVG rejected; strict CSP.
+- **Pack safety:** hooks run in a QuickJS sandbox (no I/O, memory/CPU caps); pack images are type/size-checked with SVG rejected; strict CSP.
+- **Script import:** an import is resolved whole before anything is saved. If any entry cannot be resolved against the character library, the import is rejected, lists the unresolved ids and saves nothing; built-in scripts and characters are never replaced.
 - **Privacy:** no accounts required in V1; audio/video is never recorded; logs follow operator retention; private messages fade on player screens.

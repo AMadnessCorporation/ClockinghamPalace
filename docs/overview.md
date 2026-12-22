@@ -1,10 +1,10 @@
 # Overview
 
-ClockinghamPalace is an open-source, self-hostable table for storyteller-run social deduction games, with pluggable characters, art and rules, and built-in audio (with video planned for V2). It serves groups who want to run storyteller-led hidden-role games on their own host with their own content packs.
+ClockinghamPalace is an open-source, self-hostable table for storyteller-run social deduction games, with pluggable scripts, packs, art and rules, and built-in audio (with video planned for V2). It serves groups who want to run storyteller-led hidden-role games on their own host with their own scripts and content packs.
 
 ## Goals
 
-- Any group can start a host with one command and load its own content packs.
+- Any group can start a host with one command and load its own scripts and content packs.
 - The hook API expresses every reference behavior — including procedure changes, eyes-open observers, rewritten nominations and hidden votes — with no special cases in the core engine.
 - The storyteller is the engine of the game: they decide every piece of information, every effect and every death. The software never adjudicates rules.
 - Table layout and interactions follow the docs so experienced players feel at home, while the visual identity is our own.
@@ -17,13 +17,13 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 - Native mobile apps. Phones join through the web client.
 - Public matchmaking lobby, accounts and multi-node scaling (planned for V2).
 - Video. V1 is audio-only; video arrives in V2 through a central media server on server hosts.
-- Storyteller-side rule characters (V2). Scripts that include them still import, and the storyteller runs them as notes until V2.
+- Storyteller-side rule characters (V2). Scripts that include them still import (their two type ids are recognised by hash on import and never written out), and the storyteller runs them as notes until V2.
 
 ## IP posture
 
-- The repository and default packs contain no official game names, edition names, character names or art. The seed pack keeps familiar ability mechanics under original names and our own visual identity.
+- The repository and its default pack and script contain no official game names, edition names, character names or art. The default content keeps familiar ability mechanics under original names and our own visual identity.
 - Layout and interaction conventions follow the docs; themes ship with content packs.
-- The conformance suite describes reference behaviors by descriptive ids. The seed pack maps to imported official scripts only via one-way SHA-256 hashes of character and type ids. Because hashes of public words are easy to reverse, this keeps official names out of the repo rather than acting as legal protection by itself; get a legal review before a public launch.
+- Scripts use the homebrew script format, and no character stores a hash of another id: an imported script that lists only ids resolves against the host's character library by exact id, then by normalised name. Because hashes of public words are easy to reverse, keeping official names out of the repo is a naming rule rather than legal protection by itself; get a legal review before a public launch.
 
 ## Principles
 
@@ -33,7 +33,7 @@ Every design decision follows these six rules.
 2. **The project costs nothing to run.** CI uses GitHub's free runners on a public repository, the project runs no relay or server infrastructure, and installers are signed only through free open-source programs.
 3. **The storyteller is the engine.** The software is a shared table that records table actions and never adjudicates rules, deaths, effects or wins.
 4. **Familiar to players.** Layout and interactions follow the docs; the look is original.
-5. **No official names anywhere in the repo, and no AI-generated art.** Official game names, abbreviations, the name of any existing app for it, edition names, character names and official type names never appear in code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names or commit messages. Use our words: Townsfolk, Outsiders, Minions, Demon, the Issues Arising character names, and "official scripts". Compatibility uses SHA-256 hashes, and CI enforces this with `scripts/name-scan.mjs`.
+5. **No official names anywhere in the repo, and no AI-generated art.** Official game names, abbreviations, the name of any existing app for it, edition names, character names and official type names never appear in code, identifiers, comments, strings, tests, fixtures, docs, file names, branch names or commit messages. Use our words: Townsfolk, Outsiders, Minions, Demon, the Issues Arising character names, and "official scripts". CI enforces this with `scripts/name-scan.mjs`, which compares hashed word runs against a list of forbidden names.
 6. **Test-driven, in small chunks.** Write tests first, see them fail, commit them, write the least code to pass, and merge only through green CI.
 
 ## Requirements
@@ -42,14 +42,14 @@ V1 runs a complete 5–20 player audio game with guided nights and homebrew char
 
 ### Functional
 
-- **Setup:** load a script from a content pack or imported JSON; claim and arrange seats; build the bag by hand; assign characters randomly or manually, then adjust; pick bluffs; distribute characters privately on command.
+- **Setup:** choose the game's script (a built-in one, or one added through the desktop launcher); claim and arrange seats; build the bag by hand; assign characters randomly or manually, then adjust; pick bluffs; distribute characters privately on command.
 - **Night:** script night order with holders under each role; manual wakes, signals, tokens, info, grimoire copies and picks; in-app player replies; audience-scoped delivery.
 - **Day:** public discussion, private conversations, named rooms, neighbour whispers, nominations, sweeping-clock votes, executions and exiles.
 - **Rules engine:** all state changes flow through the engine; hooks can edit procedures, voting and communication policy.
 - **Communication policy:** computed from phase, seating, rooms, pack flags and storyteller-granted channels; rooms follow the same hearing rule as private conversations.
 - **Roles:** storyteller, co-storyteller, seated player, spectator, and grimoire-access spectator.
-- **Content:** packs with characters, hooks, images, rooms and themes; community script JSON import (V1.1).
-- **Recovery:** storyteller undo, seamless reconnect, post-game replay, and multi-game tables with pack switching.
+- **Content:** packs with hooks, images, rooms and themes; scripts and a character library in the homebrew script format, added through the desktop launcher (no in-game upload yet).
+- **Recovery:** storyteller undo, seamless reconnect, post-game replay, and multi-game tables.
 
 ### Non-functional targets
 
@@ -77,7 +77,7 @@ V2 adds server hosting with simple accounts, video via a central media server, a
 ### V2 additions
 
 - **Storyteller-side rule characters:** publicly chosen rule modifiers displayed beside the board.
-- **Pack libraries:** per-account packs synced on demand by content hash and executed inside the hook sandbox.
+- **Script and pack libraries:** per-account scripts and packs synced on demand by content hash, with hooks executed inside the hook sandbox.
 - **Lobby service:** browsable table list by script, language, open seats and phase; server hosts list by default, desktop hosts opt in.
 - **Accounts and moderation:** simple sign-in for saved preferences, nicknames, avatars, blocking and reports.
 - **Multi-process hosting:** Docker image, Caddy setup script, shared Postgres database, optional S3 file storage, and LiveKit for video (about 42 Mbps egress per 15-player video game).
