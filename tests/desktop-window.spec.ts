@@ -438,22 +438,34 @@ test("the table's link rows come before the Scripts section, and the Scripts sec
 	if (!runningState.info) throw new Error("Running fixture has info");
 	await openWindow(page, runningState);
 
-	const order = await page.evaluate(() =>
-		Array.from(
-			document.querySelectorAll("main > section"),
-			(section) =>
-				section.getAttribute("data-testid") ??
-				section.querySelector("[data-testid]")?.getAttribute("data-testid"),
-		),
-	);
-	const name = order.indexOf("table-name-input");
-	const links = order.indexOf("join-row");
-	const scripts = order.indexOf("scripts-section");
-	expect(name).toBeGreaterThanOrEqual(0);
-	expect(links).toBeGreaterThan(name);
-	expect(scripts).toBeGreaterThan(links);
-	expect(order.at(-1)).toBe("scripts-section");
-	expect(order.indexOf("storyteller-row")).toBe(links + 1);
+	// Document order of the rows, read from the DOM rather than pixel positions.
+	const order = await page.evaluate(() => {
+		const before = (first: string, second: string) =>
+			(document
+				.querySelector(`[data-testid="${first}"]`)
+				?.compareDocumentPosition(
+					document.querySelector(`[data-testid="${second}"]`) as Node,
+				) ??
+				0) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+				? true
+				: false;
+		return {
+			nameThenJoin: before("table-name", "join-row"),
+			joinThenStoryteller: before("join-row", "storyteller-row"),
+			storytellerThenScripts: before("storyteller-row", "scripts-section"),
+			scriptsLast:
+				document.querySelector("main > section:last-of-type")?.getAttribute(
+					"data-testid",
+				) === "scripts-section",
+		};
+	});
+	expect(order).toEqual({
+		nameThenJoin: true,
+		joinThenStoryteller: true,
+		storytellerThenScripts: true,
+		scriptsLast: true,
+	});
 
 	await page.getByTestId("copy-join").click();
 	await expect
