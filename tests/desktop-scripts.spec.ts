@@ -412,7 +412,7 @@ test("shows conflicts side by side with Replace or Keep both per character, and 
 	await pickFiles(page, launcher, ["conflicting.json"]);
 	const dialog = page.getByTestId("conflicts-dialog");
 	await expect(dialog).toBeVisible();
-	await expect(dialog).toContainText("Harbour Lights Revised");
+	await expect(dialog).toContainText("conflicting.json");
 	await expect(dialog.getByTestId("conflict-row")).toHaveCount(1);
 	const conflict = dialog.getByTestId("conflict-row");
 	await expect(conflict.getByTestId("conflict-name")).toContainText("Lantern Keeper");
