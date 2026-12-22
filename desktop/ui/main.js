@@ -107,6 +107,7 @@ function renderScripts() {
 		if (!script.builtin) {
 			const deleteButton = make("button", "", "delete-script", "Delete");
 			deleteButton.type = "button";
+			deleteButton.setAttribute("aria-label", `Delete ${script.name ?? "script"}`);
 			deleteButton.addEventListener("click", () => void deleteScript(script.id));
 			actions.append(deleteButton);
 		}
@@ -250,6 +251,9 @@ function openConflicts(conflicts, paths) {
 			input.value = value;
 			input.addEventListener("change", () => {
 				if (!input.checked) return;
+				// shortcut: choices are keyed by the existing character's id, so two
+				// rows for that character share one choice; upgrade when the host
+				// takes a choice per conflict.
 				pendingImport.choices[conflict.id] = value;
 				confirmImportButton.disabled = !conflicts.every(
 					(item) => pendingImport.choices[item.id] !== undefined,
