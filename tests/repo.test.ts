@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import config from "../playwright.config";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -64,6 +65,19 @@ describe("repo workspaces and build", () => {
 		expect(configText).toContain(
 			'snapshotPathTemplate: "tests/baselines/{testFileName}/{arg}-{platform}{ext}"',
 		);
+	});
+
+	it("runs the audio timing spec in its own project with one worker", () => {
+		const projects = config.projects ?? [];
+		const timing = projects.find((project) =>
+			String(project.testMatch).includes("relay-latency"),
+		);
+		expect(timing?.workers).toBe(1);
+		for (const project of projects) {
+			if (project !== timing) {
+				expect(String(project.testIgnore)).toContain("relay-latency");
+			}
+		}
 	});
 
 	const trackedBaselines = () =>
