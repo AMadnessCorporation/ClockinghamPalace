@@ -163,11 +163,13 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 		);
 		if (!("removeCharacterIds" in plan)) return plan.result;
 		const result = plan.result;
-		for (const id of plan.removeCharacterIds) {
-			userCharacters = userCharacters.filter(
-				(entry) => entry.character.id !== id,
-			);
-			removeFile(charactersDir, fileNameFor(id));
+		// Additions are written first and removals last, so a failed write never loses a character.
+		for (const entry of plan.addedCharacters) {
+			writeJson(charactersDir, fileNameFor(entry.character.id), {
+				imported: entry.imported,
+				character: entry.character,
+			});
+			userCharacters.push(entry);
 		}
 		if (result.replaced.length > 0) {
 			for (const script of scriptEntries) {
@@ -181,17 +183,13 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 					return next;
 				});
 				if (changed) {
+					writeJson(scriptsDir, fileNameFor(script.id), {
+						...script,
+						characterIds: ids,
+					});
 					script.characterIds = ids;
-					writeJson(scriptsDir, fileNameFor(script.id), script);
 				}
 			}
-		}
-		for (const entry of plan.addedCharacters) {
-			userCharacters.push(entry);
-			writeJson(charactersDir, fileNameFor(entry.character.id), {
-				imported: entry.imported,
-				character: entry.character,
-			});
 		}
 		userCharacters.sort((a, b) => a.imported - b.imported);
 		const newScripts =
@@ -203,6 +201,17 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 				characterIds: [...script.characterIds],
 			});
 			writeJson(scriptsDir, fileNameFor(script.id), script);
+		}
+		// A replaced id that is reused by its replacement is already overwritten.
+		const addedIds = new Set(
+			plan.addedCharacters.map((entry) => entry.character.id),
+		);
+		for (const id of plan.removeCharacterIds) {
+			if (addedIds.has(id)) continue;
+			userCharacters = userCharacters.filter(
+				(entry) => entry.character.id !== id,
+			);
+			removeFile(charactersDir, fileNameFor(id));
 		}
 		return result;
 	};
