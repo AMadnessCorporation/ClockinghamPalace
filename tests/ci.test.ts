@@ -7,6 +7,7 @@ const root = resolve(import.meta.dirname, "..");
 
 interface WorkflowStep {
 	name?: string;
+	"continue-on-error"?: boolean;
 	run?: string;
 	uses?: string;
 	env?: Record<string, string>;
@@ -47,7 +48,7 @@ describe("CI workflow", () => {
 		const wf = loadWorkflow("ci.yml");
 		const job = wf.jobs?.test;
 		expect(job).toBeDefined();
-		expect(job?.["runs-on"]).toBe("ubuntu-latest");
+		expect(job?.["runs-on"]).toBe("ubuntu-24.04-arm");
 
 		const image =
 			typeof job?.container === "string"
@@ -87,10 +88,12 @@ describe("CI workflow", () => {
 		expect(runs).not.toMatch(/vitest|playwright|biome/);
 	});
 
-	it("regenerates the Linux baselines in the same Playwright image as the test job", () => {
+	it("updates the pictures on a PR given the update-pictures label and commits them", () => {
 		const wf = loadWorkflow("baselines.yml");
-		expect(wf.on).toHaveProperty("workflow_dispatch");
+		const labels = (wf.on?.pull_request as { types?: string[] })?.types;
+		expect(labels).toContain("labeled");
 		const job = wf.jobs?.baselines;
+		expect(job?.if).toContain("update-pictures");
 		const image =
 			typeof job?.container === "string"
 				? job.container
@@ -100,9 +103,22 @@ describe("CI workflow", () => {
 		const runs = (job?.steps ?? [])
 			.map((s) => s.run ?? "")
 			.join("\n");
-		expect(runs).toMatch(
-			/npm run test:e2e -- --update-snapshots(=all)?(\s|$)/,
+		// Only the specs that take pictures, and a failing spec still lets the
+		// pictures it did take get committed.
+		const pictures = (job?.steps ?? []).find((step) =>
+			/--update-snapshots(\s|$)/.test(step.run ?? ""),
 		);
+		expect(pictures?.run).toMatch(/scripts\/screens\.mjs --list/);
+		expect(pictures?.["continue-on-error"]).toBe(true);
+		expect(runs).toMatch(/git push/);
+		expect(runs).toMatch(/remove-label/);
 		expect(runs).not.toMatch(/snapshot-path|snapshotDir/);
+
+		const permissions = (
+			wf as unknown as {
+				permissions?: Record<string, string>;
+			}
+		).permissions;
+		expect(permissions?.contents).toBe("write");
 	});
 });
