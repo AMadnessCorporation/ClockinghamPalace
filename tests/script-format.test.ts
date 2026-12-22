@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	type GameCharacter,
 	hasSpecial,
 	readScript,
 	reminderEffect,
@@ -182,7 +183,11 @@ describe("script format: behaviour of the Issues Arising characters", () => {
 
 	it("gives Drifters the traveller team and Drifter display name", () => {
 		const bandit = characters.find((c) => c.id === "bandit");
-		expect(tokenFor(bandit)).toEqual({ id: "bandit", name: "Bandit", type: "traveller" });
+		expect(tokenFor(bandit as GameCharacter | undefined)).toEqual({
+			id: "bandit",
+			name: "Bandit",
+			type: "traveller",
+		});
 		expect(TEAM_NAMES.traveller).toBe("Drifter");
 		expect(TEAM_NAMES).toEqual({
 			townsfolk: "Townsfolk",

@@ -506,8 +506,8 @@ describe("the character library: the two storyteller-only types", () => {
 		]);
 		expect(ids(library, result.script.id)).toEqual(["lantern_keeper", "kettle", "bell_ringer"]);
 		const reopened = openLibrary({ dataDir });
-		expect(userCharacters(reopened)["lantern_keeper"]?.team).toBe("fabled");
-		expect(userCharacters(reopened)["bell_ringer"]?.team).toBe("loric");
+		expect(userCharacters(reopened).lantern_keeper?.team).toBe("fabled");
+		expect(userCharacters(reopened).bell_ringer?.team).toBe("loric");
 	});
 
 	it("resolves id-only entries that refer to them", () => {
@@ -545,7 +545,7 @@ describe("the character library: the two storyteller-only types", () => {
 		const { script } = library.importFiles([
 			file(meta("Lantern Night"), LANTERN_KEEPER, KETTLE, BELL_RINGER),
 		]) as { script: { id: string } };
-		const table = createTable({ name: "Thornfield", seatCount: 5, dataDir });
+		const table = createTable({ name: "Thornfield", seatCount: 5, library });
 		tables.push(table);
 		const storyteller = table.join({ name: "Rae", role: "storyteller", hostToken: table.hostToken });
 		const player = table.join({ name: "Ines", role: "player" });

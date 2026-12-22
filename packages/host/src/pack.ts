@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	type GameCharacter,
+	isGameCharacter,
 	readScript,
-	type ScriptCharacter,
 	type ScriptMeta,
 } from "@clockingham/palace-engine";
 import {
@@ -24,11 +25,11 @@ export const defaultPackDir = fileURLToPath(
 export type PackScript = {
 	id: string;
 	meta: ScriptMeta | null;
-	characters: ScriptCharacter[];
+	characters: GameCharacter[];
 };
 
 // shortcut: seed pack is cached for the process lifetime, reload when packs become editable/imported
-let cachedPackCharacters: ScriptCharacter[] | null = null;
+let cachedPackCharacters: GameCharacter[] | null = null;
 let cachedPackScripts: PackScript[] | null = null;
 
 function rawScripts(): Array<{ id: string; value: unknown }> {
@@ -59,12 +60,16 @@ export function packScripts(): PackScript[] {
 	if (cachedPackScripts) return cachedPackScripts;
 	cachedPackScripts = rawScripts().map(({ id, value }) => {
 		const script = readScript(value);
-		return { id, meta: script.meta, characters: script.characters };
+		return {
+			id,
+			meta: script.meta,
+			characters: script.characters.filter(isGameCharacter),
+		};
 	});
 	return cachedPackScripts;
 }
 
-export function packCharacters(): ScriptCharacter[] {
+export function packCharacters(): GameCharacter[] {
 	if (cachedPackCharacters) return cachedPackCharacters;
 	cachedPackCharacters = packScripts().flatMap(
 		(script) => script.characters,

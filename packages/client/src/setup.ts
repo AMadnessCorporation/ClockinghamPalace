@@ -1,7 +1,7 @@
 import {
+	type GameCharacter,
 	hasSpecial,
 	SCRIPT_TEAMS,
-	type ScriptCharacter,
 	TEAM_NAMES,
 	tokenFor,
 } from "@clockingham/palace-engine";
@@ -20,7 +20,7 @@ export async function loadPack(tableId: string, token: string): Promise<void> {
 		);
 		if (!res.ok) return;
 		const body = (await res.json()) as {
-			characters?: ScriptCharacter[];
+			characters?: GameCharacter[];
 			scripts?: Array<{ id: string; name: string | null; builtin: boolean }>;
 			scriptId?: string;
 		};
@@ -65,10 +65,8 @@ export function referenceCountsFor(seatCount: number): Record<string, number> {
 	return setupReferenceCounts[clamped] ?? setupReferenceCounts[12];
 }
 
-export function allowedSetupCharacters(): ScriptCharacter[] {
-	return app.packCharacters.filter((character) =>
-		setupCharacterTypes.has(character.team),
-	);
+export function allowedSetupCharacters(): GameCharacter[] {
+	return app.packCharacters.filter((character) => setupCharacterTypes.has(character.team));
 }
 
 export function renderSetupScreen(state: PublicTableState): HTMLElement {

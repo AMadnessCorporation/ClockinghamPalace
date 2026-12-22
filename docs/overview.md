@@ -17,7 +17,7 @@ ClockinghamPalace is an open-source, self-hostable table for storyteller-run soc
 - Native mobile apps. Phones join through the web client.
 - Public matchmaking lobby, accounts and multi-node scaling (planned for V2).
 - Video. V1 is audio-only; video arrives in V2 through a central media server on server hosts.
-- Storyteller-side rule characters (V2). Scripts that include them still import (their two type ids are recognised by hash on import and never written out), and the storyteller runs them as notes until V2.
+- Storyteller-side rule characters (V2). Scripts that include them still import, stay in the library and export (their two format team values are `fabled` and `loric`), but until V2 they never reach a game.
 
 ## IP posture
 
