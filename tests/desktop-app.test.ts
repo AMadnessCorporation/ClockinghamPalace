@@ -6,6 +6,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -365,6 +366,61 @@ describe.skipIf(!enabled)("desktop app sidecar and launch window", () => {
 		} finally {
 			await stopProbe(plain);
 			if (plain.child.exitCode === null) plain.child.kill("SIGKILL");
+		}
+	}, 120_000);
+
+	it("imports script files through the launcher while the table runs, and the running host lists the script", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "cp-desktop-app-scripts-"));
+		workDirs.push(dir);
+		// Invented characters: the script file holds ids only.
+		const characters = [
+			{ id: "reed_cutter", name: "Reed Cutter", team: "townsfolk", ability: "Each day, you learn a number." },
+			{ id: "pond_diver", name: "Pond Diver", team: "outsider", ability: "You cannot be nominated until you have spoken." },
+		].map((character) => ({
+			...character,
+			reminders: [],
+			remindersGlobal: [],
+			setup: false,
+			special: [],
+			jinxes: [],
+		}));
+		const paths = [
+			join(dir, "script.json"),
+			join(dir, "characters.json"),
+		];
+		writeFileSync(
+			paths[0] ?? "",
+			JSON.stringify([
+				{ id: "_meta", name: "Still Water", author: "Mira Ostro" },
+				"reed_cutter",
+				"pond_diver",
+			]),
+		);
+		writeFileSync(paths[1] ?? "", JSON.stringify(characters));
+
+		const probe = await startProbe(dir);
+		try {
+			probe.child.stdin?.write(`${JSON.stringify({ ops: [{ op: "import", paths }] })}\n`);
+			const answer = (await probe.nextJson(60_000)).library as {
+				ok?: { status: string };
+				error?: string;
+			};
+			expect(answer.error, probe.output()).toBeUndefined();
+			expect(answer.ok, probe.output()).toMatchObject({ status: "imported" });
+			// The import went to the running host, so its next script list has it.
+			const list = (await (await fetch(`${probe.state.hostUrl}/api/library`)).json()) as {
+				scripts: Array<{ name: string | null; builtin: boolean }>;
+			};
+			expect(list.scripts).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ name: "Still Water", builtin: false }),
+				]),
+			);
+			const stopped = await stopProbe(probe);
+			expect(stopped.exitCode, probe.output()).toBe(0);
+			await waitDead([probe.state.hostPid, probe.primaryPid, probe.backupPid]);
+		} finally {
+			if (probe.child.exitCode === null) probe.child.kill("SIGKILL");
 		}
 	}, 120_000);
 
