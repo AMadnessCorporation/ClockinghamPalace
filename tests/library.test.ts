@@ -336,6 +336,10 @@ describe("the character library: conflicts", () => {
 		const characters = userCharacters(library);
 		expect(Object.keys(characters)).toEqual(["lamplighter"]);
 		expect(characters.lamplighter?.ability).toBe(CHANGED.ability);
+		// The replaced character leaves the library's list, not only its folder.
+		expect(
+			library.characters().filter((entry) => entry.character.id === "lamplighter"),
+		).toEqual([expect.objectContaining({ builtin: false, character: CHANGED })]);
 	});
 
 	it("keeps both characters when the caller chooses keep, giving the new one a -2 id", () => {
