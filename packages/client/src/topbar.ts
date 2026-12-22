@@ -163,12 +163,6 @@ export function renderTopbar(
 				});
 				actionTarget.append(dawn);
 			}
-			const undo = el("button", "topbar-button", "Undo last action");
-			undo.type = "button";
-			undo.id = "topbar-undo";
-			undo.dataset.testid = "undo-button";
-			undo.addEventListener("click", () => void requestUndo());
-			actionTarget.append(undo);
 			const remove = el("button", "topbar-button", "Remove seat");
 			remove.type = "button";
 			remove.id = "topbar-remove-seat";
@@ -372,6 +366,11 @@ export function renderStorytellingControlsMenu(
 			},
 			!betweenGames,
 		),
+		item("Undo last action", "undo-button", () => {
+			app.storytellingControlsOpen = false;
+			renderJoinedView();
+			void requestUndo();
+		}),
 	);
 	return menu;
 }

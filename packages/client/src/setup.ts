@@ -69,6 +69,76 @@ export function allowedSetupCharacters(): GameCharacter[] {
 	return app.packCharacters.filter((character) => setupCharacterTypes.has(character.team));
 }
 
+function requestScriptChange(scriptId: string): void {
+	if (!scriptId || scriptId === app.scriptId) return;
+	const state = app.current?.state;
+	if (!state) return;
+	const chosen = app.scripts.find((script) => script.id === scriptId);
+	const setup = state.setup ?? {
+		bag: [],
+		bluffs: [null, null, null],
+	};
+	const hasAssigned = (state.seats ?? []).some(
+		(seat) => seat.character !== undefined,
+	);
+	const needsConfirm =
+		setup.bag.length > 0 ||
+		setup.bluffs.some((bluff) => bluff !== null) ||
+		hasAssigned;
+	if (needsConfirm) {
+		app.scriptChangeConfirm = {
+			scriptId,
+			scriptName: chosen?.name ?? scriptId,
+		};
+		renderJoinedView();
+		return;
+	}
+	sendCommand("script.set", { scriptId });
+}
+
+function renderScriptChangeConfirm(): HTMLElement | null {
+	if (!app.scriptChangeConfirm) return null;
+	const pending = app.scriptChangeConfirm;
+	const overlay = el("div", "token-editor-overlay");
+	overlay.id = "overlay-script-change-confirm";
+	const dialog = el("section", "token-editor script-change-confirm");
+	dialog.id = "script-change-confirm";
+	dialog.dataset.testid = "script-change-confirm";
+	dialog.setAttribute("role", "dialog");
+	dialog.setAttribute("aria-label", "Change script");
+	const header = el("div", "token-editor-header");
+	header.append(el("h2", undefined, `Change to ${pending.scriptName}?`));
+	const text = el(
+		"p",
+		"muted",
+		"Changing the script clears the bag, the bluffs and any assigned characters.",
+	);
+	const actions = el("div", "unseat-actions");
+	actions.id = "script-change-confirm-actions";
+	const cancel = el("button", "secondary", "Cancel");
+	cancel.type = "button";
+	cancel.id = "cancel-script-change";
+	cancel.dataset.testid = "cancel-script-change";
+	cancel.addEventListener("click", () => {
+		app.scriptChangeConfirm = null;
+		renderJoinedView();
+	});
+	const confirm = el("button", "primary", "Change script");
+	confirm.type = "button";
+	confirm.id = "confirm-script-change";
+	confirm.dataset.testid = "confirm-script-change";
+	confirm.addEventListener("click", () => {
+		const target = app.scriptChangeConfirm;
+		app.scriptChangeConfirm = null;
+		if (target) sendCommand("script.set", { scriptId: target.scriptId });
+		renderJoinedView();
+	});
+	actions.append(cancel, confirm);
+	dialog.append(header, text, actions);
+	overlay.append(dialog);
+	return overlay;
+}
+
 export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const screen = el("main", "setup-screen");
 	screen.id = "setup-screen";
@@ -91,78 +161,17 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 			select.append(option);
 		}
 		select.value = app.scriptId ?? "";
-		select.addEventListener("change", () => {
-			const scriptId = select.value;
-			if (!scriptId || scriptId === app.scriptId) return;
-			const chosen = app.scripts.find((script) => script.id === scriptId);
-			const setup = state.setup ?? {
-				bag: [],
-				bluffs: [null, null, null],
-			};
-			const hasAssigned = (state.seats ?? []).some(
-				(seat) => seat.character !== undefined,
-			);
-			const needsConfirm =
-				setup.bag.length > 0 ||
-				setup.bluffs.some((bluff) => bluff !== null) ||
-				hasAssigned;
-			if (needsConfirm) {
-				app.scriptChangeConfirm = {
-					scriptId,
-					scriptName: chosen?.name ?? scriptId,
-				};
-				renderJoinedView();
-				return;
-			}
-			sendCommand("script.set", { scriptId });
-		});
+		select.addEventListener("change", () =>
+			requestScriptChange(select.value),
+		);
 		panel.append(select);
 		if (state.distributed === true) {
 			panel.append(
 				el("p", "muted", "The script cannot be changed after Distribute characters."),
 			);
 		}
-		if (app.scriptChangeConfirm) {
-			const pending = app.scriptChangeConfirm;
-			const overlay = el("div", "token-editor-overlay");
-			overlay.id = "overlay-script-change-confirm";
-			const dialog = el("section", "token-editor script-change-confirm");
-			dialog.id = "script-change-confirm";
-			dialog.dataset.testid = "script-change-confirm";
-			dialog.setAttribute("role", "dialog");
-			dialog.setAttribute("aria-label", "Change script");
-			const header = el("div", "token-editor-header");
-			header.append(el("h2", undefined, `Change to ${pending.scriptName}?`));
-			const text = el(
-				"p",
-				"muted",
-				"Changing the script clears the bag, the bluffs and any assigned characters.",
-			);
-			const actions = el("div", "unseat-actions");
-			actions.id = "script-change-confirm-actions";
-			const cancel = el("button", "secondary", "Cancel");
-			cancel.type = "button";
-			cancel.id = "cancel-script-change";
-			cancel.dataset.testid = "cancel-script-change";
-			cancel.addEventListener("click", () => {
-				app.scriptChangeConfirm = null;
-				renderJoinedView();
-			});
-			const confirm = el("button", "primary", "Change script");
-			confirm.type = "button";
-			confirm.id = "confirm-script-change";
-			confirm.dataset.testid = "confirm-script-change";
-			confirm.addEventListener("click", () => {
-				const target = app.scriptChangeConfirm;
-				app.scriptChangeConfirm = null;
-				if (target) sendCommand("script.set", { scriptId: target.scriptId });
-				renderJoinedView();
-			});
-			actions.append(cancel, confirm);
-			dialog.append(header, text, actions);
-			overlay.append(dialog);
-			panel.append(overlay);
-		}
+		const overlay = renderScriptChangeConfirm();
+		if (overlay) panel.append(overlay);
 		screen.append(panel);
 		return screen;
 	}
@@ -289,6 +298,27 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const scriptPanel = el("aside", "setup-script");
 	scriptPanel.id = "setup-script";
 	scriptPanel.append(el("h2", undefined, `Script: ${state.scriptName}`));
+	const scriptDropdown = document.createElement("select");
+	scriptDropdown.id = "setup-script-dropdown";
+	scriptDropdown.dataset.testid = "setup-script-dropdown";
+	scriptDropdown.setAttribute("aria-label", "Script");
+	scriptDropdown.disabled = state.distributed === true;
+	for (const script of app.scripts) {
+		const option = document.createElement("option");
+		option.value = script.id;
+		option.textContent = script.name ?? script.id;
+		scriptDropdown.append(option);
+	}
+	scriptDropdown.value = app.scriptId ?? "";
+	scriptDropdown.addEventListener("change", () =>
+		requestScriptChange(scriptDropdown.value),
+	);
+	scriptPanel.append(scriptDropdown);
+	if (state.distributed === true) {
+		scriptPanel.append(
+			el("p", "muted", "The script cannot be changed after Distribute characters."),
+		);
+	}
 	for (const [type, headingText] of characterGroups) {
 		const group = el("section", "setup-character-group");
 		group.id = `setup-character-group-${type}`;
@@ -656,5 +686,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	seats.append(seatsList);
 	layout.append(main, seats);
 	screen.append(layout);
+	const scriptOverlay = renderScriptChangeConfirm();
+	if (scriptOverlay) screen.append(scriptOverlay);
 	return screen;
 }

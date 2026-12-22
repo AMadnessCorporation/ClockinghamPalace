@@ -293,6 +293,9 @@ export function renderJoinedViewInner(): void {
 		if (app.clearGameDialogOpen && me.role === "storyteller") {
 			view.append(renderClearGameDialog());
 		}
+		if (app.undoAction !== null && me.role === "storyteller") {
+			view.append(renderUndoConfirm(app.undoAction));
+		}
 		if (app.recallActive) view.append(renderRecallIndicator());
 		if (app.rightPanelOpen) view.append(renderRightPanel(state, me));
 		mountTableView(view);
