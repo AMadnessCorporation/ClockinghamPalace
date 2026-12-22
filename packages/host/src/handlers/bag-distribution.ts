@@ -1,10 +1,11 @@
 import type { CharacterToken } from "@clockingham/palace-engine";
 import { isCharacterToken, normalizeCharacterToken } from "../helpers.js";
 
+import { builtinScript } from "../library.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
-export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.remove" | "bag.draw" | "bluff.set" | "distribute"> {
-	const { state, recordEvent, withClientMessageId } = ctx;
+export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.remove" | "bag.draw" | "bluff.set" | "distribute" | "script.set"> {
+	const { state, recordEvent, withClientMessageId, saveRecord } = ctx;
 	return {
 			"bag.add": (participant, payload, clientMessageId) => {
 				const character = normalizeCharacterToken(
@@ -161,6 +162,51 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 					),
 					["storyteller"],
 				);
+				return { ok: true };
+			},
+			"script.set": (participant, payload, clientMessageId) => {
+				if (state.distributed) {
+					return {
+						ok: false,
+						code: "INVALID_PHASE",
+						message: "The script cannot be changed after you Distribute characters.",
+					};
+				}
+				const scriptId = payload.scriptId;
+				if (typeof scriptId !== "string" || scriptId.length === 0) {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "Choose a script.",
+					};
+				}
+				const script = state.library
+					? state.library.resolveScript(scriptId)
+					: builtinScript(scriptId);
+				if (!script) {
+					return {
+						ok: false,
+						code: "INVALID_CHARACTER",
+						message: "That script is not on this host.",
+					};
+				}
+				recordEvent(
+					"script.set",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							scriptId: script.id,
+							scriptName: script.name,
+							meta: script.meta,
+							characters: script.characters,
+						},
+						clientMessageId,
+					),
+					["all"],
+				);
+				state.library?.rememberScript(script);
+				saveRecord();
 				return { ok: true };
 			},
 			distribute: (participant, _payload, clientMessageId) => {

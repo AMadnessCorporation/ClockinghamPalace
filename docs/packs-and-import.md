@@ -137,4 +137,3 @@ For now the desktop launcher is the only way to add scripts and characters. Ther
 
 - Downloading and caching character images referenced by URL (including 1-icon, 2-icon alignment-flip and 3-icon Drifter lists); failed downloads fall back to drawn tokens with a warning.
 - In-game upload, pasted JSON and URL import.
-- Switching script on New game.

@@ -25,6 +25,7 @@ export const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "seat.kick", role: "storyteller" },
 	{ type: "seat.empty", role: "storyteller" },
 	{ type: "distribute", role: "storyteller" },
+	{ type: "script.set", role: "storyteller" },
 	{ type: "seating.set", role: "storyteller" },
 	{ type: "timer.start", role: "storyteller" },
 	{ type: "timer.cancel", role: "storyteller" },

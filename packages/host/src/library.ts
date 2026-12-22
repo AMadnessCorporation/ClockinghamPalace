@@ -17,6 +17,7 @@ import {
 	writeScript,
 } from "@clockingham/palace-engine";
 import { packCharacters, packScripts } from "./pack.js";
+import type { FrozenScript } from "./types.js";
 
 type StoredCharacter = {
 	imported: number;
@@ -24,6 +25,35 @@ type StoredCharacter = {
 };
 
 export type Library = ReturnType<typeof openLibrary>;
+
+export function builtinScript(id: string): FrozenScript | null {
+	const script = packScripts().find((candidate) => candidate.id === id);
+	if (!script) return null;
+	return {
+		id: script.id,
+		name: script.meta?.name ?? script.id,
+		meta: script.meta,
+		characters: script.characters,
+	};
+}
+
+export function defaultScript(): FrozenScript {
+	const first = packScripts()[0];
+	if (!first) {
+		return {
+			id: "issues-arising",
+			name: "Issues Arising",
+			meta: null,
+			characters: [],
+		};
+	}
+	return {
+		id: first.id,
+		name: first.meta?.name ?? first.id,
+		meta: first.meta,
+		characters: first.characters,
+	};
+}
 
 export function openLibrary(options: { dataDir?: string } = {}) {
 	const dataDir = options.dataDir;
@@ -34,6 +64,7 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 
 	const charactersDir = dataDir ? join(dataDir, "characters") : null;
 	const scriptsDir = dataDir ? join(dataDir, "scripts") : null;
+	const lastScriptPath = dataDir ? join(dataDir, "last-script.json") : null;
 
 	const fileNameFor = (id: string) =>
 		`${Buffer.from(id, "utf8").toString("hex")}.json`;
@@ -267,6 +298,58 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 		return writeScript({ meta: script.meta, characters: scriptCharacters });
 	};
 
+
+	const resolveScript = (id: string): FrozenScript | null => {
+		const builtin = builtinScript(id);
+		if (builtin) return builtin;
+		load();
+		const script = scriptEntries.find((candidate) => candidate.id === id);
+		if (!script) return null;
+		const byId = new Map<string, ScriptCharacter>();
+		for (const character of packCharacters()) byId.set(character.id, character);
+		for (const entry of userCharacters) byId.set(entry.character.id, entry.character);
+		const characters: ScriptCharacter[] = [];
+		for (const characterId of script.characterIds) {
+			const character = byId.get(characterId);
+			if (character) characters.push({ ...character });
+		}
+		return {
+			id: script.id,
+			name: script.meta?.name ?? script.id,
+			meta: script.meta,
+			characters,
+		};
+	};
+
+	const lastScript = (): FrozenScript | null => {
+		if (!lastScriptPath || !existsSync(lastScriptPath)) return null;
+		try {
+			const raw = JSON.parse(
+				readFileSync(lastScriptPath, "utf8"),
+			) as Partial<FrozenScript>;
+			if (
+				typeof raw.id === "string" &&
+				typeof raw.name === "string" &&
+				Array.isArray(raw.characters)
+			) {
+				return {
+					id: raw.id,
+					name: raw.name,
+					meta: raw.meta ?? null,
+					characters: raw.characters,
+				};
+			}
+		} catch {
+			// Ignore an unreadable remembered script.
+		}
+		return null;
+	};
+
+	const rememberScript = (script: FrozenScript): void => {
+		if (!dataDir) return;
+		writeJson(dataDir, "last-script.json", script);
+	};
+
 	return {
 		characters,
 		scripts: listScripts,
@@ -274,6 +357,9 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 		deleteScript,
 		deleteCharacter,
 		exportScript,
+		resolveScript,
+		lastScript,
+		rememberScript,
 	};
 }
 

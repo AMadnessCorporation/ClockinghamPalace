@@ -19,10 +19,11 @@ export function resetGame(
 		);
 	}
 	state.gameId = state.bytes(9).toString("base64url");
-	if (typeof scriptName === "string") {
-		const trimmed = scriptName.trim();
-		if (trimmed.length > 0) state.scriptName = trimmed;
-	}
+	const trimmed = typeof scriptName === "string" ? scriptName.trim() : "";
+	state.startingScript =
+		trimmed.length > 0
+			? { ...state.script, name: trimmed }
+			: state.script;
 	state.eventLog = [];
 	state.baseSeatCount = state.seatCount;
 	state.baseParticipantSeats = new Map(

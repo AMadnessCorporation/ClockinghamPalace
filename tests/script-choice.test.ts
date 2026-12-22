@@ -306,7 +306,7 @@ describe("choosing the script in setup", () => {
 
 		const restarted = track(createTable({ dataDir, library }));
 		expect(restarted.scriptCharacters).toEqual(frozen);
-		expect(viewOf(restarted, joinAs(restarted, "Rae", "storyteller")).scriptName).toBe("Harbour Lights");
+		expect(viewOf(restarted, joinAs(restarted, "Nova", "storyteller")).scriptName).toBe("Harbour Lights");
 	});
 
 	it("a saved table resumes with the same characters after a restart", () => {
@@ -317,6 +317,32 @@ describe("choosing the script in setup", () => {
 		const restarted = track(createTable({ dataDir, library }));
 		expect(restarted.scriptId).toBe(harbour);
 		expect(restarted.scriptCharacters).toEqual(frozen);
+	});
+
+	it("a saved record without a script resumes with Issues Arising, not the last chosen script", () => {
+		const { dataDir, library, table, storyteller, harbour } = tableWithScripts();
+		expect(cmd(table, storyteller, "script.set", { scriptId: harbour })).toEqual({ ok: true });
+		table.stop();
+		table.close();
+		const db = new DatabaseSync(join(dataDir, "table.sqlite"));
+		try {
+			const row = db
+				.prepare("SELECT record_json FROM table_record WHERE id = 1")
+				.get() as { record_json: string };
+			const record = JSON.parse(row.record_json) as Record<string, unknown>;
+			delete record.script;
+			db.prepare("UPDATE table_record SET record_json = ? WHERE id = 1").run(
+				JSON.stringify(record),
+			);
+		} finally {
+			db.close();
+		}
+		const restarted = track(createTable({ dataDir, library }));
+		const builtIn = packScripts()[0];
+		expect(restarted.scriptId).toBe("issues-arising");
+		expect(restarted.scriptCharacters.map((character) => character.id)).toEqual(
+			builtIn?.characters.map((character) => character.id),
+		);
 	});
 
 	it("a stopped or new table on this host starts with the script last chosen here", () => {
@@ -350,8 +376,7 @@ describe("choosing the script in setup", () => {
 
 describe("what the script choice sends", () => {
 	it("gives players and spectators the script's name and no storyteller-only data", () => {
-		const { table, storyteller, harbour } = tableWithScripts();
-		const player = joinAs(table, "Ines", "player");
+		const { table, storyteller, player, harbour } = tableWithScripts();
 		const spectator = joinAs(table, "Sol", "player");
 		cmd(table, storyteller, "bag.add", {
 			character: { id: "lamplighter", name: "Lamplighter", type: "townsfolk" },

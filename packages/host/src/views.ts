@@ -5,7 +5,6 @@ import {
 	projectTimer,
 	tokenFor,
 } from "@clockingham/palace-engine";
-import { packCharacters } from "./pack.js";
 import type { TableState } from "./state.js";
 import type { Session } from "./types.js";
 import { displayRole, isSpectator } from "./types.js";
@@ -73,7 +72,7 @@ export function createViews(ctx: ViewsContext) {
 				})),
 				seatTokens: state.seatTokens,
 				seatReminders: state.seatReminders,
-				characters: packCharacters().map(tokenFor),
+				characters: state.script.characters.map(tokenFor),
 				phase: state.phase,
 				gameStarted: state.gameStarted,
 				locked: state.locked,

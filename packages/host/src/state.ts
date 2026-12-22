@@ -17,7 +17,8 @@ import type {
 	VictoryView,
 } from "@clockingham/palace-engine";
 import type { EventStore, StoredEvent } from "./event-store.js";
-import type { CommandResult, Participant } from "./types.js";
+import type { Library } from "./library.js";
+import type { CommandResult, FrozenScript, Participant } from "./types.js";
 
 export type TimerHandle = ReturnType<typeof setTimeout>;
 
@@ -44,6 +45,9 @@ export type TableState = {
 	hostToken: string;
 	name: string;
 	scriptName: string;
+	script: FrozenScript;
+	startingScript: FrozenScript;
+	library: Library | null;
 	initialSeatCount: number;
 	baseSeatCount: number;
 	baseParticipantSeats: Map<string, number> | null;

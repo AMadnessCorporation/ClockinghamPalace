@@ -19,9 +19,15 @@ export async function loadPack(tableId: string, token: string): Promise<void> {
 			{ headers: { Authorization: `Bearer ${token}` } },
 		);
 		if (!res.ok) return;
-		const body = (await res.json()) as { characters?: ScriptCharacter[] };
+		const body = (await res.json()) as {
+			characters?: ScriptCharacter[];
+			scripts?: Array<{ id: string; name: string | null; builtin: boolean }>;
+			scriptId?: string;
+		};
 		if (app.current?.role !== "storyteller") return;
 		app.packCharacters = Array.isArray(body.characters) ? body.characters : [];
+		app.scripts = Array.isArray(body.scripts) ? body.scripts : [];
+		app.scriptId = typeof body.scriptId === "string" ? body.scriptId : null;
 		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
 		if (
 			app.editorState ||
@@ -74,14 +80,91 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	if (app.setupStep === "edition") {
 		const panel = el("section", "setup-step-panel");
 		panel.id = "setup-step-edition";
-		panel.append(
-			el("h2", undefined, "Select edition"),
-			el(
+		panel.append(el("h2", undefined, "Script"));
+		const select = document.createElement("select");
+		select.id = "setup-script-select";
+		select.dataset.testid = "setup-script-select";
+		select.setAttribute("aria-label", "Script");
+		select.disabled = state.distributed === true;
+		for (const script of app.scripts) {
+			const option = document.createElement("option");
+			option.value = script.id;
+			option.textContent = script.name ?? script.id;
+			select.append(option);
+		}
+		select.value = app.scriptId ?? "";
+		select.addEventListener("change", () => {
+			const scriptId = select.value;
+			if (!scriptId || scriptId === app.scriptId) return;
+			const chosen = app.scripts.find((script) => script.id === scriptId);
+			const setup = state.setup ?? {
+				bag: [],
+				bluffs: [null, null, null],
+			};
+			const hasAssigned = (state.seats ?? []).some(
+				(seat) => seat.character !== undefined,
+			);
+			const needsConfirm =
+				setup.bag.length > 0 ||
+				setup.bluffs.some((bluff) => bluff !== null) ||
+				hasAssigned;
+			if (needsConfirm) {
+				app.scriptChangeConfirm = {
+					scriptId,
+					scriptName: chosen?.name ?? scriptId,
+				};
+				renderJoinedView();
+				return;
+			}
+			sendCommand("script.set", { scriptId });
+		});
+		panel.append(select);
+		if (state.distributed === true) {
+			panel.append(
+				el("p", "muted", "The script cannot be changed after Distribute characters."),
+			);
+		}
+		if (app.scriptChangeConfirm) {
+			const pending = app.scriptChangeConfirm;
+			const overlay = el("div", "token-editor-overlay");
+			overlay.id = "overlay-script-change-confirm";
+			const dialog = el("section", "token-editor script-change-confirm");
+			dialog.id = "script-change-confirm";
+			dialog.dataset.testid = "script-change-confirm";
+			dialog.setAttribute("role", "dialog");
+			dialog.setAttribute("aria-label", "Change script");
+			const header = el("div", "token-editor-header");
+			header.append(el("h2", undefined, `Change to ${pending.scriptName}?`));
+			const text = el(
 				"p",
 				"muted",
-				`The script for this table is ${state.scriptName}.`,
-			),
-		);
+				"Changing the script clears the bag, the bluffs and any assigned characters.",
+			);
+			const actions = el("div", "unseat-actions");
+			actions.id = "script-change-confirm-actions";
+			const cancel = el("button", "secondary", "Cancel");
+			cancel.type = "button";
+			cancel.id = "cancel-script-change";
+			cancel.dataset.testid = "cancel-script-change";
+			cancel.addEventListener("click", () => {
+				app.scriptChangeConfirm = null;
+				renderJoinedView();
+			});
+			const confirm = el("button", "primary", "Change script");
+			confirm.type = "button";
+			confirm.id = "confirm-script-change";
+			confirm.dataset.testid = "confirm-script-change";
+			confirm.addEventListener("click", () => {
+				const target = app.scriptChangeConfirm;
+				app.scriptChangeConfirm = null;
+				if (target) sendCommand("script.set", { scriptId: target.scriptId });
+				renderJoinedView();
+			});
+			actions.append(cancel, confirm);
+			dialog.append(header, text, actions);
+			overlay.append(dialog);
+			panel.append(overlay);
+		}
 		screen.append(panel);
 		return screen;
 	}
@@ -203,6 +286,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	const setup = state.setup ?? { bag: [], bluffs: [null, null, null] };
 	const layout = el("div", "setup-layout");
 	layout.id = "setup-layout";
+	layout.dataset.testid = "setup-layout";
 
 	const scriptPanel = el("aside", "setup-script");
 	scriptPanel.id = "setup-script";
@@ -301,6 +385,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	if (setup.bag.length === 0) {
 		const empty = el("p", "muted", "No characters in the bag yet.");
 		empty.id = "setup-bag-empty";
+		empty.dataset.testid = "setup-bag-empty";
 		bag.append(empty);
 	}
 	for (const [bagIndex, token] of setup.bag.entries()) {

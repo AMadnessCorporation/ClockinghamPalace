@@ -64,26 +64,46 @@ export function setGuessForSeat(
 	names.push(occupantName);
 }
 
+export async function fetchReference(): Promise<void> {
+	if (!app.current) return;
+	const tableId = app.current.state.tableId;
+	const token = app.current.token;
+	try {
+		const res = await fetch(
+			`/api/tables/${encodeURIComponent(tableId)}/reference`,
+			{ headers: { Authorization: `Bearer ${token}` } },
+		);
+		if (!res.ok) return;
+		const body = (await res.json()) as {
+			characters?: ReferenceCharacter[];
+			nightOrder?: { first?: unknown; other?: unknown };
+		};
+		if (app.current?.state.tableId !== tableId) return;
+		app.referenceCharacters = Array.isArray(body.characters)
+			? body.characters
+			: [];
+		const first = body.nightOrder?.first;
+		const other = body.nightOrder?.other;
+		app.referenceNightOrder = {
+			first: Array.isArray(first)
+				? first.filter((id): id is string => typeof id === "string")
+				: [],
+			other: Array.isArray(other)
+				? other.filter((id): id is string => typeof id === "string")
+				: [],
+		};
+		app.referenceLoaded = true;
+	} catch {
+		// The reference loads again the next time Characters is opened.
+	}
+}
+
 export function ensureReferenceLoaded(): void {
 	if (!app.current || app.referenceLoaded || app.referenceLoading) return;
 	app.referenceLoading = true;
-	const tableId = app.current.state.tableId;
-	const token = app.current.token;
 	void (async () => {
 		try {
-			const res = await fetch(
-				`/api/tables/${encodeURIComponent(tableId)}/reference`,
-				{ headers: { Authorization: `Bearer ${token}` } },
-			);
-			if (!res.ok) return;
-			const body = (await res.json()) as {
-				characters?: ReferenceCharacter[];
-			};
-			if (app.current?.state.tableId !== tableId) return;
-			app.referenceCharacters = Array.isArray(body.characters)
-				? body.characters
-				: [];
-			app.referenceLoaded = true;
+			await fetchReference();
 			if (
 				app.current &&
 				(app.nightCardDialog !== null ||
@@ -93,8 +113,6 @@ export function ensureReferenceLoaded(): void {
 			) {
 				renderJoinedView();
 			}
-		} catch {
-			// The reference loads again the next time Characters is opened.
 		} finally {
 			app.referenceLoading = false;
 		}
@@ -109,6 +127,7 @@ export function renderCharacterReference(state: PublicTableState): HTMLElement {
 	header.id = "character-reference-header";
 	const title = el("h2", "character-reference-title", state.scriptName);
 	title.id = "character-reference-title";
+	title.dataset.testid = "character-reference-title";
 	header.append(title);
 	reference.append(header);
 	const list = el("div", "character-reference-list");
@@ -211,20 +230,29 @@ export function renderNightOrder(
 	);
 	const nightNumber = (character: ReferenceCharacter) =>
 		selected === "first" ? character.firstNight : character.otherNight;
+	const order = app.referenceNightOrder?.[selected] ?? [];
+	const orderIndex = new Map(order.map((id, index) => [id, index]));
 	const roles = app.referenceCharacters
 		.filter((character) => {
 			const number = nightNumber(character);
-			if (
-				character.team === "traveller" &&
-				!seatedIds.has(character.id)
-			) {
+			const isSeatedDrifter =
+				character.team === "traveller" && seatedIds.has(character.id);
+			if (character.team === "traveller" && !isSeatedDrifter) {
 				return false;
+			}
+			if (order.length > 0) {
+				if (orderIndex.has(character.id)) return true;
+				if (!isSeatedDrifter) return false;
 			}
 			return typeof number === "number" && number > 0;
 		})
 		.sort((a, b) => {
+			const ia = orderIndex.get(a.id);
+			const ib = orderIndex.get(b.id);
+			if (ia !== undefined && ib !== undefined) return ia - ib;
 			const diff = (nightNumber(a) ?? 0) - (nightNumber(b) ?? 0);
-			return diff !== 0 ? diff : a.id.localeCompare(b.id);
+			if (diff !== 0) return diff;
+			return a.id.localeCompare(b.id);
 		});
 	for (const character of roles) {
 		const step = el("div", "night-order-step");

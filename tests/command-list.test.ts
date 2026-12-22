@@ -116,6 +116,7 @@ const SAMPLE_STORYTELLER_PAYLOADS: Record<string, Record<string, unknown>> = {
 		message: [{ kind: "icon", icon: "yes" }],
 	},
 	distribute: {},
+	"script.set": { scriptId: "issues-arising" },
 	"seating.set": { locked: false },
 	"nomination.open": { nominatorSeat: 1, nomineeSeat: 2 },
 	"nomination.nominator": { seatNumber: 1 },

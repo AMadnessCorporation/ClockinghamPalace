@@ -104,8 +104,14 @@ export function startJoined(
 	app.usersOpen = false;
 	app.toolbarMoreOpen = false;
 	app.referenceCharacters = [];
+	app.referenceNightOrder = null;
 	app.referenceLoaded = false;
 	app.referenceLoading = false;
+	app.scripts = [];
+	app.scriptId = null;
+	app.scriptChangeConfirm = null;
+	app.renderedScriptName = null;
+	app.scriptRefreshPending = false;
 	app.playerNightGuesses = {};
 	app.guessPickerSeat = null;
 	app.latencyMs = null;
