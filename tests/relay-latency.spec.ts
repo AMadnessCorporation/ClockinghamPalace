@@ -465,6 +465,9 @@ async function waitForRelayedAudio(
 	return found;
 }
 
+// Frame-gap limits only hold when nothing else loads the machine.
+test.describe.configure({ lock: "-exclusive-" });
+
 test.describe("relay latency", () => {
 	test("capture with a fake mic sends one 20 ms Opus frame at a time using AudioWorklet with no bursts", async () => {
 		test.setTimeout(45_000);
