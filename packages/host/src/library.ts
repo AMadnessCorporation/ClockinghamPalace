@@ -169,7 +169,6 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 				imported: entry.imported,
 				character: entry.character,
 			});
-			userCharacters.push(entry);
 		}
 		if (result.replaced.length > 0) {
 			for (const script of scriptEntries) {
@@ -202,17 +201,17 @@ export function openLibrary(options: { dataDir?: string } = {}) {
 			});
 			writeJson(scriptsDir, fileNameFor(script.id), script);
 		}
-		// A replaced id that is reused by its replacement is already overwritten.
+		// A replaced id that is reused by its replacement is already overwritten on disk.
 		const addedIds = new Set(
 			plan.addedCharacters.map((entry) => entry.character.id),
 		);
 		for (const id of plan.removeCharacterIds) {
-			if (addedIds.has(id)) continue;
 			userCharacters = userCharacters.filter(
 				(entry) => entry.character.id !== id,
 			);
-			removeFile(charactersDir, fileNameFor(id));
+			if (!addedIds.has(id)) removeFile(charactersDir, fileNameFor(id));
 		}
+		userCharacters.push(...plan.addedCharacters);
 		return result;
 	};
 
