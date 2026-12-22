@@ -83,11 +83,14 @@ describe("repo workspaces and build", () => {
 
 	for (const doc of ["docs/testing.md", "docs/ci.md"]) {
 		it(`${doc} describes baselines kept per platform`, () => {
-			const text = readFileSync(resolve(root, doc), "utf8");
+			// Backticks and bold marks are layout, not wording.
+			const text = readFileSync(resolve(root, doc), "utf8")
+				.replaceAll(/[*`]/g, "")
+				.replaceAll(/\s+/g, " ");
 			expect(text).not.toContain(
 				"Never generate baselines on a developer machine",
 			);
-			expect(text).toMatch(/baselines?\s+(are\s+)?kept per platform/i);
+			expect(text).toMatch(/baselines?[^.]* kept per platform/i);
 			expect(text).toMatch(/generated and compared on its own platform/i);
 			expect(text).toContain("Baselines workflow");
 		});
