@@ -1,14 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
 	existsSync,
-	mkdtempSync,
+	mkdtempSync,readdirSync, 
 	readFileSync,
 	rmSync,
-	writeFileSync,
+	writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import config from "../playwright.config.js";
 
 const root = resolve(import.meta.dirname, "..");
@@ -95,27 +95,79 @@ describe("repo workspaces and build", () => {
 			.split("\n")
 			.filter((file) => file.endsWith(".png"));
 
-	it("keeps every baseline in a platform set, including the Linux set CI compares", () => {
+	it("keeps only the Linux picture set", () => {
 		const files = trackedBaselines();
 		expect(files.length).toBeGreaterThan(0);
-		for (const file of files) expect(file, file).toMatch(/-[a-z]+\.png$/);
-		expect(files.some((file) => file.endsWith("-linux.png"))).toBe(true);
+		for (const file of files) expect(file, file).toMatch(/-linux\.png$/);
 	});
 
-	for (const doc of ["docs/testing.md", "docs/ci.md"]) {
-		it(`${doc} describes baselines kept per platform`, () => {
+	for (const doc of ["docs/testing.md", "docs/ci.md", "README.md"]) {
+		it(`${doc} describes pictures made and compared in one image`, () => {
 			// Backticks and bold marks are layout, not wording.
 			const text = readFileSync(resolve(root, doc), "utf8")
 				.replaceAll(/[*`]/g, "")
 				.replaceAll(/\s+/g, " ");
-			expect(text).not.toContain(
-				"Never generate baselines on a developer machine",
-			);
-			expect(text).toMatch(/baselines?[^.]* kept per platform/i);
-			expect(text).toMatch(/generated and compared on its own platform/i);
-			expect(text).toContain("Baselines workflow");
+			expect(text).not.toMatch(/kept per platform|on its own platform/i);
+			expect(text).toContain("npm run test:screens");
+			expect(text).toMatch(/docker/i);
+			expect(text).toContain("update-pictures");
+			expect(text).toContain("--update-snapshots");
 		});
 	}
+
+	it("skips picture comparisons outside the picture image and CI", async () => {
+		const load = async (env: Record<string, string>) => {
+			delete process.env.PICTURES;
+			delete process.env.CI;
+			Object.assign(process.env, env);
+			vi.resetModules();
+			const fresh = (await import("../playwright.config.js")).default;
+			return fresh.ignoreSnapshots;
+		};
+		expect(await load({})).toBe(true);
+		expect(await load({ PICTURES: "1" })).toBeFalsy();
+		expect(await load({ CI: "true" })).toBeFalsy();
+		delete process.env.PICTURES;
+		delete process.env.CI;
+		vi.resetModules();
+	});
+
+	it("test:screens runs every spec that takes a picture inside the Playwright image", () => {
+		const scriptPath = resolve(root, "scripts/screens.mjs");
+		expect(existsSync(scriptPath)).toBe(true);
+		expect(readRootPackage().scripts?.["test:screens"]).toMatch(
+			/scripts\/screens\.mjs/,
+		);
+
+		const listed = execFileSync(
+			process.execPath,
+			[scriptPath, "--list"],
+			{ cwd: root, encoding: "utf8" },
+		)
+			.split("\n")
+			.filter(Boolean);
+		const expected = readdirSync(resolve(root, "tests"))
+			.filter((file) => file.endsWith(".spec.ts"))
+			.filter((file) =>
+				readFileSync(resolve(root, "tests", file), "utf8").includes(
+					"toHaveScreenshot(",
+				),
+			)
+			.map((file) => `tests/${file}`);
+		expect(listed.length).toBeGreaterThan(0);
+		expect(listed).toEqual(expected);
+
+		const script = readFileSync(scriptPath, "utf8");
+		const image = script.match(/mcr\.microsoft\.com\/playwright:(\S+?)["'`]/)?.[1];
+		const playwrightVersion = JSON.parse(
+			readFileSync(
+				resolve(root, "node_modules/@playwright/test/package.json"),
+				"utf8",
+			),
+		).version;
+		expect(image).toBe(`v${playwrightVersion}-noble`);
+		expect(script).toMatch(/-v\s+\S+:[\w/]+node_modules/);
+	});
 
 	it("declares Node 22.5 or newer in root package.json engines", () => {
 		expect(readRootPackage().engines?.node).toBe(">=22.5");
