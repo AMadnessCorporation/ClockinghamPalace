@@ -148,13 +148,15 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 				item("Request private chat", "menu-request-chat", false, requestChat),
 			);
 		}
-		menu.append(
-			item("I nominate", "menu-i-nominate", false, () => {
-				sendCommand("nomination.request", { nomineeSeat: seatNumber });
-				close();
-				renderJoinedView();
-			}),
-		);
+		if (app.current.state.phase !== "night") {
+			menu.append(
+				item("I nominate", "menu-i-nominate", false, () => {
+					sendCommand("nomination.request", { nomineeSeat: seatNumber });
+					close();
+					renderJoinedView();
+				}),
+			);
+		}
 		return menu;
 	}
 	if (!gameStarted) {

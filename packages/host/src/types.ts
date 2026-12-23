@@ -257,6 +257,7 @@ export type CommandType =
 	| "nomination.exile"
 	| "nomination.start"
 	| "nomination.close"
+	| "nomination.reject"
 	| "nomination.request"
 	| "pointing.open"
 	| "pointing.eligible"

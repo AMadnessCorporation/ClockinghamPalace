@@ -1075,6 +1075,14 @@ export function renderNominationRequest(
 		});
 		renderJoinedView();
 	});
-	box.append(confirm);
+	const reject = el("button", "nomination-button", "Reject");
+	reject.type = "button";
+	reject.id = `nomination-request-reject-${encodeURIComponent(request.id)}`;
+	reject.dataset.testid = "nomination-request-reject";
+	reject.addEventListener("click", () => {
+		sendCommand("nomination.reject", { requestId: request.id });
+		renderJoinedView();
+	});
+	box.append(confirm, reject);
 	return box;
 }

@@ -42,6 +42,7 @@ export const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "nomination.exile", role: "storyteller" },
 	{ type: "nomination.start", role: "storyteller" },
 	{ type: "nomination.close", role: "storyteller" },
+	{ type: "nomination.reject", role: "storyteller" },
 	{ type: "nomination.request", role: "player" },
 	{ type: "pointing.open", role: "storyteller" },
 	{ type: "pointing.eligible", role: "storyteller" },

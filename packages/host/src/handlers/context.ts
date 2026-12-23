@@ -265,6 +265,11 @@ export type CommandHandlers = {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"nomination.reject": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => CommandResult;
 		"nomination.request": (
 			participant: Participant,
 			payload: Record<string, unknown>,

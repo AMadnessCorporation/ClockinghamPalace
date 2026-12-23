@@ -1,6 +1,6 @@
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
-export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "ghost-votes" | "nomination.close" | "nomination.correct" | "nomination.eligibility" | "nomination.exile" | "nomination.hand" | "nomination.majority" | "nomination.mark" | "nomination.no-nominator" | "nomination.nominator" | "nomination.nominee" | "nomination.open" | "nomination.pause" | "nomination.request" | "nomination.restart" | "nomination.secret" | "nomination.speed" | "nomination.start" | "nomination.threshold" | "nomination.turn-hand"> {
+export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "ghost-votes" | "nomination.close" | "nomination.correct" | "nomination.eligibility" | "nomination.exile" | "nomination.hand" | "nomination.majority" | "nomination.mark" | "nomination.no-nominator" | "nomination.nominator" | "nomination.nominee" | "nomination.open" | "nomination.pause" | "nomination.reject" | "nomination.request" | "nomination.restart" | "nomination.secret" | "nomination.speed" | "nomination.start" | "nomination.threshold" | "nomination.turn-hand"> {
 	const { state, recordEvent, withClientMessageId, validSeat } = ctx;
 	return {
 			"nomination.open": (participant, payload, clientMessageId) => {
@@ -312,8 +312,42 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 				);
 				return { ok: true };
 			},
+			"nomination.reject": (participant, payload, clientMessageId) => {
+				const requestId = payload.requestId;
+				const request = state.nominationRequests.find(
+					(candidate) =>
+						candidate.id === requestId && !candidate.declined,
+				);
+				if (typeof requestId !== "string" || !request) {
+					return {
+						ok: false,
+						code: "INVALID_NOMINATION",
+						message: "That request is no longer waiting.",
+					};
+				}
+				recordEvent(
+					"nomination.reject",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							requestId,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
 			"nomination.request": (participant, payload, clientMessageId) => {
 				const nominatorSeat = participant.seatNumber;
+				if (state.phase === "night") {
+					return {
+						ok: false,
+						code: "NOMINATION_LOCKED",
+						message: "Nominations only happen during the day.",
+					};
+				}
 				if (nominatorSeat === null) {
 					return {
 						ok: false,
