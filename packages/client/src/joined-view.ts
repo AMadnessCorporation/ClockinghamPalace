@@ -203,7 +203,10 @@ export function renderJoinedViewInner(): void {
 				hasNewCard = true;
 			}
 		}
-		if (hasNewCard) app.playerNightPanelOpen = true;
+		if (hasNewCard) {
+			app.playerNightPanelOpen = true;
+			app.playerNightPickMode = false;
+		}
 		if (app.playerNightPanelOpen) {
 			const unopened = cards
 				.filter(
@@ -231,6 +234,11 @@ export function renderJoinedViewInner(): void {
 		state.conversations?.find((conversation) => conversation.current) ?? null;
 	if (!currentConversation) app.conversationAddMenuOpen = false;
 	const focusSelector = focusSelectorFor(document.activeElement);
+	const customFieldSelector =
+		'[data-testid="night-custom-input"], [data-testid="player-night-custom-input"]';
+	const customBefore =
+		document.activeElement instanceof HTMLElement &&
+		document.activeElement.matches(customFieldSelector);
 	const typingBefore =
 		app.typingFocusOverride !== null
 			? app.typingFocusOverride
@@ -642,14 +650,31 @@ export function renderJoinedViewInner(): void {
 			next.focus({ preventScroll: true });
 		}
 	}
+	if (customBefore) {
+		const field = table.querySelector<HTMLInputElement>(customFieldSelector);
+		if (field && document.activeElement !== field) {
+			field.focus({ preventScroll: true });
+		}
+	}
 	if (
-		(app.focusTextInput || (typingBefore && !focusSelector)) &&
+		(app.focusTextInput ||
+			app.focusNightCustomInput ||
+			(typingBefore && !focusSelector && !customBefore)) &&
 		!app.suppressWhisperRefocus
 	) {
-		const field = table.querySelector<HTMLInputElement>(
-			'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
-		);
-		if (field && document.activeElement !== field) field.focus();
+		const customField = app.focusNightCustomInput
+			? table.querySelector<HTMLInputElement>(customFieldSelector)
+			: null;
+		const field =
+			customField ??
+			table.querySelector<HTMLInputElement>(
+				'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
+			);
+		if (field && document.activeElement !== field) {
+			field.focus();
+			if (customField) field.scrollIntoView({ block: "nearest" });
+		}
 		app.focusTextInput = false;
+		app.focusNightCustomInput = false;
 	}
 }

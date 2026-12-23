@@ -145,6 +145,19 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	screen.dataset.testid = "setup-screen";
 	screen.dataset.step = app.setupStep ?? "characters";
 
+	const closeBar = el("div", "setup-close-bar");
+	const close = el("button", "setup-close", "×");
+	close.type = "button";
+	close.id = "setup-close";
+	close.dataset.testid = "setup-close";
+	close.setAttribute("aria-label", "Close setup");
+	close.addEventListener("click", () => {
+		app.setupStep = null;
+		renderJoinedView();
+	});
+	closeBar.append(close);
+	screen.append(closeBar);
+
 	if (app.setupStep === "edition") {
 		const panel = el("section", "setup-step-panel");
 		panel.id = "setup-step-edition";

@@ -80,6 +80,7 @@ function openNightCardForSeat(
 		message: [],
 		pickerOpen: false,
 		characterPickerOpen: false,
+		customOpen: false,
 	};
 	ensureReferenceLoaded();
 	renderJoinedView();

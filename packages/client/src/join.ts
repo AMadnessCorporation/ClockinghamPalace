@@ -86,6 +86,7 @@ export function startJoined(
 	app.textTabChosen = false;
 	app.textDraft = "";
 	app.focusTextInput = false;
+	app.focusNightCustomInput = false;
 	app.textUnread = {};
 	app.seenTextMessageIds = new Set(
 		(state.text?.messages ?? []).map((message) => message.id),

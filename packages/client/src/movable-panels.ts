@@ -227,6 +227,10 @@ export function syncMovablePanels(): void {
 	}
 	const positions = readPositions();
 	for (const panel of panels) {
+		if (panel.classList.contains("picking")) {
+			clearPosition(panel);
+			continue;
+		}
 		const key = panel.dataset.movable;
 		if (!key) continue;
 		const stored = positions[key];

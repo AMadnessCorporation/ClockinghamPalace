@@ -94,6 +94,7 @@ type ClientState = {
 		message: CardChip[];
 		pickerOpen: boolean;
 		characterPickerOpen: boolean;
+		customOpen: boolean;
 	} | null;
 	grimoireCopyEditor: {
 		snapshot: GrimoireSnapshot;
@@ -127,6 +128,7 @@ type ClientState = {
 	textTabChosen: boolean;
 	textDraft: string;
 	focusTextInput: boolean;
+	focusNightCustomInput: boolean;
 	textUnread: Record<string, number>;
 	seenTextMessageIds: Set<string>;
 	conversationAddMenuOpen: boolean;
@@ -236,6 +238,7 @@ export const app: ClientState = {
 	textTabChosen: false,
 	textDraft: "",
 	focusTextInput: false,
+	focusNightCustomInput: false,
 	textUnread: {},
 	seenTextMessageIds: new Set<string>(),
 	conversationAddMenuOpen: false,
@@ -434,6 +437,10 @@ export function closeOpenPopup(): boolean {
 	}
 	if (app.focusTextInput) {
 		app.focusTextInput = false;
+		closed = true;
+	}
+	if (app.focusNightCustomInput) {
+		app.focusNightCustomInput = false;
 		closed = true;
 	}
 	if (app.conversationAddMenuOpen) {
