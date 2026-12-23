@@ -3909,3 +3909,82 @@ test.describe("M1n.1 vote clock feel", () => {
 		}
 	});
 });
+
+test("PT2: each clock hand aims at its seat's actual centre at 1920x600, 1440x900 and 900x1000", async ({
+	browser,
+}) => {
+	test.setTimeout(120_000);
+	const host = await startHost({ name: "Thornfield", seats: 7 });
+	const names = ["Ines", "Priya", "Teo", "Bram", "Juno", "Odile", "Cato"];
+	await seededTable(
+		host,
+		names.map((name, index) => [name, index + 1] as [string, number]),
+	);
+	const failures: string[] = [];
+	const st = await joinStorytellerPage(browser, host);
+	try {
+		st.page.setDefaultTimeout(10_000);
+		await expect(st.page.getByTestId("seat")).toHaveCount(7);
+		for (const viewport of [
+			{ width: 1920, height: 600 },
+			{ width: 1440, height: 900 },
+			{ width: 900, height: 1000 },
+		]) {
+			await st.page.setViewportSize(viewport);
+			const label = `${viewport.width}x${viewport.height}`;
+			for (let nominee = 1; nominee <= 7; nominee += 1) {
+				const panel = await openNomination(st.page, 1, nominee);
+				await expect(st.page.getByTestId("clock-hand-long")).toHaveAttribute(
+					"data-seat",
+					String(nominee),
+				);
+				const result = await st.page.evaluate(() => {
+					const report = (kind: "short" | "long") => {
+						const hand = document.querySelector<HTMLElement>(
+							`[data-testid="clock-hand-${kind}"]`,
+						);
+						const seatNumber = Number(hand?.dataset.seat);
+						const tile = document.querySelector<HTMLElement>(
+							`[data-testid="seat"][data-seat="${seatNumber}"] [data-testid="seat-tile"]`,
+						);
+						if (!hand || !tile) return null;
+						const matrix = new DOMMatrix(getComputedStyle(hand).transform);
+						const rotation =
+							(Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
+						const handBox = hand.getBoundingClientRect();
+						// The hand turns about the middle of its bottom edge.
+						const pivot = {
+							x: handBox.x + handBox.width / 2,
+							y: handBox.y + handBox.height,
+						};
+						const tileBox = tile.getBoundingClientRect();
+						const dx = tileBox.x + tileBox.width / 2 - pivot.x;
+						const dy = tileBox.y + tileBox.height / 2 - pivot.y;
+						const aimed = (Math.atan2(dx, -dy) * 180) / Math.PI;
+						const difference = Math.abs(
+							((rotation - aimed + 540) % 360) - 180,
+						);
+						return { seatNumber, rotation, aimed, difference };
+					};
+					return { short: report("short"), long: report("long") };
+				});
+				for (const kind of ["short", "long"] as const) {
+					const hand = result?.[kind];
+					expect(hand, `${label} ${kind} hand`).not.toBeNull();
+					if (!hand) continue;
+					if (hand.difference > 3) {
+						failures.push(
+							`${label} ${kind} hand seat ${hand.seatNumber}: rotation ${hand.rotation.toFixed(1)} aimed ${hand.aimed.toFixed(1)}`,
+						);
+					}
+				}
+				await panel.getByTestId("nomination-close").click();
+				await expect(panel).toHaveCount(0);
+			}
+		}
+	} finally {
+		await st.context.close();
+	}
+	await host.stop();
+	expect(failures).toEqual([]);
+});
