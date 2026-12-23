@@ -7,6 +7,7 @@ const overlayRoots = {
 	"seat-menu": '[data-testid="seat-menu"]',
 	"storyteller-menu": '[data-testid="storyteller-menu"]',
 	"toolbar-more": '[data-testid="toolbar-more-menu"]',
+	"topbar-overflow": '[data-testid="topbar-overflow-menu"]',
 	"storytelling-controls": '[data-testid="storytelling-controls-menu"]',
 	"conversation-add-menu": '[data-testid="conversation-add-menu"]',
 	"reminder-actions": '[data-testid="reminder-actions"]',
@@ -43,6 +44,7 @@ export interface OverlayValues {
 	"seat-menu": number;
 	"storyteller-menu": string;
 	"toolbar-more": true;
+	"topbar-overflow": true;
 	"storytelling-controls": true;
 	"conversation-add-menu": true;
 	"reminder-actions": string;

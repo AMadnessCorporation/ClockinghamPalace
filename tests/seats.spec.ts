@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { startHost } from "./helpers/host.js";
+import { clickTopBarButton } from "./helpers/ui.js";
 
 test.describe("M0.4 seats functional", () => {
 	test("two browsers claim and move seats and see each other live", async ({
@@ -137,15 +138,15 @@ test.describe("M0.4 seats functional", () => {
 			// Storyteller adds a seat (6 -> 7): both browsers update live
 			const addBtn = stPage.getByRole("button", { name: /add seat/i });
 			const removeBtn = stPage.getByRole("button", { name: /remove seat/i });
-			await addBtn.click();
+			await clickTopBarButton(stPage, '[data-action="add-seat"]');
 			await expect(stPage.getByTestId("seat")).toHaveCount(7);
 			await expect(playerPage.getByTestId("seat")).toHaveCount(7);
 
 			// Storyteller removes two seats (7 -> 6 -> 5): the highest empty
 			// seat (7, then 5) is removed and seated Juno moves from 6 to 5.
-			await removeBtn.click();
+			await clickTopBarButton(stPage, '[data-action="remove-seat"]');
 			await expect(stPage.getByTestId("seat")).toHaveCount(6);
-			await removeBtn.click();
+			await clickTopBarButton(stPage, '[data-action="remove-seat"]');
 			await expect(stPage.getByTestId("seat")).toHaveCount(5);
 			await expect(playerPage.getByTestId("seat")).toHaveCount(5);
 			await expect(
@@ -156,15 +157,19 @@ test.describe("M0.4 seats functional", () => {
 			).toContainText("Juno");
 
 			// At minimum 5 seats, remove button is disabled
-			await expect(removeBtn).toBeDisabled();
+			await expect(
+				stPage.locator('[data-action="remove-seat"]').first(),
+			).toBeDisabled();
 
 			// Add up to 20 seats; add button disables at 20
 			for (let expected = 6; expected <= 20; expected += 1) {
-				await addBtn.click();
+				await clickTopBarButton(stPage, '[data-action="add-seat"]');
 				await expect(stPage.getByTestId("seat")).toHaveCount(expected);
 			}
 			await expect(playerPage.getByTestId("seat")).toHaveCount(20);
-			await expect(addBtn).toBeDisabled();
+			await expect(
+				stPage.locator('[data-action="add-seat"]').first(),
+			).toBeDisabled();
 		} finally {
 			await stContext.close();
 			await playerContext.close();

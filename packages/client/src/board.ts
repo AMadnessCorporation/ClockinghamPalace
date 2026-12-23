@@ -1,6 +1,7 @@
+import { boardLayout } from "./board-layout.js";
 import { BOARD_THEME, boardPhaseForState } from "./board-theme.js";
 import type { CommsSnapshot } from "./comms/index.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
 import { layoutVoteClock, renderPointingCenter } from "./nominations.js";
 import { closeOverlay, openOverlay, overlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -217,72 +218,11 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 	const ellipse = board.querySelector<HTMLElement>(".ellipse");
 	if (!width || !height || n === 0) return;
 
-	const phone = window.innerWidth <= 768;
-	const dense = n >= 14;
-	const tile = phone
-		? n <= 5
-			? 60
-			: n <= 7
-				? 56
-				: n <= 12
-					? 52
-					: 45
-		: n <= 5
-			? 96
-			: n <= 7
-				? 88
-				: n <= 12
-					? 76
-					: n <= 16
-						? 68
-						: 64;
+	const phone = isPhoneViewport();
+	const { rx, ry, tile, seats: centres } = boardLayout(width, height, n, phone);
 	const half = tile / 2;
-	const gapX = phone ? 0.5 : 12;
-	const verticalMargin = dense ? 38 : 52;
-	const maxRx = Math.max(40, width / 2 - half - gapX);
-	const maxRy = Math.max(40, height / 2 - half - verticalMargin);
 	const cx = width / 2;
 	const cy = height / 2;
-	let rx: number;
-	let ry: number;
-	if (phone) {
-		rx = maxRx;
-		ry = rx;
-		const seatBoxesOverlap = (candidateRy: number) => {
-			const centers = seats.map((_, index) => {
-				const angle = (index / n) * Math.PI * 2;
-				return {
-					x: rx * Math.sin(angle),
-					y: -candidateRy * Math.cos(angle),
-				};
-			});
-			for (let i = 0; i < centers.length; i += 1) {
-				for (let j = i + 1; j < centers.length; j += 1) {
-					const overlapX =
-						tile - Math.abs(centers[i].x - centers[j].x);
-					const overlapY =
-						tile - Math.abs(centers[i].y - centers[j].y);
-					if (overlapX > 0.4 && overlapY > 0.4) return true;
-				}
-			}
-			return false;
-		};
-		if (seatBoxesOverlap(ry)) {
-			let lo = rx;
-			let hi = rx * 1.25;
-			if (!seatBoxesOverlap(hi)) {
-				for (let step = 0; step < 16; step += 1) {
-					const mid = (lo + hi) / 2;
-					if (seatBoxesOverlap(mid)) lo = mid;
-					else hi = mid;
-				}
-			}
-			ry = hi;
-		}
-	} else {
-		rx = maxRx;
-		ry = Math.min(maxRy, height * 0.42);
-	}
 	if (ellipse) {
 		ellipse.style.width = `${rx * 2}px`;
 		ellipse.style.height = `${ry * 2}px`;
@@ -303,9 +243,7 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 	const geometries: SeatGeometry[] = [];
 
 	seats.forEach((seat, index) => {
-		const angle = (index / n) * Math.PI * 2;
-		const x = cx + rx * Math.sin(angle);
-		const y = cy - ry * Math.cos(angle);
+		const { x, y } = centres[index];
 		seat.style.width = `${tile}px`;
 		seat.style.height = `${tile}px`;
 		seat.style.transform = `translate(${x - half}px, ${y - half}px)`;

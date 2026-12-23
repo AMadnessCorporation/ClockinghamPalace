@@ -50,6 +50,13 @@
 .table-view.sidebar-hidden .restore-panel {
 	left: 10px;
 }
+/* A show-panel button sits in the top bar row, so the bar keeps a place for it. */
+.table-view.sidebar-hidden .topbar {
+	padding-left: 64px;
+}
+.table-view.right-panel-hidden .topbar {
+	padding-right: 64px;
+}
 .table-view.right-panel-hidden .restore-right-panel {
 	right: 10px;
 }

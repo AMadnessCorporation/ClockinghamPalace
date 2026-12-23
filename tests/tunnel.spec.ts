@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { root } from "./helpers/host.js";
+import { clickTopBarButton } from "./helpers/ui.js";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 const fakeTunnel = resolve(root, "tests/helpers/fake-tunnel.mjs");
@@ -216,7 +217,7 @@ test.describe("M0.7 quick tunnel", () => {
 			await expect(seat3Host).toContainText("Ines");
 
 			// Storyteller adds a seat locally; remote player sees 7 seats live over the tunnel WebSocket.
-			await hostPage.getByRole("button", { name: /add seat/i }).click();
+			await clickTopBarButton(hostPage, '[data-action="add-seat"]');
 			await expect(remotePage.getByTestId("seat")).toHaveCount(7);
 
 			// Remote player refreshes over the tunnel and stays seated.

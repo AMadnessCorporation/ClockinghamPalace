@@ -14,9 +14,15 @@ import {
 	writeStored,
 } from "./session-storage.js";
 import { handleKeymapAction } from "./shortcuts.js";
-import { app, clearTable, table } from "./state.js";
+import {
+	app,
+	clearTable,
+	sidePanelsCollapsed,
+	table,
+} from "./state.js";
 import { updateTextFades } from "./text.js";
 import { updateTimerDisplays } from "./timer.js";
+import { fitTopbar } from "./topbar.js";
 import type { PublicTableState, Session } from "./types.js";
 import { updateRequestCountdowns } from "./voice.js";
 
@@ -25,6 +31,23 @@ export const packageName = "@clockingham/palace-client";
 async function boot(): Promise<void> {
 	document.getElementById("app")?.append(table);
 	startDiagnosticsView();
+	// The top bar and the side panels follow the window width, so a size always
+	// looks the same whether the window was resized to it or loaded there.
+	let width = { phone: isPhoneViewport(), collapsed: sidePanelsCollapsed() };
+	window.addEventListener("resize", () => {
+		if (!app.current) return;
+		const next = { phone: isPhoneViewport(), collapsed: sidePanelsCollapsed() };
+		if (next.collapsed !== width.collapsed) {
+			app.sidebarHidden = next.collapsed;
+			app.rightPanelHidden = next.collapsed;
+		}
+		if (next.phone !== width.phone || next.collapsed !== width.collapsed) {
+			width = next;
+			renderJoinedView();
+		} else if (fitTopbar()) {
+			renderJoinedView();
+		}
+	});
 	window.setInterval(() => {
 		updateRequestCountdowns();
 		updateTimerDisplays();
@@ -201,6 +224,6 @@ async function boot(): Promise<void> {
 	renderJoinScreen(state, stored, hostToken);
 }
 
-registerRenderers(renderJoinedViewInner, renderJoinScreen);
+registerRenderers(renderJoinedViewInner, renderJoinScreen, fitTopbar);
 
 void boot();

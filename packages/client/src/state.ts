@@ -35,6 +35,9 @@ type ClientState = {
 	rightPanelOpen: boolean;
 	rightPanelHidden: boolean;
 	rightPanelTab: "characters" | "night-order";
+	// Top bar buttons waiting in the More menu, and every button's id in order.
+	topbarMenu: string[];
+	topbarItems: string[];
 	nightOrderTab: "first" | "other" | null;
 	referenceCharacters: ReferenceCharacter[];
 	referenceNightOrder: { first: string[]; other: string[] } | null;
@@ -97,6 +100,11 @@ type ClientState = {
 	lastAnnouncedMuted: boolean;
 };
 
+// Below this width the side panels would squeeze the board, so they start closed.
+export function sidePanelsCollapsed(): boolean {
+	return window.innerWidth > 768 && window.innerWidth < 1100;
+}
+
 export const app: ClientState = {
 	current: null,
 	comms: null,
@@ -116,6 +124,8 @@ export const app: ClientState = {
 	rightPanelHidden: false,
 	rightPanelTab: "night-order",
 	nightOrderTab: null,
+	topbarMenu: [],
+	topbarItems: [],
 	referenceCharacters: [],
 	referenceNightOrder: null,
 	referenceLoaded: false,
@@ -197,7 +207,9 @@ export function resetForNewGame(): void {
 	app.pendingPlayerNightOpen = new Map();
 	app.chatIconsOpen = false;
 	app.rightPanelOpen = false;
-	app.rightPanelHidden = false;
+	app.rightPanelHidden = sidePanelsCollapsed();
+	app.topbarMenu = [];
+	app.topbarItems = [];
 	app.sheetOpen = false;
 	app.recallActive = false;
 	if (app.recallTimer !== null) {

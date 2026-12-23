@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { root } from "./helpers/host.js";
+import { clickTopBarButton } from "./helpers/ui.js";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 const fakeTunnel = resolve(root, "tests/helpers/fake-tunnel.mjs");
@@ -330,7 +331,7 @@ test.describe("M0.8b tunnel failover", () => {
 			// The seat survives the tunnel failover and live updates flow via the backup.
 			await expect(seat2Remote).toHaveAttribute("data-occupied", "true");
 			await expect(seat2Remote).toContainText("Ines");
-			await hostPage.getByRole("button", { name: /add seat/i }).click();
+			await clickTopBarButton(hostPage, '[data-action="add-seat"]');
 			await expect(remotePage.getByTestId("seat")).toHaveCount(7);
 		} finally {
 			await hostContext.close();
@@ -412,7 +413,7 @@ test.describe("M0.8b tunnel failover", () => {
 
 			await expect(seat2Remote).toHaveAttribute("data-occupied", "true");
 			await expect(seat2Remote).toContainText("Ines");
-			await hostPage.getByRole("button", { name: /add seat/i }).click();
+			await clickTopBarButton(hostPage, '[data-action="add-seat"]');
 			await expect(remotePage.getByTestId("seat")).toHaveCount(7);
 		} finally {
 			await hostContext.close();

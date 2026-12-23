@@ -6,6 +6,22 @@ export function seatLocator(page: Page, seatNumber: number): Locator {
 	);
 }
 
+// Clicks a top bar button. One that is waiting in the More menu, because it
+// does not fit beside the title at this window width, is reached through it.
+export async function clickTopBarButton(
+	page: Page,
+	selector: string,
+): Promise<void> {
+	const button = page.locator(selector).first();
+	if (await button.isVisible()) {
+		await button.click();
+		return;
+	}
+	const menu = page.getByTestId("topbar-overflow-menu");
+	if (!(await menu.isVisible())) await page.getByTestId("topbar-overflow").click();
+	await menu.locator(selector).click();
+}
+
 export async function ensureGameStarted(page: Page): Promise<void> {
 	const indicator = page.getByTestId("phase-indicator");
 	if (!(await indicator.isVisible().catch(() => false))) return;
