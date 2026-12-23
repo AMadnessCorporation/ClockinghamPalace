@@ -1,14 +1,8 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { CapturedTraffic } from "./helpers/conversations.js";
+import type { RunningHost } from "./helpers/host.js";
+import { type Person, startTable } from "./helpers/table.js";
 import {
-	type Browser,
-	type BrowserContext,
-	expect,
-	type Locator,
-	type Page,
-	test,
-} from "@playwright/test";
-import { type RunningHost, startHost } from "./helpers/host.js";
-import {
-	assignCharacterOnBoard,
 	clickSeatTile,
 	ensureGameStarted,
 	seatLocator,
@@ -27,67 +21,6 @@ type Reminder = {
 	sourceCharacterId?: string;
 	effects?: Record<string, unknown>;
 };
-
-type CapturedTraffic = {
-	wsFrames: string[];
-	wsSent: string[];
-	apiBodies: string[];
-	errors: string[];
-};
-
-const PLAYERS = [
-	{ name: "Ines", pronouns: "she/her" },
-	{ name: "Teo", pronouns: "he/him" },
-	{ name: "Juno", pronouns: "they/them" },
-	{ name: "Bram", pronouns: "he/him" },
-	{ name: "Odile", pronouns: "she/her" },
-	{ name: "Ash", pronouns: "he/him" },
-	{ name: "Kit", pronouns: "he/him" },
-	{ name: "Priya", pronouns: "she/her" },
-	{ name: "Lena", pronouns: "she/her" },
-	{ name: "Nora", pronouns: "she/her" },
-	{ name: "Omar", pronouns: "he/him" },
-	{ name: "Sora", pronouns: "they/them" },
-	{ name: "Tessa", pronouns: "she/her" },
-	{ name: "Umar", pronouns: "he/him" },
-	{ name: "Vera", pronouns: "she/her" },
-	{ name: "Wes", pronouns: "he/him" },
-	{ name: "Yara", pronouns: "she/her" },
-	{ name: "Zane", pronouns: "he/him" },
-] as const;
-
-function attachCapture(page: Page): CapturedTraffic {
-	const capture: CapturedTraffic = {
-		wsFrames: [],
-		wsSent: [],
-		apiBodies: [],
-		errors: [],
-	};
-	page.on("pageerror", (error) => capture.errors.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") capture.errors.push(message.text());
-	});
-	page.on("websocket", (ws) => {
-		ws.on("framereceived", (frame) =>
-			capture.wsFrames.push(String(frame.payload)),
-		);
-		ws.on("framesent", (frame) =>
-			capture.wsSent.push(String(frame.payload)),
-		);
-	});
-	page.on("response", (response) => {
-		if (!response.url().includes("/api/")) return;
-		void response
-			.text()
-			.then((body) => {
-				capture.apiBodies.push(body);
-			})
-			.catch(() => {
-				// Responses without a body are not part of the table traffic.
-			});
-	});
-	return capture;
-}
 
 function parseMessage(raw: string): Record<string, unknown> | null {
 	try {
@@ -136,116 +69,6 @@ function lastEventView(
 	}) ?? null;
 }
 
-async function apiJoin(
-	host: RunningHost,
-	body: {
-		name: string;
-		pronouns?: string;
-		role: "storyteller" | "player";
-		hostToken?: string;
-	},
-): Promise<string> {
-	const res = await fetch(`${host.url}/api/tables/${host.tableId}/join`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(body),
-	});
-	expect(res.status).toBe(200);
-	const data = (await res.json()) as { token: string };
-	return data.token;
-}
-
-async function apiClaim(
-	host: RunningHost,
-	token: string,
-	seatNumber: number,
-): Promise<void> {
-	const res = await fetch(
-		`${host.url}/api/tables/${host.tableId}/seats/claim`,
-		{
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				Authorization: `Bearer ${token}`,
-			},
-			body: JSON.stringify({ seatNumber }),
-		},
-	);
-	expect(res.status).toBe(200);
-}
-
-async function seedPlayers(host: RunningHost, seatCount: number) {
-	const openSeats = new Set([Math.ceil(seatCount / 3), seatCount]);
-	let playerIndex = 0;
-	for (let seat = 1; seat <= seatCount; seat += 1) {
-		if (openSeats.has(seat)) continue;
-		const person = PLAYERS[playerIndex % PLAYERS.length];
-		playerIndex += 1;
-		const token = await apiJoin(host, {
-			name: person.name,
-			pronouns: person.pronouns,
-			role: "player",
-		});
-		await apiClaim(host, token, seat);
-	}
-}
-
-async function joinStorytellerPage(
-	browser: Browser,
-	host: RunningHost,
-	viewport: { width: number; height: number } = {
-		width: 1440,
-		height: 900,
-	},
-) {
-	const context = await browser.newContext({ viewport });
-	const page = await context.newPage();
-	const capture = attachCapture(page);
-	await page.goto(host.hostUrl);
-	await page.getByLabel(/display name/i).fill("Rae");
-	await page
-		.getByRole("button", { name: /join as storyteller/i })
-		.click();
-	await expect(page.getByTestId("join-screen")).toBeHidden();
-	return { context, page, capture };
-}
-
-async function joinPlayerPage(
-	browser: Browser,
-	host: RunningHost,
-	name: string,
-	seatNumber: number,
-) {
-	const context = await browser.newContext({
-		viewport: { width: 1440, height: 900 },
-	});
-	const page = await context.newPage();
-	const capture = attachCapture(page);
-	await page.goto(host.joinUrl);
-	await page.getByLabel(/display name/i).fill(name);
-	await page.getByRole("button", { name: /^join$/i }).click();
-	await expect(page.getByTestId("join-screen")).toBeHidden();
-	const seat = seatLocator(page, seatNumber);
-	await seat.getByTestId("seat-tile").click();
-	await expect(seat).toHaveAttribute("data-occupied", "true");
-	return { context, page, capture };
-}
-
-async function joinSpectatorPage(browser: Browser, host: RunningHost) {
-	const context = await browser.newContext({
-		viewport: { width: 1440, height: 900 },
-	});
-	const page = await context.newPage();
-	const capture = attachCapture(page);
-	await page.goto(host.joinUrl);
-	await page.getByLabel(/display name/i).fill("Sora");
-	await page
-		.getByRole("button", { name: /join without microphone/i })
-		.click();
-	await expect(page.getByTestId("join-screen")).toBeHidden();
-	return { context, page, capture };
-}
-
 async function readStoredToken(page: Page): Promise<string> {
 	const token = await page.evaluate(() => {
 		for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -280,43 +103,8 @@ type SessionTable = {
 	}>;
 };
 
-async function fetchSessionTable(
-	host: RunningHost,
-	token: string,
-): Promise<SessionTable> {
-	const res = await fetch(
-		`${host.url}/api/tables/${host.tableId}/session`,
-		{ headers: { Authorization: `Bearer ${token}` } },
-	);
-	expect(res.status).toBe(200);
-	const body = (await res.json()) as { table: SessionTable };
-	return body.table;
-}
-
-async function openSeatMenu(
-	page: Page,
-	seatNumber: number,
-): Promise<Locator> {
-	await clickSeatTile(page, seatNumber);
-	const menu = page.getByTestId("seat-menu");
-	await expect(menu).toBeVisible();
-	await expect(menu).toHaveAttribute("data-seat", String(seatNumber));
-	return menu;
-}
-
-async function closeEditor(page: Page): Promise<void> {
-	await page.getByTestId("close-token-editor").click();
-	await expect(page.getByTestId("token-editor")).toBeHidden();
-}
-
-async function placeToken(
-	page: Page,
-	seatNumber: number,
-	characterId: string,
-): Promise<void> {
-	await assignCharacterOnBoard(page, seatNumber, characterId);
-}
-
+// The page's Kill publishes a shroud at once; only a direct command can set a
+// night shroud that stays untold until dawn, so this one protocol probe remains.
 let wsCommandCounter = 0;
 
 function wsCommand(
@@ -375,6 +163,56 @@ function wsCommand(
 	});
 }
 
+async function fetchSessionTable(
+	host: RunningHost,
+	token: string,
+): Promise<SessionTable> {
+	const res = await fetch(
+		`${host.url}/api/tables/${host.tableId}/session`,
+		{ headers: { Authorization: `Bearer ${token}` } },
+	);
+	expect(res.status).toBe(200);
+	const body = (await res.json()) as { table: SessionTable };
+	return body.table;
+}
+
+async function openSeatMenu(
+	page: Page,
+	seatNumber: number,
+): Promise<Locator> {
+	await clickSeatTile(page, seatNumber);
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toBeVisible();
+	await expect(menu).toHaveAttribute("data-seat", String(seatNumber));
+	return menu;
+}
+
+async function closeEditor(page: Page): Promise<void> {
+	await page.getByTestId("close-token-editor").click();
+	await expect(page.getByTestId("token-editor")).toBeHidden();
+}
+
+async function placeTokens(
+	person: Person,
+	entries: ReadonlyArray<readonly [number, string]>,
+): Promise<void> {
+	const setup = await person.openSetup();
+	for (const [seatNumber, characterId] of entries) {
+		await setup
+			.locator(
+				`[data-testid="setup-seat-row"][data-seat="${seatNumber}"] [data-testid="setup-seat-official-select"]`,
+			)
+			.selectOption(characterId);
+	}
+	await person.page.keyboard.press("Escape");
+	await expect(person.page.getByTestId("setup-screen")).toHaveCount(0);
+	for (const [seatNumber] of entries) {
+		await expect(
+			seatLocator(person.page, seatNumber).getByTestId("token-official"),
+		).toBeVisible();
+	}
+}
+
 test.describe("M1a.5 shrouds, phase and seat menu", () => {
 	const variants = [
 		{ name: "desktop", width: 1440, height: 900, phone: false },
@@ -384,18 +222,18 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 	test("a day shroud is seen by every context at once", async ({
 		browser,
 	}) => {
-		const host = await startHost({ name: "Thornfield", seats: 5 });
-		let stContext: BrowserContext | null = null;
-		let playerContext: BrowserContext | null = null;
-		let specContext: BrowserContext | null = null;
+		const table = await startTable(browser, {
+			name: "Thornfield",
+			seats: 5,
+			storytellers: ["Rae"],
+			players: ["Ines"],
+			spectators: ["Sora"],
+		});
 		try {
-			const st = await joinStorytellerPage(browser, host);
-			stContext = st.context;
-			const player = await joinPlayerPage(browser, host, "Ines", 1);
-			playerContext = player.context;
-			const spec = await joinSpectatorPage(browser, host);
-			specContext = spec.context;
-			await placeToken(st.page, 1, "clairvoyant");
+			const st = table.storyteller;
+			const player = table.player("Ines");
+			const spec = table.person("Sora");
+			await placeTokens(st, [[1, "clairvoyant"]]);
 			await ensureGameStarted(st.page);
 
 			for (const page of [st.page, player.page, spec.page]) {
@@ -488,28 +326,25 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			expect(player.capture.errors).toEqual([]);
 			expect(spec.capture.errors).toEqual([]);
 		} finally {
-			await stContext?.close();
-			await playerContext?.close();
-			await specContext?.close();
-			await host.stop();
+			await table.stop();
 		}
 	});
 
 	test("N is storyteller-only, fires by physical key on keydown and is ignored while typing", async ({
 		browser,
 	}) => {
-		const host = await startHost({ name: "Thornfield", seats: 5 });
-		let stContext: BrowserContext | null = null;
-		let playerContext: BrowserContext | null = null;
-		let specContext: BrowserContext | null = null;
+		const table = await startTable(browser, {
+			name: "Thornfield",
+			seats: 5,
+			storytellers: ["Rae"],
+			players: ["Ines"],
+			spectators: ["Sora"],
+		});
 		try {
-			const st = await joinStorytellerPage(browser, host);
-			stContext = st.context;
-			const player = await joinPlayerPage(browser, host, "Ines", 1);
-			playerContext = player.context;
-			const spec = await joinSpectatorPage(browser, host);
-			specContext = spec.context;
-			await placeToken(st.page, 1, "clairvoyant");
+			const st = table.storyteller;
+			const player = table.player("Ines");
+			const spec = table.person("Sora");
+			await placeTokens(st, [[1, "clairvoyant"]]);
 
 			// Typing N in a text field must not toggle the phase.
 			const addReminder = seatLocator(st.page, 1).getByTestId("add-reminder");
@@ -580,10 +415,12 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			const stMark = st.capture.wsFrames.length;
 			const playerMark = player.capture.wsFrames.length;
 			const specMark = spec.capture.wsFrames.length;
-			await wsCommand(host, await readStoredToken(st.page), "shroud.set", {
-				seatNumber: 1,
-				shrouded: true,
-			});
+			await wsCommand(
+				table.host,
+				await readStoredToken(st.page),
+				"shroud.set",
+				{ seatNumber: 1, shrouded: true },
+			);
 			await expect(
 				seatLocator(st.page, 1).getByTestId("shroud"),
 			).toBeVisible();
@@ -613,15 +450,15 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			expect(nightSpecFrames).not.toContain("shroud");
 
 			const playerToken = await readStoredToken(player.page);
-			const playerTable = await fetchSessionTable(host, playerToken);
+			const playerTable = await fetchSessionTable(table.host, playerToken);
 			expect(
 				playerTable.seats.find((seat) => seat.seatNumber === 1)
 					?.shrouded ?? false,
 			).toBe(false);
 			expect(JSON.stringify(playerTable)).not.toContain("shrouded");
 			for (const url of [
-				`${host.url}/api/table`,
-				`${host.url}/api/tables/${host.tableId}`,
+				`${table.host.url}/api/table`,
+				`${table.host.url}/api/tables/${table.host.tableId}`,
 			]) {
 				const publicBody = await (await fetch(url)).text();
 				expect(publicBody.toLowerCase()).not.toContain("shroud");
@@ -638,7 +475,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 					seatLocator(page, 1).getByTestId("shroud"),
 				).toBeVisible();
 			}
-			const dawnTable = await fetchSessionTable(host, playerToken);
+			const dawnTable = await fetchSessionTable(table.host, playerToken);
 			expect(
 				dawnTable.seats.find((seat) => seat.seatNumber === 1)?.shrouded,
 			).toBe(true);
@@ -654,26 +491,25 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			expect(player.capture.errors).toEqual([]);
 			expect(spec.capture.errors).toEqual([]);
 		} finally {
-			await stContext?.close();
-			await playerContext?.close();
-			await specContext?.close();
-			await host.stop();
+			await table.stop();
 		}
 	});
 
 	test("every seat menu item works through the command list", async ({
 		browser,
 	}) => {
-		const host = await startHost({ name: "Thornfield", seats: 5 });
-		let stContext: BrowserContext | null = null;
-		let playerContext: BrowserContext | null = null;
+		const table = await startTable(browser, {
+			name: "Thornfield",
+			seats: 5,
+			storytellers: ["Rae"],
+			players: ["Ines", "Teo"],
+		});
 		try {
-			const st = await joinStorytellerPage(browser, host);
-			stContext = st.context;
-			const player = await joinPlayerPage(browser, host, "Ines", 1);
-			playerContext = player.context;
-			const teoToken = await apiJoin(host, { name: "Teo", role: "player" });
-			await apiClaim(host, teoToken, 3);
+			const st = table.storyteller;
+			const player = table.player("Ines");
+			const teo = table.player("Teo");
+			const teoToken = await readStoredToken(teo.page);
+			await teo.claimSeat(3);
 			await ensureGameStarted(st.page);
 
 			let menu = await openSeatMenu(st.page, 1);
@@ -714,7 +550,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			await alignmentPicker.getByTestId("alignment-evil").click();
 			await expect(st.page.getByTestId("alignment-picker")).toHaveCount(0);
 			const stToken = await readStoredToken(st.page);
-			let stTable = await fetchSessionTable(host, stToken);
+			let stTable = await fetchSessionTable(table.host, stToken);
 			expect(
 				stTable.seats.find((seat) => seat.seatNumber === 1)?.alignment,
 			).toBe("evil");
@@ -789,7 +625,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 				"false",
 			);
 			const rejoin = await fetch(
-				`${host.url}/api/tables/${host.tableId}/join`,
+				`${table.host.url}/api/tables/${table.host.tableId}/join`,
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -800,7 +636,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			const rejoinBody = (await rejoin.json()) as { error?: string };
 			expect(rejoinBody.error).toBe("KICKED");
 			const kickedSession = await fetch(
-				`${host.url}/api/tables/${host.tableId}/session`,
+				`${table.host.url}/api/tables/${table.host.tableId}/session`,
 				{ headers: { Authorization: `Bearer ${teoToken}` } },
 			);
 			expect(
@@ -820,7 +656,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			await expect(
 				seatLocator(player.page, 1).getByTestId("shroud"),
 			).toHaveCount(0);
-			stTable = await fetchSessionTable(host, stToken);
+			stTable = await fetchSessionTable(table.host, stToken);
 			const emptied = stTable.seats.find((seat) => seat.seatNumber === 1);
 			expect(emptied?.character).toBeUndefined();
 			expect(emptied?.reminders ?? []).toEqual([]);
@@ -880,9 +716,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			expect(st.capture.errors).toEqual([]);
 			expect(player.capture.errors).toEqual([]);
 		} finally {
-			await stContext?.close();
-			await playerContext?.close();
-			await host.stop();
+			await table.stop();
 		}
 	});
 
@@ -890,21 +724,32 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 		test(`storyteller night view with a shroud and the seat menu at ${viewport.name} width`, async ({
 			browser,
 		}) => {
-			const host = await startHost({ name: "Thornfield", seats: 5 });
-			let context: BrowserContext | null = null;
+			const table = await startTable(browser, {
+				name: "Thornfield",
+				seats: 5,
+				storytellers: ["Rae"],
+				players: ["Ines", "Teo", "Juno"],
+				phone: viewport.phone ? ["Rae"] : [],
+				pronouns: {
+					Ines: "she/her",
+					Teo: "he/him",
+					Juno: "they/them",
+				},
+			});
 			try {
-				await seedPlayers(host, 5);
-				const st = await joinStorytellerPage(browser, host, {
-					width: viewport.width,
-					height: viewport.height,
-				});
-				context = st.context;
+				const st = table.storyteller;
+				const teo = table.player("Teo");
+				const juno = table.player("Juno");
+				await juno.claimSeat(4);
+				await teo.claimSeat(3);
 				const page = st.page;
 				await expect(page.getByTestId("seat")).toHaveCount(5);
 
-				await placeToken(page, 1, "clairvoyant");
-				await placeToken(page, 2, "toxin-mixer");
-				await placeToken(page, 3, "cook");
+				await placeTokens(st, [
+					[1, "clairvoyant"],
+					[2, "toxin-mixer"],
+					[3, "cook"],
+				]);
 
 				await page.keyboard.press("n");
 				await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
@@ -931,8 +776,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 				);
 				expect(st.capture.errors).toEqual([]);
 			} finally {
-				await context?.close();
-				await host.stop();
+				await table.stop();
 			}
 		});
 	}
