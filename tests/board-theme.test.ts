@@ -3,8 +3,7 @@ import {
 	BOARD_THEME,
 	boardPhaseForState,
 } from "../packages/client/src/board-theme.js";
-
-const DAY_LIGHT = "#f4ecdb";
+import { tokenValue } from "./helpers/tokens.js";
 
 function relativeLuminance(hex: string): number {
 	const channels = [1, 3, 5]
@@ -80,36 +79,45 @@ describe("M1g.1 day and night board backgrounds: theme and phase mapping", () =>
 		).toBe("night");
 	});
 
-	it("defines the default backgrounds and oval table colours as theme values per phase", () => {
-		expect(BOARD_THEME.day.background).toBe(
-			"radial-gradient(ellipse at 50% 50%, #f4ecdb 0%, #e9dfc9 45%, #d6c7a6 100%)",
-		);
-		expect(BOARD_THEME.night.background).toBe(
-			"radial-gradient(ellipse at 50% 50%, #241838 0%, #160f22 55%, #0d0816 100%)",
-		);
-		expect(BOARD_THEME.day.table).toEqual({
-			fill: "#ddd0b3",
-			outline: "#c9b993",
-		});
-		expect(BOARD_THEME.night.table.fill).toBe("#181126");
-		expect(BOARD_THEME.night.table.outline).toMatch(
-			/^(#3a2c52|rgba?\(58,\s*44,\s*82(?:,\s*0?\.5)?\))$/i,
-		);
+	it("reads every board colour from a token in styles/tokens.css", () => {
+		const values: string[] = [];
+		const collect = (value: unknown) => {
+			if (typeof value === "object" && value !== null) {
+				Object.values(value).forEach(collect);
+			} else values.push(String(value));
+		};
+		collect(BOARD_THEME);
+		expect(values.length).toBeGreaterThan(5);
+		for (const value of values) {
+			// A value is one token, or the background gradient built from tokens.
+			expect(value).toMatch(
+				/^(var\(--board-[a-z-]+\)|radial-gradient\(ellipse at 50% 50%, (var\(--board-[a-z-]+\) \d+%,? ?){3}\))$/,
+			);
+			for (const [, name] of value.matchAll(/var\((--board-[a-z-]+)\)/g)) {
+				expect(() => tokenValue(name), name).not.toThrow();
+			}
+		}
 	});
 
-	it("gives every on-board day colour at least 4.5:1 contrast against #f4ecdb", () => {
-		const dayColours = Object.entries(BOARD_THEME.day.onBoard);
+	it("gives every on-board day colour at least 4.5:1 contrast against the day light token", () => {
+		const dayColours = Object.keys(BOARD_THEME.day.onBoard);
 		expect(dayColours.length).toBeGreaterThanOrEqual(5);
-		for (const [name, colour] of dayColours) {
-			expect(colour, `${name} should be a hex colour`).toMatch(
-				/^#[0-9a-fA-F]{6}$/,
+		const toToken = (name: string) =>
+			tokenValue(
+				`--board-day-${name.replaceAll(/[A-Z]/g, (cap) => `-${cap.toLowerCase()}`)}`,
 			);
+		for (const name of dayColours) {
+			const colour = toToken(name);
+			expect(colour, `${name} should be a hex colour`).toMatch(
+				/^[0-9a-f]{6}$/i,
+			);
+			const dayLight = tokenValue("--board-day-light");
 			expect(
-				contrastRatio(colour, DAY_LIGHT),
-				`${name} (${colour}) against ${DAY_LIGHT}`,
+				contrastRatio(colour, dayLight),
+				`${name} (${colour}) against ${dayLight}`,
 			).toBeGreaterThanOrEqual(4.5);
 		}
-		const values = dayColours.map(([, colour]) => colour.toLowerCase());
+		const values = dayColours.map((name) => toToken(name).toLowerCase());
 		expect(values).toContain("#2a1f3d");
 		expect(values).toContain("#5a4a75");
 	});
