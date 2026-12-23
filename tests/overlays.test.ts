@@ -150,7 +150,7 @@ describe("overlay manager", () => {
 	});
 
 	it("a press outside with a menu open beside a board-usable panel closes only the menu", () => {
-		openOverlay("night-card", {});
+		open("night-card", {});
 		openOverlay("seat-menu", 3);
 		expect(outsidePress(outside, false)).toBe(true);
 		expect(dismissOverlays(false)).toBe(true);
