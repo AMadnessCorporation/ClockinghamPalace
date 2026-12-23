@@ -33,10 +33,10 @@ Night interactions: storytellers compose and send night cards, and players read 
 5. **Receive (player view):**
    - Opens a bottom-center panel (or bottom sheet on phones) titled `"You are a woke"` showing `Received` (purple arrow) and `Sent` (orange arrow) history rows.
    - Below history sits the player's reply palette: `Got it`, `Yes`, `No`, `Player`, `Character`, `Custom` (plus any script-defined `player` signals).
-   - Choosing `Player` enters pick mode (`"Select a player by clicking on their token in the town square"`, with Cancel); picks appear as chips in the `Response` row with a trash button. The engine validates only answer shape (e.g., pick count or "not yourself").
+   - Choosing `Player` enters pick mode (`"Select a player by clicking on their token in the town square"`, with Cancel); picks appear as chips in the `Response` row with a trash button. Any seated player can be picked, your own seat included; clicking a picked seat again removes the pick. The engine validates only answer shape (e.g., pick count or "not yourself").
    - Pressing **Send** submits the reply and closes the panel. There is no separate "put to sleep" step.
 6. **Answer arrives:** the reply appears under the matching entry in the player's night card for all storytellers (never in the text box). Each entry tracks `sent`, `opened`, and `answered` status. Storytellers then place reminders by hand.
-7. **Token overlays:** on the storyteller's board, a **purple** overlay on a seat means a card was sent and is waiting for a reply; a **gold** overlay (with thumbs up / reply icon) means the player replied.
+7. **Token overlays:** on the storyteller's board, a **purple** overlay on a seat means a card was sent and is waiting for a reply; a **gold** overlay (with thumbs up / reply icon) means the player replied. Clicking the purple waiting overlay opens that player's night card at once.
 
 ## What storytellers can send and ask
 
