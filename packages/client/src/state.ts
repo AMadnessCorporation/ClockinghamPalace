@@ -321,10 +321,6 @@ export function clearTable(): void {
 
 export function closeOpenPopup(): boolean {
 	let closed = false;
-	if (app.seatMenuSeat !== null) {
-		app.seatMenuSeat = null;
-		return true;
-	}
 	if (app.setupStep !== null) {
 		app.setupStep = null;
 		closed = true;
