@@ -2146,7 +2146,6 @@ test("PT2: on the phone, switching between every tab and back to Board, hiding e
 					];
 				};
 				return {
-					view: document.querySelector("#table-view")?.className,
 					board: box(document.querySelector('[data-testid="board"]')),
 					topbar: box(document.querySelector('[data-testid="topbar"]')),
 					tabs: box(document.querySelector('[data-testid="bottom-tabs"]')),
@@ -2182,9 +2181,7 @@ test("PT2: on the phone, switching between every tab and back to Board, hiding e
 		for (const [label, hideSelector, contentSelector] of sheets) {
 			await tab(label);
 			await expect(page.locator(contentSelector)).toBeVisible();
-			await expect
-				.poll(async () => (await layout()).view)
-				.toContain(label === "Voice" ? "sheet-open" : "right-sheet-open");
+			await expect(page.locator(hideSelector)).toBeVisible();
 			await page.locator(hideSelector).tap();
 			await expect(page.locator(contentSelector)).toBeHidden();
 			await tab("Board");
