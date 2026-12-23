@@ -99,23 +99,6 @@ function handlePlayerTileClick(seatNumber: number): void {
 			participant.role === "player" && participant.seatNumber === seatNumber,
 	);
 	if (!occupant) return;
-	const pointing = latest.pointing;
-	if (
-		pointing &&
-		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat) &&
-		!pointingFrozen(pointing)
-	) {
-		const mine = pointing.points.find(
-			(point) => point.seatNumber === mySeat,
-		);
-		if (mine && mine.targetSeat === seatNumber) {
-			sendCommand("pointing.withdraw", {});
-		} else {
-			sendCommand("pointing.point", { targetSeat: seatNumber });
-		}
-		return;
-	}
 	if (app.playerNightPickMode && app.playerNightPanelOpen) {
 		const index = app.playerNightResponse.findIndex(
 			(chip) => chip.kind === "player" && chip.name === occupant.name,
@@ -160,6 +143,23 @@ function handlePlayerTileClick(seatNumber: number): void {
 		sendCommand("nomination.hand", {
 			raised: latest.raisedHands?.includes(seatNumber) !== true,
 		});
+		return;
+	}
+	const pointing = latest.pointing;
+	if (
+		pointing &&
+		mySeat !== null &&
+		pointing.eligibleSeats.includes(mySeat) &&
+		!pointingFrozen(pointing)
+	) {
+		const mine = pointing.points.find(
+			(point) => point.seatNumber === mySeat,
+		);
+		if (mine && mine.targetSeat === seatNumber) {
+			sendCommand("pointing.withdraw", {});
+		} else {
+			sendCommand("pointing.point", { targetSeat: seatNumber });
+		}
 		return;
 	}
 	app.storytellerMenuName = null;

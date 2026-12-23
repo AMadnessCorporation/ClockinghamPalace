@@ -169,7 +169,7 @@ function startDrag(key: string, event: PointerEvent): void {
 	window.addEventListener("pointercancel", stop);
 }
 
-function resetPanel(key: string, event: MouseEvent): void {
+function resetPanel(key: string, event: Event): void {
 	if (isInteractiveTarget(event.target)) return;
 	event.preventDefault();
 	event.stopPropagation();
@@ -186,8 +186,25 @@ function resetPanel(key: string, event: MouseEvent): void {
 function bindHandle(key: string, handle: HTMLElement): void {
 	if (handle.dataset.movableBound === "true") return;
 	handle.dataset.movableBound = "true";
+	handle.tabIndex = 0;
+	if (key === "vote-card") {
+		handle.setAttribute(
+			"aria-label",
+			"Vote. Press Enter to put this panel back in place",
+		);
+	}
+	if (key === "timer-display") {
+		handle.setAttribute(
+			"aria-label",
+			"Timer. Press Enter to put this panel back in place",
+		);
+	}
 	handle.addEventListener("pointerdown", (event) => startDrag(key, event));
 	handle.addEventListener("dblclick", (event) => resetPanel(key, event));
+	handle.addEventListener("keydown", (event) => {
+		if (event.key !== "Enter") return;
+		resetPanel(key, event);
+	});
 }
 
 let resizeListenerBound = false;
