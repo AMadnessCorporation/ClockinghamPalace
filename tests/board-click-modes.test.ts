@@ -91,6 +91,8 @@ type Row = {
 	enter?: (state: PublicTableState) => void;
 	/** A seat menu already open on this seat. */
 	menuOpenOn?: number;
+	/** The player clicking has left their seat. */
+	unseated?: boolean;
 	commands?: Array<{ command: string; payload: Record<string, unknown> }>;
 	/** The seat menu after the click: a seat number, or closed. */
 	seatMenu?: number;
@@ -184,6 +186,7 @@ const ROWS: Row[] = [
 	{ name: "point: your own seat opens its own menu", viewer: "player", seat: 1, enter: (s) => pointing(s, []), seatMenu: 1 },
 	{ name: "point: the seat pointed at already is withdrawn", viewer: "player", seat: 2, enter: (s) => pointing(s, [{ seatNumber: 1, targetSeat: 2 }]), commands: [{ command: "pointing.withdraw", payload: {} }] },
 	{ name: "point: frozen, the click is ignored", viewer: "player", seat: 2, enter: (s) => pointing(s, [], [1, 2, 3], true) },
+	{ name: "point: a player without a seat opens menus", viewer: "player", seat: 2, enter: (s) => pointing(s, []), unseated: true, seatMenu: 2 },
 	{ name: "point: a seat that may not point opens menus", viewer: "player", seat: 2, enter: (s) => pointing(s, [], [2, 3]), seatMenu: 2 },
 	{ name: "point: the storyteller opens a seat menu", viewer: "storyteller", seat: 2, enter: (s) => pointing(s, []), seatMenu: 2 },
 	{ name: "point: night pick comes first", viewer: "player", seat: 2, enter: (s) => { pointing(s, []); nightPick(); }, nightPicks: ["Teo"] },
@@ -234,6 +237,11 @@ describe.each(ROWS)("a click on a seat: $name", (row) => {
 	it("does what the board does today", () => {
 		const table = state();
 		row.enter?.(table);
+		if (row.unseated) {
+			for (const participant of table.participants) {
+				if (participant.name === "Ines") participant.seatNumber = null;
+			}
+		}
 		app.current = { state: table, token: "token", name: row.viewer === "storyteller" ? "Rae" : row.viewer === "spectator" ? "Sasha" : "Ines", role: row.viewer };
 		if (row.menuOpenOn) openOverlay("seat-menu", row.menuOpenOn);
 		const render = vi.spyOn(bus, "renderJoinedView");
