@@ -23,7 +23,7 @@ if (process.argv.includes("--list")) {
 const extra = process.argv.slice(2);
 const image = "mcr.microsoft.com/playwright:v1.66.1-noble";
 const volume = "clockingham-playwright-node-modules";
-const mounts = [`-v ${root}:/work`, `-v ${volume}:/work/node_modules`];
+const nodeModulesMount = `-v ${volume}:/work/node_modules`;
 
 execFileSync(
 	"docker",
@@ -31,7 +31,9 @@ execFileSync(
 		"run",
 		"--rm",
 		"--init",
-		...mounts.flatMap((mount) => mount.split(" ")),
+		"-v",
+		`${root}:/work`,
+		...nodeModulesMount.split(" "),
 		"-w",
 		"/work",
 		"-e",
