@@ -92,10 +92,12 @@ export async function joinStoryteller(
 	name = "Rae",
 	viewport = DESKTOP,
 	device: DeviceOptions = {},
+	prepare?: (page: Page) => Promise<void>,
 ): Promise<JoinedPage> {
 	const context = await browser.newContext({ viewport, ...device });
 	const page = await context.newPage();
 	const capture = attachCapture(page);
+	if (prepare) await prepare(page);
 	await page.goto(host.hostUrl);
 	await page.getByLabel(/display name/i).fill(name);
 	await page
