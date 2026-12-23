@@ -88,7 +88,8 @@ jobs:
           retention-days: 14
 
   smoke:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    timeout-minutes: 20
     strategy:
       matrix:
         os: [macos-latest, windows-latest]
