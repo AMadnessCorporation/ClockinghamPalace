@@ -24,7 +24,7 @@ Players have two ways to talk away from the town square — **private conversati
 ## Visibility and town-square recall
 
 - The left **Voice** tab lists every active conversation and room with its current members (excluding spectators). Private conversations among players are visible to everyone; a conversation containing only storytellers is listed only to its members, never to players, spectators or other storytellers, and a storyteller chat with a player is listed to its members and spectators. Members and listening spectators hear the audio.
-- A player in a private conversation has an amber outline and tint on their tile for every screen that can see the conversation in the Voice tab; players outside a storyteller chat get no mark. Rooms do not change tiles.
+- A player in a private conversation has an amber outline and tint on their tile for every screen that can see the conversation in the Voice tab; players outside a storyteller chat get no mark. A player in a room keeps the dimmed tile with a marker naming the room; when both apply the conversation look wins and the marker stays.
 - Pressing `R` (storyteller) rings a gong and displays a "return to the town square" indicator. The storyteller can ring it repeatedly, but it does not forcibly pull players out of rooms or conversations.
 
 ## Storyteller chats
