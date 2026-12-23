@@ -8,6 +8,9 @@ import {
 } from "@playwright/test";
 import { patchBrowserNewContexts } from "./helpers/fake-mic.js";
 import { startHost } from "./helpers/host.js";
+import { webkitLaunchOptions } from "./helpers/launch.js";
+
+test.use({ launchOptions: webkitLaunchOptions });
 
 const chromiumLaunchArgs = [
 	"--use-fake-device-for-media-stream",

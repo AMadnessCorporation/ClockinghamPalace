@@ -25,7 +25,14 @@ const TONE_FREQUENCIES = [440, 840, 1240, 1640, 2040, 2440] as const;
 type Mode = "direct" | "relayed";
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 type PeerDiagnostics = {

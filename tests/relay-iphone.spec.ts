@@ -8,6 +8,9 @@ import {
 } from "@playwright/test";
 import { installAudibleFakeMic } from "./helpers/fake-mic.js";
 import { startHost } from "./helpers/host.js";
+import { webkitLaunchOptions } from "./helpers/launch.js";
+
+test.use({ launchOptions: webkitLaunchOptions });
 
 type PeerDiagnostics = {
 	peerId: string;

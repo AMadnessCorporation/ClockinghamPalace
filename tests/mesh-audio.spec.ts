@@ -8,7 +8,14 @@ import { launchArgs } from "./helpers/launch.js";
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 test.beforeEach(async ({ browser }) => {

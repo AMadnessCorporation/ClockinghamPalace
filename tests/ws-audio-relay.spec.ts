@@ -4,7 +4,14 @@ import { startHost } from "./helpers/host.js";
 import { launchArgs } from "./helpers/launch.js";
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 type PeerAudioStats = {
