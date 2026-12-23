@@ -885,7 +885,6 @@ test.describe("M1e.4 full walkthrough", () => {
 				}
 				await setup.getByTestId("distribute-characters").click();
 				await expect(setup).toHaveCount(0);
-				await expect(setup).toHaveCount(0);
 
 				for (const seat of SEATS) {
 					const frame = panes[seat.name];
