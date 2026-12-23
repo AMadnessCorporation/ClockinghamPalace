@@ -1,0 +1,39 @@
+.seat-menu {
+	position: fixed;
+	z-index: 70;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 170px;
+	max-height: calc(100dvh - 40px);
+	overflow-y: auto;
+	padding: 6px;
+	border-radius: var(--radius-field);
+	background: var(--surface-card);
+	border: 1px solid var(--border-strong);
+	box-shadow: var(--shadow-overlay);
+}
+.seat-menu-item {
+	min-height: 36px;
+	padding: 4px 10px;
+	border-radius: var(--radius-control);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--text);
+	font-size: 12.5px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+}
+.seat-menu-item:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.seat-menu-item:hover:not(:disabled) {
+	background: var(--surface-raised);
+}
+.unseat-actions {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+}

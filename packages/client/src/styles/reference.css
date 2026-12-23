@@ -1,0 +1,94 @@
+.character-reference {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	flex: 1 1 auto;
+	gap: 8px;
+}
+.character-reference-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+}
+.character-reference-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: 17px;
+}
+.character-reference-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding-right: 16px;
+}
+.reference-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.reference-group-heading {
+	margin: 0;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+}
+.reference-character {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 8px;
+	border-radius: var(--radius-field);
+	background: var(--surface-card);
+	border: 1px solid var(--border);
+}
+.reference-character-icon {
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-circle);
+	background: var(--surface-raised);
+	border: 1.5px solid var(--border-strong);
+	font-family: var(--font-heading);
+	font-size: 10px;
+	font-weight: 700;
+	color: var(--text);
+}
+.reference-character-icon.team-townsfolk {
+	border-color: var(--team-townsfolk);
+}
+.reference-character-icon.team-outsider {
+	border-color: var(--team-outsider);
+}
+.reference-character-icon.team-minion,
+.reference-character-icon.team-demon {
+	border-color: var(--team-demon);
+}
+.reference-character-icon.team-traveller {
+	border-color: var(--team-traveller);
+	background-image: linear-gradient(90deg, var(--team-traveller), var(--team-traveller-stripe));
+}
+.reference-character-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.reference-character-name {
+	font-size: 12.5px;
+	color: var(--text);
+}
+.reference-character-ability {
+	margin: 0;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--text-secondary);
+}

@@ -1,0 +1,186 @@
+/*
+ * Design tokens: the only file with colour values.
+ */
+:root {
+
+	/* Surfaces, darkest to lightest */
+	--surface-page: #0c0814;
+	--surface-panel: #0e0917;
+	--surface-card: #120c1c;
+	--surface-inset: #181124;
+	--surface-raised: #241a35;
+	--surface-emphasis: #3a2c52;
+
+	/* Surfaces with one purpose */
+	--surface-avatar: #1b1330;
+	--surface-seat-tile: #2a1f3d;
+	--surface-seat-tile-deep: #1c1430;
+	--surface-seat-in-conversation: #3b2a24;
+	--surface-seat-in-conversation-deep: #2c1c18;
+	--surface-seat-empty: rgba(24, 17, 38, 0.5);
+	--surface-table: #181126;
+	--surface-countdown: #181126;
+	--surface-reveal: #171021;
+	--surface-request: #172033;
+	--surface-token-face-down: #2a2338;
+	--surface-key-hint: rgba(58, 44, 82, 0.55);
+	--surface-ghost-vote: #f7f4ff;
+	--surface-reminder-source: #f4ecdb;
+	--surface-reminder-source-deep: #d6c7a6;
+	--surface-replied: #2a2115;
+
+	/* Dimmers behind overlays */
+	--backdrop-overlay: rgba(12, 8, 20, 0.72);
+	--backdrop-conversation: rgba(12, 8, 20, 0.78);
+	--backdrop-grimoire-copy: rgba(12, 8, 20, 0.84);
+	--backdrop-diagnostics: rgba(12, 8, 20, 0.9);
+	--backdrop-shortcuts: rgba(12, 8, 20, 0.92);
+	--shroud-fill: rgba(6, 4, 12, 0.72);
+
+	/* Edges */
+	--border: #241a35;
+	--border-strong: #3a2c52;
+	--border-topbar: rgba(58, 44, 82, 0.35);
+	--border-table: rgba(58, 44, 82, 0.4);
+	--border-marker: #6b5a8a;
+	--border-avatar: #8a7bd8;
+	--border-request: #2f3f60;
+	--border-reveal: #d85a7a;
+	--border-reminder-source: #b89a62;
+	--border-token-face-down: #5a4a75;
+	--border-seat-empty-hover: #efe8f7;
+	--border-seat-mine: #6ea8ff;
+	--border-current: #6ea8ff;
+	--border-countdown: #b48cff;
+	--border-bluff: #6ea8ff;
+	--fill-select-arrow: #cbbfe0;
+
+	/* Text */
+	--text: #efe8f7;
+	--text-secondary: #cbbfe0;
+	--text-muted: #b4a7c7;
+	--text-faded: #8f849e;
+	--text-disconnected: #9a8fb0;
+	--text-initials: #cfc4e2;
+	--text-reminder-source: #b9a8d1;
+	--text-reveal-subtitle: #e2d8f0;
+	--text-reveal-footnote: #a99cbd;
+	--text-token-face-down: #cbbfe0;
+	--text-countdown: #c9a8ff;
+	--text-keyword: #ffe0a3;
+
+	/* Text on a light or bright fill */
+	--text-on-accent: #120c1c;
+	--text-on-accent-soft: #1b1326;
+	--text-on-badge: #1c1430;
+	--text-on-reminder-source: #2a1f3d;
+
+	/* Accent (gold) */
+	--accent: #f0b45a;
+	--accent-text: #f0b45a;
+	--ring-active: #f0b45a;
+	--ring-speaking: #f0b45a;
+	--ring-seat-state: #f0b45a;
+	--focus-ring: #f0b45a;
+	--fill-pointing-hand: #efe8f7;
+
+	/* Clock and progress graphics */
+	--clock-hand-short: #6ea8ff;
+	--clock-hand-long: #f0b45a;
+	--vote-arc: #f0b45a;
+
+	/* Danger and warning */
+	--danger: #ff6b7a;
+	--danger-text-soft: #ff9aa5;
+	--danger-wash: rgba(255, 107, 122, 0.12);
+	--warning-text: #ff6b7a;
+
+	/* Marks and night card status */
+	--mark: #ff8a3d;
+	--night-sent-text: #ff8a3d;
+
+	/* Awake and online */
+	--awake: #8fd19e;
+	--online: #3ddc84;
+
+	/* Grimoire (shown copies and night info) */
+	--grimoire: #b48cff;
+
+	/* Teams */
+	--team-townsfolk: #6ea8ff;
+	--team-outsider: #a8dcff;
+	--team-outsider-on-copy: #6ea8ff;
+	--team-outsider-on-copy-wash: rgba(110, 168, 255, 0.12);
+	--team-demon: #ff6b7a;
+	--team-demon-wash: rgba(255, 107, 122, 0.12);
+	--team-traveller: #6ea8ff;
+	--team-traveller-stripe: #ff6b7a;
+	--team-traveller-wash: rgba(110, 168, 255, 0.16);
+	--team-traveller-stripe-wash: rgba(255, 107, 122, 0.16);
+	--team-unknown: #b4a7c7;
+
+	/* Washes of the accent colour */
+	--accent-wash: rgba(240, 180, 90, 0.12);
+	--accent-wash-soft: rgba(240, 180, 90, 0.08);
+
+	/* Victory banners */
+	--victory-good-surface: rgba(14, 30, 60, 0.92);
+	--victory-good-edge: rgba(110, 168, 255, 0.5);
+	--victory-good-text: #6ea8ff;
+	--victory-evil-surface: rgba(58, 14, 24, 0.92);
+	--victory-evil-edge: rgba(255, 107, 122, 0.5);
+	--victory-evil-text: #ff6b7a;
+
+	/* Shadows */
+	--shadow-overlay: 0 16px 48px rgba(0, 0, 0, 0.5);
+	--shadow-card: 0 12px 36px rgba(0, 0, 0, 0.5);
+	--shadow-raised: 0 8px 24px rgba(0, 0, 0, 0.45);
+	--shadow-hand: 0 2px 8px rgba(0, 0, 0, 0.45);
+	--shadow-seat: 0 4px 14px rgba(0, 0, 0, 0.35);
+	--shadow-seat-mine: 0 0 0 1px rgba(110, 168, 255, 0.25), 0 4px 14px rgba(0, 0, 0, 0.35);
+	--shadow-seat-speaking: inset 0 0 0 4px rgba(12, 8, 20, 0.35), 0 4px 14px rgba(0, 0, 0, 0.35);
+	--shadow-ghost-vote: 0 0 8px rgba(180, 140, 255, 0.8);
+	--shadow-editing: 0 0 0 3px rgba(240, 180, 90, 0.35);
+	--shadow-accent-ring: 0 0 0 1px #f0b45a;
+	--shadow-countdown: 0 0 0 10px rgba(180, 140, 255, 0.08);
+	--shadow-reveal: 0 12px 36px rgba(0, 0, 0, 0.55);
+	--shadow-victory: 0 18px 56px rgba(0, 0, 0, 0.6);
+	--text-shadow-envelope: 0 2px 8px rgba(0, 0, 0, 0.6);
+	--text-shadow-tally: 0 2px 10px rgba(0, 0, 0, 0.6);
+	--drop-shadow-clock-hand: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+
+	/* Corner radii */
+	--radius-tiny: 4px;
+	--radius-small: 5px;
+	--radius-chip: 6px;
+	--radius-control: 8px;
+	--radius-field: 10px;
+	--radius-panel: 12px;
+	--radius-dialog: 14px;
+	--radius-window: 16px;
+	--radius-pill: 999px;
+	--radius-circle: 50%;
+	--radius-sheet: 16px 16px 0 0;
+	--radius-square: 0;
+
+	/* Type */
+	--font-body: "Inter", "Space Grotesk", system-ui, sans-serif;
+	--font-heading: "Space Grotesk", "Inter", system-ui, sans-serif;
+
+	/* Board backgrounds, day and night */
+	--board-day-light: #f4ecdb;
+	--board-day-mid: #e9dfc9;
+	--board-day-dark: #d6c7a6;
+	--board-day-table-fill: #ddd0b3;
+	--board-day-table-outline: #c9b993;
+	--board-day-heading: #2a1f3d;
+	--board-day-subline: #5a4a75;
+	--board-day-reminder: #73638c;
+	--board-day-clock-fill: #2a1f3d;
+	--board-day-clock-ring: #5a4a75;
+	--board-night-light: #241838;
+	--board-night-mid: #160f22;
+	--board-night-dark: #0d0816;
+	--board-night-table-fill: #181126;
+	--board-night-table-outline: rgba(58, 44, 82, 0.5);
+}

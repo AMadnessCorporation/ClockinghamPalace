@@ -1,0 +1,77 @@
+@font-face {
+	font-family: "Inter";
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+	font-family: "Space Grotesk";
+	font-style: normal;
+	font-weight: 300 700;
+	font-display: swap;
+	src: url("/fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+* {
+	box-sizing: border-box;
+}
+.scenario-mode *,
+.scenario-mode *::before,
+.scenario-mode *::after {
+	animation: none;
+	transition: none;
+	scroll-behavior: auto;
+}
+:root {
+	--safe-bottom: env(safe-area-inset-bottom);
+}
+html,
+body,
+#app {
+	height: 100%;
+}
+html {
+	background: linear-gradient(160deg, var(--surface-page), var(--surface-card));
+}
+body {
+	margin: 0;
+	font-family: var(--font-body);
+	background: linear-gradient(160deg, var(--surface-page), var(--surface-card));
+	color: var(--text);
+}
+[data-testid="table"] {
+	position: relative;
+	height: 100dvh;
+	width: 100vw;
+	display: grid;
+	place-items: center;
+	padding: 1rem;
+	background: linear-gradient(160deg, var(--surface-page), var(--surface-card));
+	overflow: hidden;
+}
+[data-testid="table"]::before {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: min(76vmin, 760px);
+	aspect-ratio: 1;
+	border-radius: var(--radius-circle);
+	background: var(--surface-table);
+	border: 1px solid var(--border-table);
+	transform: translate(-50%, -50%);
+}
+.panel {
+	position: relative;
+	z-index: 1;
+	width: min(100%, 420px);
+	background: var(--surface-card);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-window);
+	padding: 1.5rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	text-align: center;
+	box-shadow: var(--shadow-overlay);
+}

@@ -456,7 +456,8 @@ function handPath(length: number): string {
 	return `M 6 0 Q 8.6 0 9.4 ${shoulder} L 11 ${tip} L 1 ${tip} L 2.6 ${shoulder} Q 3.4 0 6 0 Z`;
 }
 
-function ensureHandSvg(hand: HTMLElement, kind: "short" | "long"): void {
+// The hand's colour comes from the .clock-hand-short and .clock-hand-long rules.
+function ensureHandSvg(hand: HTMLElement): void {
 	if (hand.querySelector("svg")) return;
 	const svg = document.createElementNS(SVG_NS, "svg");
 	svg.setAttribute("viewBox", "0 0 12 100");
@@ -467,7 +468,6 @@ function ensureHandSvg(hand: HTMLElement, kind: "short" | "long"): void {
 	svg.setAttribute("focusable", "false");
 	const path = document.createElementNS(SVG_NS, "path");
 	path.setAttribute("d", handPath(100));
-	path.setAttribute("fill", kind === "short" ? "#6ea8ff" : "#f0b45a");
 	path.setAttribute("stroke-linecap", "round");
 	path.setAttribute("stroke-linejoin", "round");
 	svg.append(path);
@@ -666,7 +666,7 @@ export function renderNominationClock(
 		const hand = el("div", `clock-hand clock-hand-${kind}`);
 		hand.id = `clock-hand-${kind}`;
 		hand.dataset.testid = `clock-hand-${kind}`;
-		ensureHandSvg(hand, kind);
+		ensureHandSvg(hand);
 		const angle = clockHandAngle(
 			seatNumber,
 			state.seatCount,

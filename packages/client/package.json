@@ -4,7 +4,7 @@
 	"type": "module",
 	"main": "dist/index.js",
 	"scripts": {
-		"build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');const path=require('node:path');fs.copyFileSync('src/index.html','dist/index.html');fs.copyFileSync(require.resolve('idiomorph/dist/idiomorph.esm.js'),'dist/idiomorph.esm.js');fs.cpSync('src/fonts','dist/fonts',{recursive:true});fs.mkdirSync('dist/engine',{recursive:true});for(const f of fs.readdirSync('../engine/dist')) if(f.endsWith('.js')) fs.copyFileSync(path.join('../engine/dist',f),path.join('dist/engine',f));\""
+		"build": "tsc -p tsconfig.json && node -e \"const fs=require('node:fs');const path=require('node:path');fs.copyFileSync('src/index.html','dist/index.html');fs.copyFileSync(require.resolve('idiomorph/dist/idiomorph.esm.js'),'dist/idiomorph.esm.js');fs.cpSync('src/fonts','dist/fonts',{recursive:true});fs.cpSync('src/styles','dist/styles',{recursive:true});fs.mkdirSync('dist/engine',{recursive:true});for(const f of fs.readdirSync('../engine/dist')) if(f.endsWith('.js')) fs.copyFileSync(path.join('../engine/dist',f),path.join('dist/engine',f));\""
 	},
 	"dependencies": {
 		"idiomorph": "^0.8.0"

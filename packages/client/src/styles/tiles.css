@@ -1,0 +1,29 @@
+.seat-character {
+	font-family: var(--font-heading);
+	font-variant-caps: all-small-caps;
+	font-size: 8px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--text);
+	word-break: normal;
+	overflow-wrap: normal;
+	hyphens: none;
+	text-wrap: balance;
+}
+.seat-token.has-character.team-townsfolk {
+	border-color: var(--team-townsfolk);
+}
+.seat-token.has-character.team-outsider {
+	border-color: var(--team-outsider);
+}
+.seat-token.has-character.team-minion,
+.seat-token.has-character.team-demon {
+	border-color: var(--team-demon);
+}
+.seat-token.has-character.team-traveller {
+	border-color: var(--team-traveller);
+	background-image: linear-gradient(90deg, var(--team-traveller), var(--team-traveller-stripe));
+}
+button.seat-tile.occupied {
+	cursor: pointer;
+}
