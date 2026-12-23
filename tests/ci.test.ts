@@ -17,6 +17,7 @@ interface WorkflowStep {
 
 interface WorkflowJob {
 	"runs-on"?: string;
+	"timeout-minutes"?: number;
 	if?: string;
 	container?: string | { image?: string };
 	strategy?: { matrix?: { os?: string[]; shard?: number[] } };
@@ -112,12 +113,24 @@ describe("CI workflow", () => {
 		);
 	});
 
-	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
+	it("uploads the merged HTML report with the expected, actual and diff pictures even when a shard fails", () => {
+		const wf = loadWorkflow("ci.yml");
+		const job = wf.jobs?.["merge-reports"];
+		expect(job?.if).toContain("!cancelled()");
+		const upload = (job?.steps ?? []).find((step) =>
+			/upload-artifact/.test(step.uses ?? ""),
+		);
+		expect(upload?.with?.path).toBe("playwright-report");
+	});
+
+	it("defines a macOS and Windows smoke job on version tags that only builds", () => {
 		const wf = loadWorkflow("ci.yml");
 		const job = wf.jobs?.smoke;
 		expect(job).toBeDefined();
 		expect(job?.if).toContain("push");
-		expect(job?.if).toContain("refs/heads/main");
+		expect(job?.if).toContain("refs/tags/");
+		expect(job?.if).not.toContain("refs/heads/main");
+		expect(job?.["timeout-minutes"]).toBe(20);
 		expect(job?.strategy?.matrix?.os).toEqual(
 			expect.arrayContaining(["macos-latest", "windows-latest"]),
 		);
