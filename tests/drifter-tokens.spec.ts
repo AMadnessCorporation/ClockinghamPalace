@@ -64,8 +64,7 @@ async function distributeCharacters(page: Page): Promise<void> {
 	const distribute = setup.getByTestId("distribute-characters");
 	await expect(distribute).toBeEnabled();
 	await distribute.click();
-	await expect(distribute).toBeDisabled();
-	await page.keyboard.press("Escape");
+	// Distribute characters closes setup and returns to the board.
 	await expect(setup).toHaveCount(0);
 }
 

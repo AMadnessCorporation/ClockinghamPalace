@@ -10,7 +10,13 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
+	dragPanel,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -516,6 +522,63 @@ test.describe("M1c.4 grimoire copy", () => {
 			await expect(
 				nonGrimoireCard.getByTestId("night-show-grimoire"),
 			).toHaveCount(0);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+test("the grimoire copy editor moves by its title, leaves the board usable, keeps its place when closed and reopened, stays on screen and resets on a double-click", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await setupNightWithSpook(page);
+			const card = await openNightCard(page, 1);
+			const overlay = await openGrimoireCopy(page, card);
+			const panel = overlay.locator("#grimoire-copy");
+			await expect(panel).toHaveAttribute("data-movable", "grimoire-copy");
+			const defaultBox = await panel.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const drag = await dragPanel(page, panel, "grimoire-copy", -350, -200);
+			expectPanelMoved(drag, -350, -200);
+			expect(
+				await storedPanelPosition(page, host.tableId, "grimoire-copy"),
+			).not.toBeNull();
+
+			// The board under it stays usable.
+			await clickSeatTile(page, 2);
+			await expect(page.getByTestId("seat-menu")).toHaveAttribute(
+				"data-seat",
+				"2",
+			);
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(panel).toBeVisible();
+
+			// Cancel and open the editor again: the place is kept.
+			await overlay.getByTestId("grimoire-copy-cancel").click();
+			await expect(overlay).toHaveCount(0);
+			await openGrimoireCopy(page, card);
+			await expect(panel).toBeVisible();
+			expectSamePlace(drag.after, await panel.boundingBox());
+
+			await dragPanel(page, panel, "grimoire-copy", 5000, 5000);
+			await expectPanelOnScreen(page, panel);
+			await panelHandle(page, "grimoire-copy").dblclick();
+			expectSamePlace(defaultBox, await panel.boundingBox());
 			expect(st.capture.errors).toEqual([]);
 		} finally {
 			await context?.close();

@@ -169,8 +169,6 @@ async function distributeCharacters(page: Page): Promise<void> {
 	const setup = page.getByTestId("setup-screen");
 	await expect(setup).toBeVisible();
 	await setup.getByTestId("distribute-characters").click();
-	await expect(setup.getByTestId("distribute-characters")).toBeDisabled();
-	await page.keyboard.press("Escape");
 	await expect(setup).toHaveCount(0);
 }
 

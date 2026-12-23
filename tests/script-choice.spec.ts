@@ -577,6 +577,10 @@ test.describe("the script dropdown on the role assignment screen", () => {
 				"Harbour Lights",
 			);
 			await page.locator("#distribute-characters").click();
+			// Distribute characters closes setup; 5 reopens it for later changes.
+			await expect(page.getByTestId("setup-screen")).toHaveCount(0);
+			await page.keyboard.press("5");
+			await expect(page.getByTestId("setup-screen")).toBeVisible();
 			await expect(page.getByTestId("distribute-characters")).toBeDisabled();
 
 			await expect(dropdown).toBeVisible();

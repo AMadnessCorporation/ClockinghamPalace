@@ -9,8 +9,14 @@ import {
 import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	clickSeatTile,
+	dragPanel,
 	ensureGameStarted,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 // The fake microphone's beep randomly toggles speaking borders; pin them for the picture.
@@ -352,9 +358,10 @@ test.describe("M1e.1 pointing countdown", () => {
 		}
 	});
 
-	test("Countdown shows 3, 2, 1 then FREEZE, locks choices and shows Chosen player(s) for the storyteller to resolve by hand; Close before freeze cancels with no result", async ({
+	test("Countdown shows 10 down to 1 then FREEZE, locks choices and shows Chosen player(s) for the storyteller to resolve by hand; Close before freeze cancels with no result", async ({
 		browser,
 	}) => {
+		test.setTimeout(60_000);
 		const host = await startHost({ name: "Thornfield", seats: 5 });
 		let stContext: BrowserContext | null = null;
 		let inesContext: BrowserContext | null = null;
@@ -395,7 +402,7 @@ test.describe("M1e.1 pointing countdown", () => {
 			await panel.getByTestId("pointing-countdown").click();
 			await expect(panel.getByTestId("pointing-chosen")).toHaveCount(0);
 			const display = countdownDisplay(st.page);
-			await expect(display).toHaveText("3", { timeout: 1500 });
+			await expect(display).toHaveText("10", { timeout: 1500 });
 			const endsAt = await display.getAttribute("data-ends-at");
 			expect(endsAt).toBeTruthy();
 			for (const page of [ines.page, priya.page]) {
@@ -406,8 +413,8 @@ test.describe("M1e.1 pointing countdown", () => {
 				);
 			}
 
-			await expect(display).toHaveText("2", { timeout: 2000 });
-			await expect(display).toHaveText("1", { timeout: 2000 });
+			await expect(display).toHaveText("9", { timeout: 2000 });
+			await expect(display).toHaveText("1", { timeout: 12_000 });
 			await expect(display).toHaveText("FREEZE", { timeout: 2000 });
 			for (const page of [st.page, ines.page, priya.page]) {
 				await expect(countdownDisplay(page)).toHaveText("FREEZE");
@@ -457,7 +464,7 @@ test.describe("M1e.1 pointing countdown", () => {
 			const cancelEndsAt = Number(
 				await countdownDisplay(st.page).getAttribute("data-ends-at"),
 			);
-			// Choices can still change during 3, 2, 1, until FREEZE.
+			// Choices can still change during the countdown, until FREEZE.
 			await clickSeatTile(ines.page, 5);
 			await expect(handAt(st.page, 1)).toHaveAttribute(
 				"data-target-seat",
@@ -483,6 +490,48 @@ test.describe("M1e.1 pointing countdown", () => {
 			await stContext?.close();
 			await inesContext?.close();
 			await priyaContext?.close();
+			await host.stop();
+		}
+	});
+
+test("the pointing panel moves by its title, cannot leave the screen, keeps its place when closed and reopened, and a double-click on the title resets it", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			await openPointingFromControls(st.page);
+			const panel = pointingPanel(st.page);
+			await expect(panel).toHaveAttribute("data-movable", "pointing-panel");
+			const defaultBox = await panel.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const drag = await dragPanel(st.page, panel, "pointing-panel", -340, -280);
+			expectPanelMoved(drag, -340, -280);
+			expect(
+				await storedPanelPosition(st.page, host.tableId, "pointing-panel"),
+			).not.toBeNull();
+			await dragPanel(st.page, panel, "pointing-panel", 5000, -5000);
+			await expectPanelOnScreen(st.page, panel);
+			const cornerBox = await panel.boundingBox();
+
+			await panel.getByTestId("pointing-close").click();
+			await expectPointingGone([st.page]);
+			await openPointingFromControls(st.page);
+			await expect(panel).toBeVisible();
+			expectSamePlace(cornerBox, await panel.boundingBox());
+
+			await panelHandle(st.page, "pointing-panel").dblclick();
+			expectSamePlace(defaultBox, await panel.boundingBox());
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
 			await host.stop();
 		}
 	});
@@ -573,6 +622,7 @@ test.describe("M1e.1 pointing countdown", () => {
 		test(`pointing screen at ${viewport.name} width has a visual baseline`, async ({
 			browser,
 		}) => {
+		test.setTimeout(60_000);
 			const host = await startHost({ name: "Thornfield", seats: 5 });
 			let stContext: BrowserContext | null = null;
 			let inesContext: BrowserContext | null = null;

@@ -643,11 +643,11 @@ describe("M1e.1 pointing countdown", () => {
 			expect(pointingOf(table, viewer)).toMatchObject({
 				currentSelection: [3],
 				countdown: {
-					durationMs: 3000,
+					durationMs: 10000,
 					startedAt: T0,
-					endsAt: T0 + 3000,
-					remainingMs: 3000,
-					seconds: 3,
+					endsAt: T0 + 10000,
+					remainingMs: 10000,
+					seconds: 10,
 					status: "running",
 				},
 			});
@@ -666,11 +666,11 @@ describe("M1e.1 pointing countdown", () => {
 
 		vi.setSystemTime(T0 + 1000);
 		expect(pointingOf(table, token("Ines"))?.countdown).toMatchObject({
-			remainingMs: 2000,
-			seconds: 2,
+			remainingMs: 9000,
+			seconds: 9,
 			status: "running",
 		});
-		vi.setSystemTime(T0 + 2000);
+		vi.setSystemTime(T0 + 9000);
 		expect(pointingOf(table, token("Ines"))?.countdown).toMatchObject({
 			remainingMs: 1000,
 			seconds: 1,
@@ -693,22 +693,22 @@ describe("M1e.1 pointing countdown", () => {
 			currentSelection: [3, 4],
 		});
 
-		vi.setSystemTime(T0 + 2999);
+		vi.setSystemTime(T0 + 9999);
 		expect(pointingOf(table, token("Ines"))?.countdown).toMatchObject({
 			remainingMs: 1,
 			seconds: 1,
 			status: "running",
 		});
 
-		vi.setSystemTime(T0 + 3000);
+		vi.setSystemTime(T0 + 10000);
 		for (const viewer of [stToken, token("Ines"), spectatorToken]) {
 			expect(pointingOf(table, viewer)).toMatchObject({
 				currentSelection: [3, 4],
 				chosenSeats: [3, 4],
 				countdown: {
-					durationMs: 3000,
+					durationMs: 10000,
 					startedAt: T0,
-					endsAt: T0 + 3000,
+					endsAt: T0 + 10000,
 					remainingMs: 0,
 					seconds: 0,
 					status: "frozen",
@@ -755,9 +755,9 @@ describe("M1e.1 pointing countdown", () => {
 		}
 		expect(events[4].payload).toMatchObject({
 			actorName: "Rae",
-			durationMs: 3000,
+			durationMs: 10000,
 			startedAt: T0,
-			endsAt: T0 + 3000,
+			endsAt: T0 + 10000,
 		});
 		expect(events[events.length - 1].payload).not.toHaveProperty(
 			"chosenSeats",

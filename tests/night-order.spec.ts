@@ -1142,7 +1142,6 @@ test.describe("M1c.1 night order and waking", () => {
 			const setup = st.page.getByTestId("setup-screen");
 			await expect(setup).toBeVisible();
 			await setup.getByTestId("distribute-characters").click();
-			await st.page.keyboard.press("Escape");
 			await expect(setup).toHaveCount(0);
 
 			const BLUE = "rgb(110, 168, 255)";
