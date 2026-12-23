@@ -289,6 +289,9 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 		row.type = "button";
 		row.id = `room-row-${encodeURIComponent(room)}`;
 		row.dataset.action = `room-${room}`;
+		if (me.role === "player" && state.phase === "night" && room !== "square") {
+			row.disabled = true;
+		}
 		const members = state.participants
 			.filter(
 				(p) =>
@@ -432,14 +435,18 @@ export function renderConversationOverlay(
 	overlay.append(members);
 	const actions = el("div", "conversation-actions");
 	actions.id = `conversation-actions-${overlayKey}`;
-	const add = el("button", "primary conversation-add-player", "Add player");
-	add.type = "button";
-	add.id = `conversation-add-player-${overlayKey}`;
-	add.dataset.testid = "conversation-add-player";
-	add.addEventListener("click", () => {
-		app.conversationAddMenuOpen = !app.conversationAddMenuOpen;
-		renderJoinedView();
-	});
+	const nightPlayer = me.role === "player" && state.phase === "night";
+	if (!nightPlayer) {
+		const add = el("button", "primary conversation-add-player", "Add player");
+		add.type = "button";
+		add.id = `conversation-add-player-${overlayKey}`;
+		add.dataset.testid = "conversation-add-player";
+		add.addEventListener("click", () => {
+			app.conversationAddMenuOpen = !app.conversationAddMenuOpen;
+			renderJoinedView();
+		});
+		actions.append(add);
+	}
 	const leave = el(
 		"button",
 		"secondary conversation-leave",
@@ -452,9 +459,9 @@ export function renderConversationOverlay(
 		app.conversationAddMenuOpen = false;
 		sendChat("leave", {});
 	});
-	actions.append(add, leave);
+	actions.append(leave);
 	overlay.append(actions);
-	if (app.conversationAddMenuOpen) {
+	if (app.conversationAddMenuOpen && !nightPlayer) {
 		const menu = el("div", "conversation-add-menu");
 		menu.id = `conversation-add-menu-${overlayKey}`;
 		menu.dataset.testid = "conversation-add-menu";

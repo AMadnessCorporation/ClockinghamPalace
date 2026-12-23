@@ -29,6 +29,32 @@ async function boot(): Promise<void> {
 		updatePointingCountdownDisplays();
 	}, 250);
 	window.setInterval(updateTextFades, 1000);
+	let swallowClickUntil = 0;
+	document.addEventListener(
+		"pointerdown",
+		(event) => {
+			swallowClickUntil = 0;
+			if (app.seatMenuSeat === null && app.storytellerMenuName === null) return;
+			const target = event.target;
+			if (target instanceof Element && target.closest(".seat-menu")) return;
+			app.seatMenuSeat = null;
+			app.storytellerMenuName = null;
+			renderJoinedView();
+			event.stopPropagation();
+			swallowClickUntil = Date.now() + 700;
+		},
+		true,
+	);
+	document.addEventListener(
+		"click",
+		(event) => {
+			if (swallowClickUntil === 0 || Date.now() > swallowClickUntil) return;
+			swallowClickUntil = 0;
+			event.stopPropagation();
+			event.preventDefault();
+		},
+		true,
+	);
 	document.addEventListener("keydown", (event) => {
 		if (!app.current) return;
 		const binding = bindingForEvent(event, app.current.role);

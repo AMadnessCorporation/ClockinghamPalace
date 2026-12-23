@@ -75,9 +75,21 @@ export function tableViewFor(token: string) {
 	return withJoinUrl(enriched);
 }
 
+let playerChatsEndedForNight = false;
+
 export function broadcast(exclude?: SocketClient): void {
 	if (state.conversations.pruneMissingParticipants())
 		state.conversations.applyCommsPolicy();
+	if (state.table.publicState().phase === "night") {
+		if (!playerChatsEndedForNight) {
+			playerChatsEndedForNight = true;
+			state.conversations.endPlayerChats();
+			for (const info of state.peerInfo.values()) info.room = "square";
+			state.conversations.applyCommsPolicy();
+		}
+	} else {
+		playerChatsEndedForNight = false;
+	}
 	state.seq += 1;
 	for (const client of [...state.clients]) {
 		if (client === exclude) continue;

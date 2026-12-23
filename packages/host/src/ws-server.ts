@@ -203,6 +203,7 @@ server.on("upgrade", (req, socket, head) => {
 				ws.send(
 					JSON.stringify({
 						type: "reject",
+						ok: false,
 						clientMessageId,
 						code: result.code,
 						message: result.message,
@@ -236,13 +237,6 @@ server.on("upgrade", (req, socket, head) => {
 			}
 			ws.send(JSON.stringify(ack));
 			if (result.participant) state.conversations.rememberParticipant(result.participant);
-			if (
-				record.command === "phase.set" &&
-				payload.phase === "night"
-			) {
-				state.conversations.clearChatState();
-				for (const info of state.peerInfo.values()) info.room = "square";
-			}
 			if (!result.replayed) {
 				if (record.command === "game.new") {
 					const frame = JSON.stringify({
@@ -323,6 +317,13 @@ server.on("upgrade", (req, socket, head) => {
 				typeof record.room === "string" &&
 				ALLOWED_ROOMS.has(record.room)
 			) {
+				if (
+					state.table.publicState().phase === "night" &&
+					record.room !== "square"
+				) {
+					const session = state.table.verifySession(info.token);
+					if (!session || displayRole(session) !== "storyteller") return;
+				}
 				info.room = record.room;
 				state.conversations.applyCommsPolicy();
 				broadcast();

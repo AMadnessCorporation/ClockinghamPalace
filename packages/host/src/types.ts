@@ -54,6 +54,7 @@ export type PublicTableState = {
 	scriptName: string;
 	storytellerName: string | null;
 	seatCount: number;
+	phase: "day" | "night";
 	locked?: boolean;
 	seatingLocked: boolean;
 	participants: PublicParticipant[];
@@ -148,6 +149,7 @@ type SeatError = {
 		| "FORBIDDEN"
 		| "INVALID_SEAT"
 		| "SEAT_TAKEN"
+		| "NOT_YOUR_SEAT"
 		| "MIN_SEATS"
 		| "MAX_SEATS"
 		| "INVALID_CHARACTER"
@@ -235,6 +237,7 @@ export type CommandType =
 	| "shroud.set"
 	| "alignment.set"
 	| "seat.unseat"
+	| "seat.leave"
 	| "seat.kick"
 	| "seat.empty"
 	| "distribute"
@@ -308,6 +311,7 @@ export type CommandResult =
 				| "UNKNOWN_COMMAND"
 				| "INVALID_SEAT"
 				| "SEAT_TAKEN"
+				| "NOT_YOUR_SEAT"
 				| "MIN_SEATS"
 				| "MAX_SEATS"
 				| "INVALID_CHARACTER"

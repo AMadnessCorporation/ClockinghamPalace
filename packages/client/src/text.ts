@@ -145,7 +145,7 @@ export function renderTextPanel(
 				el("strong", undefined, message.to ?? ""),
 			);
 			row.append(from);
-		} else if (message.kind === "thread" || message.kind === "whisper") {
+		} else {
 			const from = el("span", "text-message-from");
 			from.append(
 				el("strong", undefined, message.from),

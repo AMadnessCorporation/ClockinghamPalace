@@ -96,6 +96,10 @@ export function createConversations({
 			seatNumber: participant.seatNumber,
 		});
 	};
+	const isNight = (): boolean =>
+		getTable().publicState().phase === "night";
+	const isStorytellerSeat = (seatId: string): boolean =>
+		knownParticipants.get(seatId)?.role === "storyteller";
 	const roomOf = (peerId: string): string =>
 		peerInfo.get(peerId)?.room ?? "square";
 	const conversationOfSeat = (seatId: string): ChatConversation | null => {
@@ -164,6 +168,11 @@ export function createConversations({
 					!hasStoryteller || viewerRole === "spectator" || member
 				);
 			})
+			.sort(
+				(a, b) =>
+					Number(Boolean(session && b.members.includes(session.seatId))) -
+					Number(Boolean(session && a.members.includes(session.seatId))),
+			)
 			.map((conversation) => ({
 				id: conversation.id,
 				members: conversation.members
@@ -309,8 +318,12 @@ export function createConversations({
 			if (other.id === conversation.id) continue;
 			if (!other.members.includes(seatId)) continue;
 			other.members = other.members.filter((member) => member !== seatId);
-			if (other.members.length === 0) deleteConversation(other.id);
-			else pruneStorytellerListeners(other);
+			if (
+				other.members.length === 0 ||
+				(isNight() && !other.members.some(isStorytellerSeat))
+			) {
+				deleteConversation(other.id);
+			} else pruneStorytellerListeners(other);
 		}
 		if (!conversation.members.includes(seatId)) {
 			conversation.members.push(seatId);
@@ -461,6 +474,19 @@ export function createConversations({
 		conversations.clear();
 	}
 
+	function endPlayerChats(): void {
+		for (const conversation of [...conversations.values()]) {
+			if (conversation.members.some(isStorytellerSeat)) continue;
+			deleteConversation(conversation.id);
+		}
+		removeRequestsWhere(
+			(request) =>
+				request.kind === "chat" &&
+				!isStorytellerSeat(request.from) &&
+				!isStorytellerSeat(request.to),
+		);
+	}
+
 	function grimoireAccessFor(session: Session): boolean {
 		if (displayRole(session) !== "spectator") return false;
 		const table = getTable();
@@ -491,6 +517,13 @@ export function createConversations({
 			const toName = typeof record.toName === "string" ? record.toName : "";
 			const target = findChatParticipant(toName);
 			if (!target) return false;
+			if (
+				isNight() &&
+				participant.role === "player" &&
+				target.role === "player"
+			) {
+				return false;
+			}
 			createChatRequest(seatId, target.seatId);
 			return true;
 		}
@@ -520,6 +553,13 @@ export function createConversations({
 				removeRequestsWhere((candidate) => candidate.id === request.id);
 				return true;
 			}
+			if (
+				isNight() &&
+				knownParticipants.get(request.from)?.role === "player" &&
+				knownParticipants.get(request.to)?.role === "player"
+			) {
+				return false;
+			}
 			acceptChatRequest(request);
 			return true;
 		}
@@ -541,6 +581,7 @@ export function createConversations({
 		cleanupChatForSeat,
 		pruneMissingParticipants,
 		clearChatState,
+		endPlayerChats,
 		grimoireAccessFor,
 		handleChatMessage,
 	};

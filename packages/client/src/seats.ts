@@ -114,6 +114,12 @@ function handlePlayerTileClick(seatNumber: number): void {
 		return;
 	}
 	if (mySeat === seatNumber) {
+		if (latest.gameStarted !== true) {
+			app.storytellerMenuName = null;
+			app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
+			renderJoinedView();
+			return;
+		}
 		if (latest.nomination) {
 			const ownVote = latest.nomination.votes?.[seatNumber];
 			const seatData = latest.seats?.find(
@@ -149,9 +155,9 @@ function handlePlayerTileClick(seatNumber: number): void {
 	if (
 		pointing &&
 		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat) &&
-		!pointingFrozen(pointing)
+		pointing.eligibleSeats.includes(mySeat)
 	) {
+		if (pointingFrozen(pointing)) return;
 		const mine = pointing.points.find(
 			(point) => point.seatNumber === mySeat,
 		);
@@ -207,8 +213,16 @@ export function renderSeatElements(
 		seat.dataset.occupied = occupant ? "true" : "false";
 		if (reveal) seat.dataset.revealed = revealed ? "true" : "false";
 		seat.setAttribute("role", "group");
+		const inConversation =
+			occupant !== undefined &&
+			(state.conversations ?? []).some((conversation) =>
+				conversation.members.some(
+					(member) =>
+						member.role === "player" && member.name === occupant.name,
+				),
+			);
 		const seatLabel = occupant
-			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}`
+			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}${inConversation ? ", in a private conversation" : ""}`
 			: `Seat ${seatNumber}: empty`;
 		seat.setAttribute(
 			"aria-label",
@@ -236,10 +250,7 @@ export function renderSeatElements(
 								chip.kind === "player" &&
 								chip.name === occupant.name,
 						),
-					dimmed:
-						occupant.disconnected !== true &&
-						Boolean(occupant.room) &&
-						occupant.room !== "square",
+					conversation: inConversation,
 				},
 			);
 			tile.id = `seat-tile-${seatNumber}`;
@@ -436,22 +447,24 @@ export function renderSeatElements(
 					});
 					tile.append(icon);
 				};
-				addIcon(
-					"chat-bubble",
-					"Chat",
-					"chat-bubble",
-					() => {
-						const latestName =
-							app.current?.state.participants.find(
-								(participant) =>
-									participant.role === "player" &&
-									participant.seatNumber === seatNumber,
-							)?.name ?? occupant.name;
-						sendChat("request", { toName: latestName });
-						app.chatIconsOpen = false;
-						renderJoinedView();
-					},
-				);
+				if (!(me.role === "player" && state.phase === "night")) {
+					addIcon(
+						"chat-bubble",
+						"Chat",
+						"chat-bubble",
+						() => {
+							const latestName =
+								app.current?.state.participants.find(
+									(participant) =>
+										participant.role === "player" &&
+										participant.seatNumber === seatNumber,
+								)?.name ?? occupant.name;
+							sendChat("request", { toName: latestName });
+							app.chatIconsOpen = false;
+							renderJoinedView();
+						},
+					);
+				}
 				const neighbour =
 					me.role === "storyteller" ||
 					(me.seatNumber !== null &&

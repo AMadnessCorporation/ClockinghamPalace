@@ -185,6 +185,11 @@ export type CommandHandlers = {
 			payload: Record<string, unknown>,
 			clientMessageId?: string,
 		) => SeatActionResult;
+		"seat.leave": (
+			participant: Participant,
+			payload: Record<string, unknown>,
+			clientMessageId?: string,
+		) => SeatActionResult;
 		"seat.kick": (
 			participant: Participant,
 			payload: Record<string, unknown>,

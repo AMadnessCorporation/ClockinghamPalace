@@ -22,6 +22,7 @@ export const commandDescriptors: readonly CommandDescriptor[] = [
 	{ type: "shroud.set", role: "storyteller" },
 	{ type: "alignment.set", role: "storyteller" },
 	{ type: "seat.unseat", role: "storyteller" },
+	{ type: "seat.leave", role: "player" },
 	{ type: "seat.kick", role: "storyteller" },
 	{ type: "seat.empty", role: "storyteller" },
 	{ type: "distribute", role: "storyteller" },
