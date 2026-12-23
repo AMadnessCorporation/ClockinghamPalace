@@ -2,6 +2,20 @@
 
 The rules engine is complete when a conformance suite of the hardest software behaviors passes with no special cases in the core. Tests verify what the table software does — visibility, channels, procedures, voting, prompts and recovery — never rule adjudication.
 
+## Testing rules
+
+- Engine and host changes: tests first, run and seen failing, committed on their own, then code.
+- Interface changes: build first, then a real-click test of what a person does.
+- Test at the lowest level that would catch the bug: engine or host unit tests for rules, permissions, replay and what each viewer receives; browser tests only for clicks, layout and the actual media path.
+- Browser tests drive the page with real clicks and typing (tests/helpers/table.ts once it exists), never by sending commands.
+- Don't repeat a test across sizes, seat counts or audio modes unless the code path differs.
+- No fixed waits: wait for a condition or use the fake clock.
+- No new screenshot unless the chunk names a key screen.
+- The browser suite stays under 5 minutes on CI. A chunk that adds more than 30 seconds of browser time removes as much, or says why it can't.
+- Every playtest bug gets a regression test at the lowest level that reproduces it.
+
+The browser suite is kept small on purpose, by these rules: a test that repeats another one's code path at another size, seat count or audio mode is removed rather than added to.
+
 ## Conformance suite
 
 Each conformance test is a scenario file specifying seating, characters, scripted storyteller/player actions and expected state, prompts and per-viewer views. Reference behaviors use descriptive ids in the repository:
@@ -39,7 +53,8 @@ Every interaction gets a runnable scenario that opens straight into the target s
 - **Leak checks (run on every scenario):** records every WebSocket message each context receives and fails if any seat receives hidden data outside its audience (another seat's character, someone else's night card, hidden votes, Spectators chat).
 - **Audio tests:** Chromium's fake microphone flag runs audio scenarios without real hardware.
 - **Audio timing tests:** `tests/relay-latency.spec.ts` runs in its own Playwright project (`audio-timing`) with one worker and holds Playwright's built-in exclusive lock, so it runs only when no other test is running and nothing competes for the machine while its frame-gap limits are measured. CI runs it only on `v*` tags and by hand (`workflow_dispatch`), not on every PR or push; run `npx playwright test --project=audio-timing` locally when changing audio code.
-- **Running the browser tests while working:** CI splits the spec files into five parallel shards. A subagent working on a change runs only the spec files for what it changed (`npx playwright test tests/<name>.spec.ts`), and the full suite once before merging; a spec file that waits for a real host timer takes as long as that timer, so wait for the condition (a phase, a frame, a hidden element) rather than a fixed `waitForTimeout`.
+- **Running the browser tests while working:** agents run only the spec files for what they changed (`npx playwright test tests/<name>.spec.ts`) while working, and the full suite once before merging; a spec file that waits for a real host timer takes as long as that timer, so wait for the condition (a phase, a frame, a hidden element) rather than a fixed `waitForTimeout`.
+- **Slowest tests:** `reportSlowTests` in `playwright.config.ts` lists the 15 slowest spec files at the end of each run. CI also writes the 15 slowest tests and spec files with their times to the job summary of every run (`scripts/slow-tests-summary.mjs` reads the JSON reporter's files), so the next speed-up has a target. CI splits the spec files into four parallel shards; pull requests skip tests tagged `@slow` and the audio-timing project, while pushes to `main`, version tags and by-hand runs run everything.
 
 ### Screenshots in one image
 
