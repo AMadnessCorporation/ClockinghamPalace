@@ -1,0 +1,84 @@
+.join-screen {
+	padding: 28px;
+	text-align: left;
+}
+h1 {
+	margin: 0;
+	font-size: 1.5rem;
+	color: var(--text);
+}
+.subtitle {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: 0.95rem;
+}
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	text-align: left;
+}
+label {
+	color: var(--text-secondary);
+	font-size: 0.9rem;
+}
+input {
+	min-height: 44px;
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--radius-field);
+	border: 1px solid var(--border-strong);
+	background: var(--surface-inset);
+	color: var(--text);
+	font: inherit;
+}
+button {
+	min-height: 44px;
+	padding: 0.5rem 1rem;
+	border-radius: var(--radius-field);
+	border: 1px solid var(--border-strong);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+button.primary {
+	background: var(--accent);
+	color: var(--text-on-accent);
+	border-color: var(--accent);
+}
+button.secondary {
+	background: var(--surface-raised);
+	color: var(--text);
+}
+button.secondary.outline {
+	background: var(--surface-card);
+}
+.topbar-button.danger,
+button.danger {
+	background: var(--danger);
+	color: var(--text-on-accent);
+	border-color: var(--danger);
+}
+.secondary-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+}
+button:focus-visible,
+input:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+.note {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: 0.85rem;
+	text-align: center;
+}
+.join-screen > .note {
+	text-align: left;
+}
+.error {
+	margin: 0;
+	color: var(--danger);
+	font-size: 0.9rem;
+}

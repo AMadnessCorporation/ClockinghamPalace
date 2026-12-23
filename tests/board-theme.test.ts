@@ -109,7 +109,7 @@ describe("M1g.1 day and night board backgrounds: theme and phase mapping", () =>
 		for (const name of dayColours) {
 			const colour = toToken(name);
 			expect(colour, `${name} should be a hex colour`).toMatch(
-				/^[0-9a-f]{6}$/i,
+				/^#[0-9a-f]{6}$/i,
 			);
 			const dayLight = tokenValue("--board-day-light");
 			expect(

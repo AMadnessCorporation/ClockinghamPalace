@@ -1,0 +1,114 @@
+.reveal-panel {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	width: min(380px, calc(100% - 32px));
+	padding: 18px 22px;
+	border-radius: var(--radius-dialog);
+	border: 1px solid var(--border-reveal);
+	background: var(--surface-reveal);
+	color: var(--text);
+	box-shadow: var(--shadow-reveal);
+	text-align: center;
+}
+.reveal-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: 20px;
+	font-weight: 600;
+}
+.reveal-subtitle {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--text-reveal-subtitle);
+}
+.reveal-footnote {
+	margin: 2px 0 0;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--text-reveal-footnote);
+}
+.reveal-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+}
+.reveal-action {
+	min-height: 44px;
+	padding: 8px 14px;
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 13px;
+	font-weight: 600;
+}
+.reveal-action[data-testid="reveal-all"] {
+	border-color: var(--danger);
+	color: var(--danger-text-soft);
+	background: var(--danger-wash);
+}
+.seat-token[data-testid="token-reveal"] {
+	z-index: 5;
+}
+.seat-token[data-testid="token-reveal"] .seat-character {
+	font-size: clamp(6px, 18cqw, 11px);
+	line-height: 1.05;
+	font-weight: 600;
+}
+.seat-token.token-face-down {
+	background-color: var(--surface-token-face-down);
+	background-image:
+		repeating-linear-gradient(
+			45deg,
+			var(--accent-wash) 0 4px,
+			transparent 4px 8px
+		),
+		repeating-linear-gradient(
+			-45deg,
+			var(--accent-wash-soft) 0 4px,
+			transparent 4px 8px
+		);
+	border-color: var(--border-token-face-down);
+	color: var(--text-token-face-down);
+	box-shadow: var(--shadow-seat-speaking);
+}
+@media (max-width: 768px) {
+	.reveal-panel {
+		width: calc(100% - 24px);
+		padding: 12px 14px;
+		gap: 6px;
+	}
+	.reveal-title {
+		font-size: 16px;
+	}
+	.reveal-subtitle {
+		font-size: 11.5px;
+	}
+	.reveal-footnote {
+		font-size: 10px;
+	}
+	.reveal-action {
+		min-height: 44px;
+		padding: 6px 10px;
+		font-size: 11.5px;
+	}
+	.topbar {
+		align-items: flex-start;
+		gap: 8px;
+	}
+	.topbar-right {
+		gap: 6px;
+	}
+	.topbar-button {
+		padding: 0 10px;
+	}
+}

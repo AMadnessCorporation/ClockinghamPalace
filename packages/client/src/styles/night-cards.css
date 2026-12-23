@@ -1,0 +1,332 @@
+.card-waiting {
+	position: absolute;
+	left: -4px;
+	bottom: -4px;
+	z-index: 7;
+	display: grid;
+	place-items: center;
+	min-width: 18px;
+	min-height: 18px;
+	padding: 2px 4px;
+	border-radius: var(--radius-pill);
+	background: var(--surface-raised);
+	border: 1.5px solid var(--grimoire);
+	color: var(--grimoire);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: auto;
+	cursor: pointer;
+}
+.card-waiting::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 44px;
+	height: 44px;
+	transform: translate(-50%, -50%);
+	pointer-events: auto;
+}
+.card-replied {
+	position: absolute;
+	left: -4px;
+	bottom: -4px;
+	z-index: 7;
+	display: grid;
+	place-items: center;
+	min-width: 18px;
+	min-height: 18px;
+	padding: 2px 4px;
+	border-radius: var(--radius-pill);
+	background: var(--surface-replied);
+	border: 1.5px solid var(--accent);
+	color: var(--accent-text);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	pointer-events: none;
+}
+.seat-tile[data-picked="true"] {
+	outline: 2px solid var(--ring-seat-state);
+	outline-offset: 2px;
+}
+.night-card-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 88;
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	background: var(--backdrop-overlay);
+}
+.night-card {
+	width: min(100%, 720px);
+	max-height: 90dvh;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px;
+	border-radius: var(--radius-window);
+	border: 1px solid var(--border-strong);
+	background: var(--surface-card);
+	box-shadow: var(--shadow-overlay);
+}
+.night-card-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+.night-card-heading-group {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+.night-card-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: 20px;
+}
+.night-card-recipient {
+	display: inline-flex;
+	align-items: center;
+	padding: 4px 10px;
+	border-radius: var(--radius-pill);
+	background: var(--surface-raised);
+	border: 1px solid var(--border-strong);
+	font-size: 12px;
+	color: var(--text);
+}
+.night-card-add-recipient,
+.night-card-close,
+.night-card-send,
+.night-message-clear {
+	min-width: 44px;
+	min-height: 44px;
+}
+.night-card-add-recipient {
+	padding: 0;
+	border-radius: var(--radius-circle);
+	background: var(--surface-inset);
+	color: var(--text);
+	font-size: 18px;
+}
+.night-card-close {
+	background: var(--surface-raised);
+	color: var(--text);
+}
+.night-card-recipient-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 8px;
+	border-radius: var(--radius-field);
+	background: var(--surface-inset);
+	border: 1px solid var(--border-strong);
+}
+.night-card-recipient-option {
+	min-height: 44px;
+	padding: 6px 12px;
+	background: var(--surface-raised);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+}
+.night-reminder {
+	margin: 0;
+	color: var(--accent-text);
+	font-size: 13px;
+	line-height: 1.4;
+}
+.night-reminder-keyword {
+	font-weight: 700;
+	color: var(--text-keyword);
+}
+.night-card-warning {
+	margin: 0;
+	color: var(--warning-text);
+	font-size: 13px;
+	font-weight: 600;
+}
+.night-card-sent-entry {
+	padding: 6px 10px;
+	border-radius: var(--radius-control);
+	background: var(--surface-inset);
+	border: 1px solid var(--border);
+	color: var(--text-secondary);
+	font-size: 12px;
+}
+.night-card-history {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.night-card-history-group {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.night-card-history-title {
+	margin: 0;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+.night-card-entry-status {
+	margin-right: 6px;
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--accent-text);
+}
+.night-card-reply-entry {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border);
+	color: var(--text);
+}
+.night-message-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 8px;
+	border-radius: var(--radius-field);
+	background: var(--surface-inset);
+	border: 1px solid var(--border);
+}
+.night-message-label {
+	font-size: 11.5px;
+	color: var(--text-muted);
+}
+.night-message-chips {
+	flex: 1 1 auto;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+.night-message-chip {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding: 4px 8px;
+	border-radius: var(--radius-control);
+	background: var(--surface-raised);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 12px;
+}
+.night-message-chip.grimoire,
+.player-night-chip.grimoire {
+	color: var(--grimoire);
+	border-color: var(--grimoire);
+	background-color: var(--surface-raised);
+}
+.night-card-suggestion {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px 4px;
+	border-radius: var(--radius-chip);
+	background: var(--surface-inset);
+	border: 1px solid var(--border-strong);
+}
+.night-card-suggestion-remove {
+	display: inline-grid;
+	place-items: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text-secondary);
+	font-size: 12px;
+	line-height: 1;
+}
+.night-message-clear {
+	padding: 0 8px;
+	background: var(--surface-card);
+	border: 1px solid var(--border-strong);
+	color: var(--text-secondary);
+	font-size: 11.5px;
+}
+.night-icon-row {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: 6px;
+}
+.night-custom {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+}
+.night-custom-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 44px;
+	padding: 0 10px;
+	border-radius: var(--radius-control);
+	border: 1px solid var(--border-strong);
+	background: var(--surface-inset);
+	color: var(--text);
+	font: inherit;
+}
+.night-custom-add {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 12px;
+	background: var(--surface-raised);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 12px;
+}
+.night-icon {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 4px 2px;
+	background: var(--surface-card);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 11px;
+	line-height: 1.15;
+	white-space: normal;
+	overflow-wrap: normal;
+	word-break: normal;
+}
+.night-card-heading-row {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 6px;
+}
+.night-card-heading {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 6px 4px;
+	background: var(--surface-inset);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 11px;
+	line-height: 1.2;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	overflow-wrap: normal;
+	word-break: normal;
+}
+.night-card-footer {
+	display: flex;
+	justify-content: flex-end;
+}
+.night-card-send {
+	padding: 0 18px;
+}
+.night-show-grimoire {
+	min-height: 44px;
+	padding: 0 12px;
+	background: var(--surface-raised);
+	border: 1px solid var(--grimoire);
+	color: var(--grimoire);
+	font-size: 12.5px;
+}

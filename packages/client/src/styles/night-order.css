@@ -1,0 +1,134 @@
+.night-order {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	flex: 1 1 auto;
+	gap: 8px;
+}
+.night-order-header {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.night-order-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: 17px;
+}
+.night-order-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.night-order-tab {
+	min-height: 44px;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--text-muted);
+	font-size: 12px;
+}
+.night-order-tab.active {
+	background: var(--surface-raised);
+	border-color: var(--border-strong);
+	color: var(--text);
+}
+.night-order-steps {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-right: 16px;
+}
+.night-order-step {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 10px;
+	border-radius: var(--radius-field);
+	background: var(--surface-card);
+	border: 1px solid var(--border);
+	color: var(--text);
+}
+.night-order-step.fixed {
+	font-size: 11.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--text-secondary);
+	background: var(--surface-inset);
+}
+.night-order-step.not-in-play {
+	opacity: 0.45;
+	color: var(--text-muted);
+}
+.night-order-step.current {
+	border-color: var(--ring-active);
+	background: var(--surface-raised);
+}
+.night-order-role {
+	font-size: 12.5px;
+	font-weight: 600;
+}
+.night-order-role.team-townsfolk {
+	color: var(--team-townsfolk);
+}
+.night-order-role.team-outsider {
+	color: var(--team-outsider);
+}
+.night-order-role.team-minion,
+.night-order-role.team-demon {
+	color: var(--team-demon);
+}
+.night-order-role.team-traveller {
+	color: transparent;
+	background-image: linear-gradient(90deg, var(--team-traveller), var(--team-traveller-stripe));
+	-webkit-background-clip: text;
+	background-clip: text;
+}
+.night-order-instruction {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.35;
+	color: var(--text-secondary);
+}
+.night-order-holder {
+	min-height: 44px;
+	padding: 4px 10px;
+	border-radius: var(--radius-control);
+	border: 1px solid var(--border-strong);
+	background: var(--surface-inset);
+	color: var(--text);
+	font-size: 12px;
+	text-align: left;
+}
+.night-order-holder.awake {
+	border-color: var(--awake);
+}
+.night-order-complete {
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--awake);
+}
+.awake-eye {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	z-index: 5;
+	font-size: 13px;
+	line-height: 1;
+	pointer-events: none;
+}
+.awake-eye-hit {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 6;
+	width: 44px;
+	height: 44px;
+	cursor: pointer;
+}

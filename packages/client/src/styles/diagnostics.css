@@ -1,0 +1,13 @@
+.diagnostics {
+	position: fixed;
+	top: 8px;
+	right: 8px;
+	z-index: 20;
+	max-width: 320px;
+	padding: 8px;
+	background: var(--backdrop-diagnostics);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-control);
+	font-size: 11px;
+	pointer-events: none;
+}
