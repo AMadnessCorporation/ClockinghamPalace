@@ -204,6 +204,7 @@ async function openScenarioViewer(
 type RevealSnapshot = {
 	phase: string;
 	revealedSeats: number[];
+	endsAt?: number;
 };
 
 function revealSnapshots(
@@ -234,9 +235,32 @@ function revealSnapshots(
 			revealedSeats: Array.isArray(record.revealedSeats)
 				? (record.revealedSeats as unknown[]).map(Number)
 				: [],
+			endsAt: typeof record.endsAt === "number" ? record.endsAt : undefined,
 		});
 	}
 	return snapshots;
+}
+
+// The host times the reveal with real timers: a countdown, then one seat per
+// second. A cancelled countdown is only proven dead once the end time the host
+// announced has passed, and a stopped reveal once a further seat was due.
+async function expectCountdownPassed(
+	capture: CapturedTraffic,
+	fromIndex: number,
+): Promise<void> {
+	const endsAt = revealSnapshots(capture, fromIndex).find(
+		(snapshot) => snapshot.phase === "countdown",
+	)?.endsAt;
+	expect(endsAt).toBeDefined();
+	await expect
+		.poll(() => Date.now(), { timeout: 10_000 })
+		.toBeGreaterThan((endsAt ?? 0) + 300);
+}
+
+async function expectRevealStepPassed(stoppedAt: number): Promise<void> {
+	await expect
+		.poll(() => Date.now())
+		.toBeGreaterThan(stoppedAt + 1000 + 200);
 }
 
 function assertFramesLeakSafe(
@@ -370,6 +394,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 
 			const inesMark = ines.capture.wsFrames.length;
 			const specMark = spec.capture.wsFrames.length;
+			let stMark = st.capture.wsFrames.length;
 			const panel = st.page.getByTestId("reveal-panel");
 
 			await st.page.keyboard.press("g");
@@ -381,7 +406,7 @@ test.describe("M1e.2 grimoire reveal", () => {
 
 			await st.page.keyboard.press("g");
 			await expect(panel).toHaveCount(0);
-			await st.page.waitForTimeout(3500);
+			await expectCountdownPassed(st.capture, stMark);
 			await expect(panel).toHaveCount(0);
 			await expect(ines.page.getByTestId("token-reveal")).toHaveCount(0);
 			await expect(spec.page.getByTestId("token-reveal")).toHaveCount(0);
@@ -394,12 +419,13 @@ test.describe("M1e.2 grimoire reveal", () => {
 			const revealButton = st.page.getByTestId("reveal-grimoire");
 			await expect(revealButton).toBeVisible();
 			await expect(revealButton).toContainText(/reveal grimoire/i);
+			stMark = st.capture.wsFrames.length;
 			await revealButton.click();
 			await expect(panel).toBeVisible();
 			await expect(panel).toHaveAttribute("data-phase", "countdown");
 			await st.page.keyboard.press("Escape");
 			await expect(panel).toHaveCount(0);
-			await st.page.waitForTimeout(3500);
+			await expectCountdownPassed(st.capture, stMark);
 			await expect(panel).toHaveCount(0);
 			await expect(ines.page.getByTestId("token-reveal")).toHaveCount(0);
 			await expect(spec.page.getByTestId("token-reveal")).toHaveCount(0);
@@ -666,7 +692,7 @@ test("the reveal panel moves by its title, stays on screen, keeps its place whil
 			const haltedRevealed = await revealedSeatNumbers(st.page);
 			expect(haltedRevealed).toContain(1);
 			expect(haltedRevealed).not.toContain(5);
-			await st.page.waitForTimeout(1500);
+			await expectRevealStepPassed(Date.now());
 			expect(await revealedSeatNumbers(st.page)).toEqual(haltedRevealed);
 			expect(await revealedSeatNumbers(ines.page)).toEqual(haltedRevealed);
 
@@ -935,13 +961,14 @@ test("the reveal panel moves by its title, stays on screen, keeps its place whil
 			const panel = st.page.getByTestId("reveal-panel");
 
 			// Close before it starts: cancels the countdown and exposes nothing.
+			const stMark = st.capture.wsFrames.length;
 			await st.page.keyboard.press("g");
 			await expect(panel).toHaveAttribute("data-phase", "countdown");
 			const close = panel.getByTestId("reveal-close");
 			await expect(close).toHaveText(/close/i);
 			await close.click();
 			await expect(panel).toHaveCount(0);
-			await st.page.waitForTimeout(3500);
+			await expectCountdownPassed(st.capture, stMark);
 			await expect(panel).toHaveCount(0);
 			await expect(st.page.getByTestId("token-reveal")).toHaveCount(0);
 			await expect(ines.page.getByTestId("token-reveal")).toHaveCount(0);
@@ -954,7 +981,7 @@ test("the reveal panel moves by its title, stays on screen, keeps its place whil
 			await panel.getByTestId("reveal-close").click();
 			await expect(panel).toHaveCount(0);
 			const stoppedAt = await revealedSeatNumbers(st.page);
-			await st.page.waitForTimeout(1600);
+			await expectRevealStepPassed(Date.now());
 			expect(await revealedSeatNumbers(st.page)).toEqual(stoppedAt);
 			await st.page.keyboard.press("g");
 			await expect(panel).toHaveAttribute("data-phase", "countdown");
