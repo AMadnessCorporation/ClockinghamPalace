@@ -1,7 +1,7 @@
 import { MAX_SEATS, MIN_SEATS } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
-export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "seat.add" | "seat.claim" | "seat.empty" | "seat.kick" | "seat.remove" | "seat.reorder" | "seat.shuffle" | "seat.unseat" | "seating.set"> {
+export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "seat.add" | "seat.claim" | "seat.empty" | "seat.kick" | "seat.leave" | "seat.remove" | "seat.reorder" | "seat.shuffle" | "seat.unseat" | "seating.set"> {
 	const { state, recordEvent, withClientMessageId, seatHasGameState, saveRecord } = ctx;
 	return {
 			"seat.claim": (participant, payload, clientMessageId) => {
@@ -196,6 +196,40 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 						ok: false,
 						code: "INVALID_SEAT",
 						message: "That seat does not exist.",
+					};
+				}
+				recordEvent(
+					"seat.unseat",
+					withClientMessageId(
+						{
+							actorSeatId: participant.seatId,
+							actorName: participant.name,
+							seatNumber,
+						},
+						clientMessageId,
+					),
+					["storyteller"],
+				);
+				return { ok: true };
+			},
+			"seat.leave": (participant, payload, clientMessageId) => {
+				const seatNumber = payload.seatNumber as number;
+				if (
+					participant.role !== "player" ||
+					participant.seatNumber === null ||
+					participant.seatNumber !== seatNumber
+				) {
+					return {
+						ok: false,
+						code: "NOT_YOUR_SEAT",
+						message: "You can only leave your own seat.",
+					};
+				}
+				if (state.gameStarted === true || state.distributed === true) {
+					return {
+						ok: false,
+						code: "INVALID_PHASE",
+						message: "You cannot leave your seat once the game has started.",
 					};
 				}
 				recordEvent(

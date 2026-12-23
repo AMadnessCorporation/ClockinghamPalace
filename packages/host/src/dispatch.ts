@@ -199,6 +199,13 @@ export function createDispatch(ctx: DispatchContext) {
 						clientMessageId,
 					);
 					break;
+				case "seat.leave":
+					result = commandHandlers["seat.leave"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "seat.kick":
 					result = commandHandlers["seat.kick"](
 						auth.participant,

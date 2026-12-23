@@ -138,6 +138,7 @@ export function createViews(ctx: ViewsContext) {
 				storytellerName:
 					state.participants.find((p) => p.role === "storyteller")?.name ?? null,
 				seatCount: state.seatCount,
+				phase: state.phase,
 				locked: state.locked,
 				seatingLocked: state.seatingLocked,
 				participants: state.participants

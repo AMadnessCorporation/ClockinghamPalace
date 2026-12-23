@@ -1,6 +1,6 @@
 import { hasSpecial } from "@clockingham/palace-engine";
 import { sendChat, sendCommand } from "./commands.js";
-import { el, isPhoneViewport, notifyToggle } from "./dom.js";
+import { el, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
@@ -41,6 +41,25 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		close();
 		renderJoinedView();
 	};
+	const seatedPlayer = () =>
+		app.current?.state.participants.find(
+			(participant) =>
+				participant.role === "player" &&
+				participant.seatNumber === seatNumber,
+		);
+	const requestChat = () => {
+		const latest = seatedPlayer();
+		if (!latest) return;
+		sendChat("request", { toName: latest.name });
+		close();
+		renderJoinedView();
+	};
+	const openMessage = () => {
+		const latest = seatedPlayer();
+		if (!latest) return;
+		close();
+		openTextThread(latest.name);
+	};
 	const pointingCharacter = app.packCharacters.find(
 		(character) =>
 			hasSpecial(character, "ability", "pointing") &&
@@ -53,24 +72,30 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		app.current?.state.seats?.find((seat) => seat.seatNumber === seatNumber)
 			?.shrouded === true;
 	if (app.current?.role === "player") {
-		const target = app.current.state.participants.find(
-			(participant) =>
-				participant.role === "player" &&
-				participant.seatNumber === seatNumber,
-		);
-		if (target) {
+		const target = seatedPlayer();
+		const mySeatNumber =
+			app.current.state.participants.find(
+				(participant) =>
+					participant.role === "player" &&
+					participant.name === app.current?.name,
+			)?.seatNumber ?? null;
+		if (mySeatNumber === seatNumber) {
+			const latest = app.current.state;
+			if (
+				latest.gameStarted !== true &&
+				latest.distributed !== true
+			) {
+				menu.append(
+					item("Leave seat", "menu-leave-seat", false, () => {
+						act("seat.leave", { seatNumber });
+					}),
+				);
+			}
+			return menu;
+		}
+		if (target && app.current.state.phase !== "night") {
 			menu.append(
-				item("Request private chat", "menu-request-chat", false, () => {
-					const latestName =
-						app.current?.state.participants.find(
-							(participant) =>
-								participant.role === "player" &&
-								participant.seatNumber === seatNumber,
-						)?.name ?? target.name;
-					sendChat("request", { toName: latestName });
-					close();
-					renderJoinedView();
-				}),
+				item("Request private chat", "menu-request-chat", false, requestChat),
 			);
 		}
 		menu.append(
@@ -83,6 +108,12 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		return menu;
 	}
 	if (!gameStarted) {
+		if (seatedPlayer()) {
+			menu.append(
+				item("Request private chat", "menu-request-chat", false, requestChat),
+				item("Message", "menu-message", false, openMessage),
+			);
+		}
 		menu.append(
 			item("Kick", "menu-kick", false, () => {
 				act("seat.kick", { seatNumber });
@@ -142,25 +173,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			app.ghostVotesSeat = seatNumber;
 			renderJoinedView();
 		}),
-		item("Message", "menu-message", false, () => {
-			const target = app.current?.state.participants.find(
-				(participant) =>
-					participant.role === "player" &&
-					participant.seatNumber === seatNumber,
-			);
-			if (!target) return;
-			close();
-			app.activeTextTab = target.name;
-			app.textTabChosen = true;
-			app.textDraft = "";
-			app.focusTextInput = true;
-			if (isPhoneViewport()) {
-				app.sheetOpen = true;
-				app.voiceTab = "text";
-				app.sidebarHidden = false;
-			}
-			renderJoinedView();
-		}),
+		item("Message", "menu-message", false, openMessage),
 		seatShrouded
 			? item("Resurrect", "menu-resurrect", false, () => {
 					act("shroud.set", {
