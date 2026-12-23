@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { clickTopBarButton } from "./helpers/ui.js";
 
 const root = resolve(import.meta.dirname, "..");
 const hostCli = resolve(root, "packages/host/dist/cli.js");
@@ -359,7 +360,7 @@ test.describe("M0.3 tables and tokens", () => {
 			await expect(page.getByTestId("text-input")).toHaveCount(0);
 
 			// Other people see them in the Users overlay as a spectator.
-			await stPage.getByTestId("open-users").click();
+			await clickTopBarButton(stPage, '[data-testid="open-users"]');
 			const overlay = stPage.getByTestId("users-overlay");
 			await expect(overlay).toBeVisible();
 			const spectators = overlay.getByTestId("users-group-spectators");
@@ -430,7 +431,7 @@ test.describe("M0.3 tables and tokens", () => {
 			await expect(soraPage.getByTestId("hand-card")).toBeVisible();
 			await expect(soraPage.getByTestId("text-input")).toBeVisible();
 
-			await stPage.getByTestId("open-users").click();
+			await clickTopBarButton(stPage, '[data-testid="open-users"]');
 			const overlay = stPage.getByTestId("users-overlay");
 			await expect(overlay).toBeVisible();
 			await expect(
@@ -457,7 +458,7 @@ test.describe("M0.3 tables and tokens", () => {
 				soraPage.locator('[data-testid="text-tab"][data-tab="Spectators"]'),
 			).toBeVisible();
 
-			await stPage.getByTestId("open-users").click();
+			await clickTopBarButton(stPage, '[data-testid="open-users"]');
 			await expect(overlay).toBeVisible();
 			await expect(
 				overlay.getByTestId("users-group-spectators"),

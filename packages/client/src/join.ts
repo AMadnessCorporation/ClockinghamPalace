@@ -22,7 +22,7 @@ import {
 } from "./session-storage.js";
 import { loadPack } from "./setup.js";
 import { seatSummary } from "./shared.js";
-import { app, clearTable, table } from "./state.js";
+import { app, clearTable, sidePanelsCollapsed, table } from "./state.js";
 import type {
 	PublicParticipant,
 	PublicTableState,
@@ -80,7 +80,8 @@ export function startJoined(
 		window.clearTimeout(app.recallTimer);
 		app.recallTimer = null;
 	}
-	app.sidebarHidden = false;
+	app.sidebarHidden = sidePanelsCollapsed();
+	app.rightPanelHidden = app.sidebarHidden;
 	app.sheetOpen = false;
 	app.voiceTab = "voice";
 	app.rightPanelOpen = false;

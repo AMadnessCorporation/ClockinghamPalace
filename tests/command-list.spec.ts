@@ -9,6 +9,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { clickTopBarButton } from "./helpers/ui.js";
 
 const TOKEN_A = {
 	id: "laundry-attendant",
@@ -577,8 +578,8 @@ test.describe("M1a.2 command list", () => {
 			const raeSentMark = rae.capture.sent.length;
 			const wrenSentMark = wren.capture.sent.length;
 			await Promise.all([
-				rae.page.locator('[data-action="add-seat"]').click(),
-				wren.page.locator('[data-action="add-seat"]').click(),
+				clickTopBarButton(rae.page, '[data-action="add-seat"]'),
+				clickTopBarButton(wren.page, '[data-action="add-seat"]'),
 			]);
 			for (const page of [rae.page, wren.page, ines.page]) {
 				await expect(page.locator('[data-testid="seat"]')).toHaveCount(8);

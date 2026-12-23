@@ -17,10 +17,13 @@
 	min-width: 0;
 }
 .topbar h1 {
+	min-width: 0;
+	overflow: hidden;
 	font-family: var(--font-heading);
 	font-size: 22px;
 	font-weight: 600;
 	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 .status-pill {
 	padding: 5px 12px;
@@ -30,13 +33,16 @@
 	color: var(--text-secondary);
 	font-size: 12.5px;
 	white-space: nowrap;
+	flex-shrink: 0;
 }
+/* One row: buttons that do not fit beside the title move into the More menu. */
 .topbar-right {
 	display: flex;
+	flex-shrink: 0;
 	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	min-width: 0;
 	max-width: 100%;
 	font-size: 12.5px;
@@ -74,6 +80,9 @@
 }
 .vote-speed-label {
 	white-space: nowrap;
+}
+.toolbar-more-menu[hidden] {
+	display: none;
 }
 .toolbar-more-menu {
 	position: fixed;

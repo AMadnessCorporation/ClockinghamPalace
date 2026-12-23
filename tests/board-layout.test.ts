@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	boardLayout,
-	MAX_TILE,
 	OVAL_WIDEST,
 } from "../packages/client/src/board-layout.js";
 
@@ -42,7 +41,8 @@ function problems(
 	const { rx, ry, tile } = layout;
 	const found: string[] = [];
 	const ratio = rx / ry;
-	if (!(ratio >= 1 && ratio <= OVAL_WIDEST)) {
+	// A hair over, for floating point.
+	if (!(ratio >= 1 && ratio <= OVAL_WIDEST + 1e-9)) {
 		found.push(`oval ratio ${ratio.toFixed(2)}`);
 	}
 	if (rx * 2 > width || ry * 2 > height) found.push("oval leaves the board");
@@ -111,7 +111,7 @@ describe("C9 board layout", () => {
 		expect(short.rx * 2).toBeLessThanOrEqual(1380);
 		expect(short.ry * 2).toBeLessThanOrEqual(535);
 		// Tiles never grow past their current size.
-		expect(boardLayout(4000, 3000, 5, false).tile).toBe(MAX_TILE(5, false));
+		expect(boardLayout(4000, 3000, 5, false).tile).toBe(96);
 	});
 
 	it("sizes the phone circle from the smaller of the board's width and height", () => {

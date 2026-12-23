@@ -10,7 +10,7 @@ import {
 import { packCharacters } from "../packages/host/src/pack.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
 import { expectSpectatorsOnlyInUsersOverlayData } from "./helpers/spectator-leak.js";
-import { seatLocator } from "./helpers/ui.js";
+import { clickTopBarButton, seatLocator } from "./helpers/ui.js";
 
 function readPack() {
 	return packCharacters();
@@ -553,7 +553,7 @@ test.describe("M1a.8 users overlay and right tab", () => {
 			await bottomTabs.getByRole("button", { name: /^board$/i }).click();
 			await expect(voice).toBeHidden();
 
-			await page.getByTestId("open-users").click();
+			await clickTopBarButton(page, '[data-testid="open-users"]');
 			const overlay = page.getByTestId("users-overlay");
 			await expect(overlay).toBeVisible();
 			const box = await overlay.boundingBox();

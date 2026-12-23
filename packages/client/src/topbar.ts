@@ -53,17 +53,18 @@ export function renderTopbar(
 	const right = el("div", "topbar-right");
 	right.id = "topbar-right";
 	const joinLink = state.joinUrl ?? `${window.location.origin}/t/${state.tableId}`;
+	// Everything after the title, from left to right.
+	const items: HTMLElement[] = [];
 	if (!phoneStoryteller) {
 		const seated = seatedCount(state);
-		right.append(
-			el(
-				"span",
-				"seat-count",
-				`${seated} seated · ${state.seatCount - seated} seats open`,
-			),
+		const count = el(
+			"span",
+			"seat-count",
+			`${seated} seated · ${state.seatCount - seated} seats open`,
 		);
+		count.id = "topbar-seat-count";
+		items.push(count);
 	}
-	let actionTarget: HTMLElement = right;
 	let moreMenu: HTMLElement | null = null;
 	if (me.role === "storyteller") {
 		if (phoneStoryteller) {
@@ -115,7 +116,6 @@ export function renderTopbar(
 					closeOverlay("toolbar-more");
 					renderJoinedView();
 				});
-				actionTarget = moreMenu;
 			}
 		}
 		if (!phoneStoryteller || isOpen("toolbar-more")) {
@@ -131,7 +131,7 @@ export function renderTopbar(
 				toggleOverlay("storytelling-controls");
 				renderJoinedView();
 			});
-			actionTarget.append(controlsButton);
+			items.push(controlsButton);
 			if (gameStarted) {
 				const revealButton = el(
 					"button",
@@ -150,7 +150,7 @@ export function renderTopbar(
 						sendCommand("reveal.start", {});
 					}
 				});
-				actionTarget.append(revealButton);
+				items.push(revealButton);
 			}
 			if (!phoneStoryteller && phase === "night") {
 				const dawn = el("button", "topbar-button", "Dawn");
@@ -160,7 +160,7 @@ export function renderTopbar(
 				dawn.addEventListener("click", () => {
 					sendCommand("phase.set", { phase: "day" });
 				});
-				actionTarget.append(dawn);
+				items.push(dawn);
 			}
 			const remove = el("button", "topbar-button", "Remove seat");
 			remove.type = "button";
@@ -174,7 +174,7 @@ export function renderTopbar(
 			add.dataset.action = "add-seat";
 			add.disabled = state.seatCount >= 20;
 			add.addEventListener("click", () => void seatAction("seat.add"));
-			actionTarget.append(remove, add);
+			items.push(remove, add);
 			if (state.nomination?.locked) {
 				const control = el("div", "vote-speed-control");
 				control.id = "vote-speed-control";
@@ -215,7 +215,7 @@ export function renderTopbar(
 					});
 				});
 				control.append(down, value, up);
-				actionTarget.append(control);
+				items.push(control);
 			}
 			const gameResult = el("button", "topbar-button", "Game result");
 			gameResult.type = "button";
@@ -226,7 +226,7 @@ export function renderTopbar(
 				toggleOverlay("game-result");
 				renderJoinedView();
 			});
-			actionTarget.append(gameResult);
+			items.push(gameResult);
 			if (state.resultShown === true) {
 				const newGame = el("button", "topbar-button", "New game");
 				newGame.type = "button";
@@ -236,7 +236,7 @@ export function renderTopbar(
 					toggleOverlay("new-game-dialog");
 					renderJoinedView();
 				});
-				actionTarget.append(newGame);
+				items.push(newGame);
 			}
 		}
 	}
@@ -269,7 +269,7 @@ export function renderTopbar(
 			}, 2000);
 			renderJoinedView();
 		});
-		actionTarget.append(copy);
+		items.push(copy);
 	}
 	if (!phoneStoryteller || isOpen("toolbar-more")) {
 		const users = el("button", "topbar-button", "Users");
@@ -281,13 +281,130 @@ export function renderTopbar(
 			requestLatencyPing();
 			renderJoinedView();
 		});
-		actionTarget.append(users);
+		items.push(users);
 	}
+	for (const item of items) item.dataset.topbarItem = "";
+	app.topbarItems = items.map((item) => item.id);
+	(moreMenu ?? right).append(...items);
 	if (moreMenu) right.append(moreMenu);
+	if (!phoneStoryteller) {
+		// Buttons that do not fit beside the title wait in the More menu; fitTopbar decides which.
+		const inMenu = items.filter((item) => app.topbarMenu.includes(item.id));
+		if (inMenu.length > 0) {
+			const more = el("button", "topbar-button", "More");
+			more.type = "button";
+			more.id = "topbar-overflow";
+			more.dataset.testid = "topbar-overflow";
+			more.setAttribute("aria-expanded", String(isOpen("topbar-overflow")));
+			more.addEventListener("click", () => {
+				toggleOverlay("topbar-overflow");
+				renderJoinedView();
+			});
+			right.append(more);
+			const menu = el("div", "toolbar-more-menu");
+			menu.id = "topbar-overflow-menu";
+			menu.dataset.testid = "topbar-overflow-menu";
+			menu.hidden = !isOpen("topbar-overflow");
+			menu.addEventListener("click", (event) => {
+				if (
+					!(event.target instanceof Element) ||
+					!event.target.closest("button") ||
+					!isOpen("topbar-overflow")
+				) {
+					return;
+				}
+				closeOverlay("topbar-overflow");
+				renderJoinedView();
+			});
+			menu.append(...inMenu);
+			topbar.append(menu);
+		}
+	}
 	topbar.append(right);
 	return topbar;
 }
 
+// The width each button had in the bar, by id, so a button waiting in the More menu can be placed back.
+const barWidths = new Map<string, number>();
+// Buttons used during play and at the table stay in the bar longest, then the
+// ones used around a game; the seat count and Add and Remove seat move into
+// the More menu first.
+const KEEP_PLAY = [
+	"topbar-storytelling-controls",
+	"topbar-reveal",
+	"topbar-dawn",
+	"vote-speed-control",
+	"topbar-copy-link",
+	"topbar-users",
+];
+const KEEP_AROUND_GAME = ["topbar-game-result", "topbar-new-game"];
+
+function keepRank(id: string): number {
+	if (KEEP_PLAY.includes(id)) return 2;
+	return KEEP_AROUND_GAME.includes(id) ? 1 : 0;
+}
+
+// Moves top bar buttons that do not fit beside the title into the More menu and back. Returns true when the bar must be drawn again.
+export function fitTopbar(): boolean {
+	const topbar = document.querySelector<HTMLElement>("#topbar");
+	const title = topbar?.querySelector<HTMLElement>(".title-group");
+	const right = topbar?.querySelector<HTMLElement>("#topbar-right");
+	if (!topbar || !title || !right) return false;
+	if (topbar.classList.contains("phone-storyteller")) return false;
+	for (const item of right.children) {
+		if (item instanceof HTMLElement) {
+			barWidths.set(item.id, item.getBoundingClientRect().width);
+		}
+	}
+	const ids = app.topbarItems;
+	const widths = ids.map((id) => barWidths.get(id));
+	if (
+		app.topbarMenu.length > 0 &&
+		(widths.some((width) => width === undefined) ||
+			barWidths.get("topbar-overflow") === undefined)
+	) {
+		// A button has never been measured in the bar: draw them all there once.
+		app.topbarMenu = [];
+		return true;
+	}
+	const barStyle = getComputedStyle(topbar);
+	const titleStyle = getComputedStyle(title);
+	let titleWidth =
+		(parseFloat(titleStyle.columnGap) || 0) * (title.children.length - 1);
+	for (const child of title.children) {
+		if (child instanceof HTMLElement) {
+			titleWidth += Math.max(child.offsetWidth, child.scrollWidth);
+		}
+	}
+	const available =
+		topbar.clientWidth -
+		(parseFloat(barStyle.paddingLeft) || 0) -
+		(parseFloat(barStyle.paddingRight) || 0) -
+		titleWidth -
+		(parseFloat(barStyle.columnGap) || 0);
+	const gap = parseFloat(getComputedStyle(right).columnGap) || 0;
+	const total = ids.length;
+	// The More button has not been drawn yet: assume nothing of it, and the next drawing measures it.
+	const moreWidth = barWidths.get("topbar-overflow") ?? 0;
+	const taken = new Set<number>();
+	let width = 0;
+	// The widest first to go, so the buttons that stay are the ones that fit.
+	const candidates = ids
+		.map((_, index) => index)
+		.sort((a, b) => keepRank(ids[b]) - keepRank(ids[a]));
+	for (const index of candidates) {
+		// The More button takes a place while any button waits in the menu.
+		const more = taken.size + 1 < total ? moreWidth + gap : 0;
+		if (width + (widths[index] ?? 0) + gap + more <= available + 0.5) {
+			taken.add(index);
+			width += (widths[index] ?? 0) + gap;
+		}
+	}
+	const menu = ids.filter((_, index) => !taken.has(index));
+	if (menu.join("|") === app.topbarMenu.join("|")) return false;
+	app.topbarMenu = menu;
+	return true;
+}
 function isBetweenGames(state: PublicTableState): boolean {
 	const phase = state.phase ?? "day";
 	return (

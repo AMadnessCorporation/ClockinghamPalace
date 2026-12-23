@@ -17,7 +17,14 @@ const SIZES: Viewport[] = [
 	{ width: 2000, height: 1000 },
 ];
 
-type Box = { x: number; y: number; width: number; height: number };
+type Box = {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	top: number;
+	bottom: number;
+};
 
 // Everything the board and the top bar must hold at any size, as a list of
 // what is wrong, so a test waits on the list becoming empty.
@@ -32,6 +39,8 @@ function layoutProblems(page: Page): Promise<string[]> {
 						y: box.top,
 						width: box.width,
 						height: box.height,
+						top: box.top,
+						bottom: box.bottom,
 					}
 				: null;
 		};
@@ -44,12 +53,14 @@ function layoutProblems(page: Page): Promise<string[]> {
 		const board = document.querySelector("#board");
 		const boardBox = board ? rect(board) : null;
 		if (!board || !boardBox) return ["no board"];
-		const oval = rect(document.querySelector("#board-ellipse"));
+		const ovalElement = document.querySelector("#board-ellipse");
+		const oval = ovalElement ? rect(ovalElement) : null;
 		if (!oval) {
 			found.push("no oval");
 		} else {
 			const ratio = oval.width / oval.height;
-			if (!(ratio >= 1 && ratio <= 1.6)) {
+			// A hair over, for floating point.
+			if (!(ratio >= 1 && ratio <= 1.6 + 1e-6)) {
 				found.push(`oval ratio ${ratio.toFixed(2)}`);
 			}
 			if (
@@ -188,43 +199,43 @@ test.describe("C9 board resizing", () => {
 			}
 
 			// At 1440 px wide the storyteller's buttons do not all fit beside the
-			// title: the last ones wait in a More menu, in their order.
+			// title: the seat count and Add seat wait in a More menu, and the bar
+			// and the menu each keep the buttons' order.
 			const storyteller = pages[0];
 			const more = storyteller.getByTestId("topbar-overflow");
 			await resize(storyteller, DESKTOP);
 			await expect(more).toBeVisible();
-			await expect(storyteller.getByTestId("open-users")).toBeHidden();
+			await expect(storyteller.getByTestId("open-users")).toBeVisible();
+			await expect(
+				storyteller.locator('[data-action="copy-link"]'),
+			).toBeVisible();
 			await more.click();
 			const menu = storyteller.getByTestId("topbar-overflow-menu");
 			await expect(menu).toBeVisible();
-			await expect(menu.getByTestId("open-users")).toBeVisible();
-			const inBar = await storyteller
-				.locator("#topbar-right > *:not(#topbar-overflow)")
-				.allTextContents();
-			const inMenu = await menu.locator(":scope > *").allTextContents();
-			expect([
-				...inBar.map((text) => text.trim()),
-				...inMenu.map((text) => text.trim()),
-			]).toEqual([
-				expect.stringMatching(/^\d+ seated · \d+ seats open$/),
+			const trim = (texts: string[]) => texts.map((text) => text.trim());
+			expect(
+				trim(
+					await storyteller
+						.locator("#topbar-right > *:not(#topbar-overflow)")
+						.allTextContents(),
+				),
+			).toEqual([
 				"Storytelling controls",
 				"Remove seat",
-				"Add seat",
 				"Game result",
 				"Copy join link",
 				"Users",
 			]);
-			expect(inBar).toContain("Storytelling controls");
-			// A button in the menu still works.
-			await menu.getByTestId("open-users").click();
-			await expect(storyteller.getByTestId("users-overlay")).toBeVisible();
+			expect(
+				trim(await menu.locator(":scope > *").allTextContents()),
+			).toEqual([expect.stringMatching(/^\d+ seated · \d+ seats open$/), "Add seat"]);
 			await storyteller.keyboard.press("Escape");
-			await expect(storyteller.getByTestId("users-overlay")).toBeHidden();
+			await expect(menu).toBeHidden();
 
 			// Wide enough, every button is back in the bar.
 			await resize(storyteller, { width: 2000, height: 1000 });
 			await expect(more).toHaveCount(0);
-			await expect(storyteller.getByTestId("open-users")).toBeVisible();
+			await expect(storyteller.locator("#topbar-seat-count")).toBeVisible();
 
 			// Back where it started: the same layout as loading there.
 			await resize(storyteller, DESKTOP);
@@ -232,6 +243,12 @@ test.describe("C9 board resizing", () => {
 				await resize(page, DESKTOP);
 				expect(await snapshot(page)).toEqual(loaded[index]);
 			}
+			// A button waiting in the menu still works.
+			await resize(storyteller, { width: 769, height: 700 });
+			await more.click();
+			await menu.locator('[data-action="remove-seat"]').click();
+			await expect(storyteller.getByTestId("seat")).toHaveCount(19);
+			await expect(menu).toBeHidden();
 			expect(table.players[0]?.capture.errors).toEqual([]);
 		} finally {
 			await table.stop();

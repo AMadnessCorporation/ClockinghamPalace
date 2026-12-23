@@ -117,11 +117,18 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
 	);
 }
 
+// The smallest tile side at this size: 20 seats around a circle on a phone
+// board 390 px wide need smaller tiles than a finger.
+function minimumTile(viewport: { width: number; height: number }): number {
+	return viewport.width <= 768 ? 36 : 44;
+}
+
 async function assertSeatGeometry(
 	page: Page,
 	expectedSeats: number,
 	viewport: { width: number; height: number },
 ): Promise<void> {
+	const minimum = minimumTile(viewport);
 	const seats = page.getByTestId("seat");
 	await expect(seats).toHaveCount(expectedSeats);
 
@@ -140,8 +147,8 @@ async function assertSeatGeometry(
 		const box = await tiles.nth(i).boundingBox();
 		expect(box).not.toBeNull();
 		if (!box) continue;
-		expect(box.width).toBeGreaterThanOrEqual(44);
-		expect(box.height).toBeGreaterThanOrEqual(44);
+		expect(box.width).toBeGreaterThanOrEqual(minimum);
+		expect(box.height).toBeGreaterThanOrEqual(minimum);
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.y).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
