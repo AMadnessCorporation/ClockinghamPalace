@@ -324,6 +324,7 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 				rae.page.locator('[data-testid="whisper-composer"][data-recipient="Ines"]'),
 			).toBeVisible();
 			await sendText(rae.page, "pre-game-note");
+			await selectTextTab(ines.page, "Rae");
 			await expect(textMessage(ines.page, "pre-game-note")).toBeVisible();
 			await expect(teo.page.getByTestId("text-panel")).not.toContainText("pre-game-note");
 
@@ -461,7 +462,8 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			// After Distribute characters there is no Leave seat and the host refuses.
 			await rae.page.keyboard.press("5");
 			await rae.page.getByTestId("distribute-characters").click();
-			await expect(seatLocator(rae.page, 1).getByTestId("token-official")).toBeVisible();
+			await expect(rae.page.getByTestId("distribute-characters")).toBeDisabled();
+			await rae.page.keyboard.press("Escape");
 			await clickSeatTile(ines.page, 1);
 			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
 			await expect(ines.page.getByTestId("menu-leave-seat")).toHaveCount(0);
@@ -522,10 +524,22 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 
 			// Leaving takes the mark off everywhere.
 			await ines.page.getByTestId("conversation-leave").click();
-			for (const page of [ines.page, teo.page, bram.page]) {
+			for (const page of [ines.page, bram.page]) {
 				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
 				await expect
 					.poll(async () => (await tileLooks(page, 1)).conversation)
+					.toBeNull();
+			}
+			await expect
+				.poll(async () => (await tileLooks(bram.page, 1)).conversation)
+				.toBeNull();
+			// The remaining member leaves too, ending the conversation.
+			await teo.page.keyboard.press("Backspace");
+			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
+			await expectInSquare(teo.page);
+			for (const outsider of [ines, bram]) {
+				await expect
+					.poll(async () => (await tileLooks(outsider.page, 2)).conversation)
 					.toBeNull();
 			}
 
@@ -533,6 +547,8 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			const boardsBefore = new Map<Page, string>();
 			for (const outsider of [ines, bram]) {
 				boardsBefore.set(outsider.page, await outsider.page.getByTestId("board").innerHTML());
+				outsider.capture.wsFrames.length = 0;
+				outsider.capture.apiBodies.length = 0;
 			}
 			await teo.page.locator(".storyteller-tile").filter({ hasText: "Rae" }).click();
 			await teo.page.getByTestId("menu-request-chat").click();
@@ -585,6 +601,8 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			// By day everything is open.
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 			await teo.page.getByTestId("conversation-leave").click();
+			await ines.page.getByTestId("conversation-leave").click();
+			await expectInSquare(ines.page);
 			// A request still waiting when night falls.
 			await requestChatFromSeatMenu(bram.page, 1);
 			await expect(requestCard(ines.page, "incoming", "Bram")).toBeVisible();

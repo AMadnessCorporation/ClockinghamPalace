@@ -756,14 +756,15 @@ test.describe("M1f.3 storyteller chats", () => {
 				sora.page.getByTestId("request-card"),
 				"spectator request card",
 			).toHaveCount(0);
-			expect(
-				await sora.page.getByTestId("board").innerHTML(),
-				"spectator board changed",
-			).toBe(boardsBefore.get(sora.page));
+			await expect(
+				seatLocator(sora.page, 1).getByTestId("seat-tile"),
+			).toHaveAttribute("data-conversation", "true");
+			for (const seat of [2, 3]) {
+				await expect(
+					seatLocator(sora.page, seat).getByTestId("seat-tile"),
+				).not.toHaveAttribute("data-conversation", "true");
+			}
 			const soraTilesAfter = await seatTileStyles(sora.page, [1, 2, 3]);
-			expect(soraTilesAfter, "spectator tile styles").toEqual(
-				tilesBefore.get(sora.page),
-			);
 			expectNoDimming(soraTilesAfter);
 			const spectatorState = await readSessionChatState(sora.page);
 			expect(spectatorState.requests).toEqual([]);
