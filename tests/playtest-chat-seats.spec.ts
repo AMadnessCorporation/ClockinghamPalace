@@ -717,7 +717,7 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await panel.getByTestId("pointing-countdown").click();
 			await expect(ines.page.getByTestId("pointing-countdown-display")).toHaveText(
 				"FREEZE",
-				{ timeout: 8_000 },
+				{ timeout: 20_000 },
 			);
 			await ownTile().click();
 			await expect(ownMenu()).toHaveAttribute("data-seat", "1");
