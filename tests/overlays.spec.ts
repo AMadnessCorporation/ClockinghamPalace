@@ -18,7 +18,7 @@ type Open = {
 //
 // | Overlay                | Esc                                 | Outside press     | Phone close button |
 // | ---------------------- | ----------------------------------- | ----------------- | ------------------ |
-// | seat menu              | yes                                 | yes, swallowed    | none               |
+// | seat menu              | yes                                 | yes, swallowed    | none, by decision  |
 // | storyteller menu       | yes                                 | yes, swallowed    | none               |
 // | More menu              | yes                                 | no                | none               |
 // | Storytelling controls  | yes                                 | no                | none               |
@@ -49,6 +49,7 @@ type Open = {
 //
 // The player's night card is used by pressing seats while picking, and the
 // reminder popup switches seats by tapping another token: those stay open.
+// The seat menu shows no Close button: a tap outside is how it is dismissed.
 
 async function openControls(page: Page): Promise<void> {
 	const controls = page.getByTestId("storytelling-controls");
@@ -161,15 +162,9 @@ const DESKTOP: Open[] = [
 	},
 ];
 
-// Every overlay that had no way to close it on a phone.
+// Every overlay that had no way to close it on a phone. The seat menu is
+// the exception: a tap outside closes it.
 const PHONE: Open[] = [
-	{
-		name: "seat menu",
-		testid: "seat-menu",
-		open: async (page) => {
-			await clickSeatTile(page, 1);
-		},
-	},
 	{
 		name: "More menu",
 		testid: "toolbar-more-menu",
@@ -281,6 +276,19 @@ test.describe("R4 overlay manager", () => {
 				await close.click();
 				await expect(overlay, `${name} closes`).toHaveCount(0);
 			}
+
+			// The seat menu has no Close button: a tap outside closes it and
+			// triggers nothing under it.
+			const seatMenu = page.getByTestId("seat-menu");
+			await clickSeatTile(page, 1);
+			await expect(seatMenu).toBeVisible();
+			await expect(seatMenu.getByTestId("overlay-close")).toHaveCount(0);
+			await pressSeat2(page, seatMenu);
+			await expect(seatMenu).toHaveCount(0);
+			await clickSeatTile(page, 1);
+			await expect(seatMenu).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(seatMenu).toHaveCount(0);
 
 			// A press outside closes a dialog, and triggers nothing under it.
 			await page.keyboard.press("z");
