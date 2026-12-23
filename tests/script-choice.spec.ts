@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import type { ScriptCharacter } from "../packages/engine/src/index.js";
 import {
+	DESKTOP,
 	joinPlayer,
 	joinStoryteller,
 	PHONE,
@@ -624,6 +625,43 @@ test.describe("the script dropdown on the role assignment screen", () => {
 			await expect(page.getByTestId("setup-bag-empty")).toBeVisible();
 			expect(st.capture.errors).toEqual([]);
 		} finally {
+			await st.context.close();
+		}
+	});
+
+	test("it shows the current script when the screen opens before the script list has loaded", async ({
+		browser,
+	}) => {
+		// The previous test leaves Harbour Lights chosen, which is not the last option.
+		let releaseList = () => {};
+		const listReleased = new Promise<void>((resolve) => {
+			releaseList = resolve;
+		});
+		const st = await joinStoryteller(
+			browser,
+			host,
+			"Rae",
+			DESKTOP,
+			{},
+			async (page) => {
+				await page.route("**/api/tables/*/characters", async (route) => {
+					await listReleased;
+					await route.continue();
+				});
+			},
+		);
+		const page = st.page;
+		try {
+			const dropdown = await openRoleAssignment(page);
+			await expect(dropdown.locator("option")).toHaveCount(0);
+			releaseList();
+			await expect(dropdown.locator("option")).toHaveCount(3);
+			await expect(dropdown.locator("option:checked")).toHaveText(
+				"Harbour Lights",
+			);
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			releaseList();
 			await st.context.close();
 		}
 	});
