@@ -253,6 +253,7 @@ export function renderSeatElements(
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
+					closeOverlay("storyteller-menu");
 					if (handleNominationSeatPick(seatNumber)) return;
 					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
 					else openOverlay("seat-menu", seatNumber);
@@ -581,6 +582,7 @@ export function renderSeatElements(
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
+					closeOverlay("storyteller-menu");
 					if (handleNominationSeatPick(seatNumber)) return;
 					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
 					else openOverlay("seat-menu", seatNumber);

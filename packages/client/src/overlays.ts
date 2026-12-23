@@ -165,10 +165,10 @@ export function closeOverlays(): boolean {
 	return true;
 }
 
-export function dismissOverlays(): boolean {
+export function dismissOverlays(phone: boolean): boolean {
 	let closed = false;
 	for (const id of [...openOverlays.keys()]) {
-		if (id === "setup") continue;
+		if (id === "setup" || keepsBoardUsable(id, phone)) continue;
 		openOverlays.delete(id);
 		closed = true;
 	}
@@ -179,13 +179,10 @@ export function resetOverlays(): void {
 	openOverlays.clear();
 }
 
+// Panels the board is part of: they are used by pressing the board, so a
+// press outside never closes them.
 function keepsBoardUsable(id: OverlayId, phone: boolean): boolean {
-	if (
-		id === "player-night-card" ||
-		id === "reminder-popup" ||
-		id === "setup"
-	)
-		return true;
+	if (id === "player-night-card" || id === "reminder-popup") return true;
 	return (
 		!phone &&
 		(id === "night-card" ||
@@ -197,7 +194,9 @@ function keepsBoardUsable(id: OverlayId, phone: boolean): boolean {
 export function outsidePress(target: unknown, phone: boolean): boolean {
 	if (openOverlays.size === 0) return false;
 	const open = [...openOverlays.keys()];
-	if (open.every((id) => keepsBoardUsable(id, phone))) return false;
+	// The setup screen fills the view, so nothing is outside it.
+	if (open.every((id) => id === "setup" || keepsBoardUsable(id, phone)))
+		return false;
 	const closest = (
 		target as { closest?: (selector: string) => unknown } | null
 	)?.closest;

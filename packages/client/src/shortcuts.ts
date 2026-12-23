@@ -344,13 +344,26 @@ export function handleKeymapAction(
 			const cancelReveal =
 				app.current.state.reveal?.phase === "countdown";
 			if (cancelReveal) sendCommand("reveal.cancel", {});
-			let closed = closeOverlays();
-			if (app.nominationPick !== null) {
-				app.nominationPick = null;
-				app.majorityEditing = false;
-				closed = true;
-			}
-			if (!closed && !cancelReveal) return;
+			if (isOpen("player-night-card")) app.playerNightPickMode = false;
+		let closed = closeOverlays();
+		if (app.nominationPick !== null) {
+			app.nominationPick = null;
+			app.majorityEditing = false;
+			closed = true;
+		}
+		if (app.expandedReminderSeat !== null) {
+			app.expandedReminderSeat = null;
+			closed = true;
+		}
+		if (app.chatIconsOpen) {
+			app.chatIconsOpen = false;
+			closed = true;
+		}
+		if (app.focusNightCustomInput) {
+			app.focusNightCustomInput = false;
+			closed = true;
+		}
+		if (!closed && !cancelReveal) return;
 			event.preventDefault();
 			if (closed) renderJoinedView();
 			return;

@@ -37,8 +37,9 @@ async function boot(): Promise<void> {
 		(event) => {
 			swallowClickUntil = 0;
 			if (app.nominationPick !== null) return; // the board is how the nominator and nominee are picked
-			if (!app.current || !outsidePress(event.target, isPhoneViewport())) return;
-			dismissOverlays();
+			const phone = isPhoneViewport();
+			if (!app.current || !outsidePress(event.target, phone)) return;
+			dismissOverlays(phone);
 			renderJoinedView();
 			event.stopPropagation();
 			swallowClickUntil = Date.now() + 700;
