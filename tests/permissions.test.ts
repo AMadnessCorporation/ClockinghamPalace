@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	can,
+	type PermissionAction,
+	type PermissionTarget,
+} from "../packages/engine/src/permissions.js";
 import { createConversations } from "../packages/host/src/conversations.js";
 import { createTable } from "../packages/host/src/index.js";
 import type { Participant } from "../packages/host/src/types.js";
@@ -418,36 +423,52 @@ describe.each(NAMED)("the host today: $label", (row) => {
 	});
 });
 
+/** What the actor is asking can() about: the same target, as the host payload names it. */
+function permissionTarget(
+	row: Row,
+	target: string | undefined,
+): PermissionTarget | undefined {
+	switch (row.action) {
+		case "seat.claim":
+		case "seat.leave":
+		case "pointing.point":
+			return row.target === undefined
+				? undefined
+				: { seatNumber: Number(row.target) };
+		case "chat.request":
+		case "chat.accept":
+			return row.target === undefined ? undefined : { person: row.target };
+		case "room.enter":
+			return row.target === undefined ? undefined : { room: row.target };
+		case "night-card.open":
+		case "night-card.reply":
+			return target === undefined ? undefined : { cardId: target };
+		default:
+			return undefined;
+	}
+}
+
 describe.each(NAMED)("can(): $label", (row) => {
-	it.each(PEOPLE)("%s", async (person) => {
+	it.each(PEOPLE)("%s", (person) => {
 		const f = setup();
 		try {
 			for (const step of row.steps ?? []) STEPS[step]?.(f);
-			// Resolved by hand until the module exists, so the rows above record today's host first.
-			const modulePath = "../packages/engine/src/permissions.js";
-			const { can } = (await import(/* @vite-ignore */ modulePath)) as {
-				can: (
-					actor: unknown,
-					action: string,
-					state: unknown,
-					target?: unknown,
-				) => { ok: true } | { ok: false; code: string; message: string };
-			};
 			const session = f.table.verifySession(f.tokens[person]);
 			if (!session) throw new Error("session missing");
 			const actor = {
 				role:
 					session.role === "storyteller"
-						? "storyteller"
+						? ("storyteller" as const)
 						: session.seatNumber === null
-							? "spectator"
-							: "player",
+							? ("spectator" as const)
+							: ("player" as const),
 				seatNumber: session.seatNumber,
 			};
 			// Only what this viewer already receives.
 			const view = f.table.viewFor(f.tokens[person]);
-			const target = targetOf(f, row);
-			const answer = can(actor, row.action, view, target);
+			if (!view) throw new Error("view missing");
+			const target = permissionTarget(row, targetOf(f, row));
+			const answer = can(actor, row.action as PermissionAction, view, target);
 			const expected = row.by[PEOPLE.indexOf(person)];
 			expect(answer.ok ? "ok" : [answer.code, answer.message]).toEqual(expected);
 		} finally {
@@ -543,15 +564,24 @@ const VIEW_ACTIONS: Record<string, string | undefined> = {
 };
 
 describe("can() in states a unit test cannot reach by commands", () => {
-	it.each(VIEW_ROWS)("$name", async (row) => {
-		const modulePath = "../packages/engine/src/permissions.js";
-		const { can } = await import(/* @vite-ignore */ modulePath);
-		const action = VIEW_ACTIONS[row.name];
-		const target = action === "room.enter" ? "kitchen" : undefined;
+	it.each(VIEW_ROWS)("$name", (row) => {
+		const action = VIEW_ACTIONS[row.name] ?? "";
+		const target =
+			action === "room.enter" ? ({ room: "kitchen" } as PermissionTarget) : undefined;
 		PEOPLE.forEach((person, index) => {
 			const seatNumber = person === "player" ? 1 : person === "other" ? 2 : null;
-			const role = person === "storyteller" ? "storyteller" : person === "unseated" ? "spectator" : "player";
-			const answer = can({ role, seatNumber }, action, row.state, target);
+			const role =
+				person === "storyteller"
+					? ("storyteller" as const)
+					: person === "unseated"
+						? ("spectator" as const)
+						: ("player" as const);
+			const answer = can(
+				{ role, seatNumber },
+				action as PermissionAction,
+				row.state,
+				target,
+			);
 			expect(
 				answer.ok ? "ok" : [answer.code, answer.message],
 				`${person}: ${action}`,

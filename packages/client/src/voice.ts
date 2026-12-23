@@ -1,3 +1,4 @@
+import { can } from "@clockingham/palace-engine";
 import { sendChat, sendRoom } from "./commands.js";
 import { el, isPhoneViewport } from "./dom.js";
 import {
@@ -295,7 +296,14 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 		row.type = "button";
 		row.id = `room-row-${encodeURIComponent(room)}`;
 		row.dataset.action = `room-${room}`;
-		if (me.role !== "storyteller" && state.phase === "night" && room !== "square") {
+		if (
+			!can(
+				{ role: me.role, seatNumber: me.seatNumber },
+				room === "square" ? "room.leave" : "room.enter",
+				state,
+				{ room },
+			).ok
+		) {
 			row.disabled = true;
 		}
 		const members = state.participants

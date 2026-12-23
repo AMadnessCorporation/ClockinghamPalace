@@ -6,7 +6,7 @@ import {
 	tokenFor,
 } from "@clockingham/palace-engine";
 import type { TableState } from "./state.js";
-import type { Session } from "./types.js";
+import type { Participant, Session } from "./types.js";
 import { displayRole, isSpectator } from "./types.js";
 
 export function seatHasGameState(state: TableState, seatNumber: number): boolean {
@@ -31,104 +31,113 @@ export type ViewsContext = {
 
 export function createViews(ctx: ViewsContext) {
 	const { state, verifySession } = ctx;
+	const project = (
+		participant: Participant,
+		options?: { grimoireAccess?: boolean; rawGhostVotes?: boolean },
+	) => {
+		const seatShrouds = new Map<
+			number,
+			{ shrouded: boolean; published: boolean }
+		>();
+		for (const seatNumber of state.actualShrouds.keys()) {
+			seatShrouds.set(seatNumber, {
+				shrouded: true,
+				published: state.publishedShrouds.has(seatNumber),
+			});
+		}
+		for (const seatNumber of state.publishedShrouds.keys()) {
+			if (!seatShrouds.has(seatNumber)) {
+				seatShrouds.set(seatNumber, {
+					shrouded: false,
+					published: true,
+				});
+			}
+		}
+		const visibleGhostVotes = new Map(state.ghostVoteUsed);
+		for (const seatNumber of state.pendingGhostVotes.keys()) {
+			visibleGhostVotes.delete(seatNumber);
+		}
+		const fullState: FullTableState = {
+			tableId: state.tableId,
+			gameId: state.gameId,
+			name: state.name,
+			scriptName: state.scriptName,
+			seatCount: state.seatCount,
+			participants: state.participants.map((p) => ({
+				...p,
+				role: displayRole(p),
+				...(state.disconnectedSeatIds.has(p.seatId)
+					? { disconnected: true }
+					: {}),
+			})),
+			seatTokens: state.seatTokens,
+			seatReminders: state.seatReminders,
+			characters: state.script.characters.map(tokenFor),
+			phase: state.phase,
+			gameStarted: state.gameStarted,
+			locked: state.locked,
+			grimoireAccess: state.grimoireAccess,
+			seatShrouds,
+			ghostVoteUsed: options?.rawGhostVotes ? state.ghostVoteUsed : visibleGhostVotes,
+			seatAlignments: state.seatAlignments,
+			setup: { bag: state.bag, bluffs: state.bluffs },
+			distributed: state.distributed,
+			seatingLocked: state.seatingLocked,
+			seatAcknowledgements: state.seatAcknowledgements,
+			seatNotices: state.seatNotices,
+			awakeSeats: state.awakeSeats,
+			lastWokenSeat: state.lastWokenSeat,
+			nightNumber: state.nightNumber,
+			nightCards: state.nightCards,
+			votingSpeed: state.votingSpeed,
+			...(state.nomination ? { nomination: state.nomination } : {}),
+			...(state.nominationRequests.length > 0 ? { nominationRequests: state.nominationRequests } : {}),
+			...(state.dayNominations.length > 0 ? { dayNominations: state.dayNominations } : {}),
+			...(state.dayHighest ? { dayHighest: state.dayHighest } : {}),
+			...(state.raisedHands.size > 0
+				? {
+						raisedHands: [...state.raisedHands.keys()].sort(
+							(a, b) => a - b,
+						),
+					}
+				: {}),
+			...(state.timer ? { timer: projectTimer(state.timer, Date.now()) } : {}),
+			...(state.pointing
+				? { pointing: projectPointing(state.pointing, Date.now()) }
+				: {}),
+			...(state.victory ? { victory: state.victory } : {}),
+			resultShown: state.resultShown,
+			...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
+		};
+		const viewerRole = displayRole(participant);
+		const view = projectTableView(fullState, {
+			role: viewerRole,
+			seatId: participant.seatId,
+			seatNumber: participant.seatNumber,
+			...(options?.grimoireAccess ? { grimoireAccess: true } : {}),
+		});
+		for (const seat of view.seats) {
+			const occupied = view.participants.some(
+				(p) => p.role === "player" && p.seatNumber === seat.seatNumber,
+			);
+			if (
+				viewerRole !== "storyteller" &&
+				!occupied &&
+				seatHasGameState(state, seat.seatNumber)
+			) {
+				seat.claimable = true;
+			}
+		}
+		return view;
+	};
 	return {
 		viewFor(token: string, options?: { grimoireAccess?: boolean }) {
 			const session = verifySession(token);
 			if (!session) return null;
-			const seatShrouds = new Map<
-				number,
-				{ shrouded: boolean; published: boolean }
-			>();
-			for (const seatNumber of state.actualShrouds.keys()) {
-				seatShrouds.set(seatNumber, {
-					shrouded: true,
-					published: state.publishedShrouds.has(seatNumber),
-				});
-			}
-			for (const seatNumber of state.publishedShrouds.keys()) {
-				if (!seatShrouds.has(seatNumber)) {
-					seatShrouds.set(seatNumber, {
-						shrouded: false,
-						published: true,
-					});
-				}
-			}
-			const visibleGhostVotes = new Map(state.ghostVoteUsed);
-			for (const seatNumber of state.pendingGhostVotes.keys()) {
-				visibleGhostVotes.delete(seatNumber);
-			}
-			const fullState: FullTableState = {
-				tableId: state.tableId,
-				gameId: state.gameId,
-				name: state.name,
-				scriptName: state.scriptName,
-				seatCount: state.seatCount,
-				participants: state.participants.map((p) => ({
-					...p,
-					role: displayRole(p),
-					...(state.disconnectedSeatIds.has(p.seatId)
-						? { disconnected: true }
-						: {}),
-				})),
-				seatTokens: state.seatTokens,
-				seatReminders: state.seatReminders,
-				characters: state.script.characters.map(tokenFor),
-				phase: state.phase,
-				gameStarted: state.gameStarted,
-				locked: state.locked,
-				grimoireAccess: state.grimoireAccess,
-				seatShrouds,
-				ghostVoteUsed: visibleGhostVotes,
-				seatAlignments: state.seatAlignments,
-				setup: { bag: state.bag, bluffs: state.bluffs },
-				distributed: state.distributed,
-				seatingLocked: state.seatingLocked,
-				seatAcknowledgements: state.seatAcknowledgements,
-				seatNotices: state.seatNotices,
-				awakeSeats: state.awakeSeats,
-				lastWokenSeat: state.lastWokenSeat,
-				nightNumber: state.nightNumber,
-				nightCards: state.nightCards,
-				votingSpeed: state.votingSpeed,
-				...(state.nomination ? { nomination: state.nomination } : {}),
-				...(state.nominationRequests.length > 0 ? { nominationRequests: state.nominationRequests } : {}),
-				...(state.dayNominations.length > 0 ? { dayNominations: state.dayNominations } : {}),
-				...(state.dayHighest ? { dayHighest: state.dayHighest } : {}),
-				...(state.raisedHands.size > 0
-					? {
-							raisedHands: [...state.raisedHands.keys()].sort(
-								(a, b) => a - b,
-							),
-						}
-					: {}),
-				...(state.timer ? { timer: projectTimer(state.timer, Date.now()) } : {}),
-				...(state.pointing
-					? { pointing: projectPointing(state.pointing, Date.now()) }
-					: {}),
-				...(state.victory ? { victory: state.victory } : {}),
-				resultShown: state.resultShown,
-				...(state.reveal ? { reveal: { ...state.reveal, revealedSeats: [...state.reveal.revealedSeats] } } : {}),
-			};
-			const viewerRole = displayRole(session);
-			const view = projectTableView(fullState, {
-				role: viewerRole,
-				seatId: session.seatId,
-				seatNumber: session.seatNumber,
-				...(options?.grimoireAccess ? { grimoireAccess: true } : {}),
-			});
-			for (const seat of view.seats) {
-				const occupied = view.participants.some(
-					(p) => p.role === "player" && p.seatNumber === seat.seatNumber,
-				);
-				if (
-					viewerRole !== "storyteller" &&
-					!occupied &&
-					seatHasGameState(state, seat.seatNumber)
-				) {
-					seat.claimable = true;
-				}
-			}
-			return view;
+			return project(session, options);
+		},
+		viewForParticipant(participant: Participant) {
+			return project(participant, { rawGhostVotes: true });
 		},
 		publicState() {
 			return {

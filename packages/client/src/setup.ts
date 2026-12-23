@@ -1,4 +1,5 @@
 import {
+	can,
 	type GameCharacter,
 	hasSpecial,
 	SCRIPT_TEAMS,
@@ -173,7 +174,11 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		select.id = "setup-script-select";
 		select.dataset.testid = "setup-script-select";
 		select.setAttribute("aria-label", "Script");
-		select.disabled = state.distributed === true;
+		select.disabled = !can(
+			{ role: "storyteller", seatNumber: null },
+			"script.set",
+			state,
+		).ok;
 		for (const script of app.scripts) {
 			const option = document.createElement("option");
 			option.value = script.id;
@@ -322,7 +327,11 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	scriptDropdown.id = "setup-script-dropdown";
 	scriptDropdown.dataset.testid = "setup-script-dropdown";
 	scriptDropdown.setAttribute("aria-label", "Script");
-	scriptDropdown.disabled = state.distributed === true;
+	scriptDropdown.disabled = !can(
+		{ role: "storyteller", seatNumber: null },
+		"script.set",
+		state,
+	).ok;
 	for (const script of app.scripts) {
 		const option = document.createElement("option");
 		option.value = script.id;

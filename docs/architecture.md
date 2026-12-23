@@ -10,6 +10,10 @@ The engine is a pure TypeScript library: given state and an event, it produces n
 
 The event log records concrete table actions (seat/token moves, reminders, kills, executions, night cards, chat, phase changes). It does not store derived rule state such as effect durations, death causes, protection or nomination history.
 
+### Permissions
+
+One engine module, `can(actor, action, state)`, answers whether an actor may do a table action in the current state, returning allowed or a refusal code and message. It covers seats, chats and rooms, night cards, nominations, votes, pointing and setup actions, and never adjudicates rules. The host's handlers and socket ask it before refusing; the client asks it with the viewer's own view to show, hide or disable controls. The command list still says which role may send each command, and payload validation stays in the handlers.
+
 ### State model
 
 - **Player:** seat, one character token (the true character), alignment, alive/dead status, ghost vote used, and reminder tokens. A player who believes they are another character is sent that character's card in a night card, while reminder tokens mark the truth.
@@ -105,7 +109,7 @@ Transfers work across desktop and server hosts. The new host accepts WebSocket o
 ## Security and privacy
 
 - **Projection isolation:** clients only receive their own view, preventing accidental UI leaks. (A host inspecting its own machine is an accepted trust model since any participant may host.)
-- **Command auth:** table-scoped signed tokens verified against role and seat on every command.
+- **Command auth:** table-scoped signed tokens verified against role and seat on every command. The command list says which role may send each command; payload validation stays in the handlers; whether the actor may do the action in the current state is answered by the engine's `can(actor, action, state)` (with a refusal code and message), which the handlers and the socket ask before refusing and the client asks with the viewer's own view to show, hide or disable controls.
 - **Pack safety:** hooks run in a QuickJS sandbox (no I/O, memory/CPU caps); pack images are type/size-checked with SVG rejected; strict CSP.
 - **Script import:** an import is resolved whole before anything is saved. If any entry cannot be resolved against the character library, the import is rejected, lists the unresolved ids and saves nothing; built-in scripts and characters are never replaced.
 - **Privacy:** no accounts required in V1; audio/video is never recorded; logs follow operator retention; private messages fade on player screens.

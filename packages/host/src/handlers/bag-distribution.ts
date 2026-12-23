@@ -1,11 +1,12 @@
-import type { CharacterToken } from "@clockingham/palace-engine";
+import { type CharacterToken, can } from "@clockingham/palace-engine";
 import { isCharacterToken, normalizeCharacterToken } from "../helpers.js";
 
 import { builtinScript } from "../library.js";
+import { permissionActor } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 export function createBagDistributionHandlers(ctx: HandlerContext): Pick<CommandHandlers, "bag.add" | "bag.remove" | "bag.draw" | "bluff.set" | "distribute" | "script.set"> {
-	const { state, recordEvent, withClientMessageId, saveRecord } = ctx;
+	const { state, recordEvent, withClientMessageId, saveRecord, permissionState } = ctx;
 	return {
 			"bag.add": (participant, payload, clientMessageId) => {
 				const character = normalizeCharacterToken(
@@ -165,12 +166,13 @@ export function createBagDistributionHandlers(ctx: HandlerContext): Pick<Command
 				return { ok: true };
 			},
 			"script.set": (participant, payload, clientMessageId) => {
-				if (state.distributed) {
-					return {
-						ok: false,
-						code: "INVALID_PHASE",
-						message: "The script cannot be changed after you Distribute characters.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"script.set",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				const scriptId = payload.scriptId;
 				if (typeof scriptId !== "string" || scriptId.length === 0) {

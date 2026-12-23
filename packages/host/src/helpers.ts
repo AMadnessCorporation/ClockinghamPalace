@@ -55,13 +55,6 @@ export function parsePointingEligibleSeats(
 	return [...unique].sort((a, b) => a - b);
 }
 
-export function pointingFrozen(state: TableState): boolean {
-	return Boolean(
-		state.pointing?.countdown &&
-			Date.now() >= state.pointing.countdown.endsAt,
-	);
-}
-
 export function findReminder(
 	state: TableState,
 	reminderId: string,

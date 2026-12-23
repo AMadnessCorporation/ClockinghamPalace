@@ -1,22 +1,18 @@
+import { can } from "@clockingham/palace-engine";
+import { permissionActor } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "ghost-votes" | "nomination.close" | "nomination.correct" | "nomination.eligibility" | "nomination.exile" | "nomination.hand" | "nomination.majority" | "nomination.mark" | "nomination.no-nominator" | "nomination.nominator" | "nomination.nominee" | "nomination.open" | "nomination.pause" | "nomination.reject" | "nomination.request" | "nomination.restart" | "nomination.secret" | "nomination.speed" | "nomination.start" | "nomination.threshold" | "nomination.turn-hand"> {
-	const { state, recordEvent, withClientMessageId, validSeat } = ctx;
+	const { state, recordEvent, withClientMessageId, validSeat, permissionState } = ctx;
 	return {
 			"nomination.open": (participant, payload, clientMessageId) => {
-				if (state.reveal && state.reveal.phase !== "countdown") {
-					return {
-						ok: false,
-						code: "NOMINATION_LOCKED",
-						message: "The grimoire is being revealed.",
-					};
-				}
-				if (state.nomination?.locked && state.nomination.complete !== true) {
-					return {
-						ok: false,
-						code: "NOMINATION_LOCKED",
-						message: "Countdown has started.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"nomination.open",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				const nominatorSeat = payload.nominatorSeat;
 				const nomineeSeat = payload.nomineeSeat;
@@ -341,26 +337,13 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 			},
 			"nomination.request": (participant, payload, clientMessageId) => {
 				const nominatorSeat = participant.seatNumber;
-				if (state.phase === "night") {
-					return {
-						ok: false,
-						code: "NOMINATION_LOCKED",
-						message: "Nominations only happen during the day.",
-					};
-				}
-				if (nominatorSeat === null) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot do that.",
-					};
-				}
-				if (state.reveal && state.reveal.phase !== "countdown") {
-					return {
-						ok: false,
-						code: "NOMINATION_LOCKED",
-						message: "The grimoire is being revealed.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"nomination.request",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				const nomineeSeat = payload.nomineeSeat;
 				if (!validSeat(nominatorSeat) || !validSeat(nomineeSeat)) {
@@ -387,12 +370,13 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 			},
 			"nomination.hand": (participant, payload, clientMessageId) => {
 				const seatNumber = participant.seatNumber;
-				if (seatNumber === null || !validSeat(seatNumber)) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot do that.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"nomination.hand",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				if (typeof payload.raised !== "boolean") {
 					return {
@@ -400,66 +384,6 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						code: "INVALID_VOTE",
 						message: "Choose whether your hand is raised.",
 					};
-				}
-				if (!state.nomination) {
-					recordEvent(
-						"nomination.hand",
-						withClientMessageId(
-							{
-								actorSeatId: participant.seatId,
-								actorName: participant.name,
-								seatNumber,
-								raised: payload.raised,
-							},
-							clientMessageId,
-						),
-						["all"],
-					);
-					return { ok: true };
-				}
-				const locked =
-					state.nomination.locked && Boolean(state.nomination.votes);
-				if (!locked && state.nomination.complete) {
-					return {
-						ok: false,
-						code: "VOTE_LOCKED",
-						message: "Your hand is locked.",
-					};
-				}
-				if (state.nomination.ineligibleSeats?.includes(seatNumber)) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot vote in this nomination.",
-					};
-				}
-				if (
-					payload.raised === true &&
-					state.nomination.exile !== true &&
-					state.ghostVoteUsed.has(seatNumber)
-				) {
-					return {
-						ok: false,
-						code: "GHOST_VOTE_USED",
-						message: "Your ghost vote has been used.",
-					};
-				}
-				if (locked) {
-					const vote = state.nomination.votes?.[seatNumber];
-					if (!vote) {
-						return {
-							ok: false,
-							code: "VOTE_NOT_STARTED",
-							message: "The vote has not started.",
-						};
-					}
-					if (vote.counted) {
-						return {
-							ok: false,
-							code: "VOTE_LOCKED",
-							message: "Your hand is locked.",
-						};
-					}
 				}
 				recordEvent(
 					"nomination.hand",

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { can } from "@clockingham/palace-engine";
 import { ALLOWED_ROOMS } from "./cli-args.js";
 import {
 	broadcast,
@@ -9,7 +10,7 @@ import {
 import { type SocketClient, state } from "./cli-state.js";
 import { tunnelAddresses } from "./cli-tunnels.js";
 import { handler } from "./http-routes.js";
-import { displayRole } from "./types.js";
+import { displayRole, permissionActor } from "./types.js";
 import { upgradeWebSocket } from "./ws.js";
 
 const AUTH_TIMEOUT_MS = 5000;
@@ -316,13 +317,15 @@ server.on("upgrade", (req, socket, head) => {
 				typeof record.room === "string" &&
 				ALLOWED_ROOMS.has(record.room)
 			) {
-				if (
-					state.table.publicState().phase === "night" &&
-					record.room !== "square"
-				) {
-					const session = state.table.verifySession(info.token);
-					if (!session || displayRole(session) !== "storyteller") return;
-				}
+				const session = state.table.verifySession(info.token);
+				if (!session) return;
+				const allowed = can(
+					permissionActor(session),
+					record.room === "square" ? "room.leave" : "room.enter",
+					state.table.publicState(),
+					{ room: record.room },
+				);
+				if (!allowed.ok) return;
 				info.room = record.room;
 				state.conversations.applyCommsPolicy();
 				broadcast();

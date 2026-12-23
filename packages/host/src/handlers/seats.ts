@@ -1,8 +1,9 @@
-import { MAX_SEATS, MIN_SEATS } from "../types.js";
+import { can } from "@clockingham/palace-engine";
+import { MAX_SEATS, MIN_SEATS, permissionActor } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, "seat.add" | "seat.claim" | "seat.empty" | "seat.kick" | "seat.leave" | "seat.remove" | "seat.reorder" | "seat.shuffle" | "seat.unseat" | "seating.set"> {
-	const { state, recordEvent, withClientMessageId, seatHasGameState, saveRecord } = ctx;
+	const { state, recordEvent, withClientMessageId, permissionState, saveRecord } = ctx;
 	return {
 			"seat.claim": (participant, payload, clientMessageId) => {
 				const seatNumber = payload.seatNumber as number;
@@ -17,34 +18,14 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 						message: "That seat does not exist.",
 					};
 				}
-				const seatEmpty = !state.participants.some(
-					(p) => p.seatNumber === seatNumber,
+				const denied = can(
+					permissionActor(participant),
+					"seat.claim",
+					permissionState(participant),
+					{ seatNumber },
 				);
-				const hasGameState = seatHasGameState(seatNumber);
-				const seatlessPlayer =
-					participant.role === "player" && participant.seatNumber === null;
-				if (
-					state.seatingLocked &&
-					!(seatlessPlayer && seatEmpty && hasGameState)
-				) {
-					return {
-						ok: false,
-						code: "SEATING_LOCKED",
-						message: "Seating is locked.",
-					};
-				}
-				const taken = state.participants.some(
-					(p) =>
-						p.role === "player" &&
-						p.seatNumber === seatNumber &&
-						p.seatId !== participant.seatId,
-				);
-				if (taken) {
-					return {
-						ok: false,
-						code: "SEAT_TAKEN",
-						message: "Someone already took that seat.",
-					};
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				recordEvent(
 					"seat.claim",
@@ -214,23 +195,14 @@ export function createSeatsHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 			},
 			"seat.leave": (participant, payload, clientMessageId) => {
 				const seatNumber = payload.seatNumber as number;
-				if (
-					participant.role !== "player" ||
-					participant.seatNumber === null ||
-					participant.seatNumber !== seatNumber
-				) {
-					return {
-						ok: false,
-						code: "NOT_YOUR_SEAT",
-						message: "You can only leave your own seat.",
-					};
-				}
-				if (state.gameStarted === true || state.distributed === true) {
-					return {
-						ok: false,
-						code: "INVALID_PHASE",
-						message: "You cannot leave your seat once the game has started.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"seat.leave",
+					permissionState(participant),
+					{ seatNumber },
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				recordEvent(
 					"seat.unseat",

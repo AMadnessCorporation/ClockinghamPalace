@@ -1,6 +1,7 @@
 import type { CharacterType } from "./script.js";
 
 export * from "./library.js";
+export * from "./permissions.js";
 export * from "./script.js";
 
 export const packageName = "@clockingham/palace-engine";

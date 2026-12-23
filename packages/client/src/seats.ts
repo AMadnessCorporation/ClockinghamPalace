@@ -1,3 +1,4 @@
+import { can } from "@clockingham/palace-engine";
 import {
 	currentBoardMode,
 	decideSeatClick,
@@ -391,7 +392,14 @@ export function renderSeatElements(
 					});
 					tile.append(icon);
 				};
-				if (!(me.role === "player" && state.phase === "night")) {
+				if (
+					can(
+						{ role: me.role, seatNumber: me.seatNumber },
+						"chat.request",
+						state,
+						{ person: occupant.name },
+					).ok
+				) {
 					addIcon(
 						"chat-bubble",
 						"Chat",
@@ -475,17 +483,12 @@ export function renderSeatElements(
 			}
 			seat.append(tile);
 		} else {
-			const claimable = seatData?.claimable === true;
-			const seatedPlayer =
-				me.role === "player" && me.seatNumber !== null;
-			const spectator =
-				me.role === "spectator" && me.seatNumber === null;
-			const playerMayClaim =
-				seatedPlayer && state.seatingLocked !== true;
-			const spectatorMayClaim =
-				spectator &&
-				(state.seatingLocked !== true || claimable);
-			const showClaimButton = playerMayClaim || spectatorMayClaim;
+			const showClaimButton = can(
+				{ role: me.role, seatNumber: me.seatNumber },
+				"seat.claim",
+				state,
+				{ seatNumber },
+			).ok;
 			const hideClaimText =
 				me.role !== "storyteller" &&
 				state.seatingLocked === true &&

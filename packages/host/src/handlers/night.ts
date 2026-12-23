@@ -1,5 +1,6 @@
+import { can } from "@clockingham/palace-engine";
 import { parseAnswerShape } from "../helpers.js";
-import type { Participant } from "../types.js";
+import { type Participant, permissionActor } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 const NIGHT_CARD_TEXT_LIMIT = 300;
@@ -35,7 +36,7 @@ function validNightCardMessage(value: unknown): boolean {
 }
 
 export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, "night-card.open" | "night-card.reply" | "night-card.send" | "recall.gong" | "seat.wake"> {
-	const { state, recordEvent, withClientMessageId } = ctx;
+	const { state, recordEvent, withClientMessageId, permissionState } = ctx;
 	return {
 			"seat.wake": (participant, payload, clientMessageId) => {
 				const raw = payload.seatNumbers;
@@ -155,16 +156,20 @@ export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 					};
 				}
 				const newlyOpened: string[] = [];
+				const view = permissionState(participant);
 				for (const rawId of rawIds) {
 					const cardId = typeof rawId === "string" ? rawId : "";
-					const card = state.nightCards.find((candidate) => candidate.id === cardId);
-					if (!card?.recipientPlayerIds.includes(participant.seatId)) {
-						return {
-							ok: false,
-							code: "FORBIDDEN",
-							message: "You cannot do that.",
-						};
+					const denied = can(
+						permissionActor(participant),
+						"night-card.open",
+						view,
+						{ cardId },
+					);
+					if (!denied.ok) {
+						return { ok: false, code: denied.code, message: denied.message };
 					}
+					const card = state.nightCards.find((candidate) => candidate.id === cardId);
+					if (!card) continue;
 					if (
 						!(card.openedBy ?? []).includes(participant.seatId) &&
 						!newlyOpened.includes(card.id)
@@ -190,13 +195,18 @@ export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 			"night-card.reply": (participant, payload, clientMessageId) => {
 				const cardId =
 					typeof payload.cardId === "string" ? payload.cardId : "";
+				const denied = can(
+					permissionActor(participant),
+					"night-card.reply",
+					permissionState(participant),
+					{ cardId },
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
+				}
 				const card = state.nightCards.find((candidate) => candidate.id === cardId);
-				if (!card?.recipientPlayerIds.includes(participant.seatId)) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot do that.",
-					};
+				if (!card) {
+					return { ok: false, code: "FORBIDDEN", message: "You cannot do that." };
 				}
 				const rawMessage = payload.message;
 				const replyIcons = new Set(["got-it", "yes", "no"]);
