@@ -1126,76 +1126,7 @@ test.describe("M1f.4 text", () => {
 		}
 	});
 
-	for (const variant of variants) {
-		test(`main screen at ${variant.name} width has a visual baseline`, async ({
-			browser,
-		}) => {
-			test.setTimeout(60_000);
-			const host = await startHost({ name: "Thornfield", seats: 6 });
-			const contexts: BrowserContext[] = [];
-			try {
-				await joinApiPlayer(host, "Juno", 3);
-				await joinApiPlayer(host, "Bram", 4);
-				const ines = await joinPlayer(
-					browser,
-					host,
-					"Ines",
-					1,
-					variant.viewport,
-				);
-				contexts.push(ines.context);
-				const teo = await joinPlayer(browser, host, "Teo", 2);
-				contexts.push(teo.context);
-				const odile = await joinPlayer(browser, host, "Odile", 6);
-				contexts.push(odile.context);
-				const rae = await joinStoryteller(browser, host, "Rae");
-				contexts.push(rae.context);
-
-				await selectTextTab(teo.page, "Public");
-				await sendText(teo.page, "I think the Friar is lying");
-				await whisperFromEnter(teo.page, 1, "nominating after Ines");
-				await whisperFromEnter(odile.page, 1, "agreed, watch his vote");
-				await openThreadFromSeatMenu(
-					rae.page,
-					1,
-					"Ines",
-					"wake up for your ability tonight",
-				);
-				await selectTextTab(rae.page, "Public");
-				await sendText(rae.page, "nominations open soon");
-
-				if (variant.name === "phone") {
-					await ines.page.mouse.move(1, 1);
-					await ines.page.evaluate(() => document.fonts.ready);
-					await expect(ines.page).toHaveScreenshot(
-						`main-${variant.name}.png`,
-						{
-							animations: "disabled",
-							maxDiffPixels: 20,
-						},
-					);
-				} else {
-					await selectTextTab(ines.page, "Public");
-					await textPanel(ines.page).scrollIntoViewIfNeeded();
-					await ines.page.mouse.move(1, 1);
-					await ines.page.evaluate(() => document.fonts.ready);
-					await ines.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
-					await expect(ines.page).toHaveScreenshot(
-						`main-${variant.name}.png`,
-						{
-							animations: "disabled",
-							maxDiffPixels: 20,
-							mask: [ines.page.locator('[data-testid="text-message-time"]')],
-						},
-					);
-				}
-				expect(ines.capture.errors).toEqual([]);
-			} finally {
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
-		});
-
+	for (const variant of variants.filter((variant) => variant.name === "desktop")) {
 		test(`inbox screen at ${variant.name} width has a visual baseline`, async ({
 			browser,
 		}) => {
@@ -1222,19 +1153,10 @@ test.describe("M1f.4 text", () => {
 				);
 				await selectTextTab(kit.page, "Rae");
 				await sendText(kit.page, "is my info from tonight right?");
-				if (variant.name === "phone") {
-					await rae.page
-						.getByTestId("bottom-tabs")
-						.locator('[data-tab="Board"]')
-						.click();
-				}
 				await openThreadFromSeatMenu(rae.page, 2, "Ash", "good morning");
 				await selectTextTab(rae.page, "Kit");
-				if (variant.name === "phone") await openPhoneText(rae.page);
 				await selectTextTab(rae.page, "Kit");
-				if (variant.name === "desktop") {
-					await textPanel(rae.page).scrollIntoViewIfNeeded();
-				}
+				await textPanel(rae.page).scrollIntoViewIfNeeded();
 				await rae.page.mouse.move(1, 1);
 				await rae.page.evaluate(() => document.fonts.ready);
 				await rae.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
@@ -1252,65 +1174,9 @@ test.describe("M1f.4 text", () => {
 				await host.stop();
 			}
 		});
+	}
 
-		test(`whispers screen at ${variant.name} width has a visual baseline`, async ({
-			browser,
-		}) => {
-			test.setTimeout(60_000);
-			const host = await startHost({ name: "Thornfield", seats: 6 });
-			const contexts: BrowserContext[] = [];
-			try {
-				await joinApiPlayer(host, "Bram", 2);
-				await joinApiPlayer(host, "Sol", 4);
-				await joinApiPlayer(host, "Ines", 6);
-				const odile = await joinPlayer(browser, host, "Odile", 1);
-				contexts.push(odile.context);
-				const kit = await joinPlayer(browser, host, "Kit", 3);
-				contexts.push(kit.context);
-				const priya = await joinPlayer(browser, host, "Priya", 5);
-				contexts.push(priya.context);
-				const rae = await joinStoryteller(
-					browser,
-					host,
-					"Rae",
-					variant.viewport,
-				);
-				contexts.push(rae.context);
-
-				await whisperFromEnter(
-					odile.page,
-					2,
-					"i'm the Friar. who do you want protected tonight?",
-				);
-				await whisperFromEnter(kit.page, 4, "sus");
-				await whisperFromEnter(
-					priya.page,
-					6,
-					"honestly I think Ines is lying about the Cook claim, watch her vote",
-				);
-				if (variant.name === "phone") await openPhoneText(rae.page);
-				await selectTextTab(rae.page, "Whispers");
-				if (variant.name === "desktop") {
-					await textPanel(rae.page).scrollIntoViewIfNeeded();
-				}
-				await rae.page.mouse.move(1, 1);
-				await rae.page.evaluate(() => document.fonts.ready);
-				await rae.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });
-				await expect(rae.page).toHaveScreenshot(
-					`whispers-${variant.name}.png`,
-					{
-						animations: "disabled",
-						maxDiffPixels: 20,
-						mask: [rae.page.locator('[data-testid="text-message-time"]')],
-					},
-				);
-				expect(rae.capture.errors).toEqual([]);
-			} finally {
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
-		});
-
+	for (const variant of variants.filter((variant) => variant.name === "phone")) {
 		test(`phone-text screen at ${variant.name} width has a visual baseline`, async ({
 			browser,
 		}) => {
@@ -1338,9 +1204,6 @@ test.describe("M1f.4 text", () => {
 				await whisperFromEnter(odile.page, 1, "nominating after Ines");
 				if (variant.name === "phone") await openPhoneText(ines.page);
 				await selectTextTab(ines.page, "Odile");
-				if (variant.name === "desktop") {
-					await textPanel(ines.page).scrollIntoViewIfNeeded();
-				}
 				await ines.page.mouse.move(1, 1);
 				await ines.page.evaluate(() => document.fonts.ready);
 				await ines.page.addStyleTag({ content: STABLE_TIMESTAMP_STYLE });

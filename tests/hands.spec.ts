@@ -191,6 +191,16 @@ test.describe("hands outside a nomination", () => {
 			const teo = await joinPlayer(browser, host, "Teo", 3);
 			contexts.push(teo.context);
 			await ensureGameStarted(rae.page);
+		// The voting speed control shows only during a locked vote, so one is
+		// opened to set the fastest speed and closed again.
+		const setupPanel = await openNomination(rae.page, 2, 3);
+		await setupPanel.getByTestId("nomination-countdown").click();
+		for (let step = 0; step < 3; step++) {
+			await rae.page.getByTestId("vote-speed-down").click();
+		}
+		await expect(rae.page.getByTestId("vote-speed")).toContainText("0.25");
+		await rae.page.getByTestId("vote-close").click();
+		await expect(rae.page.getByTestId("nomination-panel")).toHaveCount(0);
 
 			await ines.page.keyboard.press("Space");
 			await expect(

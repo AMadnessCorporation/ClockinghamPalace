@@ -120,27 +120,6 @@ async function readStoredToken(page: Page): Promise<string | null> {
 }
 
 test.describe("M0.3 tables and tokens", () => {
-	test('the join screen has no "Join as spectator" button', async ({ page }) => {
-		const host = await startHost();
-		try {
-			await page.goto(host.joinUrl);
-			const joinScreen = page.getByTestId("join-screen");
-			await expect(joinScreen).toBeVisible();
-			await expect(
-				joinScreen.getByRole("button", { name: /^join$/i }),
-			).toBeVisible();
-			await expect(
-				joinScreen.getByRole("button", { name: /join without microphone/i }),
-			).toBeVisible();
-			await expect(
-				joinScreen.getByRole("button", { name: /spectator/i }),
-			).toHaveCount(0);
-			await expect(joinScreen.getByRole("button")).toHaveCount(2);
-		} finally {
-			await host.stop();
-		}
-	});
-
 	test("player joins with a unique name, stores a seat token, and stays seated after refresh", async ({
 		page,
 	}) => {

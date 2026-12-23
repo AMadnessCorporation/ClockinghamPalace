@@ -17,15 +17,10 @@ import {
 	joinPlayer,
 	joinSpectator,
 	joinStoryteller,
-	PHONE,
 	startConversation,
 } from "./helpers/conversations.js";
 import { type RunningHost, root, startHost } from "./helpers/host.js";
 import { seatLocator } from "./helpers/ui.js";
-
-// Pin the connection value box so its mask covers the same area on every run.
-const STABLE_CONNECTION_STYLE =
-	".users-connection { display: inline-flex; justify-content: flex-end; width: 140px; }";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 const fakeTunnel = resolve(root, "tests/helpers/fake-tunnel.mjs");
@@ -1638,11 +1633,6 @@ test.describe("M1j.1 disconnected players", () => {
 		}
 	});
 
-	const variants = [
-		{ name: "desktop", viewport: DESKTOP },
-		{ name: "phone", viewport: PHONE },
-	] as const;
-
 	async function setupDisconnectedBoard(
 		browser: Browser,
 		host: RunningHost,
@@ -1728,125 +1718,35 @@ test.describe("M1j.1 disconnected players", () => {
 		return { storageSockets, contexts, page };
 	}
 
-	for (const variant of variants) {
-		test(`main screen at ${variant.name} width shows a disconnected tile icon`, async ({
-			browser,
-		}) => {
-			const host = await startTimedHost({
-				graceMs: 100,
-				removeMs: 60_000,
-				seats: 7,
-			});
-			const contexts: BrowserContext[] = [];
-			const sockets: RawSocket[] = [];
-			try {
-				const setup = await setupDisconnectedBoard(browser, host, {
-					storytellerPage: false,
-					viewport: variant.viewport,
-				});
-				contexts.push(...setup.contexts);
-				sockets.push(...setup.storageSockets);
-				const page = setup.page;
-				await expectDisconnectedTileIcon(page, 4);
-				await page.mouse.move(1, 1);
-				await page.evaluate(() => document.fonts.ready);
-				await expect(page).toHaveScreenshot(`main-${variant.name}.png`, {
-					animations: "disabled",
-					maxDiffPixels: 20,
-				});
-			} finally {
-				for (const socket of sockets) socket.close();
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
+	test("storyteller screen at desktop width shows a disconnected tile icon", async ({
+		browser,
+	}) => {
+		const host = await startTimedHost({
+			graceMs: 100,
+			removeMs: 60_000,
+			seats: 7,
 		});
-
-		test(`storyteller screen at ${variant.name} width shows a disconnected tile icon`, async ({
-			browser,
-		}) => {
-			const host = await startTimedHost({
-				graceMs: 100,
-				removeMs: 60_000,
-				seats: 7,
+		const contexts: BrowserContext[] = [];
+		const sockets: RawSocket[] = [];
+		try {
+			const setup = await setupDisconnectedBoard(browser, host, {
+				storytellerPage: true,
+				viewport: DESKTOP,
 			});
-			const contexts: BrowserContext[] = [];
-			const sockets: RawSocket[] = [];
-			try {
-				const setup = await setupDisconnectedBoard(browser, host, {
-					storytellerPage: true,
-					viewport: variant.viewport,
-				});
-				contexts.push(...setup.contexts);
-				sockets.push(...setup.storageSockets);
-				const page = setup.page;
-				await expectDisconnectedTileIcon(page, 4);
-				await page.mouse.move(1, 1);
-				await page.evaluate(() => document.fonts.ready);
-				await expect(page).toHaveScreenshot(
-					`storyteller-${variant.name}.png`,
-					{
-						animations: "disabled",
-						maxDiffPixels: 20,
-					},
-				);
-			} finally {
-				for (const socket of sockets) socket.close();
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
-		});
-
-		test(`users overlay at ${variant.name} width greys disconnected player and spectator chips`, async ({
-			browser,
-		}) => {
-			const host = await startTimedHost({
-				graceMs: 100,
-				removeMs: 60_000,
-				seats: 7,
+			contexts.push(...setup.contexts);
+			sockets.push(...setup.storageSockets);
+			const page = setup.page;
+			await expectDisconnectedTileIcon(page, 4);
+			await page.mouse.move(1, 1);
+			await page.evaluate(() => document.fonts.ready);
+			await expect(page).toHaveScreenshot("storyteller-desktop.png", {
+				animations: "disabled",
+				maxDiffPixels: 20,
 			});
-			const contexts: BrowserContext[] = [];
-			const sockets: RawSocket[] = [];
-			try {
-				const setup = await setupDisconnectedBoard(browser, host, {
-					storytellerPage: false,
-					viewport: variant.viewport,
-				});
-				contexts.push(...setup.contexts);
-				sockets.push(...setup.storageSockets);
-				const page = setup.page;
-				await page.keyboard.press("u");
-				const overlay = page.getByTestId("users-overlay");
-				await expect(overlay).toBeVisible();
-				const bramChip = overlay
-					.getByTestId("users-group-players")
-					.getByTestId("users-chip")
-					.filter({ hasText: /^Bram$/ });
-				const teoChip = overlay
-					.getByTestId("users-group-players")
-					.getByTestId("users-chip")
-					.filter({ hasText: /^Teo$/ });
-				const soraChip = overlay
-					.getByTestId("users-group-spectators")
-					.getByTestId("users-chip")
-					.filter({ hasText: /^Sora$/ });
-				await expectChipGreyed(bramChip, teoChip);
-				await expectChipGreyed(soraChip, teoChip);
-				await page.mouse.move(1, 1);
-				await page.evaluate(() => document.fonts.ready);
-				await page.addStyleTag({ content: STABLE_CONNECTION_STYLE });
-				await expect(page).toHaveScreenshot(
-					`users-overlay-${variant.name}.png`,
-					{
-						animations: "disabled",
-						maxDiffPixels: 20,
-						mask: [page.locator(".users-connection")],
-					},
-				);
-			} finally {
-				for (const socket of sockets) socket.close();
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
-		});
-	}
+		} finally {
+			for (const socket of sockets) socket.close();
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 });

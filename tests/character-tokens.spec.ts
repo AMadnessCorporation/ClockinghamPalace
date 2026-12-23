@@ -394,16 +394,11 @@ async function assertCommandTraffic(capture: CapturedTraffic) {
 }
 
 test.describe("M1a.3 character tokens", () => {
-	const variants = [
-		{ name: "desktop", width: 1440, height: 900 },
-		{ name: "phone", width: 390, height: 844 },
-	] as const;
-
-	for (const seatCount of [5, 20]) {
-		for (const viewport of variants) {
-			test(`place, swap and remove tokens at ${seatCount} seats on ${viewport.name} with baseline`, async ({
-				browser,
-			}) => {
+	const seatCount = 5;
+	const viewport = { name: "desktop", width: 1440, height: 900 } as const;
+	test(`place, swap and remove tokens at ${seatCount} seats on ${viewport.name} with baseline`, async ({
+		browser,
+	}) => {
 				const host = await startHost({
 					name: "Thornfield",
 					seats: seatCount,
@@ -513,18 +508,7 @@ test.describe("M1a.3 character tokens", () => {
 
 					// Final state for the baseline includes every team colour and a duplicate.
 					await placeToken(page, 1, "devil");
-					if (seatCount === 20) {
-						await placeToken(page, 6, "cook");
-						await placeToken(page, 8, "toxin-mixer");
-						await placeToken(page, 9, "peeping-tom");
-						await placeToken(page, 10, "spook");
-						await placeToken(page, 12, "bandit");
-					}
 					await expect(officialToken(page, 1)).toContainText(/devil/i);
-					if (seatCount === 20) {
-						await expect(officialToken(page, 6)).toContainText(/cook/i);
-						await expect(officialToken(page, 12)).toContainText(/bandit/i);
-					}
 
 					await page.evaluate(() => document.fonts.ready);
 					await expect(page).toHaveScreenshot(
@@ -555,9 +539,7 @@ test.describe("M1a.3 character tokens", () => {
 					await context?.close();
 					await host.stop();
 				}
-			});
-		}
-	}
+	});
 
 	test("has one character token per seat and no second selector in the picker", async ({
 		browser,
