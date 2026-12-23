@@ -48,7 +48,8 @@ test("R1 table driver: every action works through clicks and typing on the page"
 			"data-occupied",
 			"true",
 		);
-		await sora.leaveSeat();
+		// Only the storyteller's seat menu has Unseat.
+		await rae.leaveSeat(4);
 		await expect(seatLocator(rae.page, 4)).toHaveAttribute(
 			"data-occupied",
 			"false",
@@ -127,18 +128,27 @@ test("R1 table driver: every action works through clicks and typing on the page"
 			"day",
 		);
 		await rae.startPointing();
-		await expect(teo.page.getByTestId("pointing-panel")).toBeVisible();
+		await expect(rae.page.getByTestId("pointing-panel")).toBeVisible();
+		await expect(
+			seatLocator(teo.page, 2).getByTestId("pointing-x"),
+		).toBeVisible();
 		await teo.point(3);
 		await expect(
 			seatLocator(rae.page, 2).getByTestId("pointing-hand"),
 		).toBeVisible();
 		await rae.closePointing();
-		await expect(teo.page.getByTestId("pointing-panel")).toHaveCount(0);
+		await expect(teo.page.getByTestId("pointing-x")).toHaveCount(0);
+		await expect(rae.page.getByTestId("pointing-panel")).toHaveCount(0);
 
-		// Nominate and vote.
+		// Nominate: a player's request, which the storyteller confirms; then vote.
 		await teo.nominate("Bram");
-		await expect(teo.page.getByTestId("nomination-panel")).toBeVisible();
+		const request = rae.page.getByTestId("nomination-request");
+		await expect(request).toContainText("Teo");
+		await expect(request).toContainText("Bram");
+		await rae.confirmNomination();
+		await expect(request).toHaveCount(0);
 		await expect(rae.page.getByTestId("nomination-panel")).toBeVisible();
+		await expect(teo.page.getByTestId("nomination-panel")).toHaveCount(0);
 		await rae.startVote();
 		await expect(ines.page.getByTestId("vote-card")).toBeVisible();
 		await teo.vote("yes");
