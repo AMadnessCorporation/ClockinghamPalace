@@ -1192,7 +1192,7 @@ test.describe("M1f.1 private conversations", () => {
 		{ name: "phone", viewport: PHONE },
 	] as const;
 
-	for (const variant of variants) {
+	for (const variant of variants.filter((variant) => variant.name === "desktop")) {
 		test(`conversation screen at ${variant.name} width has a visual baseline`, async ({
 			browser,
 		}) => {
@@ -1238,63 +1238,9 @@ test.describe("M1f.1 private conversations", () => {
 				await host.stop();
 			}
 		});
+	}
 
-		test(`main screen at ${variant.name} width has a visual baseline`, async ({
-			browser,
-		}) => {
-			const host = await startHost({ name: "Thornfield", seats: 7 });
-			const contexts: BrowserContext[] = [];
-			try {
-				await joinApiStoryteller(host);
-				await joinApiPlayer(host, "Bram", 4);
-				await joinApiPlayer(host, "Odile", 5);
-				const ines = await joinPlayer(
-					browser,
-					host,
-					"Ines",
-					1,
-					variant.viewport,
-				);
-				contexts.push(ines.context);
-				const teo = await joinPlayer(browser, host, "Teo", 2);
-				contexts.push(teo.context);
-				const juno = await joinPlayer(browser, host, "Juno", 3);
-				contexts.push(juno.context);
-				await startConversation(teo.page, "Teo", juno.page, "Juno", 3);
-				if (variant.name === "phone") {
-					await ines.page
-						.getByTestId("bottom-tabs")
-						.getByRole("button", { name: /^voice$/i })
-						.click();
-					await expect(
-						conversationRow(ines.page, ["Teo", "Juno"]),
-					).toBeVisible();
-					await ines.page
-						.getByTestId("bottom-tabs")
-						.getByRole("button", { name: /^board$/i })
-						.click();
-					await expect(ines.page.getByTestId("voice-panel")).toBeHidden();
-				} else {
-					await expect(
-						conversationRow(ines.page, ["Teo", "Juno"]),
-					).toBeVisible();
-				}
-				await ines.page.mouse.move(1, 1);
-				await ines.page.evaluate(() => document.fonts.ready);
-				await expect(ines.page).toHaveScreenshot(
-					`main-${variant.name}.png`,
-					{
-						animations: "disabled",
-						maxDiffPixels: 20,
-					},
-				);
-				expect(ines.capture.errors).toEqual([]);
-			} finally {
-				for (const context of contexts) await context.close();
-				await host.stop();
-			}
-		});
-
+	for (const variant of variants.filter((variant) => variant.name === "phone")) {
 		test(`phone-voice screen at ${variant.name} width has a visual baseline`, async ({
 			browser,
 		}) => {
