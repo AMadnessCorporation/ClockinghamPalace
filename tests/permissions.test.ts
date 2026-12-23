@@ -532,8 +532,17 @@ const VIEW_ROWS: Array<{
 	by: readonly [Answer, Answer, Answer, Answer];
 }> = [
 	{
-		name: "the sweep is over: a hand no longer moves",
-		state: view({ nomination: { ...SWEEPING, complete: true } }),
+		name: "the nomination is over and no vote was held: a hand no longer moves",
+		state: view({
+			nomination: {
+				nominatorSeat: 1,
+				nomineeSeat: 2,
+				noNominator: false,
+				majority: 3,
+				locked: false,
+				complete: true,
+			},
+		}),
 		by: [NO, HAND_LOCKED, HAND_LOCKED, NO],
 	},
 	{
@@ -546,7 +555,10 @@ const VIEW_ROWS: Array<{
 	{
 		name: "your vote has been counted",
 		state: view({
-			nomination: { ...SWEEPING, votes: { 1: { raised: true, counted: true } } },
+			nomination: {
+				...SWEEPING,
+				votes: { ...SWEEPING.votes, 1: { raised: true, counted: true } },
+			},
 		}),
 		by: [NO, HAND_LOCKED, "ok", NO],
 	},
@@ -580,7 +592,7 @@ const VIEW_ROWS: Array<{
 	},
 ];
 const VIEW_ACTIONS: Record<string, string | undefined> = {
-	"the sweep is over: a hand no longer moves": "nomination.hand",
+	"the nomination is over and no vote was held: a hand no longer moves": "nomination.hand",
 	"the sweep has no vote for your seat": "nomination.hand",
 	"your vote has been counted": "nomination.hand",
 	"your ghost vote is spent": "nomination.hand",

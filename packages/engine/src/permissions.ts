@@ -187,7 +187,8 @@ export function can(
 			if (seatNumber === null) return NO;
 			const nomination = state.nomination;
 			if (!nomination) return OK;
-			if (nomination.complete === true) {
+			const locked = nomination.locked && Boolean(nomination.votes);
+			if (!locked && nomination.complete === true) {
 				return refuse("VOTE_LOCKED", "Your hand is locked.");
 			}
 			if (nomination.ineligibleSeats?.includes(seatNumber)) {
@@ -197,17 +198,12 @@ export function can(
 			if (nomination.exile !== true && seat?.ghostVoteUsed === true) {
 				return refuse("GHOST_VOTE_USED", "Your ghost vote has been used.");
 			}
-			const locked = nomination.locked && Boolean(nomination.votes);
 			if (locked) {
 				const vote = nomination.votes?.[seatNumber];
-				// A seat with no entry yet has not started; once a vote is counted the sweep has.
-				if (
-					!vote &&
-					!Object.values(nomination.votes ?? {}).some((entry) => entry.counted)
-				) {
+				if (!vote) {
 					return refuse("VOTE_NOT_STARTED", "The vote has not started.");
 				}
-				if (vote?.counted === true) {
+				if (vote.counted === true) {
 					return refuse("VOTE_LOCKED", "Your hand is locked.");
 				}
 			}
