@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --volume /usr/bin/gh:/usr/bin/gh
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,14 +25,12 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps webkit
-      - name: Create label if missing
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh label create update-pictures --description "Regenerate the Linux pictures" --color 0e8a16 --force
       - name: Update pictures
         continue-on-error: true
         run: npx playwright test $(node scripts/screens.mjs --list) --update-snapshots
       - name: Commit pictures
+        env:
+          BRANCH: ${{ github.head_ref }}
         run: |
           git config --global --add safe.directory '*'
           git config user.name "github-actions[bot]"
@@ -39,9 +38,10 @@ jobs:
           git add tests/baselines
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "test: update the Linux pictures"
-          git push origin HEAD:${{ github.head_ref }}
+          git push origin "HEAD:$BRANCH"
       - name: Remove label
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr edit ${{ github.event.pull_request.number }} --remove-label update-pictures
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --remove-label update-pictures
