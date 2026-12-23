@@ -812,6 +812,27 @@ describe("PT4 nomination requests", () => {
 		expect(viewOf(restarted, restartedToken).nominationRequests).toEqual([
 			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 5 }),
 		]);
+
+		// Dusk clears waiting requests and the notice of a declined one.
+		expect(request(restarted, priyaToken, 4, "pt4-dusk-priya")).toMatchObject({
+			ok: true,
+		});
+		const duskId = (viewOf(restarted, restartedToken).nominationRequests ?? [])
+			.find((item) => item.nominatorSeat === 1)
+			?.id;
+		if (!duskId) throw new Error("request id missing");
+		expect(reject(restarted, restartedToken, duskId)).toMatchObject({ ok: true });
+		expect(
+			restarted.command(restartedToken, {
+				type: "phase.set",
+				payload: { phase: "night" },
+				clientMessageId: "pt4-dusk",
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			viewOf(restarted, restartedToken).nominationRequests ?? [],
+		).toEqual([]);
+		expect(viewOf(restarted, inesToken).declinedNominations).toBeUndefined();
 		restarted.close();
 	});
 });
