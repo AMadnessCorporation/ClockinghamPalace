@@ -1529,6 +1529,9 @@ for (const layout of [
 
 			// History on the player's side: Received keeps both messages and Sent shows the reply.
 			await clickSeatTile(ines.page, 1);
+			await press(
+				ines.page.getByTestId("seat-menu").getByTestId("menu-night-card"),
+			);
 			await expect(panel).toBeVisible();
 			const sentRow = panel.getByTestId("player-night-sent");
 			await expect(sentRow).toContainText(replyFirst);
