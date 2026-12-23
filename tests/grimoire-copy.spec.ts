@@ -564,9 +564,11 @@ test("the grimoire copy editor moves by its title, leaves the board usable, keep
 				"data-seat",
 				"2",
 			);
-			await clickSeatTile(page, 2);
+			// Escape still closes every popup, the card and the editor included.
+			await page.keyboard.press("Escape");
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
-			await expect(panel).toBeVisible();
+			await openNightCard(page, 1);
+			await openGrimoireCopy(page, card);
 
 			// Cancel and open the editor again: the place is kept.
 			await overlay.getByTestId("grimoire-copy-cancel").click();

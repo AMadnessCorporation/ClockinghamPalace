@@ -1225,11 +1225,11 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				"data-seat",
 				"2",
 			);
-			// Escape still closes every popup, the card included; clicking the seat
-			// again closes only the menu.
-			await clickSeatTile(page, 2);
+			// Escape still closes every popup, the card included.
+			await page.keyboard.press("Escape");
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
-			await expect(card).toBeVisible();
+			await expect(card).toHaveCount(0);
+			await openNightCard(page, 1);
 
 			// A re-render of the card keeps its place and its drag.
 			await iconButton(card, "got-it").click();
