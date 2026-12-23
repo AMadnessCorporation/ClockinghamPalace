@@ -1603,7 +1603,7 @@ test.describe("M1i.1 UI fixes", () => {
 				),
 			).toHaveCount(0);
 
-			// Own token keeps its existing behaviour: it has no guess target and tapping it opens the night card.
+			// Own token keeps its existing behaviour: it has no guess target and its menu's Night card item opens the night card.
 			await expect(
 				seatLocator(ines.page, 1).getByTestId("guess-token"),
 			).toHaveCount(0);
@@ -1617,6 +1617,7 @@ test.describe("M1i.1 UI fixes", () => {
 			await panel.getByTestId("player-night-card-close").click();
 			await expect(panel).toHaveCount(0);
 			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await ines.page.getByTestId("seat-menu").getByTestId("menu-night-card").click();
 			await expect(panel).toBeVisible();
 			await expect(picker).toHaveCount(0);
 			await expect(teoSeat.getByTestId("claim-marker")).toHaveCount(0);

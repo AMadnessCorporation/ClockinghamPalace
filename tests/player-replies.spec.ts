@@ -645,8 +645,9 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(ines.page.getByTestId("board")).not.toContainText(
 				"You are a woke",
 			);
-			// Closing does not delete the card; clicking the player's seat reopens it.
+			// Closing does not delete the card; the Night card item on the player's seat menu reopens it.
 			await clickSeatTile(ines.page, 1);
+			await ines.page.getByTestId("seat-menu").getByTestId("menu-night-card").click();
 			await expect(ines.page.getByTestId("player-night-card")).toBeVisible();
 			await expect(ines.page.getByTestId("player-night-sent")).toBeVisible();
 

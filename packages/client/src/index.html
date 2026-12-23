@@ -717,6 +717,25 @@
 				left: 2px;
 				z-index: 7;
 			}
+			.room-marker {
+				display: inline-block;
+				padding: 1px 4px;
+				border-radius: 999px;
+				border: 1px solid #6b5a8a;
+				background: #241a35;
+				color: #cbbfe0;
+				font-size: 8.5px;
+				font-weight: 700;
+				line-height: 1.2;
+				white-space: nowrap;
+				pointer-events: none;
+			}
+			.seat-tile .room-marker {
+				position: absolute;
+				bottom: 2px;
+				left: 2px;
+				z-index: 7;
+			}
 			.seat-tile .disconnected-icon,
 			.storyteller-tile .disconnected-icon {
 				position: absolute;
@@ -2073,9 +2092,14 @@
 				font-weight: 600;
 				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 			}
+			.seat-tile.dimmed {
+				opacity: 0.4;
+				filter: saturate(0.6);
+			}
 			.seat-tile.occupied.in-conversation {
 				outline: 2px solid #f0b45a;
 				outline-offset: 2px;
+				opacity: 1;
 				background: linear-gradient(145deg, #3b2a24, #2c1c18);
 			}
 			.bottom-tabs {

@@ -249,6 +249,7 @@ test.describe("hands outside a nomination", () => {
 
 			await ines.page.keyboard.press("Space");
 			await seatLocator(teo.page, 3).getByTestId("seat-tile").click();
+			await teo.page.getByTestId("seat-menu").getByTestId("menu-hand").click();
 			const screens = [
 				rae.page,
 				ines.page,
