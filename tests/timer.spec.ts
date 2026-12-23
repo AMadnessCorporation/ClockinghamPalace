@@ -6,6 +6,14 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import {
+	dragPanel,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
+	storedPanelPosition,
+} from "./helpers/ui.js";
 
 test.use({
 	launchOptions: {
@@ -212,6 +220,65 @@ test.describe("M1d.5 storyteller timer", () => {
 		} finally {
 			await closeContext(stContext);
 			await closeContext(playerContext);
+			await host.stop();
+		}
+	});
+
+test("the timer display moves by dragging it, keeps its place while it ticks, through a resize and across cancelling and starting a new timer, stays on screen and resets on a double-click", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Timerwell", seats: 5 });
+		let stContext: BrowserContext | null = null;
+		try {
+			const st = await joinStorytellerPage(browser, host);
+			stContext = st.context;
+			const page = st.page;
+			await page.keyboard.press("z");
+			const dialog = page.getByTestId("timer-dialog");
+			await expect(dialog).toBeVisible();
+			await dialog.getByTestId("timer-minutes").fill("2");
+			await dialog.getByTestId("start-timer").click();
+			await expect(dialog).toHaveCount(0);
+
+			const display = page.getByTestId("timer-display");
+			await expect(display).toBeVisible();
+			await expect(display).toHaveAttribute("data-movable", "timer-display");
+			const defaultBox = await display.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const drag = await dragPanel(page, display, "timer-display", -400, 200);
+			expectPanelMoved(drag, -400, 200);
+			expect(
+				await storedPanelPosition(page, host.tableId, "timer-display"),
+			).not.toBeNull();
+
+			// Ticking updates the display without moving it.
+			await expect(display).toHaveText(/^1:5\d$/, { timeout: 6000 });
+			expectSamePlace(drag.after, await display.boundingBox());
+
+			await page.setViewportSize({ width: 900, height: 600 });
+			await expectPanelOnScreen(page, display);
+			await page.setViewportSize({ width: 1440, height: 900 });
+			expectSamePlace(drag.after, await display.boundingBox());
+
+			// Cancelling and starting another timer keeps the place.
+			await page.keyboard.press("z");
+			await dialog.getByTestId("cancel-timer").click();
+			await expect(display).toHaveCount(0);
+			await page.keyboard.press("z");
+			await dialog.getByTestId("start-timer").click();
+			await expect(display).toBeVisible();
+			expectSamePlace(drag.after, await display.boundingBox());
+
+			await dragPanel(page, display, "timer-display", 5000, 5000);
+			await expectPanelOnScreen(page, display);
+			await panelHandle(page, "timer-display").dblclick();
+			expectSamePlace(defaultBox, await display.boundingBox());
+			await page.keyboard.press("z");
+			await dialog.getByTestId("cancel-timer").click();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await closeContext(stContext);
 			await host.stop();
 		}
 	});

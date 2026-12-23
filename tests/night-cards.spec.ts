@@ -12,7 +12,13 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
+	dragPanel,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -1129,4 +1135,172 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			}
 		});
 	}
+	test("clicking a wake (the waiting overlay on a seat) opens that player's night card", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "detective");
+			await placeToken(page, 2, "devil");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			const card = await openNightCard(page, 1);
+			await iconButton(card, "got-it").click();
+			await card.getByTestId("night-card-send").click();
+			await expect(page.getByTestId("night-card")).toHaveCount(0);
+
+			// The purple overlay means a card was sent and is waiting for a reply.
+			const wake = seatLocator(page, 1).getByTestId("card-waiting");
+			await expect(wake).toBeVisible();
+			// Fails while the overlay lets clicks through to the seat menu.
+			await wake.click({ timeout: 5000 });
+			const reopened = page.getByTestId("night-card");
+			await expect(reopened).toBeVisible();
+			await expect(reopened.getByTestId("night-card-recipient")).toHaveText(
+				"Ines",
+			);
+			// It opens the card directly, not the seat menu.
+			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+			await closeNightCardIfOpen(page);
+
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("the storyteller's night card is a movable panel: drag by the header, board usable, kept on screen, position kept across close, re-render and resize, double-click resets", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			context = st.context;
+			const page = st.page;
+			await placeToken(page, 1, "detective");
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			const card = await openNightCard(page, 1);
+			await expect(card).toHaveAttribute("data-movable", "night-card");
+			const defaultBox = await card.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			// Drag by the header: the card moves and nothing is sent to the host.
+			const sentBefore = st.capture.wsSent.length;
+			const first = await dragPanel(page, card, "night-card", -220, -140);
+			expectPanelMoved(first, -220, -140);
+			expect(
+				st.capture.wsSent.slice(sentBefore).join("\n"),
+			).not.toContain("position");
+			expect(
+				await storedPanelPosition(page, host.tableId, "night-card"),
+			).not.toBeNull();
+			const movedBox = first.after;
+
+			// The board under the card stays usable.
+			await clickSeatTile(page, 2);
+			await expect(page.getByTestId("seat-menu")).toHaveAttribute(
+				"data-seat",
+				"2",
+			);
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(card).toBeVisible();
+
+			// A re-render of the card keeps its place and its drag.
+			await iconButton(card, "got-it").click();
+			await expect(card.getByTestId("night-message-chip")).toHaveCount(1);
+			expectSamePlace(movedBox, await card.boundingBox());
+			const second = await dragPanel(page, card, "night-card", 40, 30);
+			expectPanelMoved(second, 40, 30);
+
+			// It cannot be dragged off screen.
+			await dragPanel(page, card, "night-card", -5000, -5000);
+			await expectPanelOnScreen(page, card);
+			await dragPanel(page, card, "night-card", 5000, 5000);
+			await expectPanelOnScreen(page, card);
+			const cornerBox = await card.boundingBox();
+
+			// Closing and reopening keeps the position.
+			await closeNightCardIfOpen(page);
+			await openNightCard(page, 1);
+			expectSamePlace(cornerBox, await card.boundingBox());
+
+			// A smaller window pulls it back on screen; the move survives.
+			await page.setViewportSize({ width: 1000, height: 700 });
+			await expectPanelOnScreen(page, card);
+			await page.setViewportSize({ width: 1440, height: 900 });
+			const afterResize = await card.boundingBox();
+			expect(afterResize).not.toBeNull();
+			expect(Math.abs((afterResize?.x ?? 0) - (defaultBox?.x ?? 0))).toBeGreaterThan(
+				50,
+			);
+
+			// Double-clicking the header puts it back in its default place.
+			await panelHandle(page, "night-card").dblclick();
+			expectSamePlace(defaultBox, await card.boundingBox());
+			expect(
+				await storedPanelPosition(page, host.tableId, "night-card"),
+			).toBeNull();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
+
+	test("on a phone the night card stays a bottom sheet that does not move", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		let context: BrowserContext | null = null;
+		try {
+			await seededTable(host, [["Ines", 1]]);
+			const st = await joinStorytellerPage(browser, host, {
+				viewport: { width: 390, height: 844 },
+			});
+			context = st.context;
+			const page = st.page;
+			await page.keyboard.press("n");
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(page, 1);
+			const card = await openNightCard(page, 1);
+			const before = await card.boundingBox();
+			const drag = await dragPanel(page, card, "night-card", 0, -200);
+			expectSamePlace(before, drag.after);
+			expect(before?.y ?? 0).toBeGreaterThan(100);
+			expect(
+				await storedPanelPosition(page, host.tableId, "night-card"),
+			).toBeNull();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			await context?.close();
+			await host.stop();
+		}
+	});
 });

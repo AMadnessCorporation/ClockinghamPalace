@@ -10,7 +10,13 @@ import { type RunningHost, root, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
+	dragPanel,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -407,6 +413,57 @@ test.describe("M1e.2 grimoire reveal", () => {
 			expect(st.capture.errors).toEqual([]);
 			expect(ines.capture.errors).toEqual([]);
 			expect(spec.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+test("the reveal panel moves by its title, stays on screen, keeps its place while the reveal re-renders it, and a double-click on the title resets it", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seedPlayers(host, [
+				["Ines", 1],
+				["Teo", 2],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			await placeToken(st.page, 1, "detective");
+			await placeToken(st.page, 2, "devil");
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await st.page.keyboard.press("g");
+			const panel = st.page.getByTestId("reveal-panel");
+			await expect(panel).toBeVisible();
+			await expect(panel).toHaveAttribute("data-movable", "reveal-panel");
+			const defaultBox = await panel.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const drag = await dragPanel(st.page, panel, "reveal-panel", -300, -250);
+			expectPanelMoved(drag, -300, -250);
+			expect(
+				await storedPanelPosition(st.page, host.tableId, "reveal-panel"),
+			).not.toBeNull();
+
+			// The countdown ends and the panel is re-rendered as seats reveal.
+			await expect(panel).toHaveAttribute("data-phase", "revealing", {
+				timeout: 8000,
+			});
+			expectSamePlace(drag.after, await panel.boundingBox());
+
+			await dragPanel(st.page, panel, "reveal-panel", 5000, 5000);
+			await expectPanelOnScreen(st.page, panel);
+			await panelHandle(st.page, "reveal-panel").dblclick();
+			expectSamePlace(defaultBox, await panel.boundingBox());
+			await panel.getByTestId("reveal-close").click();
+			await expect(panel).toHaveCount(0);
+			expect(st.capture.errors).toEqual([]);
 		} finally {
 			for (const context of contexts) await context.close();
 			await host.stop();

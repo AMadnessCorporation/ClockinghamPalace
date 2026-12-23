@@ -13,7 +13,13 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
+	dragPanel,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -458,6 +464,29 @@ test.describe("M1c.3 player replies and card history", () => {
 				"data-occupied",
 				"false",
 			);
+			// In pick mode your own seat is picked like any other, and picked again it is removed.
+			await clickSeatTile(ines.page, 1);
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-tile"),
+			).toHaveAttribute("data-picked", "true");
+			await expect(
+				panel.locator(
+					'[data-testid="player-night-response-chip"][data-kind="player"][data-name="Ines"]',
+				),
+			).toBeVisible();
+			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(
+				3,
+			);
+			await clickSeatTile(ines.page, 1);
+			await expect(
+				panel.locator(
+					'[data-testid="player-night-response-chip"][data-kind="player"][data-name="Ines"]',
+				),
+			).toHaveCount(0);
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-tile"),
+			).not.toHaveAttribute("data-picked", "true");
+
 			// Trash clears the picks.
 			await panel.getByTestId("player-night-response-clear").click();
 			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(
@@ -488,6 +517,16 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
 			await ines.page.keyboard.press("Escape");
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+			// Outside pick mode a click on your own seat behaves as before: no pick
+			// and no seat menu; the panel stays open.
+			await clickSeatTile(ines.page, 1);
+			await expect(
+				panel.locator(
+					'[data-testid="player-night-response-chip"][data-kind="player"][data-name="Ines"]',
+				),
+			).toHaveCount(0);
+			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(panel).toBeVisible();
 
 			// Pick one more player and send.
 			await replyButton(panel, "player").click();
@@ -630,6 +669,105 @@ test.describe("M1c.3 player replies and card history", () => {
 			await raeContext?.close();
 			await quinnContext?.close();
 			await inesContext?.close();
+			await host.stop();
+		}
+	});
+
+test("the player's night card panel moves by its header on desktop, keeps its place when closed and reopened and on resize, resets on double-click, and stays a fixed bottom sheet on a phone", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: Array<{ close: () => Promise<void> }> = [];
+		try {
+			await apiJoinClaim(host, "Juno", 2);
+			await apiJoinClaim(host, "Teo", 3);
+			const rae = await joinStorytellerWithCapture(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerWithCapture(
+				browser,
+				host,
+				"Ines",
+				1,
+				DESKTOP,
+			);
+			contexts.push(ines.context);
+			await rae.page.keyboard.press("n");
+			await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(rae.page, 1);
+			await sendCardFromStoryteller(rae.page, 1, { icon: "yes" });
+
+			const panel = ines.page.getByTestId("player-night-card");
+			await expect(panel).toBeVisible();
+			await expect(panel).toHaveAttribute("data-movable", "player-night-card");
+			const defaultBox = await panel.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			// Positions are this viewer's own: nothing goes to the host.
+			const sentBefore = ines.capture.wsSent.length;
+			const drag = await dragPanel(ines.page, panel, "player-night-card", 300, -420);
+			expectPanelMoved(drag, 300, -420);
+			expect(ines.capture.wsSent.slice(sentBefore).join("\n")).not.toContain(
+				"position",
+			);
+			expect(
+				await storedPanelPosition(ines.page, host.tableId, "player-night-card"),
+			).not.toBeNull();
+			expect(
+				await storedPanelPosition(rae.page, host.tableId, "player-night-card"),
+			).toBeNull();
+
+			// Closing and reopening (N) keeps the position.
+			await panel.getByTestId("player-night-card-close").click();
+			await expect(panel).toHaveCount(0);
+			await ines.page.keyboard.press("n");
+			await expect(panel).toBeVisible();
+			expectSamePlace(drag.after, await panel.boundingBox());
+
+			// A smaller window keeps the move and pulls the panel back on screen.
+			await ines.page.setViewportSize({ width: 900, height: 600 });
+			await expectPanelOnScreen(ines.page, panel);
+			const resizedBox = await panel.boundingBox();
+			expect(Math.abs((resizedBox?.x ?? 0) - (defaultBox?.x ?? 0))).toBeGreaterThan(
+				50,
+			);
+			await ines.page.setViewportSize(DESKTOP);
+			expectSamePlace(drag.after, await panel.boundingBox());
+
+			// Double-clicking the header puts it back.
+			await panelHandle(ines.page, "player-night-card").dblclick();
+			expectSamePlace(defaultBox, await panel.boundingBox());
+
+			// Phone: the same panel is a bottom sheet and does not move.
+			const phone = await joinPlayerWithCapture(
+				browser,
+				host,
+				"Odile",
+				4,
+				PHONE,
+			);
+			contexts.push(phone.context);
+			const sheet = phone.page.getByTestId("player-night-card");
+			await expect(sheet).toBeVisible();
+			const sheetBox = await sheet.boundingBox();
+			const sheetDrag = await dragPanel(
+				phone.page,
+				sheet,
+				"player-night-card",
+				0,
+				-300,
+			);
+			expectSamePlace(sheetBox, sheetDrag.after);
+			expect(
+				await storedPanelPosition(phone.page, host.tableId, "player-night-card"),
+			).toBeNull();
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+			expect(phone.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
 			await host.stop();
 		}
 	});

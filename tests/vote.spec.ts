@@ -9,8 +9,14 @@ import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	assignCharacterOnBoard,
 	clickSeatTile,
+	dragPanel,
 	ensureGameStarted,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -1283,6 +1289,60 @@ test.describe("M1d.2 vote sweep", () => {
 
 	const desktop = { width: 1440, height: 900 };
 	const phone = { width: 390, height: 844 };
+
+test("the player vote card moves by its handle, cannot leave the screen, keeps its place through a re-render and resets on a double-click", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Teo", 3],
+				["Bram", 4],
+			]);
+			const rae = await joinStorytellerPage(browser, host);
+			contexts.push(rae.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const priya = await joinPlayerPage(browser, host, "Priya", 2);
+			contexts.push(priya.context);
+			await openNomination(rae.page, 1, 2);
+
+			const card = ines.page.getByTestId("vote-card");
+			await expect(card).toBeVisible();
+			await expect(card).toHaveAttribute("data-movable", "vote-card");
+			const defaultBox = await card.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const drag = await dragPanel(ines.page, card, "vote-card", -260, -300);
+			expectPanelMoved(drag, -260, -300);
+			expect(
+				await storedPanelPosition(ines.page, host.tableId, "vote-card"),
+			).not.toBeNull();
+			// Each viewer's positions are their own.
+			expect(
+				await storedPanelPosition(priya.page, host.tableId, "vote-card"),
+			).toBeNull();
+
+			// A re-render (raising a hand) keeps the place.
+			await ines.page.keyboard.press("Space");
+			await expect(
+				seatLocator(ines.page, 1).getByTestId("seat-vote-hand"),
+			).toBeVisible();
+			expectSamePlace(drag.after, await card.boundingBox());
+
+			await dragPanel(ines.page, card, "vote-card", 5000, 5000);
+			await expectPanelOnScreen(ines.page, card);
+
+			await panelHandle(ines.page, "vote-card").dblclick();
+			expectSamePlace(defaultBox, await card.boundingBox());
+			expect(rae.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
 
 	test("vote, vote-mid and phone-vote at desktop width have visual baselines", async ({
 		browser,

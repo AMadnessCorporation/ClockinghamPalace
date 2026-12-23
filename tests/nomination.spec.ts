@@ -9,8 +9,14 @@ import {
 import { type RunningHost, startHost } from "./helpers/host.js";
 import {
 	clickSeatTile,
+	dragPanel,
 	ensureGameStarted,
+	expectPanelMoved,
+	expectPanelOnScreen,
+	expectSamePlace,
+	panelHandle,
 	seatLocator,
+	storedPanelPosition,
 } from "./helpers/ui.js";
 
 type CapturedTraffic = {
@@ -293,6 +299,56 @@ test.describe("M1d.1 opening a nomination", () => {
 			await stContext?.close();
 			await inesContext?.close();
 			await priyaContext?.close();
+			await host.stop();
+		}
+	});
+
+test("the storyteller vote panel moves by its title, cannot leave the screen, keeps its place when closed and reopened, and a double-click on the title resets it", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [
+				["Ines", 1],
+				["Juno", 2],
+			]);
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const panel = await openNomination(st.page, 1, 2);
+			await expect(panel).toHaveAttribute("data-movable", "nomination-panel");
+			const defaultBox = await panel.boundingBox();
+			expect(defaultBox).not.toBeNull();
+
+			const sentBefore = st.capture.wsSent.length;
+			const drag = await dragPanel(st.page, panel, "nomination-panel", -320, -260);
+			expectPanelMoved(drag, -320, -260);
+			expect(st.capture.wsSent.slice(sentBefore).join("\n")).not.toContain(
+				"position",
+			);
+			expect(
+				await storedPanelPosition(st.page, host.tableId, "nomination-panel"),
+			).not.toBeNull();
+
+			await dragPanel(st.page, panel, "nomination-panel", -5000, -5000);
+			await expectPanelOnScreen(st.page, panel);
+			const cornerBox = await panel.boundingBox();
+
+			// Closing the nomination and opening another keeps the place.
+			await panel.getByTestId("nomination-close").click();
+			await expect(panel).toHaveCount(0);
+			await openNomination(st.page, 1, 2);
+			await expect(panel).toBeVisible();
+			expectSamePlace(cornerBox, await panel.boundingBox());
+
+			await panelHandle(st.page, "nomination-panel").dblclick();
+			expectSamePlace(defaultBox, await panel.boundingBox());
+			expect(
+				await storedPanelPosition(st.page, host.tableId, "nomination-panel"),
+			).toBeNull();
+			expect(st.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
 			await host.stop();
 		}
 	});

@@ -6,7 +6,7 @@ import {
 import { startHost } from "./helpers/host.js";
 
 test.describe("storyteller setup toolbar", () => {
-	test("between games the toolbar shows Assign roles, opens setup, and shows Finish after Distribute characters", async ({
+	test("between games the toolbar shows Assign roles, opens setup, and has no Finish button: Distribute characters closes setup and returns to the board, and 5 reopens setup", async ({
 		browser,
 	}) => {
 		const host = await startHost({ name: "Thornfield", seats: 5 });
@@ -47,20 +47,27 @@ test.describe("storyteller setup toolbar", () => {
 			await expect(setup.getByTestId("setup-seat-row").first()).toBeVisible();
 			await expect(setup.getByTestId("setup-character").first()).toBeVisible();
 
-			// Distribute characters makes Finish appear; Finish closes setup and returns to the board.
+			// Distribute characters closes setup and returns to the storyteller to the board.
 			await setup
 				.locator(
 					'[data-testid="setup-seat-row"][data-seat="1"] [data-testid="setup-seat-official-select"]',
 				)
 				.selectOption("clairvoyant");
 			await setup.getByTestId("distribute-characters").click();
+			await expect(setup).toHaveCount(0);
+			await expect(page.getByTestId("board")).toBeVisible();
+			// There is no Finish button, before or after distribution.
+			await expect(page.getByTestId("finish-setup")).toHaveCount(0);
+			await expect(
+				topbar.getByRole("button", { name: "Finish", exact: true }),
+			).toHaveCount(0);
+
+			// Setup stays reachable with 5 for later changes; Esc returns to the board.
+			await page.keyboard.press("5");
+			await expect(setup).toBeVisible();
 			await expect(setup.getByTestId("distribute-characters")).toBeDisabled();
-			const finish = topbar.getByRole("button", {
-				name: "Finish",
-				exact: true,
-			});
-			await expect(finish).toBeVisible();
-			await finish.click();
+			await expect(page.getByTestId("finish-setup")).toHaveCount(0);
+			await page.keyboard.press("Escape");
 			await expect(setup).toHaveCount(0);
 			await expect(page.getByTestId("board")).toBeVisible();
 

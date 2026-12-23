@@ -151,10 +151,7 @@ test.describe("one token per seat", () => {
 			await rae.page.keyboard.press("5");
 			await expect(setup).toBeVisible();
 			await setup.getByTestId("distribute-characters").click();
-			await expect(
-				setup.getByTestId("distribute-characters"),
-			).toBeDisabled();
-			await rae.page.keyboard.press("Escape");
+			await expect(setup).toHaveCount(0);
 			await expect(ines.page.getByTestId("character-reveal")).toHaveCount(0);
 			await expect(ines.page.getByTestId("acknowledge-character")).toHaveCount(0);
 			await expect(seatLocator(ines.page, 1).getByTestId("token-own")).toHaveText(
