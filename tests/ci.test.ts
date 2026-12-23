@@ -72,15 +72,15 @@ describe("CI workflow", () => {
 		expect(runs).toContain("name-scan");
 	});
 
-	it("runs the browser tests in four parallel shards and merges their reports", () => {
+	it("runs the browser tests in five parallel shards and merges their reports", () => {
 		const wf = loadWorkflow("ci.yml");
 		const shards = wf.jobs?.test?.strategy?.matrix?.shard;
-		expect(shards).toEqual([1, 2, 3, 4]);
+		expect(shards).toEqual([1, 2, 3, 4, 5]);
 
 		const e2e = (wf.jobs?.test?.steps ?? []).find((step) =>
 			/--shard=/.test(step.run ?? ""),
 		);
-		expect(e2e?.run).toMatch(/--shard=\$\{\{ matrix\.shard \}\}\/4/);
+		expect(e2e?.run).toMatch(/--shard=\$\{\{ matrix\.shard \}\}\/5/);
 		// One report per shard, merged into one once every shard has finished.
 		expect(e2e?.run).toMatch(/--reporter=dot,blob/);
 		const upload = (wf.jobs?.test?.steps ?? []).find((step) =>

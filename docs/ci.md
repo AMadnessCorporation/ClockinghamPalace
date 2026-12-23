@@ -18,8 +18,8 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 
 | Job | Runs on | Trigger | Steps | Required to merge |
 | --- | --- | --- | --- | --- |
-| `test` | `ubuntu-24.04-arm` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`), push to `main`, `v*` tags and by hand (`workflow_dispatch`) | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npx playwright test --reporter=dot,blob --project=e2e --shard=<n>/4` (four shards run as four parallel jobs, each keeping its report as an artifact), `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
-| `merge-reports` | `ubuntu-latest` | whenever `test` ran | downloads the four shard reports and runs `playwright merge-reports` into one HTML report (`html-report` artifact) | no (only fails when the merge itself fails) |
+| `test` | `ubuntu-24.04-arm` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`), push to `main`, `v*` tags and by hand (`workflow_dispatch`) | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npx playwright test --reporter=dot,blob --project=e2e --shard=<n>/5` (five shards run as five parallel jobs, each keeping its report as an artifact), `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `merge-reports` | `ubuntu-latest` | whenever `test` ran | downloads the five shard reports and runs `playwright merge-reports` into one HTML report (`html-report` artifact) | no (only fails when the merge itself fails) |
 | `smoke` | `macos-latest`, `windows-latest` | push to `main` | checkout, Node 22, `npm ci`, `npm run build` (later chunks expand this to start the host binary, join via Playwright, claim a seat, restart and verify SQLite recovery) | no (failures become the next chunk) |
 
 ### `.github/workflows/baselines.yml`
