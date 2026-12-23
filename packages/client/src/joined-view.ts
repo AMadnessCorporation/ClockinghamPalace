@@ -82,6 +82,11 @@ function mountTableView(view: HTMLElement): HTMLElement {
 	const morphed = new WeakSet<Node>();
 	const pendingBefore: Node[] = [];
 	const pairs = new Map<Element, Element>();
+	// Each fresh option moved in below takes the list's selection with it, so remember the chosen value first.
+	const selectValues = new Map<Element, string>();
+	for (const select of view.querySelectorAll("select")) {
+		selectValues.set(select, select.value);
+	}
 	Idiomorph.morph(oldView, view, {
 		morphStyle: "outerHTML",
 		callbacks: {
@@ -119,7 +124,11 @@ function mountTableView(view: HTMLElement): HTMLElement {
 		}
 	}
 	for (const [fresh, live] of pairs) {
-		if (live.isConnected) syncElementListeners(fresh, live);
+		if (!live.isConnected) continue;
+		syncElementListeners(fresh, live);
+		if (live instanceof HTMLSelectElement) {
+			live.value = selectValues.get(fresh) ?? "";
+		}
 	}
 	return oldView;
 }
