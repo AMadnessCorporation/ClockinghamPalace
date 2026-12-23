@@ -1031,10 +1031,6 @@ test.describe("M1f.1 private conversations", () => {
 			const sora = await joinSpectator(browser, host, "Sora");
 			contexts.push(sora.context);
 
-			const boardBefore = await bram.page.getByTestId("board").innerHTML();
-			const bramTilesBefore = await seatTileStyles(bram.page, [1, 2, 3, 4]);
-			const inesTilesBefore = await seatTileStyles(ines.page, [1, 2, 3, 4]);
-
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 
 			for (const page of [
@@ -1073,27 +1069,30 @@ test.describe("M1f.1 private conversations", () => {
 			]);
 			expect(currentBorder).not.toBe(otherBorder);
 
-			// The outsider's board is byte-for-byte unchanged and nothing dims.
+			// The outsider sees the conversation mark on its members and nothing dims.
 			await expect(bram.page.getByTestId("conversation-overlay")).toHaveCount(
 				0,
 			);
-			expect(await bram.page.getByTestId("board").innerHTML()).toBe(
-				boardBefore,
-			);
-			expect(await seatTileStyles(bram.page, [1, 2, 3, 4])).toEqual(
-				bramTilesBefore,
-			);
+			for (const page of [
+				ines.page,
+				teo.page,
+				bram.page,
+				st.page,
+				sora.page,
+			]) {
+				for (const seat of [1, 2]) {
+					await expect(
+						seatLocator(page, seat).getByTestId("seat-tile"),
+					).toHaveAttribute("data-conversation", "true");
+				}
+				for (const seat of [3, 4]) {
+					await expect(
+						seatLocator(page, seat).getByTestId("seat-tile"),
+					).not.toHaveAttribute("data-conversation", "true");
+				}
+			}
 			expectNoDimming(await seatTileStyles(bram.page, [1, 2, 3, 4]));
 			expectNoDimming(await seatTileStyles(ines.page, [1, 2, 3, 4]));
-			const inesTilesAfter = await seatTileStyles(ines.page, [1, 2, 3, 4]);
-			for (let index = 0; index < inesTilesBefore.length; index += 1) {
-				expect(inesTilesAfter[index]?.className).toBe(
-					inesTilesBefore[index]?.className,
-				);
-				expect(inesTilesAfter[index]?.style).toBe(
-					inesTilesBefore[index]?.style,
-				);
-			}
 			for (const player of [ines, teo, bram]) {
 				expectSpectatorsOnlyInUsersOverlayData(player.capture, ["Sora"]);
 			}

@@ -758,6 +758,7 @@ test.describe("M1j.1 disconnected players", () => {
 				seatLocator(ines.page, 1).getByTestId("token-own"),
 			).toHaveText("Clairvoyant");
 
+			await stSocket.command("phase.set", { phase: "day" });
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 			await expect(
 				teo.page.getByTestId("conversation-overlay"),
@@ -1362,6 +1363,7 @@ test.describe("M1j.1 disconnected players", () => {
 			await expect(seat2Teo.getByTestId("token-own")).toHaveText("Cook");
 			await expectCharacterShown(teo.page);
 
+			await stSocket.command("phase.set", { phase: "day" });
 			await startConversation(ines.page, "Ines", teo.page, "Teo", 2);
 			await expect(
 				teo.page.getByTestId("conversation-overlay"),
