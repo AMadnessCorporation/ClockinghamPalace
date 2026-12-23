@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,8 +55,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:unit
-      # The audio timing project is timed only on version tags and by hand.
-      - run: npx playwright test --reporter=dot,blob --project=e2e ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && '--project=audio-timing' || '' }} --shard=${{ matrix.shard }}/5
+      # The audio timing project is timed only on version tags and by hand, and
+      # pull requests skip @slow tests. The JSON file feeds the slowest-tests summary.
+      - run: npx playwright test --reporter=dot,blob,json --project=e2e ${{ github.event_name == 'pull_request' && '--grep-invert=@slow' || '' }} ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && '--project=audio-timing' || '' }} --shard=${{ matrix.shard }}/4
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-results.json
       - run: node scripts/check-tests-changed.mjs
         if: github.event_name == 'pull_request'
         env:
@@ -69,18 +72,34 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: blob-report
           retention-days: 1
+      - name: Keep this shard's JSON results for the slowest-tests summary
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-json-${{ matrix.shard }}
+          path: playwright-results.json
+          retention-days: 1
 
   merge-reports:
     needs: [changes, test]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.desktop_only != 'true') }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: all-blobs
           pattern: blob-report-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-json
+          pattern: results-json-*
+          merge-multiple: true
       - run: npx --yes playwright@1.66.1 merge-reports --reporter html,dot all-blobs
+      - name: Slowest tests and files in the job summary
+        if: ${{ !cancelled() }}
+        run: node scripts/slow-tests-summary.mjs all-json/*.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: html-report
