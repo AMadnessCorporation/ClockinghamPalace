@@ -168,6 +168,7 @@ async function sendText(page: Page, text: string): Promise<void> {
 type TileLook = {
 	conversation: string | null;
 	dimmed: string | null;
+	opacity: string;
 	outlineColor: string;
 	outlineStyle: string;
 	outlineWidth: string;
@@ -182,6 +183,7 @@ async function tileLooks(page: Page, seatNumber: number): Promise<TileLook> {
 			return {
 				conversation: element.getAttribute("data-conversation"),
 				dimmed: element.getAttribute("data-dimmed"),
+				opacity: style.opacity,
 				outlineColor: style.outlineColor,
 				outlineStyle: style.outlineStyle,
 				outlineWidth: style.outlineWidth,
@@ -191,6 +193,21 @@ async function tileLooks(page: Page, seatNumber: number): Promise<TileLook> {
 }
 
 const AMBER = "rgb(240, 180, 90)";
+
+// A player in a room has a dimmed tile that names the room.
+async function expectRoomTile(page: Page, seatNumber: number) {
+	const seat = seatLocator(page, seatNumber);
+	await expect(seat.getByTestId("seat-tile")).toHaveAttribute("data-dimmed", "true");
+	await expect
+		.poll(async () =>
+			seat.getByTestId("seat-tile").evaluate((element) => {
+				const computed = window.getComputedStyle(element);
+				return Number(computed.opacity) < 1 || computed.filter !== "none";
+			}),
+		)
+		.toBe(true);
+	await expect(seat.getByTestId("room-marker")).toHaveText("Tavern");
+}
 
 async function expectConversationTile(page: Page, seatNumber: number) {
 	const look = await tileLooks(page, seatNumber);
@@ -488,7 +505,7 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 		}
 	});
 
-	test("a player in a private conversation gets an amber tile outline and tint that only people who can see the conversation receive", async ({
+	test("a player in a private conversation gets an amber tile outline and tint that only people who can see the conversation receive, and a player in a room keeps the room look", async ({
 		browser,
 	}) => {
 		test.setTimeout(90_000);
@@ -576,8 +593,166 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await expect(
 				sora.page.locator('[data-testid="conversation-row"]').filter({ hasText: "Teo" }),
 			).toBeVisible();
+			// A room changes the tile for everyone, with no conversation mark.
+			await teo.page.getByTestId("conversation-leave").click();
+			await rae.page.keyboard.press("Backspace");
+			await expect(
+				rae.page.locator('[data-testid="conversation-row"]').filter({ hasText: "Teo" }),
+			).toHaveCount(0);
+			await roomRow(bram.page, "Tavern").click();
+			await expect(roomRow(bram.page, "Tavern")).toContainText("Bram");
+			for (const page of [ines.page, teo.page, bram.page, sora.page, rae.page]) {
+				await expectRoomTile(page, 3);
+				expect((await tileLooks(page, 3)).conversation).toBeNull();
+			}
+
+			// In a room and a storyteller chat at once: the conversation look wins
+			// for those who see the chat, the tile still reads as in the room, and
+			// the players outside the chat learn nothing about it.
+			await bram.page.locator(".storyteller-tile").filter({ hasText: "Rae" }).click();
+			await bram.page.getByTestId("menu-request-chat").click();
+			await acceptRequest(rae.page, "Bram");
+			for (const page of [bram.page, rae.page]) {
+				await expect(page.getByTestId("conversation-overlay")).toBeVisible();
+				await expectConversationTile(page, 3);
+				const look = await tileLooks(page, 3);
+				expect(look.dimmed).toBe("true");
+				expect(Number.parseFloat(look.opacity)).toBe(1);
+				await expectRoomTile(page, 3);
+			}
+			for (const page of [ines.page, teo.page]) {
+				expect((await tileLooks(page, 3)).conversation).toBeNull();
+				await expectRoomTile(page, 3);
+				await expect(page.getByTestId("conversation-overlay")).toHaveCount(0);
+			}
+			expect(collectChatLeaks(ines.capture), "Ines leak").toEqual([]);
+			expect(collectChatLeaks(teo.capture), "Teo leak").toEqual([]);
+
+			// Leaving the room and the chat clears both.
+			await rae.page.keyboard.press("Backspace");
+			await bram.page.getByTestId("conversation-leave").click();
+			await roomRow(bram.page, "square").click();
+			for (const page of [ines.page, bram.page]) {
+				await expect
+					.poll(async () => {
+						const look = await tileLooks(page, 3);
+						return `${look.dimmed}|${look.conversation}`;
+					})
+					.toBe("null|null");
+				await expect(seatLocator(page, 3).getByTestId("room-marker")).toHaveCount(0);
+			}
 
 			for (const participant of [ines, teo, bram, sora, rae]) {
+				expect(participant.capture.errors).toEqual([]);
+			}
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
+	test("tapping your own tile always opens its own menu, whose hand item raises and lowers a hand, in every phase and mode except a night-card pick", async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 6 });
+		const contexts: BrowserContext[] = [];
+		try {
+			const ines = await joinPlayer(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			const teo = await joinPlayer(browser, host, "Teo", 2);
+			contexts.push(teo.context);
+			const rae = await joinStoryteller(browser, host);
+			contexts.push(rae.context);
+			const ownMenu = () => ines.page.getByTestId("seat-menu");
+			const ownTile = () => seatLocator(ines.page, 1).getByTestId("seat-tile");
+
+			// Night: the menu opens with no night card yet.
+			await rae.page.keyboard.press("n");
+			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await ownTile().click();
+			await expect(ownMenu()).toHaveAttribute("data-seat", "1");
+			await expect(ownMenu().getByTestId("menu-night-card")).toHaveCount(0);
+			await expect(ownMenu().getByTestId("menu-hand")).toHaveText("Raise hand");
+			await ines.page.keyboard.press("Escape");
+
+			// Day: the hand item raises and lowers a hand; Space still works.
+			await rae.page.getByTestId("dawn-button").click();
+			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"day",
+			);
+			await ownTile().click();
+			await expect(ownMenu().getByTestId("menu-hand")).toHaveText("Raise hand");
+			await ownMenu().getByTestId("menu-hand").click();
+			await expect(ownMenu()).toHaveCount(0);
+			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toBeVisible();
+			await ownTile().click();
+			await expect(ownMenu().getByTestId("menu-hand")).toHaveText("Lower hand");
+			await ownMenu().getByTestId("menu-hand").click();
+			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
+			await ines.page.keyboard.press("Space");
+			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toBeVisible();
+			await ines.page.keyboard.press("Space");
+			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
+
+			// A frozen pointing round: the own tile still opens the menu and
+			// nothing points at the player's own seat.
+			await rae.page.getByTestId("storytelling-controls").click();
+			await rae.page.getByTestId("toolbar-pointing").click();
+			const panel = rae.page.getByTestId("pointing-panel");
+			await panel.getByTestId("pointing-countdown").click();
+			await expect(ines.page.getByTestId("pointing-countdown-display")).toHaveText(
+				"FREEZE",
+				{ timeout: 8_000 },
+			);
+			await ownTile().click();
+			await expect(ownMenu()).toHaveAttribute("data-seat", "1");
+			await expect(ownMenu().getByTestId("menu-hand")).toHaveText("Raise hand");
+			await expect(seatLocator(rae.page, 1).getByTestId("pointing-hand")).toHaveCount(0);
+			await ines.page.keyboard.press("Escape");
+			await panel.getByTestId("pointing-close").click();
+
+			// A night card adds a Night card item that opens the card; in pick
+			// mode the own tile picks the player instead of opening the menu.
+			await rae.page.keyboard.press("n");
+			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await clickSeatTile(rae.page, 1);
+			await rae.page.getByTestId("menu-wake").click();
+			const eye = seatLocator(rae.page, 1).getByTestId("awake-eye");
+			await expect(eye).toBeVisible();
+			await eye.click();
+			const card = rae.page.getByTestId("night-card");
+			await card
+				.locator('[data-testid="night-card-heading"][data-heading="make-a-choice"]')
+				.click();
+			await card.getByTestId("night-card-send").click();
+			const playerCard = ines.page.getByTestId("player-night-card");
+			await expect(playerCard).toBeVisible();
+			await playerCard.getByTestId("player-night-card-close").click();
+			await expect(playerCard).toHaveCount(0);
+			await ownTile().click();
+			await ownMenu().getByTestId("menu-night-card").click();
+			await expect(playerCard).toBeVisible();
+			await playerCard
+				.locator('[data-testid="player-night-reply"][data-reply="Player"]')
+				.click();
+			await expect(ines.page.getByTestId("player-night-pick-hint")).toBeVisible();
+			await ownTile().click();
+			await expect(
+				ines.page
+					.locator('[data-testid="player-night-response-chip"]')
+					.filter({ hasText: "Ines" }),
+			).toBeVisible();
+			await expect(ownMenu()).toHaveCount(0);
+
+			for (const participant of [ines, teo, rae]) {
 				expect(participant.capture.errors).toEqual([]);
 			}
 		} finally {
