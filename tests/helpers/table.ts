@@ -45,6 +45,8 @@ export type Person = {
 	startVote(): Promise<void>;
 	leaveSeat(seatNumber?: number): Promise<void>;
 	confirmNomination(): Promise<void>;
+	rejectNomination(): Promise<void>;
+	undoLastAction(): Promise<void>;
 	nominate(targetName: string): Promise<void>;
 	nominate(nominatorSeat: number, nomineeSeat: number): Promise<void>;
 	replyGotIt(): Promise<void>;
@@ -297,6 +299,20 @@ function makePerson(
 			const request = page.getByTestId("nomination-request").last();
 			await expect(request).toBeVisible();
 			await request.getByTestId("nomination-request-confirm").click();
+		},
+		async rejectNomination() {
+			const request = page.getByTestId("nomination-request").last();
+			await expect(request).toBeVisible();
+			await request.getByTestId("nomination-request-reject").click();
+			await expect(request).toHaveCount(0);
+		},
+		async undoLastAction() {
+			const menu = await openControlsMenu(page);
+			await menu.getByTestId("undo-button").click();
+			const dialog = page.getByTestId("undo-confirm");
+			await expect(dialog).toBeVisible();
+			await dialog.getByTestId("confirm-undo").click();
+			await expect(dialog).toHaveCount(0);
 		},
 		async nominate(
 			first: string | number,
