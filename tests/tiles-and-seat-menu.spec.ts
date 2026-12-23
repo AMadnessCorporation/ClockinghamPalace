@@ -623,21 +623,26 @@ test.describe("tiles and seat menu", () => {
 						(message) => message?.type === "command" && message.command === name,
 					).length;
 
-			// Outside a game: only Kick, Empty seat and Unseat.
+			// Outside a game: chat, message and the moderator actions only.
 			await clickSeatTile(page, 1);
 			const menu = page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
 			const texts = (
 				await menu.locator(".seat-menu-item:visible").allTextContents()
 			).map((text) => text.trim());
-			expect(texts).toEqual(["Kick", "Empty seat", "Unseat"]);
+			expect(texts).toEqual([
+				"Request private chat",
+				"Message",
+				"Kick",
+				"Empty seat",
+				"Unseat",
+			]);
 			for (const id of [
 				"menu-wake",
 				"menu-change-character",
 				"menu-change-alignment",
 				"menu-add-reminder",
 				"menu-ghost-votes",
-				"menu-message",
 				"menu-kill",
 				"menu-nominate",
 			]) {
