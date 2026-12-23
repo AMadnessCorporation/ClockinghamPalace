@@ -168,11 +168,6 @@ export function createConversations({
 					!hasStoryteller || viewerRole === "spectator" || member
 				);
 			})
-			.sort(
-				(a, b) =>
-					Number(Boolean(session && b.members.includes(session.seatId))) -
-					Number(Boolean(session && a.members.includes(session.seatId))),
-			)
 			.map((conversation) => ({
 				id: conversation.id,
 				members: conversation.members

@@ -203,7 +203,6 @@ server.on("upgrade", (req, socket, head) => {
 				ws.send(
 					JSON.stringify({
 						type: "reject",
-						ok: false,
 						clientMessageId,
 						code: result.code,
 						message: result.message,

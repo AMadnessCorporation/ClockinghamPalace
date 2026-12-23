@@ -63,7 +63,8 @@ describe("PT1 chat and seat rules on the host", () => {
 				.chatViewFor(session)
 				.conversations.map((conversation) =>
 					(conversation.members as Member[]).map((member) => member.name).sort(),
-				);
+				)
+				.sort((a, b) => a.join(",").localeCompare(b.join(",")));
 		};
 		const requestsFor = (token: string) => {
 			const session = table.verifySession(token);
