@@ -112,6 +112,8 @@ describe("CI workflow", () => {
 		expect(pictures?.["continue-on-error"]).toBe(true);
 		expect(runs).toMatch(/git push/);
 		expect(runs).toMatch(/remove-label/);
+		// The branch name is data, not script.
+		expect(runs).not.toContain("${{");
 		expect(runs).not.toMatch(/snapshot-path|snapshotDir/);
 
 		const permissions = (
