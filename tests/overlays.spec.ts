@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { startTable } from "./helpers/table.js";
 import {
 	clickSeatTile,
@@ -71,15 +71,39 @@ async function openReminderActions(page: Page): Promise<void> {
 	await picker.getByTestId("add-custom-reminder").click();
 	await expect(picker).toHaveCount(0);
 	await seatLocator(page, 1).getByTestId("reminder-count-badge").click();
-	await seatLocator(page, 1).getByTestId("reminder-chip").first().click();
+	const popup = page.getByTestId("reminder-popup");
+	const chip =
+		(await popup.count()) > 0
+			? popup.getByTestId("reminder-chip").first()
+			: seatLocator(page, 1).getByTestId("reminder-chip").first();
+	await chip.click();
 }
 
-async function pressSeat2(page: Page): Promise<void> {
-	const tile = await seatLocator(page, 2)
-		.getByTestId("seat-tile")
-		.boundingBox();
-	if (!tile) throw new Error("Seat 2 has no tile");
-	await page.mouse.click(tile.x + tile.width / 2, tile.y + tile.height / 2);
+function inBox(
+	point: { x: number; y: number },
+	box: { x: number; y: number; width: number; height: number },
+): boolean {
+	return (
+		point.x >= box.x &&
+		point.x <= box.x + box.width &&
+		point.y >= box.y &&
+		point.y <= box.y + box.height
+	);
+}
+
+async function pressSeat2(page: Page, overlay?: Locator): Promise<void> {
+	const box = await overlay?.boundingBox();
+	for (let seat = 2; seat <= 5; seat += 1) {
+		const tile = await seatLocator(page, seat)
+			.getByTestId("seat-tile")
+			.boundingBox();
+		if (!tile) continue;
+		const point = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 };
+		if (box && inBox(point, box)) continue;
+		await page.mouse.click(point.x, point.y);
+		return;
+	}
+	await page.mouse.click(5, 5);
 }
 
 // One or more per group on desktop: menus, dialogs and floating panels.
@@ -216,7 +240,7 @@ test.describe("R4 overlay manager", () => {
 
 				await open(page);
 				await expect(overlay, `${name} reopens`).toBeVisible();
-				await pressSeat2(page);
+				await pressSeat2(page, overlay);
 				await expect(overlay, `${name} closes from outside`).toHaveCount(0);
 				await expect(
 					page.getByTestId("seat-menu"),
@@ -260,9 +284,10 @@ test.describe("R4 overlay manager", () => {
 
 			// A press outside closes a dialog, and triggers nothing under it.
 			await page.keyboard.press("z");
-			await expect(page.getByTestId("timer-dialog")).toBeVisible();
-			await pressSeat2(page);
-			await expect(page.getByTestId("timer-dialog")).toHaveCount(0);
+			const timer = page.getByTestId("timer-dialog");
+			await expect(timer).toBeVisible();
+			await pressSeat2(page, timer);
+			await expect(timer).toHaveCount(0);
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 			expect(table.people.Sol.capture.errors).toEqual([]);
 		} finally {

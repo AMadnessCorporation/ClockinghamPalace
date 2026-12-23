@@ -2,6 +2,7 @@ import { BOARD_THEME, boardPhaseForState } from "./board-theme.js";
 import type { CommsSnapshot } from "./comms/index.js";
 import { el } from "./dom.js";
 import { layoutVoteClock, renderPointingCenter } from "./nominations.js";
+import { closeOverlay, openOverlay, overlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { renderRevealPanel, renderVictoryBanner } from "./reveal-victory.js";
 import { renderSeatElements } from "./seats.js";
@@ -70,7 +71,8 @@ export function renderBoard(
 			);
 		}
 	}
-	if (me.role === "player" && app.playerGrimoireCopy !== null) board.hidden = true;
+	if (me.role === "player" && overlay("player-grimoire-copy") !== null)
+		board.hidden = true;
 	if (state.victory) board.append(renderVictoryBanner(state.victory, me.role));
 
 	const storytellers = state.participants.filter(
@@ -108,9 +110,11 @@ export function renderBoard(
 			stTile.classList.add("clickable");
 			stTile.addEventListener("click", (event) => {
 				event.stopPropagation();
-				app.seatMenuSeat = null;
-				app.storytellerMenuName =
-					app.storytellerMenuName === st.name ? null : st.name;
+				if (overlay("storyteller-menu") === st.name) {
+					closeOverlay("storyteller-menu");
+				} else {
+					openOverlay("storyteller-menu", st.name);
+				}
 				renderJoinedView();
 			});
 			if (me.role === "player" && app.chatIconsOpen) {

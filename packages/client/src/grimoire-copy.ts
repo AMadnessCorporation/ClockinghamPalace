@@ -1,5 +1,6 @@
 import { tokenFor } from "@clockingham/palace-engine";
 import { el } from "./dom.js";
+import { closeOverlay, overlay as overlayValue } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type { GrimoireSnapshot } from "./types.js";
@@ -33,7 +34,7 @@ export function renderGrimoireCopyOverlay(
 	panel.append(title);
 	let subtitle = "Changes here never touch the real grimoire.";
 	if (editor) {
-		const recipient = app.nightCardDialog?.recipients[0];
+		const recipient = overlayValue("night-card")?.recipients[0];
 		const recipientSeat = recipient
 			? app.current?.state.seats?.find(
 					(seat) => seat.seatNumber === recipient.seatNumber,
@@ -331,12 +332,14 @@ export function renderGrimoireCopyOverlay(
 		save.id = "grimoire-copy-save";
 		save.dataset.testid = "grimoire-copy-save";
 		save.addEventListener("click", () => {
-			if (!app.nightCardDialog || !app.grimoireCopyEditor) return;
-			app.nightCardDialog.message.push({
+			const nightCard = overlayValue("night-card");
+			const copyEditor = overlayValue("grimoire-copy-editor");
+			if (!nightCard || !copyEditor) return;
+			nightCard.message.push({
 				kind: "grimoire",
-				snapshot: app.grimoireCopyEditor.snapshot,
+				snapshot: copyEditor.snapshot,
 			});
-			app.grimoireCopyEditor = null;
+			closeOverlay("grimoire-copy-editor");
 			renderJoinedView();
 		});
 		const cancel = el("button", "secondary grimoire-copy-cancel", "Cancel");
@@ -344,7 +347,7 @@ export function renderGrimoireCopyOverlay(
 		cancel.id = "grimoire-copy-cancel";
 		cancel.dataset.testid = "grimoire-copy-cancel";
 		cancel.addEventListener("click", () => {
-			app.grimoireCopyEditor = null;
+			closeOverlay("grimoire-copy-editor");
 			renderJoinedView();
 		});
 		footer.append(save, cancel);
@@ -354,7 +357,7 @@ export function renderGrimoireCopyOverlay(
 		close.id = "grimoire-copy-close";
 		close.dataset.testid = "grimoire-copy-close";
 		close.addEventListener("click", () => {
-			app.playerGrimoireCopy = null;
+			closeOverlay("player-grimoire-copy");
 			renderJoinedView();
 		});
 		footer.append(close);

@@ -1,6 +1,230 @@
 import { isPhoneViewport } from "./dom.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
+import type { CardChip, GrimoireSnapshot } from "./types.js";
+
+const overlayRoots = {
+	"seat-menu": '[data-testid="seat-menu"]',
+	"storyteller-menu": '[data-testid="storyteller-menu"]',
+	"toolbar-more": '[data-testid="toolbar-more-menu"]',
+	"storytelling-controls": '[data-testid="storytelling-controls-menu"]',
+	"conversation-add-menu": '[data-testid="conversation-add-menu"]',
+	"reminder-actions": '[data-testid="reminder-actions"]',
+	"reminder-picker": '[data-testid="reminder-picker"]',
+	"reminder-popup": '[data-testid="reminder-popup"]',
+	"token-editor": '[data-testid="token-editor"]',
+	"alignment-picker": '[data-testid="alignment-picker"]',
+	"unseat-confirm": '[data-testid="unseat-confirm"]',
+	"undo-confirm": '[data-testid="undo-confirm"]',
+	"leave-confirm": '[data-testid="leave-confirm"]',
+	"clear-game-dialog": '[data-testid="clear-game-dialog"]',
+	"new-game-dialog": '[data-testid="new-game-dialog"]',
+	"game-result": '[data-testid="game-result-panel"]',
+	"script-change-confirm": '[data-testid="script-change-confirm"]',
+	"timer-dialog": '[data-testid="timer-dialog"]',
+	"night-card": '[data-testid="night-card"]',
+	"grimoire-copy-editor": ".grimoire-copy-overlay:not(.player)",
+	"player-grimoire-copy": ".grimoire-copy-overlay.player",
+	"guess-picker": '[data-testid="guess-picker"]',
+	"player-night-card": '[data-testid="player-night-card"]',
+	"ghost-votes": '[data-testid="ghost-votes-panel"]',
+	"nominations-panel": '[data-testid="nominations-panel"]',
+	users: '[data-testid="users-overlay"]',
+	shortcuts: '[data-testid="shortcuts-overlay"]',
+	settings: '[data-testid="settings-panel"]',
+	setup: '[data-testid="setup-screen"]',
+} as const;
+
+export type OverlayId = keyof typeof overlayRoots;
+
+export const OVERLAY_ROOTS: Record<string, string> = overlayRoots;
+
+export interface OverlayValues {
+	"seat-menu": number;
+	"storyteller-menu": string;
+	"toolbar-more": true;
+	"storytelling-controls": true;
+	"conversation-add-menu": true;
+	"reminder-actions": string;
+	"reminder-picker": number;
+	"reminder-popup": number;
+	"token-editor": number;
+	"alignment-picker": number;
+	"unseat-confirm": number;
+	"undo-confirm": {
+		seq: number;
+		actorName: string;
+		description: string;
+	};
+	"leave-confirm": true;
+	"clear-game-dialog": true;
+	"new-game-dialog": true;
+	"game-result": true;
+	"script-change-confirm": { scriptId: string; scriptName: string };
+	"timer-dialog": {
+		minutes: string;
+		title: string;
+		sound: boolean;
+		pauseDuringNominations: boolean;
+	};
+	"night-card": {
+		seatNumber: number;
+		recipients: Array<{ name: string; seatNumber: number }>;
+		message: CardChip[];
+		pickerOpen: boolean;
+		characterPickerOpen: boolean;
+		customOpen: boolean;
+	};
+	"grimoire-copy-editor": {
+		snapshot: GrimoireSnapshot;
+		picker:
+			| { kind: "seat"; seatIndex: number }
+			| { kind: "bluff"; index: number }
+			| null;
+	};
+	"player-grimoire-copy": {
+		snapshot: GrimoireSnapshot;
+		nightNumber: number;
+	};
+	"guess-picker": number;
+	"player-night-card": true;
+	"ghost-votes": number;
+	"nominations-panel": true;
+	users: true;
+	shortcuts: true;
+	settings: true;
+	setup: "characters" | "edition" | "rules" | "seats";
+}
+
+export const CLOSES_WHEN_OPENED: Readonly<
+	Partial<Record<string, readonly string[]>>
+> = {
+	"seat-menu": ["storyteller-menu"],
+	"storyteller-menu": ["seat-menu"],
+	"token-editor": ["seat-menu"],
+	"alignment-picker": ["seat-menu"],
+	"reminder-picker": ["seat-menu", "reminder-actions"],
+	"ghost-votes": ["seat-menu"],
+	"unseat-confirm": ["seat-menu"],
+	"night-card": ["seat-menu"],
+	"guess-picker": ["seat-menu"],
+	"player-night-card": ["seat-menu"],
+	"storytelling-controls": ["toolbar-more"],
+	"clear-game-dialog": ["storytelling-controls"],
+	setup: ["storytelling-controls"],
+	"undo-confirm": ["storytelling-controls"],
+	"game-result": ["new-game-dialog"],
+	"new-game-dialog": ["game-result"],
+};
+
+const openOverlays = new Map<OverlayId, unknown>();
+
+// An overlay whose value is `true` opens without one.
+type OpenArgs<K extends OverlayId> = OverlayValues[K] extends true
+	? [value?: true]
+	: [value: OverlayValues[K]];
+
+export function openOverlay<K extends OverlayId>(
+	id: K,
+	...[value]: OpenArgs<K>
+): void {
+	for (const closing of CLOSES_WHEN_OPENED[id] ?? []) {
+		closeOverlay(closing as OverlayId);
+	}
+	openOverlays.set(id, value === undefined ? true : value);
+}
+
+export function closeOverlay(id: OverlayId): void {
+	openOverlays.delete(id);
+}
+
+export function toggleOverlay<K extends OverlayId>(
+	id: K,
+	...[value]: OpenArgs<K>
+): void {
+	if (openOverlays.has(id)) closeOverlay(id);
+	else openOverlay(id, ...([value] as OpenArgs<K>));
+}
+
+export function overlay<K extends OverlayId>(id: K): OverlayValues[K] | null {
+	if (!openOverlays.has(id)) return null;
+	return openOverlays.get(id) as OverlayValues[K];
+}
+
+export function isOpen(id: OverlayId): boolean {
+	return openOverlays.has(id);
+}
+
+export function openOverlayIds(): OverlayId[] {
+	return [...openOverlays.keys()];
+}
+
+export function closeOverlays(): boolean {
+	if (openOverlays.size === 0) return false;
+	openOverlays.clear();
+	return true;
+}
+
+export function dismissOverlays(): boolean {
+	let closed = false;
+	for (const id of [...openOverlays.keys()]) {
+		if (id === "setup") continue;
+		openOverlays.delete(id);
+		closed = true;
+	}
+	return closed;
+}
+
+export function resetOverlays(): void {
+	openOverlays.clear();
+}
+
+function keepsBoardUsable(id: OverlayId, phone: boolean): boolean {
+	if (
+		id === "player-night-card" ||
+		id === "reminder-popup" ||
+		id === "setup"
+	)
+		return true;
+	return (
+		!phone &&
+		(id === "night-card" ||
+			id === "grimoire-copy-editor" ||
+			id === "player-grimoire-copy")
+	);
+}
+
+export function outsidePress(target: unknown, phone: boolean): boolean {
+	if (openOverlays.size === 0) return false;
+	const open = [...openOverlays.keys()];
+	if (open.every((id) => keepsBoardUsable(id, phone))) return false;
+	const closest = (
+		target as { closest?: (selector: string) => unknown } | null
+	)?.closest;
+	if (typeof closest !== "function") return true;
+	for (const id of open) {
+		if (closest.call(target, OVERLAY_ROOTS[id])) return false;
+	}
+	return true;
+}
+
+export function overlayCloseButton(
+	id: OverlayId,
+	label: string,
+): HTMLButtonElement {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "users-close";
+	button.textContent = "Close";
+	button.dataset.testid = "overlay-close";
+	button.setAttribute("aria-label", `Close ${label}`);
+	button.addEventListener("click", (event) => {
+		event.stopPropagation();
+		closeOverlay(id);
+		renderJoinedView();
+	});
+	return button;
+}
 
 type PanelPosition = { left: number; top: number };
 type StoredPositions = Record<string, PanelPosition>;

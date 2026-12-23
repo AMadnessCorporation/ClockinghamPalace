@@ -9,6 +9,12 @@ import {
 	pointingFrozen,
 	prepareVoteLockPulses,
 } from "./nominations.js";
+import {
+	closeOverlay,
+	isOpen,
+	openOverlay,
+	overlay,
+} from "./overlays.js";
 import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials, seatPlayerName } from "./shared.js";
@@ -65,7 +71,6 @@ function openNightCardForSeat(
 	seatNumber: number,
 	fallbackName?: string,
 ): void {
-	app.seatMenuSeat = null;
 	const latestName =
 		app.current?.state.participants.find(
 			(participant) =>
@@ -74,14 +79,14 @@ function openNightCardForSeat(
 		)?.name ??
 		fallbackName ??
 		"";
-	app.nightCardDialog = {
+	openOverlay("night-card", {
 		seatNumber,
 		recipients: [{ name: latestName, seatNumber }],
 		message: [],
 		pickerOpen: false,
 		characterPickerOpen: false,
 		customOpen: false,
-	};
+	});
 	ensureReferenceLoaded();
 	renderJoinedView();
 }
@@ -108,13 +113,13 @@ function handlePlayerTileClick(seatNumber: number): void {
 		else app.playerNightResponse.push({ kind: "player", name });
 		renderJoinedView();
 	};
-	if (app.playerNightPickMode && app.playerNightPanelOpen) {
+	if (app.playerNightPickMode && isOpen("player-night-card")) {
 		toggleNightPick(occupant.name);
 		return;
 	}
 	if (mySeat === seatNumber) {
-		app.storytellerMenuName = null;
-		app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
+		if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
+		else openOverlay("seat-menu", seatNumber);
 		renderJoinedView();
 		return;
 	}
@@ -136,8 +141,8 @@ function handlePlayerTileClick(seatNumber: number): void {
 		}
 		return;
 	}
-	app.storytellerMenuName = null;
-	app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
+	if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
+	else openOverlay("seat-menu", seatNumber);
 	renderJoinedView();
 }
 
@@ -236,7 +241,6 @@ export function renderSeatElements(
 						: `Edit tokens for seat ${seatNumber}`,
 				);
 				tile.addEventListener("click", () => {
-					app.storytellerMenuName = null;
 					const currentReveal = app.current?.state.reveal;
 					const currentRevealInProgress =
 						currentReveal !== undefined &&
@@ -244,13 +248,14 @@ export function renderSeatElements(
 					const currentRevealed =
 						currentReveal?.revealedSeats.includes(seatNumber) === true;
 					if (currentRevealInProgress && !currentRevealed) {
-						app.seatMenuSeat = null;
+						closeOverlay("seat-menu");
+						closeOverlay("storyteller-menu");
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
 					if (handleNominationSeatPick(seatNumber)) return;
-					app.seatMenuSeat =
-						app.seatMenuSeat === seatNumber ? null : seatNumber;
+					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
+					else openOverlay("seat-menu", seatNumber);
 					renderJoinedView();
 				});
 			} else if (me.role === "player") {
@@ -357,14 +362,13 @@ export function renderSeatElements(
 						!pointingFrozen(latestPointing);
 					if (
 						pointingOwn ||
-						(app.playerNightPickMode && app.playerNightPanelOpen)
+						(app.playerNightPickMode && isOpen("player-night-card"))
 					) {
 						return;
 					}
 					event.stopPropagation();
 					event.preventDefault();
-					app.seatMenuSeat = null;
-					app.guessPickerSeat = seatNumber;
+					openOverlay("guess-picker", seatNumber);
 					ensureReferenceLoaded();
 					renderJoinedView();
 				});
@@ -534,7 +538,7 @@ export function renderSeatElements(
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", (event) => {
-					if (app.playerNightPickMode && app.playerNightPanelOpen) {
+					if (app.playerNightPickMode && isOpen("player-night-card")) {
 						event.preventDefault();
 						event.stopPropagation();
 						return;
@@ -565,7 +569,6 @@ export function renderSeatElements(
 				);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
-					app.storytellerMenuName = null;
 					const currentReveal = app.current?.state.reveal;
 					const currentRevealInProgress =
 						currentReveal !== undefined &&
@@ -573,13 +576,14 @@ export function renderSeatElements(
 					const currentRevealed =
 						currentReveal?.revealedSeats.includes(seatNumber) === true;
 					if (currentRevealInProgress && !currentRevealed) {
-						app.seatMenuSeat = null;
+						closeOverlay("seat-menu");
+						closeOverlay("storyteller-menu");
 						sendCommand("reveal.seat", { seatNumber });
 						return;
 					}
 					if (handleNominationSeatPick(seatNumber)) return;
-					app.seatMenuSeat =
-						app.seatMenuSeat === seatNumber ? null : seatNumber;
+					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
+					else openOverlay("seat-menu", seatNumber);
 					renderJoinedView();
 				});
 				seat.append(tile);

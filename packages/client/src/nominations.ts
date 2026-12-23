@@ -2,6 +2,7 @@ import { hasSpecial } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { unlockVoteAudio } from "./comms/vote-sound.js";
 import { el } from "./dom.js";
+import { closeOverlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { seatPlayerName } from "./shared.js";
 import { app } from "./state.js";
@@ -283,14 +284,14 @@ export function renderGhostVotesPanel(seatNumber: number): HTMLElement {
 	closeButton.type = "button";
 	closeButton.id = `ghost-votes-close-${seatNumber}`;
 	closeButton.addEventListener("click", () => {
-		app.ghostVotesSeat = null;
+		closeOverlay("ghost-votes");
 		renderJoinedView();
 	});
 	header.append(closeButton);
 	panel.append(header);
 	const closeAndSend = (payload: Record<string, unknown>) => {
 		sendCommand("ghost-votes", payload);
-		app.ghostVotesSeat = null;
+		closeOverlay("ghost-votes");
 		renderJoinedView();
 	};
 	const returnButton = el("button", "primary", "Return ghost vote");
@@ -359,7 +360,7 @@ export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 	closeButton.type = "button";
 	closeButton.id = "nominations-panel-close";
 	closeButton.addEventListener("click", () => {
-		app.nominationsOpen = false;
+		closeOverlay("nominations-panel");
 		renderJoinedView();
 	});
 	header.append(closeButton);

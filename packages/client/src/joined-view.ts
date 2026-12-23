@@ -25,7 +25,6 @@ import {
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
 import { renderLeaveConfirm } from "./join.js";
 import { isTypingTarget } from "./keymap.js";
-import { syncMovablePanels } from "./movable-panels.js";
 import { renderNightCard } from "./night-cards.js";
 import {
 	renderGhostVotesPanel,
@@ -38,6 +37,13 @@ import {
 	renderVoteCard,
 	renderVoteTally,
 } from "./nominations.js";
+import {
+	closeOverlay,
+	isOpen,
+	openOverlay,
+	overlay,
+	syncMovablePanels,
+} from "./overlays.js";
 import { renderPlayerNightCard } from "./player-night-card.js";
 import {
 	ensureReferenceLoaded,
@@ -166,7 +172,7 @@ export function renderJoinedViewInner(): void {
 	) {
 		if (!app.scriptRefreshPending) {
 			app.scriptRefreshPending = true;
-			app.scriptChangeConfirm = null;
+			closeOverlay("script-change-confirm");
 			app.referenceLoaded = false;
 			app.referenceLoading = true;
 			app.referenceCharacters = [];
@@ -205,10 +211,10 @@ export function renderJoinedViewInner(): void {
 			}
 		}
 		if (hasNewCard) {
-			app.playerNightPanelOpen = true;
+			openOverlay("player-night-card");
 			app.playerNightPickMode = false;
 		}
-		if (app.playerNightPanelOpen) {
+		if (isOpen("player-night-card")) {
 			const unopened = cards
 				.filter(
 					(card) =>
@@ -233,7 +239,7 @@ export function renderJoinedViewInner(): void {
 	const selfSpeaking = audioSnapshot?.selfSpeaking ?? false;
 	const currentConversation =
 		state.conversations?.find((conversation) => conversation.current) ?? null;
-	if (!currentConversation) app.conversationAddMenuOpen = false;
+	if (!currentConversation) closeOverlay("conversation-add-menu");
 	const focusSelector = focusSelectorFor(document.activeElement);
 	const customFieldSelector =
 		'[data-testid="night-custom-input"], [data-testid="player-night-custom-input"]';
@@ -247,7 +253,7 @@ export function renderJoinedViewInner(): void {
 
 	app.boardObserver?.disconnect();
 	app.boardObserver = null;
-	const setupOpen = me.role === "storyteller" && app.setupStep !== null;
+	const setupOpen = me.role === "storyteller" && isOpen("setup");
 	const view = el("div", "table-view");
 	view.id = "table-view";
 	if (app.sidebarHidden) view.classList.add("sidebar-hidden");
@@ -257,7 +263,7 @@ export function renderJoinedViewInner(): void {
 	if (app.rightPanelOpen) view.classList.add("right-sheet-open");
 	if (app.rightPanelHidden) view.classList.add("right-panel-hidden");
 	if (
-		(app.nightCardDialog !== null && me.role === "storyteller") ||
+		(isOpen("night-card") && me.role === "storyteller") ||
 		(me.role === "player" && app.playerNightCharacterPickerOpen) ||
 		(app.rightPanelTab === "characters" || app.rightPanelTab === "night-order")
 	) {
@@ -293,27 +299,28 @@ export function renderJoinedViewInner(): void {
 
 	const gameStarted = state.gameStarted === true || (state.phase ?? "day") === "night";
 	view.append(renderTopbar(state, me));
-	if (me.role === "storyteller" && app.storytellingControlsOpen) {
+	if (me.role === "storyteller" && isOpen("storytelling-controls")) {
 		view.append(renderStorytellingControlsMenu(state, pointing));
 	}
 	if (state.timer) view.append(renderTimerDisplay(state.timer));
 
 	if (setupOpen) {
 		view.append(renderSetupScreen(state));
-		if (app.timerDialog !== null && me.role === "storyteller") {
+		if (isOpen("timer-dialog") && me.role === "storyteller") {
 			view.append(renderTimerDialog(state));
 		}
-		if (app.victoryPanelOpen && me.role === "storyteller") {
+		if (isOpen("game-result") && me.role === "storyteller") {
 			view.append(renderGameResultPanel());
 		}
-		if (app.newGameDialogOpen && me.role === "storyteller") {
+		if (isOpen("new-game-dialog") && me.role === "storyteller") {
 			view.append(renderNewGameDialog());
 		}
-		if (app.clearGameDialogOpen && me.role === "storyteller") {
+		if (isOpen("clear-game-dialog") && me.role === "storyteller") {
 			view.append(renderClearGameDialog());
 		}
-		if (app.undoAction !== null && me.role === "storyteller") {
-			view.append(renderUndoConfirm(app.undoAction));
+		const undo = overlay("undo-confirm");
+		if (undo !== null && me.role === "storyteller") {
+			view.append(renderUndoConfirm(undo));
 		}
 		if (app.recallActive) view.append(renderRecallIndicator());
 		if (app.rightPanelOpen) view.append(renderRightPanel(state, me));
@@ -405,26 +412,38 @@ export function renderJoinedViewInner(): void {
 		}
 	}
 
+	const reminderPopupSeat = overlay("reminder-popup");
+	const reminderActions = overlay("reminder-actions");
+	const tokenEditorSeat = overlay("token-editor");
+	const reminderPickerSeat = overlay("reminder-picker");
+	const alignmentPickerSeat = overlay("alignment-picker");
+	const unseatConfirmSeat = overlay("unseat-confirm");
+	const grimoireCopyEditor = overlay("grimoire-copy-editor");
+	const playerGrimoireCopy = overlay("player-grimoire-copy");
+	const guessPickerSeat = overlay("guess-picker");
+	const ghostVotesSeat = overlay("ghost-votes");
+	const undo = overlay("undo-confirm");
+
 	if (me.role === "storyteller") {
-		if (app.reminderPopupSeat !== null) {
+		if (reminderPopupSeat !== null) {
 			const popupSeat = state.seats?.find(
-				(seat) => seat.seatNumber === app.reminderPopupSeat,
+				(seat) => seat.seatNumber === reminderPopupSeat,
 			);
 			const popupReminders = popupSeat?.reminders ?? [];
 			if (popupReminders.length > 0) {
 				board.append(
 					renderReminderPopup(
 						state,
-						app.reminderPopupSeat,
+						reminderPopupSeat,
 						popupReminders,
 					),
 				);
 			}
 		}
-		if (app.selectedReminderId) {
+		if (reminderActions) {
 			for (const seat of state.seats ?? []) {
 				const reminder = seat.reminders?.find(
-					(candidate) => candidate.id === app.selectedReminderId,
+					(candidate) => candidate.id === reminderActions,
 				);
 				if (reminder) {
 					view.append(
@@ -436,70 +455,70 @@ export function renderJoinedViewInner(): void {
 		}
 	}
 
-	if (app.editorState && me.role === "storyteller") {
-		view.append(renderTokenEditor(app.editorState.seat));
+	if (tokenEditorSeat !== null && me.role === "storyteller") {
+		view.append(renderTokenEditor(tokenEditorSeat));
 	}
 
-	if (app.reminderPickerSeat !== null && me.role === "storyteller") {
-		view.append(renderReminderPicker(state, app.reminderPickerSeat));
+	if (reminderPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderReminderPicker(state, reminderPickerSeat));
 	}
-	if (app.alignmentPickerSeat !== null && me.role === "storyteller") {
-		view.append(renderAlignmentPicker(app.alignmentPickerSeat));
+	if (alignmentPickerSeat !== null && me.role === "storyteller") {
+		view.append(renderAlignmentPicker(alignmentPickerSeat));
 	}
-	if (app.unseatConfirmSeat !== null && me.role === "storyteller") {
-		view.append(renderUnseatConfirm(app.unseatConfirmSeat));
+	if (unseatConfirmSeat !== null && me.role === "storyteller") {
+		view.append(renderUnseatConfirm(unseatConfirmSeat));
 	}
-	if (app.undoAction !== null && me.role === "storyteller") {
-		view.append(renderUndoConfirm(app.undoAction));
+	if (undo !== null && me.role === "storyteller") {
+		view.append(renderUndoConfirm(undo));
 	}
 	if (me.role === "player") {
 		if (state.notice) view.append(renderChangeNotice(state.notice));
 	}
 	if (
 		me.role === "player" &&
-		app.playerNightPanelOpen &&
+		isOpen("player-night-card") &&
 		(state.nightCards?.length ?? 0) > 0
 	) {
 		view.append(renderPlayerNightCard(state));
 	}
-	if (app.nightCardDialog !== null && me.role === "storyteller") {
+	if (isOpen("night-card") && me.role === "storyteller") {
 		view.append(renderNightCard(state));
 	}
-	if (app.timerDialog !== null && me.role === "storyteller") {
+	if (isOpen("timer-dialog") && me.role === "storyteller") {
 		view.append(renderTimerDialog(state));
 	}
-	if (app.grimoireCopyEditor !== null && me.role === "storyteller") {
+	if (grimoireCopyEditor !== null && me.role === "storyteller") {
 		view.append(
-			renderGrimoireCopyOverlay(app.grimoireCopyEditor.snapshot, app.grimoireCopyEditor),
+			renderGrimoireCopyOverlay(grimoireCopyEditor.snapshot, grimoireCopyEditor),
 		);
 	}
-	if (me.role === "player" && app.playerGrimoireCopy !== null) {
+	if (me.role === "player" && playerGrimoireCopy !== null) {
 		view.append(
-			renderGrimoireCopyOverlay(app.playerGrimoireCopy.snapshot, null, {
-				nightNumber: app.playerGrimoireCopy.nightNumber,
+			renderGrimoireCopyOverlay(playerGrimoireCopy.snapshot, null, {
+				nightNumber: playerGrimoireCopy.nightNumber,
 			}),
 		);
 	}
-	if (me.role === "player" && app.guessPickerSeat !== null) {
-		view.append(renderGuessPicker(state, me, app.guessPickerSeat));
+	if (me.role === "player" && guessPickerSeat !== null) {
+		view.append(renderGuessPicker(state, me, guessPickerSeat));
 	}
-	if (app.victoryPanelOpen && me.role === "storyteller") {
+	if (isOpen("game-result") && me.role === "storyteller") {
 		view.append(renderGameResultPanel());
 	}
-	if (app.newGameDialogOpen && me.role === "storyteller") {
+	if (isOpen("new-game-dialog") && me.role === "storyteller") {
 		view.append(renderNewGameDialog());
 	}
-	if (app.clearGameDialogOpen && me.role === "storyteller") {
+	if (isOpen("clear-game-dialog") && me.role === "storyteller") {
 		view.append(renderClearGameDialog());
 	}
-	if (app.shortcutsOpen) view.append(renderShortcutsOverlay());
-	if (app.settingsOpen) view.append(renderSettingsPanel());
-	if (app.leaveConfirm) view.append(renderLeaveConfirm());
-	if (app.usersOpen) view.append(renderUsersOverlay(state));
-	if (app.ghostVotesSeat !== null && me.role === "storyteller") {
-		view.append(renderGhostVotesPanel(app.ghostVotesSeat));
+	if (isOpen("shortcuts")) view.append(renderShortcutsOverlay());
+	if (isOpen("settings")) view.append(renderSettingsPanel());
+	if (isOpen("leave-confirm")) view.append(renderLeaveConfirm());
+	if (isOpen("users")) view.append(renderUsersOverlay(state));
+	if (ghostVotesSeat !== null && me.role === "storyteller") {
+		view.append(renderGhostVotesPanel(ghostVotesSeat));
 	}
-	if (app.nominationsOpen) view.append(renderNominationsPanel(state));
+	if (isOpen("nominations-panel")) view.append(renderNominationsPanel(state));
 	if (
 		me.role === "player" &&
 		state.nomination?.locked === true &&
@@ -583,27 +602,29 @@ export function renderJoinedViewInner(): void {
 	}
 	if (app.recallActive) view.append(renderRecallIndicator());
 
+	const seatMenuSeat = overlay("seat-menu");
+	const storytellerMenuName = overlay("storyteller-menu");
 	let seatMenu: HTMLElement | null = null;
 	let seatMenuAnchor: HTMLElement | null = null;
 	if (
 		(me.role === "storyteller" || me.role === "player") &&
-		app.seatMenuSeat !== null &&
-		seatElements[app.seatMenuSeat - 1]
+		seatMenuSeat !== null &&
+		seatElements[seatMenuSeat - 1]
 	) {
-		seatMenu = seatMenuElement(app.seatMenuSeat, gameStarted);
-		seatMenuAnchor = seatElements[app.seatMenuSeat - 1] ?? null;
+		seatMenu = seatMenuElement(seatMenuSeat, gameStarted);
+		seatMenuAnchor = seatElements[seatMenuSeat - 1] ?? null;
 		view.append(seatMenu);
 	}
 	let storytellerMenu: HTMLElement | null = null;
 	let storytellerAnchor: HTMLElement | null = null;
 	if (
 		(me.role === "player" || me.role === "storyteller") &&
-		app.storytellerMenuName &&
-		app.storytellerMenuName !== me.name
+		storytellerMenuName &&
+		storytellerMenuName !== me.name
 	) {
-		storytellerAnchor = storytellerTiles.get(app.storytellerMenuName) ?? null;
+		storytellerAnchor = storytellerTiles.get(storytellerMenuName) ?? null;
 		if (storytellerAnchor) {
-			storytellerMenu = storytellerMenuElement(app.storytellerMenuName);
+			storytellerMenu = storytellerMenuElement(storytellerMenuName);
 			view.append(storytellerMenu);
 		}
 	}
@@ -629,25 +650,25 @@ export function renderJoinedViewInner(): void {
 		);
 	}
 	layoutSeats(liveBoard, liveSeats);
-	if (seatMenu && app.seatMenuSeat !== null) {
+	if (seatMenu && seatMenuSeat !== null) {
 		const liveSeatMenu =
 			mountedView.querySelector<HTMLElement>(
-				`#seat-menu-${app.seatMenuSeat}`,
+				`#seat-menu-${seatMenuSeat}`,
 			) ?? seatMenu;
 		const liveAnchor =
 			liveBoard.querySelector<HTMLElement>(
-				`[data-testid="seat"][data-seat="${app.seatMenuSeat}"]`,
+				`[data-testid="seat"][data-seat="${seatMenuSeat}"]`,
 			) ?? seatMenuAnchor ?? seatMenu;
 		positionPopupMenu(liveSeatMenu, liveAnchor);
 	}
-	if (storytellerMenu && storytellerAnchor && app.storytellerMenuName) {
+	if (storytellerMenu && storytellerAnchor && storytellerMenuName) {
 		const liveStorytellerMenu =
 			mountedView.querySelector<HTMLElement>(
-				`#storyteller-menu-${encodeURIComponent(app.storytellerMenuName)}`,
+				`#storyteller-menu-${encodeURIComponent(storytellerMenuName)}`,
 			) ?? storytellerMenu;
 		const liveAnchor =
 			mountedView.querySelector<HTMLElement>(
-				`#storyteller-tile-${encodeURIComponent(app.storytellerMenuName)}`,
+				`#storyteller-tile-${encodeURIComponent(storytellerMenuName)}`,
 			) ?? storytellerAnchor;
 		positionPopupMenu(liveStorytellerMenu, liveAnchor);
 	}

@@ -1,5 +1,11 @@
 import { sendChat, sendRoom } from "./commands.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
+import {
+	closeOverlay,
+	isOpen,
+	overlayCloseButton,
+	toggleOverlay,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
@@ -442,7 +448,7 @@ export function renderConversationOverlay(
 		add.id = `conversation-add-player-${overlayKey}`;
 		add.dataset.testid = "conversation-add-player";
 		add.addEventListener("click", () => {
-			app.conversationAddMenuOpen = !app.conversationAddMenuOpen;
+			toggleOverlay("conversation-add-menu");
 			renderJoinedView();
 		});
 		actions.append(add);
@@ -456,15 +462,20 @@ export function renderConversationOverlay(
 	leave.id = `conversation-leave-${overlayKey}`;
 	leave.dataset.testid = "conversation-leave";
 	leave.addEventListener("click", () => {
-		app.conversationAddMenuOpen = false;
+		closeOverlay("conversation-add-menu");
 		sendChat("leave", {});
 	});
 	actions.append(leave);
 	overlay.append(actions);
-	if (app.conversationAddMenuOpen && !nightPlayer) {
+	if (isOpen("conversation-add-menu") && !nightPlayer) {
 		const menu = el("div", "conversation-add-menu");
 		menu.id = `conversation-add-menu-${overlayKey}`;
 		menu.dataset.testid = "conversation-add-menu";
+		if (isPhoneViewport()) {
+			menu.append(
+				overlayCloseButton("conversation-add-menu", "add player menu"),
+			);
+		}
 		const memberNames = new Set(
 			conversation.members.map((member) => member.name.toLowerCase()),
 		);
@@ -483,7 +494,7 @@ export function renderConversationOverlay(
 			button.dataset.testid = "conversation-add-option";
 			button.dataset.name = option.name;
 			button.addEventListener("click", () => {
-				app.conversationAddMenuOpen = false;
+				closeOverlay("conversation-add-menu");
 				sendChat("request", { toName: option.name });
 				renderJoinedView();
 			});

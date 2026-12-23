@@ -529,6 +529,10 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
 			await ines.page.keyboard.press("Escape");
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
+			// Esc closes the night card with everything else; N brings it back
+			// with the reply kept.
+			await expect(panel).toHaveCount(0);
+			await ines.page.keyboard.press("n");
 			await expect(panel).toBeVisible();
 
 			// Pick one more player and send.

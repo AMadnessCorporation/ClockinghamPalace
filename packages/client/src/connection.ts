@@ -6,6 +6,7 @@ import {
 } from "./comms/index.js";
 import { el } from "./dom.js";
 import { clearNotice, showNotice } from "./notices.js";
+import { closeOverlay, isOpen, resetOverlays } from "./overlays.js";
 import { renderJoinedView, renderJoinScreen } from "./render-bus.js";
 import { readStored, writeStored } from "./session-storage.js";
 import { loadPack } from "./setup.js";
@@ -219,7 +220,7 @@ export function subscribe(tableId: string, token: string): void {
 					) {
 						app.pendingNightCardSendId = null;
 						if (message.type === "ack") {
-							app.nightCardDialog = null;
+							closeOverlay("night-card");
 							nightCardAcked = true;
 						}
 					}
@@ -229,7 +230,7 @@ export function subscribe(tableId: string, token: string): void {
 					) {
 						app.pendingDistributeId = null;
 						if (message.type === "ack") {
-							app.setupStep = null;
+							closeOverlay("setup");
 							distributeAcked = true;
 						}
 					}
@@ -252,7 +253,7 @@ export function subscribe(tableId: string, token: string): void {
 					) {
 						app.pendingPlayerNightReplyId = null;
 						if (message.type === "ack") {
-							app.playerNightPanelOpen = false;
+							closeOverlay("player-night-card");
 							app.playerNightResponse = [];
 							app.playerNightPickMode = false;
 							app.playerNightCharacterPickerOpen = false;
@@ -279,6 +280,7 @@ export function subscribe(tableId: string, token: string): void {
 				}
 				if (message.type === "new_game") {
 					resetForNewGame();
+					resetOverlays();
 					if (app.current?.role === "storyteller") {
 						void loadPack(app.current.state.tableId, app.current.token);
 					}
@@ -308,7 +310,7 @@ export function subscribe(tableId: string, token: string): void {
 					if (app.pingSentAt !== null) {
 						app.latencyMs = Math.max(0, Math.round(Date.now() - app.pingSentAt));
 						app.pingSentAt = null;
-						if (app.current && app.usersOpen) {
+						if (app.current && isOpen("users")) {
 							const connection = table.querySelector<HTMLElement>(
 								".users-connection",
 							);
