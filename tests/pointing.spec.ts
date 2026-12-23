@@ -557,6 +557,11 @@ test("a player clicking their own seat while pointing does not point at themselv
 			await expect(currentSelection(st.page)).toHaveText(
 				"Current selection: —",
 			);
+			// The usual meaning is the seat menu, and the tap that closes it is
+			// swallowed, so close it before pointing.
+			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
+			await ines.page.keyboard.press("Escape");
+			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 
 			// Another seat is still a point.
 			await clickSeatTile(ines.page, 3);

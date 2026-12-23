@@ -517,14 +517,16 @@ test.describe("M1c.3 player replies and card history", () => {
 			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
 			await ines.page.keyboard.press("Escape");
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
-			// Outside pick mode a click on your own seat behaves as before: no pick
-			// and no seat menu; the panel stays open.
+			// Outside pick mode a click on your own seat makes no pick and opens
+			// its seat menu, as anywhere else; the panel stays open.
 			await clickSeatTile(ines.page, 1);
 			await expect(
 				panel.locator(
 					'[data-testid="player-night-response-chip"][data-kind="player"][data-name="Ines"]',
 				),
 			).toHaveCount(0);
+			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
+			await ines.page.keyboard.press("Escape");
 			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(panel).toBeVisible();
 
