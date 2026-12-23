@@ -18,7 +18,8 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 
 | Job | Runs on | Trigger | Steps | Required to merge |
 | --- | --- | --- | --- | --- |
-| `test` | `ubuntu-24.04-arm` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `test` | `ubuntu-24.04-arm` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`), push to `main`, `v*` tags and by hand (`workflow_dispatch`) | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npx playwright test --reporter=dot,blob --project=e2e --shard=<n>/4` (four shards run as four parallel jobs, each keeping its report as an artifact), `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `merge-reports` | `ubuntu-latest` | whenever `test` ran | downloads the four shard reports and runs `playwright merge-reports` into one HTML report (`html-report` artifact) | no (only fails when the merge itself fails) |
 | `smoke` | `macos-latest`, `windows-latest` | push to `main` | checkout, Node 22, `npm ci`, `npm run build` (later chunks expand this to start the host binary, join via Playwright, claim a seat, restart and verify SQLite recovery) | no (failures become the next chunk) |
 
 ### `.github/workflows/baselines.yml`
@@ -47,7 +48,8 @@ Publishes the static `site/` download page to GitHub Pages on pushes to `main` (
 
 - **Visual baselines:** pictures are made and compared only in the Playwright Linux image, and only `-linux` pictures are kept. On a developer machine with Docker, `npm run test:screens` runs the specs that take pictures in that image with the repo mounted at `/work` and `node_modules` in a Docker volume; add `-- --update-snapshots` to regenerate them. Outside that image and CI, `playwright test` skips picture comparisons and checks behaviour only. CI's `test` job runs on `ubuntu-24.04-arm` inside the image and compares the pictures. The `Baselines` workflow runs when a PR gets the label `update-pictures`, runs only the specs that take pictures with `--update-snapshots`, commits the pictures to the PR branch and removes the label; behaviour failures do not stop it. A chunk that changes `packages/client` regenerates its pictures with `npm run test:screens` and commits them in the same PR. Review changed pictures against the notes in `docs/ui/README.md`. A picture passes when at most 20 pixels differ (`maxDiffPixels: 20`). A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved, and baselines are only created or updated with the engineer's approval.
 - **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
-- **Intentionally left out of CI for now:** the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
+- **Audio timing in CI:** the `audio-timing` project (`tests/relay-latency.spec.ts`) is not run on every PR or push. CI runs it only on `v*` tags and on a by-hand (`workflow_dispatch`) run; locally, `npx playwright test --project=audio-timing` runs it any time. No nightly runs.
+- **Slowest spec files:** Playwright lists the ten slowest spec files at the end of each shard's log, and the merged report's log lists them across all shards (`reportSlowTests` in `playwright.config.ts`).
 
 ## Known CI gotchas already fixed in the repo
 
