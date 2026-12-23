@@ -174,7 +174,7 @@ test.describe("M1i.1 UI fixes", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const ines = table.player("Ines");
+			const ines = table.person("Ines");
 			const sora = table.person("Sora");
 			const kit = table.person("Kit");
 
@@ -380,7 +380,7 @@ test.describe("M1i.1 UI fixes", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const ines = table.player("Ines");
+			const ines = table.person("Ines");
 			const page = st.page;
 
 			await page.keyboard.press("n");
@@ -453,9 +453,9 @@ test.describe("M1i.1 UI fixes", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const ines = table.player("Ines");
-			const teo = table.player("Teo");
-			const juno = table.player("Juno");
+			const ines = table.person("Ines");
+			const teo = table.person("Teo");
+			const juno = table.person("Juno");
 			const inesOrder = ines.page
 				.getByTestId("right-panel")
 				.getByTestId("night-order");

@@ -231,7 +231,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const player = table.player("Ines");
+			const player = table.person("Ines");
 			const spec = table.person("Sora");
 			await placeTokens(st, [[1, "clairvoyant"]]);
 			await ensureGameStarted(st.page);
@@ -342,7 +342,7 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const player = table.player("Ines");
+			const player = table.person("Ines");
 			const spec = table.person("Sora");
 			await placeTokens(st, [[1, "clairvoyant"]]);
 
@@ -506,8 +506,8 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 		});
 		try {
 			const st = table.storyteller;
-			const player = table.player("Ines");
-			const teo = table.player("Teo");
+			const player = table.person("Ines");
+			const teo = table.person("Teo");
 			const teoToken = await readStoredToken(teo.page);
 			await teo.claimSeat(3);
 			await ensureGameStarted(st.page);
@@ -738,8 +738,8 @@ test.describe("M1a.5 shrouds, phase and seat menu", () => {
 			});
 			try {
 				const st = table.storyteller;
-				const teo = table.player("Teo");
-				const juno = table.player("Juno");
+				const teo = table.person("Teo");
+				const juno = table.person("Juno");
 				await juno.claimSeat(4);
 				await teo.claimSeat(3);
 				const page = st.page;
