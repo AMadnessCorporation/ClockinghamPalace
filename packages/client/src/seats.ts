@@ -1,3 +1,8 @@
+import {
+	currentBoardMode,
+	decideSeatClick,
+	type SeatClickDecision,
+} from "./board-mode.js";
 import { seatRemindersElement } from "./board-reminders.js";
 import { seatAction, sendChat, sendCommand } from "./commands.js";
 import type { CommsSnapshot } from "./comms/index.js";
@@ -6,15 +11,9 @@ import {
 	consumeVoteLockPulse,
 	handleNominationSeatPick,
 	pointingAngle,
-	pointingFrozen,
 	prepareVoteLockPulses,
 } from "./nominations.js";
-import {
-	closeOverlay,
-	isOpen,
-	openOverlay,
-	overlay,
-} from "./overlays.js";
+import { closeOverlay, openOverlay, overlay } from "./overlays.js";
 import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials, seatPlayerName } from "./shared.js";
@@ -91,59 +90,58 @@ function openNightCardForSeat(
 	renderJoinedView();
 }
 
-function handlePlayerTileClick(seatNumber: number): void {
-	const latest = app.current?.state;
-	if (!latest) return;
-	const meNow = latest.participants.find(
-		(participant) =>
-			participant.name === app.current?.name &&
-			participant.role === app.current?.role,
-	);
-	const mySeat = meNow?.seatNumber ?? null;
-	const occupant = latest.participants.find(
-		(participant) =>
-			participant.role === "player" && participant.seatNumber === seatNumber,
-	);
-	if (!occupant) return;
-	const toggleNightPick = (name: string): void => {
-		const index = app.playerNightResponse.findIndex(
-			(chip) => chip.kind === "player" && chip.name === name,
-		);
-		if (index >= 0) app.playerNightResponse.splice(index, 1);
-		else app.playerNightResponse.push({ kind: "player", name });
-		renderJoinedView();
-	};
-	if (app.playerNightPickMode && isOpen("player-night-card")) {
-		toggleNightPick(occupant.name);
-		return;
-	}
-	if (mySeat === seatNumber) {
-		if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
-		else openOverlay("seat-menu", seatNumber);
-		renderJoinedView();
-		return;
-	}
-	const pointing = latest.pointing;
-	if (
-		pointing &&
-		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat)
-	) {
-		// A frozen round ignores the click instead of opening a seat menu.
-		if (pointingFrozen(pointing)) return;
-		const mine = pointing.points.find(
-			(point) => point.seatNumber === mySeat,
-		);
-		if (mine && mine.targetSeat === seatNumber) {
-			sendCommand("pointing.withdraw", {});
-		} else {
-			sendCommand("pointing.point", { targetSeat: seatNumber });
-		}
-		return;
-	}
+function toggleSeatMenu(seatNumber: number): void {
 	if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
 	else openOverlay("seat-menu", seatNumber);
 	renderJoinedView();
+}
+
+function executeSeatClick(
+	decision: SeatClickDecision,
+	event?: MouseEvent,
+): void {
+	switch (decision.kind) {
+		case "none":
+			return;
+		case "swallow":
+			event?.preventDefault();
+			event?.stopPropagation();
+			return;
+		case "claim":
+			void seatAction("seat.claim", { seatNumber: decision.seatNumber });
+			return;
+		case "night-pick": {
+			const index = app.playerNightResponse.findIndex(
+				(chip) => chip.kind === "player" && chip.name === decision.name,
+			);
+			if (index >= 0) app.playerNightResponse.splice(index, 1);
+			else app.playerNightResponse.push({ kind: "player", name: decision.name });
+			renderJoinedView();
+			return;
+		}
+		case "player-menu":
+			toggleSeatMenu(decision.seatNumber);
+			return;
+		case "storyteller-menu":
+			closeOverlay("storyteller-menu");
+			toggleSeatMenu(decision.seatNumber);
+			return;
+		case "nomination-pick":
+			closeOverlay("storyteller-menu");
+			handleNominationSeatPick(decision.seatNumber);
+			return;
+		case "reveal-seat":
+			closeOverlay("seat-menu");
+			closeOverlay("storyteller-menu");
+			sendCommand("reveal.seat", { seatNumber: decision.seatNumber });
+			return;
+		case "point":
+			sendCommand("pointing.point", { targetSeat: decision.targetSeat });
+			return;
+		case "withdraw-point":
+			sendCommand("pointing.withdraw", {});
+			return;
+	}
 }
 
 export function renderSeatElements(
@@ -241,28 +239,14 @@ export function renderSeatElements(
 						: `Edit tokens for seat ${seatNumber}`,
 				);
 				tile.addEventListener("click", () => {
-					const currentReveal = app.current?.state.reveal;
-					const currentRevealInProgress =
-						currentReveal !== undefined &&
-						currentReveal.phase !== "countdown";
-					const currentRevealed =
-						currentReveal?.revealedSeats.includes(seatNumber) === true;
-					if (currentRevealInProgress && !currentRevealed) {
-						closeOverlay("seat-menu");
-						closeOverlay("storyteller-menu");
-						sendCommand("reveal.seat", { seatNumber });
-						return;
-					}
-					closeOverlay("storyteller-menu");
-					if (handleNominationSeatPick(seatNumber)) return;
-					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
-					else openOverlay("seat-menu", seatNumber);
-					renderJoinedView();
+					executeSeatClick(
+						decideSeatClick("storyteller", seatNumber, true),
+					);
 				});
 			} else if (me.role === "player") {
-				tile.addEventListener("click", () =>
-					handlePlayerTileClick(seatNumber),
-				);
+				tile.addEventListener("click", () => {
+					executeSeatClick(decideSeatClick("player", seatNumber, true));
+				});
 			}
 			tile.append(el("span", "seat-initials", initials(occupant.name)));
 			if (state.dayHighest?.nomineeSeat === seatNumber) {
@@ -348,25 +332,8 @@ export function renderSeatElements(
 					);
 				}
 				guessToken.addEventListener("click", (event) => {
-					const latest = app.current?.state;
-					const meNow = latest?.participants.find(
-						(participant) =>
-							participant.name === app.current?.name &&
-							participant.role === app.current?.role,
-					);
-					const mySeat = meNow?.seatNumber ?? null;
-					const latestPointing = latest?.pointing;
-					const pointingOwn =
-						latestPointing &&
-						mySeat !== null &&
-						latestPointing.eligibleSeats.includes(mySeat) &&
-						!pointingFrozen(latestPointing);
-					if (
-						pointingOwn ||
-						(app.playerNightPickMode && isOpen("player-night-card"))
-					) {
-						return;
-					}
+					const mode = currentBoardMode("player");
+					if (mode === "night-pick" || mode === "point") return;
 					event.stopPropagation();
 					event.preventDefault();
 					openOverlay("guess-picker", seatNumber);
@@ -539,12 +506,10 @@ export function renderSeatElements(
 				tile.setAttribute("aria-label", `Claim seat ${seatNumber}`);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", (event) => {
-					if (app.playerNightPickMode && isOpen("player-night-card")) {
-						event.preventDefault();
-						event.stopPropagation();
-						return;
-					}
-					void seatAction("seat.claim", { seatNumber });
+					executeSeatClick(
+						decideSeatClick("player", seatNumber, false),
+						event,
+					);
 				});
 				seat.append(tile);
 			} else if (me.role === "storyteller") {
@@ -570,23 +535,9 @@ export function renderSeatElements(
 				);
 				for (const node of content) tile.append(node);
 				tile.addEventListener("click", () => {
-					const currentReveal = app.current?.state.reveal;
-					const currentRevealInProgress =
-						currentReveal !== undefined &&
-						currentReveal.phase !== "countdown";
-					const currentRevealed =
-						currentReveal?.revealedSeats.includes(seatNumber) === true;
-					if (currentRevealInProgress && !currentRevealed) {
-						closeOverlay("seat-menu");
-						closeOverlay("storyteller-menu");
-						sendCommand("reveal.seat", { seatNumber });
-						return;
-					}
-					closeOverlay("storyteller-menu");
-					if (handleNominationSeatPick(seatNumber)) return;
-					if (overlay("seat-menu") === seatNumber) closeOverlay("seat-menu");
-					else openOverlay("seat-menu", seatNumber);
-					renderJoinedView();
+					executeSeatClick(
+						decideSeatClick("storyteller", seatNumber, false),
+					);
 				});
 				seat.append(tile);
 			} else {
