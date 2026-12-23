@@ -23,7 +23,6 @@ import {
 	findReminder,
 	occupiedPlayerSeats,
 	parsePointingEligibleSeats,
-	pointingFrozen,
 	sameSecret,
 	validSeat,
 	withClientMessageId,
@@ -261,6 +260,7 @@ export function createTable(options: TableOptions = {}): Table {
 	}
 
 	const { verifySession, authorize } = createSessionAuth(state);
+	const views = createViews({ state, verifySession });
 	const handlerCtx: HandlerContext = {
 		state,
 		recordEvent,
@@ -269,7 +269,7 @@ export function createTable(options: TableOptions = {}): Table {
 		seatHasGameState: (seatNumber) => seatHasGameState(state, seatNumber),
 		occupiedPlayerSeats: () => occupiedPlayerSeats(state),
 		parsePointingEligibleSeats: (raw) => parsePointingEligibleSeats(state, raw),
-		pointingFrozen: () => pointingFrozen(state),
+		permissionState: (participant) => views.viewForParticipant(participant),
 		findReminder: (reminderId) => findReminder(state, reminderId),
 		findLatestAction: () => findLatestAction(state),
 		saveRecord,
@@ -323,7 +323,6 @@ export function createTable(options: TableOptions = {}): Table {
 
 	const dispatch = createDispatch({ state, authorize, commandHandlers });
 	const text = createText({ state, authorize, verifySession, recordEvent });
-	const views = createViews({ state, verifySession });
 
 	return {
 		tableId: state.tableId,

@@ -1,4 +1,4 @@
-import { hasSpecial } from "@clockingham/palace-engine";
+import { can, hasSpecial } from "@clockingham/palace-engine";
 import { sendChat, sendCommand } from "./commands.js";
 import { el, isPhoneViewport, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
@@ -88,7 +88,14 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		if (mySeatNumber === seatNumber) {
 			const latest = app.current.state;
 			if (latest.gameStarted !== true) {
-				if (latest.distributed !== true) {
+				if (
+					can(
+						{ role: app.current.role, seatNumber: mySeatNumber },
+						"seat.leave",
+						latest,
+						{ seatNumber },
+					).ok
+				) {
 					menu.append(
 						item("Leave seat", "menu-leave-seat", false, () => {
 							act("seat.leave", { seatNumber });
@@ -148,7 +155,15 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			}
 			return menu;
 		}
-		if (target && app.current.state.phase !== "night") {
+		if (
+			target &&
+			can(
+				{ role: app.current.role, seatNumber: mySeatNumber },
+				"chat.request",
+				app.current.state,
+				{ person: target.name },
+			).ok
+		) {
 			menu.append(
 				item("Request private chat", "menu-request-chat", false, requestChat),
 			);

@@ -1,4 +1,4 @@
-import type { SeatReminder } from "@clockingham/palace-engine";
+import type { ProjectedTableView, SeatReminder } from "@clockingham/palace-engine";
 import type { TableState } from "../state.js";
 import type {
 	AssignCharacterResult,
@@ -26,7 +26,7 @@ export type HandlerContext = {
 	seatHasGameState: (seatNumber: number) => boolean;
 	occupiedPlayerSeats: () => number[];
 	parsePointingEligibleSeats: (raw: unknown) => number[] | null;
-	pointingFrozen: () => boolean;
+	permissionState: (participant: Participant) => ProjectedTableView;
 	findReminder: (
 		reminderId: string,
 	) => { seatNumber: number; reminder: SeatReminder } | null;

@@ -1,9 +1,10 @@
-import type { ProjectedTableView } from "@clockingham/palace-engine";
+import { can, type ProjectedTableView } from "@clockingham/palace-engine";
 import type { SignalingHub } from "./comms.js";
 import { canHear, type HearingActor } from "./hearing.js";
 import {
 	type DisplayRole,
 	displayRole,
+	permissionActor,
 	type Session,
 	type Table,
 	type TextView,
@@ -513,9 +514,9 @@ export function createConversations({
 			const target = findChatParticipant(toName);
 			if (!target) return false;
 			if (
-				isNight() &&
-				participant.role === "player" &&
-				target.role === "player"
+				!can(permissionActor(participant), "chat.request", getTable().publicState(), {
+					person: toName,
+				}).ok
 			) {
 				return false;
 			}
@@ -548,10 +549,11 @@ export function createConversations({
 				removeRequestsWhere((candidate) => candidate.id === request.id);
 				return true;
 			}
+			// The host lets a storyteller accept too; chat.request carries the same night-and-role rule.
 			if (
-				isNight() &&
-				knownParticipants.get(request.from)?.role === "player" &&
-				knownParticipants.get(request.to)?.role === "player"
+				!can(permissionActor(participant), "chat.request", getTable().publicState(), {
+					person: knownParticipants.get(request.from)?.name,
+				}).ok
 			) {
 				return false;
 			}
@@ -559,11 +561,12 @@ export function createConversations({
 			return true;
 		}
 		if (action === "leave") return leaveCurrentConversation(seatId);
-		if (
-			action === "join" &&
-			participant.role === "storyteller" &&
-			typeof record.conversationId === "string"
-		) {
+		if (action === "join" && typeof record.conversationId === "string") {
+			if (
+				!can(permissionActor(participant), "chat.join", getTable().publicState()).ok
+			) {
+				return false;
+			}
 			return joinConversation(seatId, record.conversationId);
 		}
 		return false;

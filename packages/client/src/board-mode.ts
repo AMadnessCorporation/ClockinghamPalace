@@ -1,4 +1,4 @@
-import { pointingFrozen } from "./nominations.js";
+import { can } from "@clockingham/palace-engine";
 import { isOpen } from "./overlays.js";
 import { app } from "./state.js";
 import type { PublicTableState } from "./types.js";
@@ -47,12 +47,7 @@ export function currentBoardMode(role: "storyteller" | "player"): BoardMode {
 	if (!state) return "normal";
 	const pointing = state.pointing;
 	const seat = mySeatNumber(state);
-	if (
-		pointing &&
-		seat !== null &&
-		pointing.eligibleSeats.includes(seat) &&
-		!pointingFrozen(pointing)
-	) {
+	if (can({ role: "player", seatNumber: seat }, "pointing.point", state).ok) {
 		return "point";
 	}
 	if (state.nomination) return "vote";

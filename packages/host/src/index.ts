@@ -39,4 +39,5 @@ export {
 	isSpectator,
 	MAX_SEATS,
 	MIN_SEATS,
+	permissionActor,
 } from "./types.js";

@@ -1,6 +1,7 @@
 import type {
 	CharacterToken,
 	GameCharacter,
+	PermissionActor,
 	ProjectedTableView,
 	RevealState,
 	ScriptMeta,
@@ -30,6 +31,13 @@ export function isSpectator(participant: {
 	seatNumber: number | null;
 }): boolean {
 	return participant.role !== "storyteller" && participant.seatNumber === null;
+}
+
+export function permissionActor(participant: {
+	role: TokenRole | DisplayRole;
+	seatNumber: number | null;
+}): PermissionActor {
+	return { role: displayRole(participant), seatNumber: participant.seatNumber };
 }
 
 export type Participant = {

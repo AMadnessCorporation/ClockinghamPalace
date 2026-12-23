@@ -1,7 +1,9 @@
+import { can } from "@clockingham/palace-engine";
+import { permissionActor } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
 export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandlers, "pointing.close" | "pointing.countdown" | "pointing.eligible" | "pointing.open" | "pointing.point" | "pointing.withdraw"> {
-	const { state, recordEvent, withClientMessageId, occupiedPlayerSeats, parsePointingEligibleSeats, pointingFrozen } = ctx;
+	const { state, recordEvent, withClientMessageId, occupiedPlayerSeats, parsePointingEligibleSeats, permissionState } = ctx;
 	return {
 			"pointing.open": (participant, payload, clientMessageId) => {
 				let eligibleSeats: number[];
@@ -72,38 +74,15 @@ export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandler
 				return { ok: true };
 			},
 			"pointing.point": (participant, payload, clientMessageId) => {
-				if (participant.seatNumber === null) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot point right now.",
-					};
-				}
-				if (!state.pointing) {
-					return {
-						ok: false,
-						code: "NO_POINTING",
-						message: "Pointing is not open.",
-					};
-				}
-				if (pointingFrozen()) {
-					return {
-						ok: false,
-						code: "POINTING_LOCKED",
-						message: "Choices are frozen.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"pointing.point",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				const seatNumber = participant.seatNumber;
-				if (
-					seatNumber === null ||
-					!state.pointing.eligibleSeats.includes(seatNumber)
-				) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot point right now.",
-					};
-				}
 				const targetSeat = payload.targetSeat;
 				if (
 					typeof targetSeat !== "number" ||
@@ -132,38 +111,15 @@ export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandler
 				return { ok: true };
 			},
 			"pointing.withdraw": (participant, _payload, clientMessageId) => {
-				if (participant.seatNumber === null) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot point right now.",
-					};
-				}
-				if (!state.pointing) {
-					return {
-						ok: false,
-						code: "NO_POINTING",
-						message: "Pointing is not open.",
-					};
-				}
-				if (pointingFrozen()) {
-					return {
-						ok: false,
-						code: "POINTING_LOCKED",
-						message: "Choices are frozen.",
-					};
+				const denied = can(
+					permissionActor(participant),
+					"pointing.withdraw",
+					permissionState(participant),
+				);
+				if (!denied.ok) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				const seatNumber = participant.seatNumber;
-				if (
-					seatNumber === null ||
-					!state.pointing.eligibleSeats.includes(seatNumber)
-				) {
-					return {
-						ok: false,
-						code: "FORBIDDEN",
-						message: "You cannot point right now.",
-					};
-				}
 				recordEvent(
 					"pointing.withdraw",
 					withClientMessageId(
