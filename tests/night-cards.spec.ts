@@ -1225,7 +1225,9 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				"data-seat",
 				"2",
 			);
-			await page.keyboard.press("Escape");
+			// Escape still closes every popup, the card included; clicking the seat
+			// again closes only the menu.
+			await clickSeatTile(page, 2);
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(card).toBeVisible();
 
