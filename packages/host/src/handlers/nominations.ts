@@ -388,12 +388,9 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 					permissionActor(participant),
 					"nomination.hand",
 					permissionState(participant),
+					{ raising: payload.raised === true },
 				);
-				// A spent ghost vote blocks raising a hand, not lowering it.
-				if (
-					!denied.ok &&
-					!(denied.code === "GHOST_VOTE_USED" && payload.raised !== true)
-				) {
+				if (!denied.ok) {
 					return { ok: false, code: denied.code, message: denied.message };
 				}
 				recordEvent(

@@ -33,6 +33,8 @@ export type PermissionTarget = {
 	person?: string;
 	cardId?: string;
 	room?: string;
+	/** For a hand: false when the hand is coming down (a spent ghost vote stops only a hand going up). */
+	raising?: boolean;
 };
 
 export type PermissionState = {
@@ -195,7 +197,11 @@ export function can(
 				return refuse("FORBIDDEN", "You cannot vote in this nomination.");
 			}
 			const seat = state.seats?.find((entry) => entry.seatNumber === seatNumber);
-			if (nomination.exile !== true && seat?.ghostVoteUsed === true) {
+			if (
+				target?.raising !== false &&
+				nomination.exile !== true &&
+				seat?.ghostVoteUsed === true
+			) {
 				return refuse("GHOST_VOTE_USED", "Your ghost vote has been used.");
 			}
 			if (locked) {
