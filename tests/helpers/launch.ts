@@ -1,7 +1,5 @@
-// A spec's launchOptions replaces the config's, so specs that set any must build on this list.
-export const launchArgs = [
-	"--use-fake-device-for-media-stream",
-	"--use-fake-ui-for-media-stream",
-	"--mute-audio",
-	"--autoplay-policy=no-user-gesture-required",
-];
+// Chromium flags that keep test audio off the speakers. A spec's launchOptions replaces the config's.
+export const launchArgs = ["--mute-audio"];
+
+// Linux WebKit rejects Chromium flags, for specs that launch WebKit themselves.
+export const webkitLaunchOptions = { args: [] };

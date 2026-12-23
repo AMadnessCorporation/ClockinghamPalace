@@ -27,7 +27,14 @@ const STABLE_SPEAKING_STYLE =
 	".seat-tile.occupied.mine.speaking { border-color: #6ea8ff !important; }";
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 type CapturedTraffic = {

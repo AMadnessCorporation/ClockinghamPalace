@@ -21,7 +21,14 @@ const AUDIBLE_THRESHOLD = 0.01;
 type Mode = "direct" | "relayed";
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 type PeerDiagnostics = {

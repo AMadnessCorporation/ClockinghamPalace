@@ -15,7 +15,14 @@ import {
 } from "./helpers/ui.js";
 
 test.use({
-	launchOptions: { args: launchArgs },
+	launchOptions: {
+		args: [
+			...launchArgs,
+			"--use-fake-device-for-media-stream",
+			"--use-fake-ui-for-media-stream",
+			"--autoplay-policy=no-user-gesture-required",
+		],
+	},
 });
 
 type CapturedTraffic = {
