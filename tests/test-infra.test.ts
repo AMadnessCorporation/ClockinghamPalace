@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { launchArgs } from "./helpers/launch.js";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -42,5 +43,25 @@ describe("test infrastructure build and isolation", () => {
 	it("runs unit test files one at a time so they cannot race on dist", () => {
 		const config = readFileSync(resolve(root, "vitest.config.ts"), "utf8");
 		expect(config).toMatch(/fileParallelism\s*:\s*false/);
+	});
+
+	it("mutes every browser so tests make no sound", () => {
+		expect(launchArgs).toContain("--mute-audio");
+
+		const config = readFileSync(resolve(root, "playwright.config.ts"), "utf8");
+		expect(config).toContain("launchArgs");
+
+		const specDir = resolve(root, "tests");
+		const specFiles = readdirSync(specDir).filter((file) =>
+			file.endsWith(".spec.ts"),
+		);
+		const unshared = specFiles.filter((file) => {
+			const text = readFileSync(resolve(specDir, file), "utf8");
+			return /launchOptions\s*:/.test(text) && !/\blaunchArgs\b/.test(text);
+		});
+		expect(
+			unshared,
+			"a spec's launchOptions replaces the config's, so it must use launchArgs",
+		).toEqual([]);
 	});
 });

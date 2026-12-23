@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { launchArgs } from "./tests/helpers/launch.js";
 
 const pictures = process.env.PICTURES === "1" || process.env.CI === "true";
 
@@ -10,6 +11,7 @@ export default defineConfig({
 	ignoreSnapshots: !pictures,
 	// The ten slowest spec files, so the next speed-up has a target.
 	reportSlowTests: { max: 10, threshold: 0 },
+	use: { launchOptions: { args: launchArgs } },
 	expect: {
 		toHaveScreenshot: {
 			// Linux headless Chromium can leave stale tiles in the phone bottom bar

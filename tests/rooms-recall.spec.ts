@@ -16,19 +16,14 @@ import {
 	startConversation,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.01;
 type Mode = "direct" | "relayed";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 function roomRow(page: Page, room: string): Locator {

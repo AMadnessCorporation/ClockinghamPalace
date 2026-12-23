@@ -14,16 +14,11 @@ import {
 	joinStoryteller,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 import { clickSeatTile, seatLocator } from "./helpers/ui.js";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 function attachErrors(page: Page): string[] {
