@@ -198,8 +198,18 @@ export function can(
 				return refuse("GHOST_VOTE_USED", "Your ghost vote has been used.");
 			}
 			const locked = nomination.locked && Boolean(nomination.votes);
-			if (locked && nomination.votes?.[seatNumber]?.counted === true) {
-				return refuse("VOTE_LOCKED", "Your hand is locked.");
+			if (locked) {
+				const vote = nomination.votes?.[seatNumber];
+				// A seat with no entry yet has not started; once a vote is counted the sweep has.
+				if (
+					!vote &&
+					!Object.values(nomination.votes ?? {}).some((entry) => entry.counted)
+				) {
+					return refuse("VOTE_NOT_STARTED", "The vote has not started.");
+				}
+				if (vote?.counted === true) {
+					return refuse("VOTE_LOCKED", "Your hand is locked.");
+				}
 			}
 			return OK;
 		}
@@ -240,25 +250,19 @@ export function can(
 			}
 			return OK;
 		}
-		case "chat.accept": {
-			const targetPerson = findPerson(state, target?.person);
-			if (actor.role !== "player" || actor.seatNumber === null) return NO;
+		case "chat.accept":
 			if (
-				!targetPerson ||
-				targetPerson.role !== "player" ||
-				targetPerson.seatNumber === null ||
-				targetPerson.seatNumber === actor.seatNumber
+				state.phase === "night" &&
+				actor.role === "player" &&
+				actor.seatNumber !== null &&
+				findPerson(state, target?.person)?.role === "player"
 			) {
-				return NO;
-			}
-			if (state.phase === "night") {
 				return refuse(
 					"FORBIDDEN",
 					"Players cannot accept private conversations at night.",
 				);
 			}
 			return OK;
-		}
 		case "room.enter":
 			if (
 				state.phase === "night" &&

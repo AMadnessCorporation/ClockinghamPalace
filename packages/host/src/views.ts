@@ -136,6 +136,7 @@ export function createViews(ctx: ViewsContext) {
 			if (!session) return null;
 			return project(session, options);
 		},
+		// Permission checks need raw ghost-vote flags: a secret-vote ghost vote is hidden from views but still blocks a raise.
 		viewForParticipant(participant: Participant) {
 			return project(participant, { rawGhostVotes: true });
 		},
