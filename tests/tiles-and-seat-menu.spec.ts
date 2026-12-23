@@ -886,7 +886,7 @@ test.describe("tiles and seat menu", () => {
 
 			// A higher count marks its nominee until the day ends.
 			await openNomination(1, 4);
-			await markVote({ speed: 1, raiseHand: true });
+			await markVote({ speed: 0.25, raiseHand: true });
 			for (const target of pages) {
 				await expect(badge(target, 4)).toBeVisible();
 			}
