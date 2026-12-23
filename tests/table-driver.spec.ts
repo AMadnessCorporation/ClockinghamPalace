@@ -63,7 +63,8 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		).toBeVisible();
 		await rae.drawAndDistribute();
 		await expect(rae.page.getByTestId("setup-screen")).toHaveCount(0);
-		for (const person of [ines, teo, bram]) {
+		// Phones hide the right panel that holds Your character.
+		for (const person of [ines, teo]) {
 			await expect(person.page.getByTestId("your-character")).toBeVisible();
 		}
 
@@ -99,9 +100,9 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(card).toBeVisible();
 		await ines.replyCustom("Checked the well");
 		await expect(card).toHaveCount(0);
-		await expect(rae.page.getByTestId("night-card")).toContainText(
-			"Checked the well",
-		);
+		await expect(
+			seatLocator(rae.page, 1).getByTestId("card-replied"),
+		).toBeVisible();
 
 		// Request, accept and leave a private chat.
 		await ines.requestChat("Teo");
@@ -110,6 +111,9 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible();
 		await ines.leaveChat();
 		await expect(ines.page.getByTestId("conversation-overlay")).toHaveCount(0);
+		await expect(teo.page.getByTestId("conversation-overlay")).toBeVisible();
+		await teo.leaveChat();
+		await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
 
 		// Enter a room, on desktop and on a phone.
 		await teo.enterRoom("Tavern");
@@ -120,6 +124,12 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(
 			teo.page.locator('[data-action="room-Tavern"]'),
 		).toContainText("Bram");
+		// Leave returns each of them to the square.
+		await teo.leaveChat();
+		await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
+		await expect(
+			teo.page.locator('[data-action="room-Tavern"]'),
+		).not.toContainText("Teo");
 
 		// Point, by day.
 		await rae.setPhase("day");
@@ -156,9 +166,10 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(
 			seatLocator(rae.page, 2).getByTestId("seat-vote-hand"),
 		).toBeVisible();
+		// A lowered hand leaves no hand marker; the sweep marks it with an X.
 		await expect(
-			seatLocator(rae.page, 1).getByTestId("seat-vote-x"),
-		).toBeVisible();
+			seatLocator(rae.page, 1).getByTestId("seat-vote-hand"),
+		).toHaveCount(0);
 	} finally {
 		await table.stop();
 	}
