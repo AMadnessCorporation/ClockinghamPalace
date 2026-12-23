@@ -349,6 +349,7 @@ test.describe("choosing the script in setup", () => {
 			await page.keyboard.press("5");
 			await expect(page.getByTestId("setup-layout")).toBeVisible();
 			await page.locator("#distribute-characters").click();
+			await expect(page.getByTestId("setup-screen")).toHaveCount(0);
 			const select = await openScriptStep(page);
 			await expect(select).toBeDisabled();
 			const refused = await wsCommand(

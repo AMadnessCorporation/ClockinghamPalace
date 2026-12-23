@@ -166,15 +166,18 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	const dialog = app.nightCardDialog;
 	const overlay = el("div", "night-card-overlay");
 	overlay.id = "night-card-overlay";
+	if (app.grimoireCopyEditor !== null) overlay.classList.add("behind-editor");
 	if (!dialog) return overlay;
 	const card = el("section", "night-card");
 	card.id = "night-card";
 	card.dataset.testid = "night-card";
+	card.dataset.movable = "night-card";
 	card.setAttribute("role", "dialog");
 	card.setAttribute("aria-label", "Night card");
 
 	const header = el("div", "night-card-header");
 	header.id = "night-card-header";
+	header.dataset.movableHandle = "";
 	const headingGroup = el("div", "night-card-heading-group");
 	headingGroup.id = "night-card-heading-group";
 	const title = el("h2", "night-card-title", "Wake");

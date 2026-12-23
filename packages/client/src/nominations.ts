@@ -159,10 +159,12 @@ export function renderPointingPanel(
 	const panel = el("section", "pointing-panel");
 	panel.id = "pointing-panel";
 	panel.dataset.testid = "pointing-panel";
+	panel.dataset.movable = "pointing-panel";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Pointing");
 	const title = el("h2", "pointing-title", "Pointing");
 	title.id = "pointing-title";
+	title.dataset.movableHandle = "";
 	panel.append(title);
 	const button = (
 		label: string,
@@ -705,11 +707,13 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	const panel = el("section", "nomination-panel");
 	panel.id = "nomination-panel";
 	panel.dataset.testid = "nomination-panel";
+	panel.dataset.movable = "nomination-panel";
 	panel.setAttribute("role", "dialog");
 	panel.setAttribute("aria-label", "Nomination");
 	if (!nomination) return panel;
 	const title = el("h2", "nomination-title", "Nomination");
 	title.id = "nomination-title";
+	title.dataset.movableHandle = "";
 	panel.append(title);
 	const button = (
 		label: string,
@@ -871,6 +875,8 @@ export function renderVoteCard(
 	const card = el("section", "vote-card");
 	card.id = "vote-card";
 	card.dataset.testid = "vote-card";
+	card.dataset.movable = "vote-card";
+	card.dataset.movableHandle = "";
 	card.setAttribute("aria-label", "Vote");
 	if (!nomination) return card;
 	card.dataset.marked =

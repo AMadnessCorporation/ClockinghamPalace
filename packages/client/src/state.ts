@@ -107,6 +107,7 @@ type ClientState = {
 		nightNumber: number;
 	} | null;
 	pendingNightCardSendId: string | null;
+	pendingDistributeId: string | null;
 	pendingPlayerNightReplyId: string | null;
 	playerNightPanelOpen: boolean;
 	playerNightResponse: CardChip[];
@@ -215,6 +216,7 @@ export const app: ClientState = {
 	grimoireCopyEditor: null,
 	playerGrimoireCopy: null,
 	pendingNightCardSendId: null,
+	pendingDistributeId: null,
 	pendingPlayerNightReplyId: null,
 	playerNightPanelOpen: false,
 	playerNightResponse: [],
@@ -280,6 +282,7 @@ export function resetForNewGame(): void {
 	app.grimoireCopyEditor = null;
 	app.playerGrimoireCopy = null;
 	app.pendingNightCardSendId = null;
+	app.pendingDistributeId = null;
 	app.pendingPlayerNightReplyId = null;
 	app.playerNightPanelOpen = false;
 	app.playerNightResponse = [];
@@ -318,6 +321,10 @@ export function clearTable(): void {
 
 export function closeOpenPopup(): boolean {
 	let closed = false;
+	if (app.seatMenuSeat !== null) {
+		app.seatMenuSeat = null;
+		return true;
+	}
 	if (app.setupStep !== null) {
 		app.setupStep = null;
 		closed = true;

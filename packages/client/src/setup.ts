@@ -578,8 +578,13 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	distribute.type = "button";
 	distribute.id = "distribute-characters";
 	distribute.dataset.testid = "distribute-characters";
-	distribute.disabled = state.distributed === true;
-	distribute.addEventListener("click", () => sendCommand("distribute", {}));
+	distribute.disabled =
+		state.distributed === true || app.pendingDistributeId !== null;
+	distribute.addEventListener("click", () => {
+		if (app.pendingDistributeId !== null) return;
+		app.pendingDistributeId = sendCommand("distribute", {});
+		distribute.disabled = true;
+	});
 	actions.append(draw, distribute);
 	main.append(actions);
 

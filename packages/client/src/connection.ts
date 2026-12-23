@@ -205,6 +205,7 @@ export function subscribe(tableId: string, token: string): void {
 					}
 					let nightCardAcked = false;
 					let playerNightReplyAcked = false;
+					let distributeAcked = false;
 					if (
 						typeof message.clientMessageId === "string" &&
 						message.clientMessageId === app.pendingCommandId
@@ -220,6 +221,16 @@ export function subscribe(tableId: string, token: string): void {
 						if (message.type === "ack") {
 							app.nightCardDialog = null;
 							nightCardAcked = true;
+						}
+					}
+					if (
+						typeof message.clientMessageId === "string" &&
+						message.clientMessageId === app.pendingDistributeId
+					) {
+						app.pendingDistributeId = null;
+						if (message.type === "ack") {
+							app.setupStep = null;
+							distributeAcked = true;
 						}
 					}
 					if (typeof message.clientMessageId === "string") {
@@ -255,7 +266,12 @@ export function subscribe(tableId: string, token: string): void {
 								? message.message
 								: "That action could not be completed.",
 						);
-					} else if (app.notice || nightCardAcked || playerNightReplyAcked) {
+					} else if (
+						app.notice ||
+						nightCardAcked ||
+						playerNightReplyAcked ||
+						distributeAcked
+					) {
 						if (app.notice) clearNotice();
 						renderJoinedView();
 					}
@@ -388,6 +404,7 @@ export function subscribe(tableId: string, token: string): void {
 				app.mutating = false;
 			}
 			app.pendingNightCardSendId = null;
+			app.pendingDistributeId = null;
 			app.pendingPlayerNightReplyId = null;
 			for (const cardIds of app.pendingPlayerNightOpen.values()) {
 				for (const cardId of cardIds) {
