@@ -399,6 +399,14 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await ines.page.getByTestId("board").click({ position: { x: 700, y: 440 } });
 			await expect(ines.page.getByTestId("storyteller-menu")).toHaveCount(0);
 
+			// Clicking the text box with a menu open closes the menu and still
+			// leaves the text box ready to type in.
+			await ines.page.locator(".storyteller-tile").filter({ hasText: "Rae" }).click();
+			await expect(ines.page.getByTestId("storyteller-menu")).toBeVisible();
+			await ines.page.getByTestId("text-input").click();
+			await expect(ines.page.getByTestId("storyteller-menu")).toHaveCount(0);
+			await expect(ines.page.getByTestId("text-input")).toBeFocused();
+
 			// A tap outside closes a phone player's menu too.
 			const phone = await joinPlayer(browser, host, "Juno", 3, PHONE, {
 				hasTouch: true,

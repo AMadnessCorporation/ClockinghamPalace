@@ -155,9 +155,9 @@ function handlePlayerTileClick(seatNumber: number): void {
 	if (
 		pointing &&
 		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat)
+		pointing.eligibleSeats.includes(mySeat) &&
+		!pointingFrozen(pointing)
 	) {
-		if (pointingFrozen(pointing)) return;
 		const mine = pointing.points.find(
 			(point) => point.seatNumber === mySeat,
 		);

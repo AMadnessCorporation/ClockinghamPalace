@@ -48,6 +48,8 @@ async function boot(): Promise<void> {
 	document.addEventListener(
 		"click",
 		(event) => {
+			// A keyboard or assistive click (detail 0) never follows a pointer press.
+			if (event.detail === 0) return;
 			if (swallowClickUntil === 0 || Date.now() > swallowClickUntil) return;
 			swallowClickUntil = 0;
 			event.stopPropagation();
