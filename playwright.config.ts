@@ -9,8 +9,8 @@ export default defineConfig({
 	globalSetup: "./tests/global-setup.ts",
 	snapshotPathTemplate: "tests/baselines/{testFileName}/{arg}-{platform}{ext}",
 	ignoreSnapshots: !pictures,
-	// The ten slowest spec files, so the next speed-up has a target.
-	reportSlowTests: { max: 10, threshold: 0 },
+	// The 15 slowest spec files, so the next speed-up has a target.
+	reportSlowTests: { max: 15, threshold: 0 },
 	use: { launchOptions: { args: launchArgs } },
 	expect: {
 		toHaveScreenshot: {
