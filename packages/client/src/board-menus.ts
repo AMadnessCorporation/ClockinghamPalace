@@ -81,13 +81,63 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			)?.seatNumber ?? null;
 		if (mySeatNumber === seatNumber) {
 			const latest = app.current.state;
-			if (
-				latest.gameStarted !== true &&
-				latest.distributed !== true
-			) {
+			if (latest.gameStarted !== true) {
+				if (latest.distributed !== true) {
+					menu.append(
+						item("Leave seat", "menu-leave-seat", false, () => {
+							act("seat.leave", { seatNumber });
+						}),
+					);
+				}
+				return menu;
+			}
+			if (latest.nomination) {
+				const ownVote = latest.nomination.votes?.[seatNumber];
+				const seatData = latest.seats?.find(
+					(seat) => seat.seatNumber === seatNumber,
+				);
+				const blocked =
+					(seatData?.ghostVoteUsed === true &&
+						latest.nomination.exile !== true) ||
+					latest.nomination.ineligibleSeats?.includes(seatNumber) === true;
+				if (
+					(!latest.nomination.locked || ownVote) &&
+					ownVote?.counted !== true &&
+					latest.nomination.complete !== true &&
+					!blocked
+				) {
+					menu.append(
+						item(
+							ownVote?.raised === true ? "Withdraw vote" : "Vote",
+							"menu-hand",
+							false,
+							() => {
+								act("nomination.hand", {
+									raised: !(ownVote?.raised ?? false),
+								});
+							},
+						),
+					);
+				}
+			} else {
+				const handRaised = latest.raisedHands?.includes(seatNumber) === true;
 				menu.append(
-					item("Leave seat", "menu-leave-seat", false, () => {
-						act("seat.leave", { seatNumber });
+					item(
+						handRaised ? "Lower hand" : "Raise hand",
+						"menu-hand",
+						false,
+						() => {
+							act("nomination.hand", { raised: !handRaised });
+						},
+					),
+				);
+			}
+			if ((latest.nightCards?.length ?? 0) > 0) {
+				menu.append(
+					item("Night card", "menu-night-card", false, () => {
+						close();
+						app.playerNightPanelOpen = true;
+						renderJoinedView();
 					}),
 				);
 			}

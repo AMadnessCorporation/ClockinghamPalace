@@ -13,7 +13,7 @@ import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials, seatPlayerName } from "./shared.js";
 import { app } from "./state.js";
-import { createTile, mutedMarker, participantSpeaking } from "./tiles.js";
+import { createTile, mutedMarker, participantSpeaking, roomMarker } from "./tiles.js";
 import type {
 	CharacterToken,
 	PointingView,
@@ -99,56 +99,22 @@ function handlePlayerTileClick(seatNumber: number): void {
 			participant.role === "player" && participant.seatNumber === seatNumber,
 	);
 	if (!occupant) return;
-	if (app.playerNightPickMode && app.playerNightPanelOpen) {
+	const toggleNightPick = (name: string): void => {
 		const index = app.playerNightResponse.findIndex(
-			(chip) => chip.kind === "player" && chip.name === occupant.name,
+			(chip) => chip.kind === "player" && chip.name === name,
 		);
 		if (index >= 0) app.playerNightResponse.splice(index, 1);
-		else {
-			app.playerNightResponse.push({
-				kind: "player",
-				name: occupant.name,
-			});
-		}
+		else app.playerNightResponse.push({ kind: "player", name });
 		renderJoinedView();
+	};
+	if (app.playerNightPickMode && app.playerNightPanelOpen) {
+		toggleNightPick(occupant.name);
 		return;
 	}
 	if (mySeat === seatNumber) {
-		if (latest.gameStarted !== true) {
-			app.storytellerMenuName = null;
-			app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
-			renderJoinedView();
-			return;
-		}
-		if (latest.nomination) {
-			const ownVote = latest.nomination.votes?.[seatNumber];
-			const seatData = latest.seats?.find(
-				(seat) => seat.seatNumber === seatNumber,
-			);
-			const blocked =
-				(seatData?.ghostVoteUsed === true &&
-					latest.nomination.exile !== true) ||
-				latest.nomination.ineligibleSeats?.includes(seatNumber) === true;
-			if (
-				(!latest.nomination.locked || ownVote) &&
-				ownVote?.counted !== true &&
-				latest.nomination.complete !== true &&
-				!blocked
-			) {
-				sendCommand("nomination.hand", {
-					raised: !(ownVote?.raised ?? false),
-				});
-			}
-			return;
-		}
-		if ((latest.nightCards?.length ?? 0) > 0) {
-			app.playerNightPanelOpen = true;
-			renderJoinedView();
-			return;
-		}
-		sendCommand("nomination.hand", {
-			raised: latest.raisedHands?.includes(seatNumber) !== true,
-		});
+		app.storytellerMenuName = null;
+		app.seatMenuSeat = app.seatMenuSeat === seatNumber ? null : seatNumber;
+		renderJoinedView();
 		return;
 	}
 	const pointing = latest.pointing;
@@ -222,8 +188,10 @@ export function renderSeatElements(
 						member.role === "player" && member.name === occupant.name,
 				),
 			);
+		const room =
+			occupant?.room && occupant.room !== "square" ? occupant.room : null;
 		const seatLabel = occupant
-			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}${inConversation ? ", in a private conversation" : ""}`
+			? `Seat ${seatNumber}: ${occupant.name}${occupant.pronouns ? ` (${occupant.pronouns})` : ""}${inConversation ? ", in a private conversation" : ""}${room ? `, in ${room}` : ""}`
 			: `Seat ${seatNumber}: empty`;
 		seat.setAttribute(
 			"aria-label",
@@ -251,6 +219,7 @@ export function renderSeatElements(
 								chip.kind === "player" &&
 								chip.name === occupant.name,
 						),
+					dimmed: occupant.disconnected !== true && room !== null,
 					conversation: inConversation,
 				},
 			);
@@ -416,6 +385,7 @@ export function renderSeatElements(
 			}
 			tile.append(nameplate);
 			if (occupant.muted === true) tile.append(mutedMarker());
+			if (room !== null) tile.append(roomMarker(room));
 			if (occupant.disconnected === true) {
 				const icon = el("span", "disconnected-icon", "!");
 				icon.dataset.testid = "disconnected-icon";
