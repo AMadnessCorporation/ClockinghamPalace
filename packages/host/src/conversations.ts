@@ -549,10 +549,9 @@ export function createConversations({
 				removeRequestsWhere((candidate) => candidate.id === request.id);
 				return true;
 			}
-			// The host lets a storyteller accept too; chat.request carries the same night-and-role rule.
 			if (
-				!can(permissionActor(participant), "chat.request", getTable().publicState(), {
-					person: knownParticipants.get(request.from)?.name,
+				!can(permissionActor(participant), "chat.accept", getTable().publicState(), {
+					person: request.fromName,
 				}).ok
 			) {
 				return false;

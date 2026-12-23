@@ -370,13 +370,12 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 			},
 			"nomination.hand": (participant, payload, clientMessageId) => {
 				const seatNumber = participant.seatNumber;
-				const denied = can(
-					permissionActor(participant),
-					"nomination.hand",
-					permissionState(participant),
-				);
-				if (!denied.ok) {
-					return { ok: false, code: denied.code, message: denied.message };
+				if (seatNumber === null || !validSeat(seatNumber)) {
+					return {
+						ok: false,
+						code: "FORBIDDEN",
+						message: "You cannot do that.",
+					};
 				}
 				if (typeof payload.raised !== "boolean") {
 					return {
@@ -384,6 +383,18 @@ export function createNominationsHandlers(ctx: HandlerContext): Pick<CommandHand
 						code: "INVALID_VOTE",
 						message: "Choose whether your hand is raised.",
 					};
+				}
+				const denied = can(
+					permissionActor(participant),
+					"nomination.hand",
+					permissionState(participant),
+				);
+				// A spent ghost vote blocks raising a hand, not lowering it.
+				if (
+					!denied.ok &&
+					!(denied.code === "GHOST_VOTE_USED" && payload.raised !== true)
+				) {
+					return { ok: false, code: denied.code, message: denied.message };
 				}
 				recordEvent(
 					"nomination.hand",

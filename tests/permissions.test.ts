@@ -170,7 +170,7 @@ const ROWS: Row[] = [
 	// Day again, after the first night: the game has started.
 	{ steps: ["night", "day"], action: "seat.leave", target: "1", by: [NO, GAME_STARTED, NOT_YOURS, NOT_YOURS] },
 	{ steps: ["night", "day"], action: "chat.request", target: "Bram", by: ["ok", "ok", "ok", NO] },
-	{ steps: ["request", "night", "day"], action: "chat.accept", target: "Ines", by: [NO, NO, "ok", NO] },
+	{ steps: ["request", "night", "day"], action: "chat.accept", target: "Ines", by: [NO, NO, "ok", NO], can: ALL_OK },
 	{ steps: ["night", "day"], action: "nomination.request", target: "2", by: [NO, "ok", "ok", NO] },
 
 	// The grimoire is being revealed.
