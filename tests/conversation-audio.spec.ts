@@ -1136,7 +1136,7 @@ test.describe("M1f.5 conversation audio", () => {
 				}
 			});
 
-			test("two storytellers in a private conversation hear only each other, players and spectators hear neither, and dusk ends it", async ({
+			test("two storytellers in a private conversation hear only each other, players and spectators hear neither, and night keeps it open until they leave", async ({
 				browser,
 			}) => {
 				test.setTimeout(90_000);
@@ -1263,10 +1263,21 @@ test.describe("M1f.5 conversation audio", () => {
 						}
 					}
 
-					// Dusk ends the conversation and everyone is back in the square.
+					// Night keeps a storyteller conversation; leaving it puts both back in
+					// the square.
 					await setTones(pages, false);
 					await resetHeardAll(pages);
 					await pageRae.keyboard.press("n");
+					await expect(
+						pageRae.getByTestId("phase-indicator"),
+					).toHaveAttribute("data-phase", "night");
+					for (const page of [pageRae, pageQuinn]) {
+						await expect(
+							page.getByTestId("conversation-overlay"),
+						).toBeVisible();
+					}
+					await pageRae.keyboard.press("Backspace");
+					await pageQuinn.keyboard.press("Backspace");
 					for (const page of [pageRae, pageQuinn]) {
 						await expect(
 							page.getByTestId("conversation-overlay"),
