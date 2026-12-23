@@ -194,19 +194,22 @@ async function tileLooks(page: Page, seatNumber: number): Promise<TileLook> {
 
 const AMBER = "rgb(240, 180, 90)";
 
-// A player in a room has a dimmed tile that names the room.
+// A player in a room has the room mark and a tile that names the room.
 async function expectRoomTile(page: Page, seatNumber: number) {
 	const seat = seatLocator(page, seatNumber);
 	await expect(seat.getByTestId("seat-tile")).toHaveAttribute("data-dimmed", "true");
+	await expect(seat.getByTestId("room-marker")).toHaveText("Tavern");
+}
+
+// Outside a conversation the room look dims the tile, as before this chunk.
+async function expectDimmedTile(page: Page, seatNumber: number) {
 	await expect
 		.poll(async () =>
-			seat.getByTestId("seat-tile").evaluate((element) => {
-				const computed = window.getComputedStyle(element);
-				return Number(computed.opacity) < 1 || computed.filter !== "none";
-			}),
+			seatLocator(page, seatNumber)
+				.getByTestId("seat-tile")
+				.evaluate((element) => Number(window.getComputedStyle(element).opacity) < 1),
 		)
 		.toBe(true);
-	await expect(seat.getByTestId("room-marker")).toHaveText("Tavern");
 }
 
 async function expectConversationTile(page: Page, seatNumber: number) {
@@ -599,10 +602,15 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await expect(
 				rae.page.locator('[data-testid="conversation-row"]').filter({ hasText: "Teo" }),
 			).toHaveCount(0);
+			for (const outsider of [ines, teo]) {
+				outsider.capture.wsFrames.length = 0;
+				outsider.capture.apiBodies.length = 0;
+			}
 			await roomRow(bram.page, "Tavern").click();
 			await expect(roomRow(bram.page, "Tavern")).toContainText("Bram");
 			for (const page of [ines.page, teo.page, bram.page, sora.page, rae.page]) {
 				await expectRoomTile(page, 3);
+				await expectDimmedTile(page, 3);
 				expect((await tileLooks(page, 3)).conversation).toBeNull();
 			}
 
@@ -693,10 +701,12 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await ownTile().click();
 			await expect(ownMenu().getByTestId("menu-hand")).toHaveText("Lower hand");
 			await ownMenu().getByTestId("menu-hand").click();
-			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
+			await expect(seatLocator(ines.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
 			await ines.page.keyboard.press("Space");
+			await expect(seatLocator(ines.page, 1).getByTestId("seat-vote-hand")).toBeVisible();
 			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toBeVisible();
 			await ines.page.keyboard.press("Space");
+			await expect(seatLocator(ines.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
 			await expect(seatLocator(teo.page, 1).getByTestId("seat-vote-hand")).toHaveCount(0);
 
 			// A frozen pointing round: the own tile still opens the menu and
@@ -741,7 +751,7 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await ownMenu().getByTestId("menu-night-card").click();
 			await expect(playerCard).toBeVisible();
 			await playerCard
-				.locator('[data-testid="player-night-reply"][data-reply="Player"]')
+				.locator('[data-testid="player-night-reply"][data-reply="player"]')
 				.click();
 			await expect(ines.page.getByTestId("player-night-pick-hint")).toBeVisible();
 			await ownTile().click();
