@@ -142,16 +142,6 @@ export function renderTopbar(
 					}
 				});
 				actionTarget.append(revealButton);
-			} else if (state.distributed === true) {
-				const finishButton = el("button", "topbar-button", "Finish");
-				finishButton.type = "button";
-				finishButton.id = "topbar-finish";
-				finishButton.dataset.testid = "finish-setup";
-				finishButton.addEventListener("click", () => {
-					app.setupStep = null;
-					renderJoinedView();
-				});
-				actionTarget.append(finishButton);
 			}
 			if (!phoneStoryteller && phase === "night") {
 				const dawn = el("button", "topbar-button", "Dawn");

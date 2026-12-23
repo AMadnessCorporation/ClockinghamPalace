@@ -61,6 +61,30 @@ export function appendStorytellerTokens(
 	tile.append(official);
 }
 
+function openNightCardForSeat(
+	seatNumber: number,
+	fallbackName?: string,
+): void {
+	app.seatMenuSeat = null;
+	const latestName =
+		app.current?.state.participants.find(
+			(participant) =>
+				participant.role === "player" &&
+				participant.seatNumber === seatNumber,
+		)?.name ??
+		fallbackName ??
+		"";
+	app.nightCardDialog = {
+		seatNumber,
+		recipients: [{ name: latestName, seatNumber }],
+		message: [],
+		pickerOpen: false,
+		characterPickerOpen: false,
+	};
+	ensureReferenceLoaded();
+	renderJoinedView();
+}
+
 function handlePlayerTileClick(seatNumber: number): void {
 	const latest = app.current?.state;
 	if (!latest) return;
@@ -75,6 +99,37 @@ function handlePlayerTileClick(seatNumber: number): void {
 			participant.role === "player" && participant.seatNumber === seatNumber,
 	);
 	if (!occupant) return;
+	const pointing = latest.pointing;
+	if (
+		pointing &&
+		mySeat !== null &&
+		pointing.eligibleSeats.includes(mySeat) &&
+		!pointingFrozen(pointing)
+	) {
+		const mine = pointing.points.find(
+			(point) => point.seatNumber === mySeat,
+		);
+		if (mine && mine.targetSeat === seatNumber) {
+			sendCommand("pointing.withdraw", {});
+		} else {
+			sendCommand("pointing.point", { targetSeat: seatNumber });
+		}
+		return;
+	}
+	if (app.playerNightPickMode && app.playerNightPanelOpen) {
+		const index = app.playerNightResponse.findIndex(
+			(chip) => chip.kind === "player" && chip.name === occupant.name,
+		);
+		if (index >= 0) app.playerNightResponse.splice(index, 1);
+		else {
+			app.playerNightResponse.push({
+				kind: "player",
+				name: occupant.name,
+			});
+		}
+		renderJoinedView();
+		return;
+	}
 	if (mySeat === seatNumber) {
 		if (latest.nomination) {
 			const ownVote = latest.nomination.votes?.[seatNumber];
@@ -105,37 +160,6 @@ function handlePlayerTileClick(seatNumber: number): void {
 		sendCommand("nomination.hand", {
 			raised: latest.raisedHands?.includes(seatNumber) !== true,
 		});
-		return;
-	}
-	const pointing = latest.pointing;
-	if (
-		pointing &&
-		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat) &&
-		!pointingFrozen(pointing)
-	) {
-		const mine = pointing.points.find(
-			(point) => point.seatNumber === mySeat,
-		);
-		if (mine && mine.targetSeat === seatNumber) {
-			sendCommand("pointing.withdraw", {});
-		} else {
-			sendCommand("pointing.point", { targetSeat: seatNumber });
-		}
-		return;
-	}
-	if (app.playerNightPickMode && app.playerNightPanelOpen) {
-		const index = app.playerNightResponse.findIndex(
-			(chip) => chip.kind === "player" && chip.name === occupant.name,
-		);
-		if (index >= 0) app.playerNightResponse.splice(index, 1);
-		else {
-			app.playerNightResponse.push({
-				kind: "player",
-				name: occupant.name,
-			});
-		}
-		renderJoinedView();
 		return;
 	}
 	app.storytellerMenuName = null;
@@ -481,22 +505,7 @@ export function renderSeatElements(
 					eyeButton.addEventListener("click", (event) => {
 						event.stopPropagation();
 						event.preventDefault();
-						app.seatMenuSeat = null;
-						const latestName =
-							app.current?.state.participants.find(
-								(participant) =>
-									participant.role === "player" &&
-									participant.seatNumber === seatNumber,
-							)?.name ?? occupant.name;
-						app.nightCardDialog = {
-							seatNumber,
-							recipients: [{ name: latestName, seatNumber }],
-							message: [],
-							pickerOpen: false,
-							characterPickerOpen: false,
-						};
-						ensureReferenceLoaded();
-						renderJoinedView();
+						openNightCardForSeat(seatNumber, occupant.name);
 					});
 					eyeButton.addEventListener("keydown", (event) => {
 						if (event.key !== "Enter" && event.key !== " ") return;
@@ -715,7 +724,20 @@ export function renderSeatElements(
 			const waiting = el("div", "card-waiting", "✉");
 			waiting.id = `card-waiting-${seatNumber}`;
 			waiting.dataset.testid = "card-waiting";
-			waiting.setAttribute("aria-label", "Night card waiting");
+			waiting.setAttribute("role", "button");
+			waiting.tabIndex = 0;
+			waiting.setAttribute("aria-label", "Open night card");
+			waiting.addEventListener("click", (event) => {
+				event.stopPropagation();
+				event.preventDefault();
+				openNightCardForSeat(seatNumber, occupant?.name);
+			});
+			waiting.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter" && event.key !== " ") return;
+				event.preventDefault();
+				event.stopPropagation();
+				waiting.click();
+			});
 			seat.append(waiting);
 		}
 		if (me.role === "storyteller" && seatData?.cardReplied === true) {

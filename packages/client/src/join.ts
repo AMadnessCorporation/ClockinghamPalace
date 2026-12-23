@@ -59,6 +59,7 @@ export function startJoined(
 	app.grimoireCopyEditor = null;
 	app.playerGrimoireCopy = null;
 	app.pendingNightCardSendId = null;
+	app.pendingDistributeId = null;
 	app.pendingPlayerNightReplyId = null;
 	app.playerNightResponse = [];
 	app.playerNightPickMode = false;

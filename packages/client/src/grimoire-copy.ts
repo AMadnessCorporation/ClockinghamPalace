@@ -25,9 +25,11 @@ export function renderGrimoireCopyOverlay(
 	overlay.setAttribute("aria-label", "The Grimoire");
 	const panel = el("section", "grimoire-copy");
 	panel.id = "grimoire-copy";
+	if (editor) panel.dataset.movable = "grimoire-copy";
 	const title = el("h2", "grimoire-copy-title", "The Grimoire");
 	title.id = "grimoire-copy-title";
 	title.dataset.testid = "grimoire-copy-title";
+	if (editor) title.dataset.movableHandle = "";
 	panel.append(title);
 	let subtitle = "Changes here never touch the real grimoire.";
 	if (editor) {

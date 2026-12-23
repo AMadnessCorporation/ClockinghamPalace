@@ -14,11 +14,13 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	const panel = el("section", "player-night-card");
 	panel.id = "player-night-card";
 	panel.dataset.testid = "player-night-card";
+	panel.dataset.movable = "player-night-card";
 	panel.setAttribute("role", "dialog");
 	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
 	panel.setAttribute("aria-label", "You are a woke");
 	const header = el("div", "player-night-card-header");
 	header.id = "player-night-card-header";
+	header.dataset.movableHandle = "";
 	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
 	const title = el("h2", "player-night-card-title", "You are a woke");
 	title.id = "player-night-card-title";

@@ -194,7 +194,7 @@ export function createPointingHandlers(ctx: HandlerContext): Pick<CommandHandler
 					};
 				}
 				const rawDuration = payload.durationSeconds;
-				let durationSeconds = 3;
+				let durationSeconds = 10;
 				if (rawDuration !== undefined) {
 					if (
 						typeof rawDuration !== "number" ||

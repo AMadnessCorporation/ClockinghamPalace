@@ -552,8 +552,8 @@ test("the grimoire copy editor moves by its title, leaves the board usable, keep
 			const defaultBox = await panel.boundingBox();
 			expect(defaultBox).not.toBeNull();
 
-			const drag = await dragPanel(page, panel, "grimoire-copy", -350, -200);
-			expectPanelMoved(drag, -350, -200);
+			const drag = await dragPanel(page, panel, "grimoire-copy", -350, -120);
+			expectPanelMoved(drag, -350, -120);
 			expect(
 				await storedPanelPosition(page, host.tableId, "grimoire-copy"),
 			).not.toBeNull();

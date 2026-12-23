@@ -66,6 +66,8 @@ export function renderTimerDisplay(timer: TimerView): HTMLElement {
 	const display = el("div", "timer-display");
 	display.id = "timer-display";
 	display.dataset.testid = "timer-display";
+	display.dataset.movable = "timer-display";
+	display.dataset.movableHandle = "";
 	if (timer.title) {
 		display.append(el("span", "timer-title", timer.title));
 	}

@@ -727,7 +727,7 @@ test("the player's night card panel moves by its header on desktop, keeps its pl
 			expectSamePlace(drag.after, await panel.boundingBox());
 
 			// A smaller window keeps the move and pulls the panel back on screen.
-			await ines.page.setViewportSize({ width: 900, height: 600 });
+			await ines.page.setViewportSize({ width: 800, height: 600 });
 			await expectPanelOnScreen(ines.page, panel);
 			const resizedBox = await panel.boundingBox();
 			expect(Math.abs((resizedBox?.x ?? 0) - (defaultBox?.x ?? 0))).toBeGreaterThan(
@@ -749,6 +749,8 @@ test("the player's night card panel moves by its header on desktop, keeps its pl
 				PHONE,
 			);
 			contexts.push(phone.context);
+			await wakeSeat(rae.page, 4);
+			await sendCardFromStoryteller(rae.page, 4, { icon: "yes" });
 			const sheet = phone.page.getByTestId("player-night-card");
 			await expect(sheet).toBeVisible();
 			const sheetBox = await sheet.boundingBox();

@@ -25,6 +25,7 @@ import {
 import { renderGrimoireCopyOverlay } from "./grimoire-copy.js";
 import { renderLeaveConfirm } from "./join.js";
 import { isTypingTarget } from "./keymap.js";
+import { syncMovablePanels } from "./movable-panels.js";
 import { renderNightCard } from "./night-cards.js";
 import {
 	renderGhostVotesPanel,
@@ -308,6 +309,7 @@ export function renderJoinedViewInner(): void {
 		if (app.recallActive) view.append(renderRecallIndicator());
 		if (app.rightPanelOpen) view.append(renderRightPanel(state, me));
 		mountTableView(view);
+		syncMovablePanels();
 		return;
 	}
 
@@ -578,6 +580,7 @@ export function renderJoinedViewInner(): void {
 		}
 	}
 	const mountedView = mountTableView(view);
+	syncMovablePanels();
 	const liveBoard = mountedView.querySelector<HTMLElement>("#board") ?? board;
 	const liveSeats = Array.from(
 		liveBoard.querySelectorAll<HTMLElement>('[data-testid="seat"]'),

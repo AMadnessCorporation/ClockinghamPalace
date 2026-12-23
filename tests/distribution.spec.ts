@@ -605,8 +605,6 @@ test.describe("M1b.3 distribution", () => {
 					own,
 				);
 			}
-			await expect(setupScreen(st.page)).toBeVisible();
-			await st.page.keyboard.press("Escape");
 			await expect(setupScreen(st.page)).toHaveCount(0);
 			await expect(st.page.getByTestId("board")).toBeVisible();
 			await ensureGameStarted(st.page);

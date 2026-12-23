@@ -168,13 +168,20 @@ export function renderRevealPanel(
 	const panel = el("section", "reveal-panel");
 	panel.id = "reveal-panel";
 	panel.dataset.testid = "reveal-panel";
+	panel.dataset.movable = "reveal-panel";
 	panel.dataset.phase = reveal.phase;
 	panel.setAttribute("role", "status");
 	panel.setAttribute("aria-live", "polite");
 	panel.dataset.shownSeats = String(shown);
 	panel.dataset.seatCount = String(seatCount);
+	const title = el(
+		"h2",
+		"reveal-title",
+		`Grimoire reveal · ${reveal.phase}`,
+	);
+	title.dataset.movableHandle = "";
 	panel.append(
-		el("h2", "reveal-title", `Grimoire reveal · ${reveal.phase}`),
+		title,
 		el("p", "reveal-subtitle", supporting),
 	);
 	const actions = el("div", "reveal-actions");
