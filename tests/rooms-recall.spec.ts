@@ -43,28 +43,6 @@ function tileStyles(page: Page, seatNumber: number): Locator {
 	return seatLocator(page, seatNumber).getByTestId("seat-tile");
 }
 
-async function expectDimmed(page: Page, seatNumber: number) {
-	const tile = tileStyles(page, seatNumber);
-	await expect(tile, `seat ${seatNumber} data-dimmed`).toHaveAttribute(
-		"data-dimmed",
-		"true",
-	);
-	await expect
-		.poll(
-			() =>
-				tile.evaluate((element) => {
-					const style = window.getComputedStyle(element);
-					return (
-						/dim/i.test(element.getAttribute("class") ?? "") ||
-						Number(style.opacity) < 1 ||
-						style.filter !== "none"
-					);
-				}),
-			`seat ${seatNumber} should look dimmed`,
-		)
-		.toBe(true);
-}
-
 async function expectNotDimmed(page: Page, seatNumber: number) {
 	const tile = tileStyles(page, seatNumber);
 	await expect(tile, `seat ${seatNumber} data-dimmed`).not.toHaveAttribute(
@@ -598,9 +576,9 @@ test.describe("M1f.2 rooms and recall", () => {
 			await expect(teo.page.getByTestId("request-card")).toHaveCount(0);
 			await expect(teo.page.getByTestId("conversation-overlay")).toHaveCount(0);
 
-			// Everyone sees who is in a room, and room tiles dim.
+			// Everyone sees who is in a room; room tiles are not dimmed or marked.
 			await expect(roomRow(teo.page, "Tavern")).toContainText("Ines");
-			await expectDimmed(teo.page, 1);
+			await expectNotDimmed(teo.page, 1);
 			await expectNotDimmed(teo.page, 2);
 			await roomRow(teo.page, "Tavern").click();
 			await expectInRoom(teo.page, "Tavern", "Teo");
@@ -632,7 +610,7 @@ test.describe("M1f.2 rooms and recall", () => {
 			await expect(roomRow(teo.page, "Orchard")).toContainText("Ines");
 			await expect(roomRow(teo.page, "Tavern")).toContainText("Teo");
 			await expect(roomRow(teo.page, "Tavern")).not.toContainText("Ines");
-			await expectDimmed(teo.page, 1);
+			await expectNotDimmed(teo.page, 1);
 
 			// Teo leaves to the square; Ines stays in Orchard, Tavern stays open.
 			await roomRow(teo.page, "square").click();
@@ -641,7 +619,7 @@ test.describe("M1f.2 rooms and recall", () => {
 			await expect(roomRow(teo.page, "Tavern")).not.toContainText("Teo");
 			await expect(roomRow(teo.page, "Orchard")).toContainText("Ines");
 			await expectNotDimmed(teo.page, 2);
-			await expectDimmed(teo.page, 1);
+			await expectNotDimmed(teo.page, 1);
 			await expectInRoom(ines.page, "Orchard", "Ines");
 			await expect(roomRow(ines.page, "Tavern")).not.toContainText("Teo");
 
@@ -746,9 +724,9 @@ test.describe("M1f.2 rooms and recall", () => {
 				}
 			}
 
-			// Non-members see no overlay; the room tiles dim and the spectator is not listed.
+			// Non-members see no overlay; the room tiles stay plain and the spectator is not listed.
 			await expect(bram.page.getByTestId("conversation-overlay")).toHaveCount(0);
-			await expectDimmed(bram.page, 1);
+			await expectNotDimmed(bram.page, 1);
 			await roomRow(sora.page, "Tavern").click();
 			await expect(sora.page.getByTestId("conversation-overlay")).toHaveCount(0);
 			await expect(roomRow(ines.page, "Tavern")).not.toContainText("Sora");
@@ -794,7 +772,7 @@ test.describe("M1f.2 rooms and recall", () => {
 			await roomRow(sora.page, "Mill").click();
 			await expect(roomRow(ines.page, "Tavern")).toContainText("Ines");
 			await expect(roomRow(ines.page, "Orchard")).toContainText("Teo");
-			await expectDimmed(ines.page, 2);
+			await expectNotDimmed(ines.page, 2);
 
 			await st.page.keyboard.press("n");
 			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
