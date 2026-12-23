@@ -1,5 +1,6 @@
 import { sendCommand } from "./commands.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
+import { closeOverlay, overlayCloseButton } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type {
@@ -42,6 +43,9 @@ export function renderGameResultPanel(): HTMLElement {
 	dialog.setAttribute("aria-label", "Game result");
 	const header = el("div", "token-editor-header");
 	header.append(el("h2", undefined, "Game result"));
+	if (isPhoneViewport()) {
+		header.append(overlayCloseButton("game-result", "game result"));
+	}
 	dialog.append(header);
 	const actions = el("div", "game-result-actions");
 	for (const [winner, label] of [
@@ -55,7 +59,7 @@ export function renderGameResultPanel(): HTMLElement {
 			winner === "good" ? "victory-good" : "victory-evil";
 		button.addEventListener("click", () => {
 			sendCommand("victory.show", { winner });
-			app.victoryPanelOpen = false;
+			closeOverlay("game-result");
 			renderJoinedView();
 		});
 		actions.append(button);
@@ -93,7 +97,7 @@ export function renderNewGameDialog(): HTMLElement {
 	cancel.id = "cancel-new-game";
 	cancel.dataset.testid = "cancel-new-game";
 	cancel.addEventListener("click", () => {
-		app.newGameDialogOpen = false;
+		closeOverlay("new-game-dialog");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Start new game");
@@ -102,7 +106,7 @@ export function renderNewGameDialog(): HTMLElement {
 	confirm.dataset.testid = "confirm-new-game";
 	confirm.addEventListener("click", () => {
 		sendCommand("game.new", { packId: select.value });
-		app.newGameDialogOpen = false;
+		closeOverlay("new-game-dialog");
 		renderJoinedView();
 	});
 	actions.append(cancel, confirm);
@@ -135,7 +139,7 @@ export function renderClearGameDialog(): HTMLElement {
 	cancel.id = "cancel-clear-game";
 	cancel.dataset.testid = "cancel-clear-game";
 	cancel.addEventListener("click", () => {
-		app.clearGameDialogOpen = false;
+		closeOverlay("clear-game-dialog");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary danger", "Confirm");
@@ -144,7 +148,7 @@ export function renderClearGameDialog(): HTMLElement {
 	confirm.dataset.testid = "confirm-clear-game";
 	confirm.addEventListener("click", () => {
 		sendCommand("game.new", { force: true });
-		app.clearGameDialogOpen = false;
+		closeOverlay("clear-game-dialog");
 		renderJoinedView();
 	});
 	actions.append(cancel, confirm);

@@ -1,5 +1,6 @@
 import { sendChat } from "./commands.js";
 import { el } from "./dom.js";
+import { closeOverlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type { PublicParticipant, PublicTableState } from "./types.js";
@@ -23,7 +24,7 @@ export function renderUsersOverlay(state: PublicTableState): HTMLElement {
 	close.id = "users-overlay-close";
 	close.append("Close ", el("span", "key-hint", "Esc"));
 	close.addEventListener("click", () => {
-		app.usersOpen = false;
+		closeOverlay("users");
 		renderJoinedView();
 	});
 	header.append(close);

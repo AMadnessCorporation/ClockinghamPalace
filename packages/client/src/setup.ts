@@ -7,6 +7,12 @@ import {
 } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
+import {
+	closeOverlay,
+	isOpen,
+	openOverlay,
+	overlay as overlayValue,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { characterGroups, slugify } from "./shared.js";
 import { app } from "./state.js";
@@ -30,11 +36,11 @@ export async function loadPack(tableId: string, token: string): Promise<void> {
 		app.scriptId = typeof body.scriptId === "string" ? body.scriptId : null;
 		// Pack flags decide whether the nomination panel shows the secret-vote toggle.
 		if (
-			app.editorState ||
-			app.reminderPickerSeat !== null ||
-			app.setupStep !== null ||
-			app.nightCardDialog !== null ||
-			app.seatMenuSeat !== null ||
+			isOpen("token-editor") ||
+			isOpen("reminder-picker") ||
+			isOpen("setup") ||
+			isOpen("night-card") ||
+			isOpen("seat-menu") ||
 			(app.current?.state.nomination !== undefined &&
 				app.current.state.nomination.locked !== true)
 		)
@@ -86,10 +92,10 @@ function requestScriptChange(scriptId: string): void {
 		setup.bluffs.some((bluff) => bluff !== null) ||
 		hasAssigned;
 	if (needsConfirm) {
-		app.scriptChangeConfirm = {
+		openOverlay("script-change-confirm", {
 			scriptId,
 			scriptName: chosen?.name ?? scriptId,
-		};
+		});
 		renderJoinedView();
 		return;
 	}
@@ -97,8 +103,8 @@ function requestScriptChange(scriptId: string): void {
 }
 
 function renderScriptChangeConfirm(): HTMLElement | null {
-	if (!app.scriptChangeConfirm) return null;
-	const pending = app.scriptChangeConfirm;
+	const pending = overlayValue("script-change-confirm");
+	if (!pending) return null;
 	const overlay = el("div", "token-editor-overlay");
 	overlay.id = "overlay-script-change-confirm";
 	const dialog = el("section", "token-editor script-change-confirm");
@@ -120,7 +126,7 @@ function renderScriptChangeConfirm(): HTMLElement | null {
 	cancel.id = "cancel-script-change";
 	cancel.dataset.testid = "cancel-script-change";
 	cancel.addEventListener("click", () => {
-		app.scriptChangeConfirm = null;
+		closeOverlay("script-change-confirm");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Change script");
@@ -128,8 +134,8 @@ function renderScriptChangeConfirm(): HTMLElement | null {
 	confirm.id = "confirm-script-change";
 	confirm.dataset.testid = "confirm-script-change";
 	confirm.addEventListener("click", () => {
-		const target = app.scriptChangeConfirm;
-		app.scriptChangeConfirm = null;
+		const target = overlayValue("script-change-confirm");
+		closeOverlay("script-change-confirm");
 		if (target) sendCommand("script.set", { scriptId: target.scriptId });
 		renderJoinedView();
 	});
@@ -140,10 +146,11 @@ function renderScriptChangeConfirm(): HTMLElement | null {
 }
 
 export function renderSetupScreen(state: PublicTableState): HTMLElement {
+	const step = overlayValue("setup") ?? "characters";
 	const screen = el("main", "setup-screen");
 	screen.id = "setup-screen";
 	screen.dataset.testid = "setup-screen";
-	screen.dataset.step = app.setupStep ?? "characters";
+	screen.dataset.step = step;
 
 	const closeBar = el("div", "setup-close-bar");
 	const close = el("button", "setup-close", "×");
@@ -152,13 +159,13 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 	close.dataset.testid = "setup-close";
 	close.setAttribute("aria-label", "Close setup");
 	close.addEventListener("click", () => {
-		app.setupStep = null;
+		closeOverlay("setup");
 		renderJoinedView();
 	});
 	closeBar.append(close);
 	screen.append(closeBar);
 
-	if (app.setupStep === "edition") {
+	if (step === "edition") {
 		const panel = el("section", "setup-step-panel");
 		panel.id = "setup-step-edition";
 		panel.append(el("h2", undefined, "Script"));
@@ -189,7 +196,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		return screen;
 	}
 
-	if (app.setupStep === "rules") {
+	if (step === "rules") {
 		const panel = el("section", "setup-step-panel");
 		panel.id = "setup-step-rules";
 		panel.append(
@@ -214,7 +221,7 @@ export function renderSetupScreen(state: PublicTableState): HTMLElement {
 		return screen;
 	}
 
-	if (app.setupStep === "seats") {
+	if (step === "seats") {
 		const editor = el("div", "seat-editor");
 		editor.id = "seat-editor";
 		editor.dataset.testid = "seat-editor";

@@ -3,14 +3,23 @@ import { requestLatencyPing } from "./connection.js";
 import {
 	el,
 	firstVisibleTextField,
+	isPhoneViewport,
 	pushToTalkEnabled,
 	setVoteSoundsEnabled,
 	voteSoundsEnabled,
 } from "./dom.js";
 import { KEY_BINDINGS, type KeymapAction } from "./keymap.js";
+import {
+	closeOverlay,
+	closeOverlays,
+	isOpen,
+	openOverlay,
+	overlayCloseButton,
+	toggleOverlay,
+} from "./overlays.js";
 import { ensureReferenceLoaded } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
-import { app, closeOpenPopup } from "./state.js";
+import { app } from "./state.js";
 
 export function keyLabel(code: string): string {
 	if (code.startsWith("Key")) return code.slice(3);
@@ -28,6 +37,11 @@ export function renderShortcutsOverlay(): HTMLElement {
 	overlay.id = "shortcuts-overlay";
 	overlay.setAttribute("role", "dialog");
 	overlay.setAttribute("aria-label", "Keyboard shortcuts");
+	if (isPhoneViewport()) {
+		overlay.append(
+			overlayCloseButton("shortcuts", "keyboard shortcuts"),
+		);
+	}
 	for (const binding of KEY_BINDINGS) {
 		const row = el("div", "shortcut-row");
 		row.dataset.testid = "shortcut-row";
@@ -47,6 +61,9 @@ export function renderSettingsPanel(): HTMLElement {
 	panel.dataset.testid = "settings-panel";
 	panel.id = "settings-panel";
 	panel.setAttribute("aria-label", "Settings");
+	if (isPhoneViewport()) {
+		panel.append(overlayCloseButton("settings", "settings"));
+	}
 	panel.append(el("h2", "settings-title", "Settings"));
 	const label = el("label", "settings-toggle");
 	const input = document.createElement("input");
@@ -63,7 +80,7 @@ export function renderSettingsPanel(): HTMLElement {
 		if (event.key !== "Escape") return;
 		event.preventDefault();
 		event.stopPropagation();
-		app.settingsOpen = false;
+		closeOverlay("settings");
 		renderJoinedView();
 	});
 	return panel;
@@ -201,13 +218,13 @@ export function handleKeymapAction(
 			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
 			if (acceptWaitingRequest(0)) return;
-			app.setupStep = "seats";
+			openOverlay("setup", "seats");
 			renderJoinedView();
 			return;
 		case "select-characters":
 			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			app.setupStep = "characters";
+			openOverlay("setup", "characters");
 			renderJoinedView();
 			return;
 		case "select-edition":
@@ -217,7 +234,7 @@ export function handleKeymapAction(
 				return;
 			}
 			event.preventDefault();
-			app.setupStep = "edition";
+			openOverlay("setup", "edition");
 			renderJoinedView();
 			return;
 		case "read-rules":
@@ -227,7 +244,7 @@ export function handleKeymapAction(
 				return;
 			}
 			event.preventDefault();
-			app.setupStep = "rules";
+			openOverlay("setup", "rules");
 			renderJoinedView();
 			return;
 		case "toggle-phase": {
@@ -244,7 +261,7 @@ export function handleKeymapAction(
 			);
 			if (nightsCards.length === 0) return;
 			event.preventDefault();
-			app.playerNightPanelOpen = true;
+			openOverlay("player-night-card");
 			renderJoinedView();
 			return;
 		}
@@ -252,23 +269,19 @@ export function handleKeymapAction(
 			if (app.current.role !== "storyteller") return;
 			if (!app.current.state.reveal) return;
 			event.preventDefault();
-			app.victoryPanelOpen = !app.victoryPanelOpen;
-			app.newGameDialogOpen = false;
+			toggleOverlay("game-result");
 			renderJoinedView();
 			return;
 		}
 		case "timer":
 			if (app.current.role !== "storyteller") return;
 			event.preventDefault();
-			app.timerDialog =
-				app.timerDialog === null
-					? {
-							minutes: "5",
-							title: "",
-							sound: true,
-							pauseDuringNominations: true,
-						}
-					: null;
+			toggleOverlay("timer-dialog", {
+				minutes: "5",
+				title: "",
+				sound: true,
+				pauseDuringNominations: true,
+			});
 			renderJoinedView();
 			return;
 		case "recall":
@@ -290,19 +303,19 @@ export function handleKeymapAction(
 		}
 		case "settings": {
 			event.preventDefault();
-			app.settingsOpen = !app.settingsOpen;
+			toggleOverlay("settings");
 			renderJoinedView();
 			return;
 		}
 		case "shortcuts": {
 			event.preventDefault();
-			app.shortcutsOpen = !app.shortcutsOpen;
+			toggleOverlay("shortcuts");
 			renderJoinedView();
 			return;
 		}
 		case "users": {
-			app.usersOpen = !app.usersOpen;
-			if (app.usersOpen) requestLatencyPing();
+			toggleOverlay("users");
+			if (isOpen("users")) requestLatencyPing();
 			renderJoinedView();
 			return;
 		}
@@ -323,7 +336,7 @@ export function handleKeymapAction(
 		}
 		case "nominations": {
 			event.preventDefault();
-			app.nominationsOpen = !app.nominationsOpen;
+			toggleOverlay("nominations-panel");
 			renderJoinedView();
 			return;
 		}
@@ -331,7 +344,12 @@ export function handleKeymapAction(
 			const cancelReveal =
 				app.current.state.reveal?.phase === "countdown";
 			if (cancelReveal) sendCommand("reveal.cancel", {});
-			const closed = closeOpenPopup();
+			let closed = closeOverlays();
+			if (app.nominationPick !== null) {
+				app.nominationPick = null;
+				app.majorityEditing = false;
+				closed = true;
+			}
 			if (!closed && !cancelReveal) return;
 			event.preventDefault();
 			if (closed) renderJoinedView();
@@ -364,7 +382,7 @@ export function handleKeymapAction(
 			return;
 		}
 		case "leave": {
-			app.leaveConfirm = true;
+			openOverlay("leave-confirm");
 			renderJoinedView();
 			return;
 		}

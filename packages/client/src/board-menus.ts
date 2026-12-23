@@ -1,7 +1,13 @@
 import { hasSpecial } from "@clockingham/palace-engine";
 import { sendChat, sendCommand } from "./commands.js";
-import { el, notifyToggle } from "./dom.js";
+import { el, isPhoneViewport, notifyToggle } from "./dom.js";
 import { showNotice } from "./notices.js";
+import {
+	closeOverlay,
+	openOverlay,
+	overlay,
+	overlayCloseButton,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import { openTextThread } from "./text.js";
@@ -13,8 +19,13 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 	menu.id = `seat-menu-${seatNumber}`;
 	menu.dataset.seat = String(seatNumber);
 	menu.setAttribute("role", "menu");
+	if (isPhoneViewport()) {
+		const closeButton = overlayCloseButton("seat-menu", "seat menu");
+		closeButton.classList.add("seat-menu-item");
+		menu.append(closeButton);
+	}
 	const close = () => {
-		app.seatMenuSeat = null;
+		closeOverlay("seat-menu");
 	};
 	const item = (
 		label: string,
@@ -135,8 +146,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			if ((latest.nightCards?.length ?? 0) > 0) {
 				menu.append(
 					item("Night card", "menu-night-card", false, () => {
-						close();
-						app.playerNightPanelOpen = true;
+						openOverlay("player-night-card");
 						renderJoinedView();
 					}),
 				);
@@ -200,13 +210,11 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 	}
 	menu.append(
 		item("Change character", "menu-change-character", false, () => {
-			close();
-			app.editorState = { seat: seatNumber };
+			openOverlay("token-editor", seatNumber);
 			renderJoinedView();
 		}),
 		item("Change alignment", "menu-change-alignment", false, () => {
-			close();
-			app.alignmentPickerSeat = seatNumber;
+			openOverlay("alignment-picker", seatNumber);
 			renderJoinedView();
 		}),
 		item("Follow player", "menu-follow-player", false, () => {
@@ -214,15 +222,12 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 			renderJoinedView();
 		}),
 		item("Add reminder", "menu-add-reminder", false, () => {
-			close();
-			app.reminderPickerSeat = seatNumber;
+			openOverlay("reminder-picker", seatNumber);
 			app.reminderDraft = "";
-			app.selectedReminderId = null;
 			renderJoinedView();
 		}),
 		item("Ghost votes", "menu-ghost-votes", false, () => {
-			close();
-			app.ghostVotesSeat = seatNumber;
+			openOverlay("ghost-votes", seatNumber);
 			renderJoinedView();
 		}),
 		item("Message", "menu-message", false, openMessage),
@@ -247,8 +252,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 				latest?.gameStarted === true ||
 				(latest?.phase ?? "day") === "night";
 			if (started) {
-				close();
-				app.unseatConfirmSeat = seatNumber;
+				openOverlay("unseat-confirm", seatNumber);
 				renderJoinedView();
 			} else {
 				act("seat.unseat", { seatNumber });
@@ -278,6 +282,11 @@ export function storytellerMenuElement(name: string): HTMLElement {
 	menu.dataset.testid = "storyteller-menu";
 	menu.id = `storyteller-menu-${encodeURIComponent(name)}`;
 	menu.setAttribute("role", "menu");
+	if (isPhoneViewport()) {
+		const closeButton = overlayCloseButton("storyteller-menu", "storyteller menu");
+		closeButton.classList.add("seat-menu-item");
+		menu.append(closeButton);
+	}
 	const request = el("button", "seat-menu-item", "Request private chat");
 	request.type = "button";
 	request.id = `storyteller-menu-${encodeURIComponent(name)}-menu-request-chat`;
@@ -286,7 +295,7 @@ export function storytellerMenuElement(name: string): HTMLElement {
 	request.addEventListener("click", (event) => {
 		event.stopPropagation();
 		sendChat("request", { toName: name });
-		app.storytellerMenuName = null;
+		closeOverlay("storyteller-menu");
 		renderJoinedView();
 	});
 	menu.append(request);
@@ -298,7 +307,7 @@ export function storytellerMenuElement(name: string): HTMLElement {
 		message.setAttribute("role", "menuitem");
 		message.addEventListener("click", (event) => {
 			event.stopPropagation();
-			app.storytellerMenuName = null;
+			closeOverlay("storyteller-menu");
 			openTextThread(name);
 		});
 		menu.append(message);
@@ -318,6 +327,9 @@ export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 	const header = el("div", "token-editor-header");
 	header.id = `alignment-picker-header-${seatNumber}`;
 	header.append(el("h2", undefined, `Seat ${seatNumber} alignment`));
+	if (isPhoneViewport()) {
+		header.append(overlayCloseButton("alignment-picker", "alignment picker"));
+	}
 	picker.append(header);
 	const notify =
 		app.current?.state.distributed === true
@@ -344,7 +356,7 @@ export function renderAlignmentPicker(seatNumber: number): HTMLElement {
 					? { notify: box.checked }
 					: {}),
 			});
-			app.alignmentPickerSeat = null;
+			closeOverlay("alignment-picker");
 			renderJoinedView();
 		});
 		return button;
@@ -405,7 +417,7 @@ export function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	cancel.id = `cancel-unseat-${seatNumber}`;
 	cancel.dataset.testid = "cancel-unseat";
 	cancel.addEventListener("click", () => {
-		app.unseatConfirmSeat = null;
+		closeOverlay("unseat-confirm");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Unseat");
@@ -413,7 +425,7 @@ export function renderUnseatConfirm(seatNumber: number): HTMLElement {
 	confirm.id = `confirm-unseat-${seatNumber}`;
 	confirm.dataset.testid = "confirm-unseat";
 	confirm.addEventListener("click", () => {
-		app.unseatConfirmSeat = null;
+		closeOverlay("unseat-confirm");
 		sendCommand("seat.unseat", { seatNumber });
 		renderJoinedView();
 	});
@@ -448,7 +460,7 @@ export async function requestUndo(): Promise<void> {
 			showNotice("There is nothing to undo.");
 			return;
 		}
-		app.undoAction = body.action;
+		openOverlay("undo-confirm", body.action);
 		renderJoinedView();
 	} catch {
 		showNotice("Could not check the last action.");
@@ -456,11 +468,12 @@ export async function requestUndo(): Promise<void> {
 }
 
 export function confirmUndo(): void {
-	if (!app.current || !app.undoAction) return;
-	const { seq } = app.undoAction;
+	const action = overlay("undo-confirm");
+	if (!app.current || !action) return;
+	const { seq } = action;
 	const tableId = app.current.state.tableId;
 	const token = app.current.token;
-	app.undoAction = null;
+	closeOverlay("undo-confirm");
 	renderJoinedView();
 	void (async () => {
 		try {
@@ -526,7 +539,7 @@ export function renderUndoConfirm(action: {
 	cancel.id = "cancel-undo";
 	cancel.dataset.testid = "cancel-undo";
 	cancel.addEventListener("click", () => {
-		app.undoAction = null;
+		closeOverlay("undo-confirm");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Undo");

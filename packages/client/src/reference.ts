@@ -1,5 +1,6 @@
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
+import { isOpen, overlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { characterGroups, initials } from "./shared.js";
 import { app } from "./state.js";
@@ -106,9 +107,9 @@ export function ensureReferenceLoaded(): void {
 			await fetchReference();
 			if (
 				app.current &&
-				(app.nightCardDialog !== null ||
+				(isOpen("night-card") ||
 					app.playerNightCharacterPickerOpen ||
-					app.guessPickerSeat !== null ||
+					overlay("guess-picker") !== null ||
 					(app.rightPanelTab === "characters" || app.rightPanelTab === "night-order"))
 			) {
 				renderJoinedView();

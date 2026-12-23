@@ -2,6 +2,13 @@ import { requestUndo } from "./board-menus.js";
 import { seatAction, sendCommand } from "./commands.js";
 import { requestLatencyPing } from "./connection.js";
 import { el, isPhoneViewport } from "./dom.js";
+import {
+	closeOverlay,
+	isOpen,
+	openOverlay,
+	overlayCloseButton,
+	toggleOverlay,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { seatedCount } from "./shared.js";
 import { app } from "./state.js";
@@ -84,31 +91,34 @@ export function renderTopbar(
 			more.type = "button";
 			more.id = "topbar-more";
 			more.dataset.testid = "toolbar-more";
-			more.setAttribute("aria-expanded", String(app.toolbarMoreOpen));
+			more.setAttribute("aria-expanded", String(isOpen("toolbar-more")));
 			more.addEventListener("click", () => {
-				app.toolbarMoreOpen = !app.toolbarMoreOpen;
+				toggleOverlay("toolbar-more");
 				renderJoinedView();
 			});
 			right.append(more);
-			if (app.toolbarMoreOpen) {
+			if (isOpen("toolbar-more")) {
 				moreMenu = el("div", "toolbar-more-menu");
 				moreMenu.id = "toolbar-more-menu";
 				moreMenu.dataset.testid = "toolbar-more-menu";
+				if (isPhoneViewport()) {
+					moreMenu.append(overlayCloseButton("toolbar-more", "More menu"));
+				}
 				moreMenu.addEventListener("click", (event) => {
 					if (
 						!(event.target instanceof Element) ||
 						!event.target.closest("button") ||
-						!app.toolbarMoreOpen
+						!isOpen("toolbar-more")
 					) {
 						return;
 					}
-					app.toolbarMoreOpen = false;
+					closeOverlay("toolbar-more");
 					renderJoinedView();
 				});
 				actionTarget = moreMenu;
 			}
 		}
-		if (!phoneStoryteller || app.toolbarMoreOpen) {
+		if (!phoneStoryteller || isOpen("toolbar-more")) {
 			const controlsButton = el(
 				"button",
 				"topbar-button",
@@ -118,8 +128,7 @@ export function renderTopbar(
 			controlsButton.id = "topbar-storytelling-controls";
 			controlsButton.dataset.testid = "storytelling-controls";
 			controlsButton.addEventListener("click", () => {
-				app.storytellingControlsOpen = !app.storytellingControlsOpen;
-				if (phoneStoryteller) app.toolbarMoreOpen = false;
+				toggleOverlay("storytelling-controls");
 				renderJoinedView();
 			});
 			actionTarget.append(controlsButton);
@@ -214,8 +223,7 @@ export function renderTopbar(
 			gameResult.dataset.testid = "game-result-button";
 			gameResult.addEventListener("click", () => {
 				if (!app.current?.state.reveal) return;
-				app.victoryPanelOpen = !app.victoryPanelOpen;
-				app.newGameDialogOpen = false;
+				toggleOverlay("game-result");
 				renderJoinedView();
 			});
 			actionTarget.append(gameResult);
@@ -225,8 +233,7 @@ export function renderTopbar(
 				newGame.id = "topbar-new-game";
 				newGame.dataset.testid = "new-game-button";
 				newGame.addEventListener("click", () => {
-					app.newGameDialogOpen = !app.newGameDialogOpen;
-					app.victoryPanelOpen = false;
+					toggleOverlay("new-game-dialog");
 					renderJoinedView();
 				});
 				actionTarget.append(newGame);
@@ -235,7 +242,7 @@ export function renderTopbar(
 	}
 	if (
 		(me.role === "storyteller" || state.joinUrl) &&
-		(!phoneStoryteller || app.toolbarMoreOpen)
+		(!phoneStoryteller || isOpen("toolbar-more"))
 	) {
 		const copy = el(
 			"button",
@@ -264,13 +271,13 @@ export function renderTopbar(
 		});
 		actionTarget.append(copy);
 	}
-	if (!phoneStoryteller || app.toolbarMoreOpen) {
+	if (!phoneStoryteller || isOpen("toolbar-more")) {
 		const users = el("button", "topbar-button", "Users");
 		users.type = "button";
 		users.id = "topbar-users";
 		users.dataset.testid = "open-users";
 		users.addEventListener("click", () => {
-			app.usersOpen = true;
+			openOverlay("users");
 			requestLatencyPing();
 			renderJoinedView();
 		});
@@ -298,6 +305,11 @@ export function renderStorytellingControlsMenu(
 	const menu = el("div", "toolbar-more-menu storytelling-controls-menu");
 	menu.id = "storytelling-controls-menu";
 	menu.dataset.testid = "storytelling-controls-menu";
+	if (isPhoneViewport()) {
+		menu.append(
+			overlayCloseButton("storytelling-controls", "storytelling controls"),
+		);
+	}
 	const item = (
 		label: string,
 		testid: string,
@@ -318,8 +330,7 @@ export function renderStorytellingControlsMenu(
 			"Clear game",
 			"clear-game",
 			() => {
-				app.storytellingControlsOpen = false;
-				app.clearGameDialogOpen = true;
+				openOverlay("clear-game-dialog");
 				renderJoinedView();
 			},
 			false,
@@ -329,7 +340,7 @@ export function renderStorytellingControlsMenu(
 	if (!pointing) {
 		menu.append(
 			item("Pointing", "toolbar-pointing", () => {
-				app.storytellingControlsOpen = false;
+				closeOverlay("storytelling-controls");
 				sendCommand("pointing.open", {});
 				renderJoinedView();
 			}),
@@ -339,8 +350,7 @@ export function renderStorytellingControlsMenu(
 	if (betweenGames) {
 		menu.append(
 			item("Assign roles", "assign-roles", () => {
-				app.storytellingControlsOpen = false;
-				app.setupStep = "characters";
+				openOverlay("setup", "characters");
 				renderJoinedView();
 			}),
 		);
@@ -350,14 +360,14 @@ export function renderStorytellingControlsMenu(
 			"Shuffle seats",
 			"shuffle-seats",
 			() => {
-				app.storytellingControlsOpen = false;
+				closeOverlay("storytelling-controls");
 				sendCommand("seat.shuffle", {});
 				renderJoinedView();
 			},
 			!betweenGames,
 		),
 		item("Undo last action", "undo-button", () => {
-			app.storytellingControlsOpen = false;
+			closeOverlay("storytelling-controls");
 			renderJoinedView();
 			void requestUndo();
 		}),

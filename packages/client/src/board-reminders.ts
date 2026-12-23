@@ -1,6 +1,12 @@
 import { reminderEffect } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el, isPhoneViewport } from "./dom.js";
+import {
+	closeOverlay,
+	openOverlay,
+	overlay,
+	overlayCloseButton,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { initials } from "./shared.js";
 import { app } from "./state.js";
@@ -50,7 +56,7 @@ export function reminderChipElement(
 	}
 	chip.addEventListener("click", (event) => {
 		event.stopPropagation();
-		app.selectedReminderId = reminder.id;
+		openOverlay("reminder-actions", reminder.id);
 		const currentSeat =
 			app.current?.state.seats?.find((seat) =>
 				seat.reminders?.some((candidate) => candidate.id === reminder.id),
@@ -84,9 +90,8 @@ export function seatRemindersElement(
 	add.setAttribute("aria-label", `Add reminder to seat ${seatNumber}`);
 	add.addEventListener("click", (event) => {
 		event.stopPropagation();
-		app.reminderPickerSeat = seatNumber;
+		openOverlay("reminder-picker", seatNumber);
 		app.reminderDraft = "";
-		app.selectedReminderId = null;
 		renderJoinedView();
 	});
 	controls.append(add);
@@ -105,10 +110,13 @@ export function seatRemindersElement(
 		);
 		badge.addEventListener("click", (event) => {
 			event.stopPropagation();
-			app.selectedReminderId = null;
+			closeOverlay("reminder-actions");
 			if (isPhoneViewport()) {
-				app.reminderPopupSeat =
-					app.reminderPopupSeat === seatNumber ? null : seatNumber;
+				if (overlay("reminder-popup") === seatNumber) {
+					closeOverlay("reminder-popup");
+				} else {
+					openOverlay("reminder-popup", seatNumber);
+				}
 			} else {
 				app.expandedReminderSeat =
 					app.expandedReminderSeat === seatNumber ? null : seatNumber;
@@ -160,6 +168,9 @@ export function renderReminderActions(
 	panel.id = `reminder-actions-${encodeURIComponent(reminder.id)}`;
 	panel.dataset.testid = "reminder-actions";
 	panel.dataset.reminderId = reminder.id;
+	if (isPhoneViewport()) {
+		panel.append(overlayCloseButton("reminder-actions", "reminder actions"));
+	}
 	const select = document.createElement("select");
 	select.id = `reminder-move-seat-${encodeURIComponent(reminder.id)}`;
 	select.dataset.testid = "reminder-move-seat";
@@ -180,7 +191,7 @@ export function renderReminderActions(
 			reminderId: reminder.id,
 			seatNumber: Number(select.value),
 		});
-		app.selectedReminderId = null;
+		closeOverlay("reminder-actions");
 		renderJoinedView();
 	});
 	const remove = el("button", "secondary", "Remove");
@@ -189,7 +200,7 @@ export function renderReminderActions(
 	remove.dataset.testid = "reminder-remove";
 	remove.addEventListener("click", () => {
 		sendCommand("reminder.remove", { reminderId: reminder.id });
-		app.selectedReminderId = null;
+		closeOverlay("reminder-actions");
 		renderJoinedView();
 	});
 	panel.append(select, move, remove);
@@ -220,7 +231,7 @@ export function renderReminderPicker(
 	close.dataset.testid = "close-reminder-picker";
 	close.setAttribute("aria-label", "Close reminder picker");
 	close.addEventListener("click", () => {
-		app.reminderPickerSeat = null;
+		closeOverlay("reminder-picker");
 		app.reminderDraft = "";
 		renderJoinedView();
 	});
@@ -260,7 +271,7 @@ export function renderReminderPicker(
 					...(effects ? { effects } : {}),
 				},
 			});
-			app.reminderPickerSeat = null;
+			closeOverlay("reminder-picker");
 			app.reminderDraft = "";
 			renderJoinedView();
 		});
@@ -333,7 +344,7 @@ export function renderReminderPicker(
 			seatNumber,
 			reminder: { kind: "custom", text },
 		});
-		app.reminderPickerSeat = null;
+		closeOverlay("reminder-picker");
 		app.reminderDraft = "";
 		renderJoinedView();
 	});

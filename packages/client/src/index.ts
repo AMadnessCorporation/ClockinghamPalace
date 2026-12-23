@@ -1,8 +1,10 @@
 import { startDiagnosticsView } from "./diagnostics.js";
+import { isPhoneViewport } from "./dom.js";
 import { renderJoinScreen, startJoined } from "./join.js";
 import { renderJoinedViewInner } from "./joined-view.js";
 import { bindingForEvent, isTypingTarget } from "./keymap.js";
 import { updatePointingCountdownDisplays } from "./nominations.js";
+import { dismissOverlays, outsidePress } from "./overlays.js";
 import { registerRenderers, renderJoinedView } from "./render-bus.js";
 import {
 	readHashToken,
@@ -34,11 +36,9 @@ async function boot(): Promise<void> {
 		"pointerdown",
 		(event) => {
 			swallowClickUntil = 0;
-			if (app.seatMenuSeat === null && app.storytellerMenuName === null) return;
-			const target = event.target;
-			if (target instanceof Element && target.closest(".seat-menu")) return;
-			app.seatMenuSeat = null;
-			app.storytellerMenuName = null;
+			if (app.nominationPick !== null) return; // the board is how the nominator and nominee are picked
+			if (!app.current || !outsidePress(event.target, isPhoneViewport())) return;
+			dismissOverlays();
 			renderJoinedView();
 			event.stopPropagation();
 			swallowClickUntil = Date.now() + 700;

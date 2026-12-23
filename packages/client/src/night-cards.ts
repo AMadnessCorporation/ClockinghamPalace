@@ -1,6 +1,11 @@
 import { hasSpecial } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
+import {
+	closeOverlay,
+	openOverlay,
+	overlay as overlayValue,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type {
@@ -163,10 +168,10 @@ export function grimoireSnapshotFromTable(
 }
 
 export function renderNightCard(state: PublicTableState): HTMLElement {
-	const dialog = app.nightCardDialog;
+	const dialog = overlayValue("night-card");
 	const overlay = el("div", "night-card-overlay");
 	overlay.id = "night-card-overlay";
-	if (app.grimoireCopyEditor !== null) overlay.classList.add("behind-editor");
+	if (overlayValue("grimoire-copy-editor") !== null) overlay.classList.add("behind-editor");
 	if (!dialog) return overlay;
 	const card = el("section", "night-card");
 	card.id = "night-card";
@@ -201,8 +206,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	addRecipient.dataset.testid = "night-card-add-recipient";
 	addRecipient.setAttribute("aria-label", "Add recipient");
 	addRecipient.addEventListener("click", () => {
-		if (!app.nightCardDialog) return;
-		app.nightCardDialog.pickerOpen = !app.nightCardDialog.pickerOpen;
+		if (!dialog) return;
+		dialog.pickerOpen = !dialog.pickerOpen;
 		renderJoinedView();
 	});
 	headingGroup.append(addRecipient);
@@ -212,8 +217,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	close.dataset.testid = "night-card-close";
 	close.setAttribute("aria-label", "Close night card");
 	close.addEventListener("click", () => {
-		app.nightCardDialog = null;
-		app.grimoireCopyEditor = null;
+		closeOverlay("night-card");
+		closeOverlay("grimoire-copy-editor");
 		renderJoinedView();
 	});
 	header.append(headingGroup, close);
@@ -247,18 +252,18 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			option.dataset.testid = "night-card-recipient-option";
 			option.dataset.seat = String(candidate.seatNumber);
 			option.addEventListener("click", () => {
-				if (!app.nightCardDialog) return;
+				if (!dialog) return;
 				const latest =
 					app.current?.state.participants.find(
 						(participant) =>
 							participant.role === "player" &&
 							participant.seatNumber === candidate.seatNumber,
 					) ?? candidate;
-				app.nightCardDialog.recipients.push({
+				dialog.recipients.push({
 					name: latest.name,
 					seatNumber: candidate.seatNumber,
 				});
-				app.nightCardDialog.pickerOpen = false;
+				dialog.pickerOpen = false;
 				renderJoinedView();
 			});
 			picker.append(option);
@@ -401,8 +406,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				remove.dataset.testid = "night-card-suggestion-remove";
 				remove.setAttribute("aria-label", `Remove ${value.name}`);
 				remove.addEventListener("click", () => {
-					if (!app.nightCardDialog) return;
-					const target = app.nightCardDialog.message[chipIndex];
+					if (!dialog) return;
+					const target = dialog.message[chipIndex];
 					if (target?.kind !== "card") return;
 					target.values.splice(valueIndex, 1);
 					renderJoinedView();
@@ -419,8 +424,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 	clear.dataset.testid = "night-message-clear";
 	clear.setAttribute("aria-label", "Clear message");
 	clear.addEventListener("click", () => {
-		if (!app.nightCardDialog) return;
-		app.nightCardDialog.message = [];
+		if (!dialog) return;
+		dialog.message = [];
 		renderJoinedView();
 	});
 	messageRow.append(chips, clear);
@@ -436,14 +441,14 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		button.dataset.icon = icon.id;
 		button.setAttribute("aria-label", icon.label);
 		button.addEventListener("click", () => {
-			if (!app.nightCardDialog) return;
+			if (!dialog) return;
 			if (icon.id === "custom") {
-				app.nightCardDialog.customOpen = !app.nightCardDialog.customOpen;
-				if (app.nightCardDialog.customOpen) app.focusNightCustomInput = true;
+				dialog.customOpen = !dialog.customOpen;
+				if (dialog.customOpen) app.focusNightCustomInput = true;
 				renderJoinedView();
 				return;
 			}
-			app.nightCardDialog.message.push({ kind: "icon", icon: icon.id });
+			dialog.message.push({ kind: "icon", icon: icon.id });
 			renderJoinedView();
 		});
 		iconRow.append(button);
@@ -460,11 +465,11 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		input.setAttribute("aria-label", "Custom message");
 		input.setAttribute("autocomplete", "off");
 		const addText = () => {
-			if (!app.nightCardDialog) return;
+			if (!dialog) return;
 			const text = input.value.trim();
 			if (!text) return;
-			app.nightCardDialog.message.push({ kind: "text", text });
-			app.nightCardDialog.customOpen = false;
+			dialog.message.push({ kind: "text", text });
+			dialog.customOpen = false;
 			renderJoinedView();
 		};
 		input.addEventListener("keydown", (event) => {
@@ -474,8 +479,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			} else if (event.key === "Escape") {
 				event.preventDefault();
 				event.stopPropagation();
-				if (!app.nightCardDialog) return;
-				app.nightCardDialog.customOpen = false;
+				if (!dialog) return;
+				dialog.customOpen = false;
 				renderJoinedView();
 			}
 		});
@@ -499,10 +504,10 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		showGrimoire.dataset.testid = "night-show-grimoire";
 		showGrimoire.addEventListener("click", () => {
 			const latest = app.current?.state ?? state;
-			app.grimoireCopyEditor = {
+			openOverlay("grimoire-copy-editor", {
 				snapshot: grimoireSnapshotFromTable(latest),
 				picker: null,
-			};
+			});
 			renderJoinedView();
 		});
 		card.append(showGrimoire);
@@ -517,14 +522,14 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		button.dataset.testid = "night-card-heading";
 		button.dataset.heading = heading.slug;
 		button.addEventListener("click", () => {
-			if (!app.nightCardDialog) return;
+			if (!dialog) return;
 			if (heading.slug === "you-are") {
-				app.nightCardDialog.characterPickerOpen = true;
+				dialog.characterPickerOpen = true;
 				renderJoinedView();
 				return;
 			}
 			const latest = app.current?.state ?? state;
-			app.nightCardDialog.message.push({
+			dialog.message.push({
 				kind: "card",
 				heading: heading.label,
 				values: nightHeadingValues(heading.slug, latest),
@@ -549,8 +554,8 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			option.dataset.testid = "night-card-character-option";
 			option.dataset.characterId = character.id;
 			option.addEventListener("click", () => {
-				if (!app.nightCardDialog) return;
-				app.nightCardDialog.message.push({
+				if (!dialog) return;
+				dialog.message.push({
 					kind: "card",
 					heading: "You are",
 					values: [
@@ -562,7 +567,7 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 						},
 					],
 				});
-				app.nightCardDialog.characterPickerOpen = false;
+				dialog.characterPickerOpen = false;
 				renderJoinedView();
 			});
 			characterPicker.append(option);
@@ -580,17 +585,17 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		dialog.message.length === 0 || app.pendingNightCardSendId !== null;
 	send.addEventListener("click", () => {
 		if (
-			!app.nightCardDialog ||
-			app.nightCardDialog.message.length === 0 ||
+			!dialog ||
+			dialog.message.length === 0 ||
 			app.pendingNightCardSendId !== null
 		) {
 			return;
 		}
 		app.pendingNightCardSendId = sendCommand("night-card.send", {
-			recipientNames: app.nightCardDialog.recipients.map(
+			recipientNames: dialog.recipients.map(
 				(recipient) => recipient.name,
 			),
-			message: app.nightCardDialog.message,
+			message: dialog.message,
 		});
 		send.disabled = true;
 	});

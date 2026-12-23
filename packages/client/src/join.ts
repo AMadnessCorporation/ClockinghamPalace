@@ -13,6 +13,7 @@ import {
 } from "./connection.js";
 import { el, pushToTalkEnabled } from "./dom.js";
 import { scenarioMode } from "./env.js";
+import { closeOverlay, openOverlay, resetOverlays } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import {
 	storageKeyFor,
@@ -41,23 +42,9 @@ export function startJoined(
 		state.participants.find((p) => p.name === name)?.role ?? role;
 	app.current = { state, token, name, role: effectiveRole };
 	app.packCharacters = [];
-	app.setupStep = null;
-	app.editorState = null;
-	app.reminderPickerSeat = null;
+	resetOverlays();
 	app.reminderDraft = "";
 	app.expandedReminderSeat = null;
-	app.reminderPopupSeat = null;
-	app.selectedReminderId = null;
-	app.seatMenuSeat = null;
-	app.ghostVotesSeat = null;
-	app.nominationsOpen = false;
-	app.storytellerMenuName = null;
-	app.alignmentPickerSeat = null;
-	app.unseatConfirmSeat = null;
-	app.undoAction = null;
-	app.nightCardDialog = null;
-	app.grimoireCopyEditor = null;
-	app.playerGrimoireCopy = null;
 	app.pendingNightCardSendId = null;
 	app.pendingDistributeId = null;
 	app.pendingPlayerNightReplyId = null;
@@ -70,18 +57,15 @@ export function startJoined(
 	);
 	app.playerNightOpenRequested = new Set();
 	app.pendingPlayerNightOpen = new Map();
-	app.playerNightPanelOpen =
+	if (
 		effectiveRole === "player" &&
 		(state.nightCards ?? []).some(
 			(card) => card.nightNumber === (state.nightNumber ?? 0),
-		);
-	app.shortcutsOpen = false;
-	app.leaveConfirm = false;
+		)
+	) {
+		openOverlay("player-night-card");
+	}
 	app.chatIconsOpen = false;
-	app.victoryPanelOpen = false;
-	app.newGameDialogOpen = false;
-	app.storytellingControlsOpen = false;
-	app.clearGameDialogOpen = false;
 	app.activeTextTab = null;
 	app.textTabChosen = false;
 	app.textDraft = "";
@@ -91,7 +75,6 @@ export function startJoined(
 	app.seenTextMessageIds = new Set(
 		(state.text?.messages ?? []).map((message) => message.id),
 	);
-	app.conversationAddMenuOpen = false;
 	app.recallActive = false;
 	if (app.recallTimer !== null) {
 		window.clearTimeout(app.recallTimer);
@@ -103,19 +86,15 @@ export function startJoined(
 	app.rightPanelOpen = false;
 	app.rightPanelTab = "night-order";
 	app.nightOrderTab = null;
-	app.usersOpen = false;
-	app.toolbarMoreOpen = false;
 	app.referenceCharacters = [];
 	app.referenceNightOrder = null;
 	app.referenceLoaded = false;
 	app.referenceLoading = false;
 	app.scripts = [];
 	app.scriptId = null;
-	app.scriptChangeConfirm = null;
 	app.renderedScriptName = null;
 	app.scriptRefreshPending = false;
 	app.playerNightGuesses = {};
-	app.guessPickerSeat = null;
 	app.latencyMs = null;
 	app.pingSentAt = null;
 	app.copyFeedback = false;
@@ -359,7 +338,7 @@ export function renderLeaveConfirm(): HTMLElement {
 	cancel.type = "button";
 	cancel.dataset.testid = "cancel-leave";
 	cancel.addEventListener("click", () => {
-		app.leaveConfirm = false;
+		closeOverlay("leave-confirm");
 		renderJoinedView();
 	});
 	const confirm = el("button", "primary", "Leave");
@@ -375,8 +354,8 @@ export function renderLeaveConfirm(): HTMLElement {
 export function leaveSession(): void {
 	if (!app.current) return;
 	const state = app.current.state;
-	app.leaveConfirm = false;
-	app.shortcutsOpen = false;
+	closeOverlay("leave-confirm");
+	closeOverlay("shortcuts");
 	closeSocket();
 	stopComms();
 	try {

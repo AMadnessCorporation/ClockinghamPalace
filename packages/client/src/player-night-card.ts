@@ -1,6 +1,7 @@
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
 import { nightChipDisplay, nightChipLabel } from "./night-cards.js";
+import { closeOverlay, openOverlay } from "./overlays.js";
 import { ensureReferenceLoaded } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
@@ -35,7 +36,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		close.dataset.testid = "player-night-card-close";
 		close.setAttribute("aria-label", "Close");
 		close.addEventListener("click", () => {
-			app.playerNightPanelOpen = false;
+			closeOverlay("player-night-card");
 			app.playerNightPickMode = false;
 			renderJoinedView();
 		});
@@ -61,10 +62,10 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		if (isGrimoire && node instanceof HTMLButtonElement) {
 			node.type = "button";
 			node.addEventListener("click", () => {
-				app.playerGrimoireCopy = {
+				openOverlay("player-grimoire-copy", {
 					snapshot: chip.snapshot,
 					nightNumber: card.nightNumber,
-				};
+				});
 				renderJoinedView();
 			});
 		}

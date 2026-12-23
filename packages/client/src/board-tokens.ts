@@ -5,6 +5,7 @@ import {
 } from "@clockingham/palace-engine";
 import { sendCommand } from "./commands.js";
 import { el, notifyToggle } from "./dom.js";
+import { closeOverlay } from "./overlays.js";
 import {
 	clearGuessForSeat,
 	guessedCharacterForSeat,
@@ -87,7 +88,7 @@ export function renderGuessPicker(
 	close.type = "button";
 	close.id = `guess-picker-close-${seatNumber}`;
 	close.addEventListener("click", () => {
-		app.guessPickerSeat = null;
+		closeOverlay("guess-picker");
 		renderJoinedView();
 	});
 	header.append(close);
@@ -114,7 +115,7 @@ export function renderGuessPicker(
 			if (latestOccupant) {
 				clearGuessForSeat(latest, latestMe, latestOccupant.name);
 			}
-			app.guessPickerSeat = null;
+			closeOverlay("guess-picker");
 			renderJoinedView();
 		});
 		picker.append(remove);
@@ -144,7 +145,7 @@ export function renderGuessPicker(
 						character.id,
 					);
 				}
-				app.guessPickerSeat = null;
+				closeOverlay("guess-picker");
 				renderJoinedView();
 			},
 			`guess-picker-${seatNumber}`,
@@ -173,7 +174,7 @@ export function renderTokenEditor(seatNumber: number): HTMLElement {
 	close.dataset.testid = "close-token-editor";
 	close.setAttribute("aria-label", "Close token editor");
 	close.addEventListener("click", () => {
-		app.editorState = null;
+		closeOverlay("token-editor");
 		renderJoinedView();
 	});
 	header.append(close);

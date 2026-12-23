@@ -1,5 +1,10 @@
 import { sendCommand } from "./commands.js";
-import { el } from "./dom.js";
+import { el, isPhoneViewport } from "./dom.js";
+import {
+	closeOverlay,
+	overlayCloseButton,
+	overlay as overlayValue,
+} from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { app } from "./state.js";
 import type {
@@ -83,7 +88,7 @@ export function renderTimerDisplay(timer: TimerView): HTMLElement {
 }
 
 export function renderTimerDialog(state: PublicTableState): HTMLElement {
-	const dialogState = app.timerDialog;
+	const dialogState = overlayValue("timer-dialog");
 	const overlay = el("div", "token-editor-overlay");
 	overlay.id = "overlay-timer-dialog";
 	if (!dialogState) return overlay;
@@ -94,6 +99,9 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	dialog.setAttribute("aria-label", "Timer");
 	const header = el("div", "token-editor-header");
 	header.append(el("h2", undefined, "Timer"));
+	if (isPhoneViewport()) {
+		header.append(overlayCloseButton("timer-dialog", "timer"));
+	}
 	dialog.append(header);
 
 	const minutesLabel = el("label", "timer-field");
@@ -108,7 +116,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	minutesInput.value = dialogState.minutes;
 	minutesInput.setAttribute("value", dialogState.minutes);
 	minutesInput.addEventListener("input", () => {
-		if (app.timerDialog) app.timerDialog.minutes = minutesInput.value;
+		dialogState.minutes = minutesInput.value;
 	});
 	minutesLabel.append(minutesInput);
 	dialog.append(minutesLabel);
@@ -122,7 +130,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	titleInput.value = dialogState.title;
 	titleInput.setAttribute("value", dialogState.title);
 	titleInput.addEventListener("input", () => {
-		if (app.timerDialog) app.timerDialog.title = titleInput.value;
+		dialogState.title = titleInput.value;
 	});
 	titleLabel.append(titleInput);
 	dialog.append(titleLabel);
@@ -134,7 +142,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	soundInput.dataset.testid = "timer-sound";
 	soundInput.checked = dialogState.sound;
 	soundInput.addEventListener("change", () => {
-		if (app.timerDialog) app.timerDialog.sound = soundInput.checked;
+		dialogState.sound = soundInput.checked;
 	});
 	soundLabel.append(soundInput, document.createTextNode(" Sound at zero"));
 	dialog.append(soundLabel);
@@ -146,9 +154,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	pauseInput.dataset.testid = "timer-pause-during-nominations";
 	pauseInput.checked = dialogState.pauseDuringNominations;
 	pauseInput.addEventListener("change", () => {
-		if (app.timerDialog) {
-			app.timerDialog.pauseDuringNominations = pauseInput.checked;
-		}
+		dialogState.pauseDuringNominations = pauseInput.checked;
 	});
 	pauseLabel.append(
 		pauseInput,
@@ -162,19 +168,19 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 	start.id = "start-timer";
 	start.dataset.testid = "start-timer";
 	start.addEventListener("click", () => {
-		if (!app.timerDialog) return;
-		const minutes = Number(app.timerDialog.minutes);
+		if (!dialogState) return;
+		const minutes = Number(dialogState.minutes);
 		if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 60) return;
 		const durationSeconds = Math.round(minutes * 60);
 		if (durationSeconds < 1) return;
-		const title = app.timerDialog.title.trim();
+		const title = dialogState.title.trim();
 		sendCommand("timer.start", {
 			durationSeconds,
 			...(title ? { title } : {}),
-			sound: app.timerDialog.sound,
-			pauseDuringNominations: app.timerDialog.pauseDuringNominations,
+			sound: dialogState.sound,
+			pauseDuringNominations: dialogState.pauseDuringNominations,
 		});
-		app.timerDialog = null;
+		closeOverlay("timer-dialog");
 		renderJoinedView();
 	});
 	actions.append(start);
@@ -185,7 +191,7 @@ export function renderTimerDialog(state: PublicTableState): HTMLElement {
 		cancel.dataset.testid = "cancel-timer";
 		cancel.addEventListener("click", () => {
 			sendCommand("timer.cancel", {});
-			app.timerDialog = null;
+			closeOverlay("timer-dialog");
 			renderJoinedView();
 		});
 		actions.append(cancel);
