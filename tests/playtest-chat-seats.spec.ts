@@ -490,6 +490,9 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			// After Distribute characters there is no Leave seat and the host refuses.
 			await rae.page.keyboard.press("5");
 			await rae.page.getByTestId("distribute-characters").click();
+			// The host's reply closes setup; reopened, the button is still disabled.
+			await expect(rae.page.getByTestId("setup-screen")).toHaveCount(0);
+			await rae.page.keyboard.press("5");
 			await expect(rae.page.getByTestId("distribute-characters")).toBeDisabled();
 			await rae.page.keyboard.press("Escape");
 			await clickSeatTile(ines.page, 1);
