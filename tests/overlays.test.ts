@@ -144,9 +144,25 @@ describe("overlay manager", () => {
 		open("setup", "characters");
 		open("timer-dialog", { minutes: "5", title: "", sound: true, pauseDuringNominations: true });
 		expect(outsidePress(outside, false)).toBe(true);
-		expect(dismissOverlays()).toBe(true);
+		expect(dismissOverlays(false)).toBe(true);
 		expect(isOpen("timer-dialog")).toBe(false);
 		expect(isOpen("setup")).toBe(true);
+	});
+
+	it("a press outside with a menu open beside a board-usable panel closes only the menu", () => {
+		openOverlay("night-card", {});
+		openOverlay("seat-menu", 3);
+		expect(outsidePress(outside, false)).toBe(true);
+		expect(dismissOverlays(false)).toBe(true);
+		expect(isOpen("seat-menu")).toBe(false);
+		expect(isOpen("night-card")).toBe(true);
+
+		resetOverlays();
+		openOverlay("player-night-card");
+		openOverlay("users");
+		expect(dismissOverlays(true)).toBe(true);
+		expect(isOpen("users")).toBe(false);
+		expect(isOpen("player-night-card")).toBe(true);
 	});
 
 	it("nothing is outside a setup screen, a dismissed board or a lone board-usable panel", () => {
