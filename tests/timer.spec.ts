@@ -6,6 +6,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 import {
 	dragPanel,
 	expectPanelMoved,
@@ -16,13 +17,7 @@ import {
 } from "./helpers/ui.js";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 type InitScript = () => void;

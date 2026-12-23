@@ -1,15 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 import { expectAudioRouteChips } from "./helpers/audio-route.js";
 import { startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 type PeerAudioStats = {

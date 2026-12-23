@@ -3,17 +3,12 @@ import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { patchBrowserNewContexts } from "./helpers/fake-mic.js";
 import { root, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 
 const hostCli = resolve(root, "packages/host/dist/cli.js");
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 test.beforeEach(async ({ browser }) => {

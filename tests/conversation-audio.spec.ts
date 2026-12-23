@@ -15,6 +15,7 @@ import {
 	startConversation,
 } from "./helpers/conversations.js";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.02;
@@ -24,13 +25,7 @@ const TONE_FREQUENCIES = [440, 840, 1240, 1640, 2040, 2440] as const;
 type Mode = "direct" | "relayed";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 type PeerDiagnostics = {

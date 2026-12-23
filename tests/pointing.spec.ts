@@ -7,6 +7,7 @@ import {
 	test,
 } from "@playwright/test";
 import { type RunningHost, startHost } from "./helpers/host.js";
+import { launchArgs } from "./helpers/launch.js";
 import {
 	clickSeatTile,
 	dragPanel,
@@ -26,13 +27,7 @@ const STABLE_SPEAKING_STYLE =
 	".seat-tile.occupied.mine.speaking { border-color: #6ea8ff !important; }";
 
 test.use({
-	launchOptions: {
-		args: [
-			"--use-fake-device-for-media-stream",
-			"--use-fake-ui-for-media-stream",
-			"--autoplay-policy=no-user-gesture-required",
-		],
-	},
+	launchOptions: { args: launchArgs },
 });
 
 type CapturedTraffic = {
