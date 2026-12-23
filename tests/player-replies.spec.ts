@@ -1731,6 +1731,11 @@ for (const layout of [
 			).toHaveCount(0);
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 
+			// Cancel leaves pick mode with the picks kept; the full panel returns.
+			await press(panel.getByTestId("player-night-pick-cancel"));
+			await expect(panel.getByTestId("player-night-pick-hint")).toHaveCount(0);
+			await expect(panel.getByTestId("player-night-card-title")).toBeVisible();
+			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(6);
 			await press(replyButton(panel, "character"));
 			await press(
 				panel.getByTestId("player-night-character-option").filter({ hasText: "Cook" }),

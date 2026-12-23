@@ -3951,11 +3951,13 @@ test("PT2: each clock hand aims at its seat's actual centre at 1920x600, 1440x90
 						const matrix = new DOMMatrix(getComputedStyle(hand).transform);
 						const rotation =
 							(Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
-						const handBox = hand.getBoundingClientRect();
-						// The hand turns about the middle of its bottom edge.
+						// The hand turns about its transform-origin (the middle of
+						// its bottom edge), read from its layout box so the
+						// rotation itself does not move it.
+						const parent = (hand.offsetParent ?? hand).getBoundingClientRect();
 						const pivot = {
-							x: handBox.x + handBox.width / 2,
-							y: handBox.y + handBox.height,
+							x: parent.x + hand.offsetLeft + hand.offsetWidth / 2,
+							y: parent.y + hand.offsetTop + hand.offsetHeight,
 						};
 						const tileBox = tile.getBoundingClientRect();
 						const dx = tileBox.x + tileBox.width / 2 - pivot.x;

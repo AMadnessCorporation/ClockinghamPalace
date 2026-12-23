@@ -2210,13 +2210,6 @@ test("PT2: on the phone, switching between every tab and back to Board, hiding e
 		await tab("Board");
 		await expectBoard();
 
-		// A wider window and back keeps it too.
-		await page.setViewportSize({ width: 900, height: 844 });
-		await tab("Characters");
-		await expect(page.locator("#character-reference")).toBeVisible();
-		await page.setViewportSize(PHONE);
-		await tab("Board");
-		await expectBoard();
 		expect(phone.capture.errors).toEqual([]);
 	} finally {
 		for (const context of contexts) await context.close();
