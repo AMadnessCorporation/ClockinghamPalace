@@ -322,6 +322,15 @@ class WsClient {
 	}
 }
 
+// A player's own tile opens its menu; its hand item is the vote during a nomination.
+async function voteFromOwnTile(page: Page): Promise<void> {
+	await seatLocator(page, 1).getByTestId("seat-tile").click();
+	const menu = page.getByTestId("seat-menu");
+	await expect(menu).toHaveAttribute("data-seat", "1");
+	await menu.getByTestId("menu-hand").click();
+	await expect(menu).toHaveCount(0);
+}
+
 async function setVotingSpeed(
 	host: RunningHost,
 	page: Page,
@@ -448,8 +457,8 @@ test.describe("M1d.2 vote sweep", () => {
 			await expect(ines.page.getByTestId("vote-card")).toBeVisible();
 			await expect(priya.page.getByTestId("vote-card")).toBeVisible();
 
-			// Ines raises and lowers with her own tile and Space, then raises with Hand up.
-			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			// Ines raises and lowers with her own tile's menu and Space, then raises with Hand up.
+			await voteFromOwnTile(ines.page);
 			await expect
 				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
 				.toBe(1);
@@ -466,7 +475,7 @@ test.describe("M1d.2 vote sweep", () => {
 				"aria-label",
 				/hand raised/i,
 			);
-			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await voteFromOwnTile(ines.page);
 			await expect
 				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
 				.toBe(2);
@@ -703,7 +712,7 @@ test.describe("M1d.2 vote sweep", () => {
 				/hand raised/i,
 			);
 
-			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await voteFromOwnTile(ines.page);
 			await expect
 				.poll(() => ackedCommands(ines.capture, "nomination.hand").length)
 				.toBe(2);

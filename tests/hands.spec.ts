@@ -145,13 +145,20 @@ test.describe("hands outside a nomination", () => {
 				await expect(handAt(page, 1)).toHaveCount(0);
 			}
 
-			// Tapping your own tile raises and lowers it.
+			// Tapping your own tile opens its menu, whose hand item raises and lowers it.
 			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			const ownMenu = ines.page.getByTestId("seat-menu");
+			await expect(ownMenu).toHaveAttribute("data-seat", "1");
+			await expect(ownMenu.getByTestId("menu-hand")).toHaveText("Raise hand");
+			await ownMenu.getByTestId("menu-hand").click();
 			await expect(handAt(ines.page, 1)).toBeVisible();
 			await expect(handAt(priya.page, 1)).toBeVisible();
 			await expect(handAt(rae.page, 1)).toBeVisible();
 			await seatLocator(ines.page, 1).getByTestId("seat-tile").click();
+			await expect(ines.page.getByTestId("menu-hand")).toHaveText("Lower hand");
+			await ines.page.getByTestId("menu-hand").click();
 			await expect(handAt(priya.page, 1)).toHaveCount(0);
+			await expect(ines.page.getByTestId("seat-menu")).toHaveCount(0);
 
 			// Hand up and Hand down work outside a nomination too.
 			await ines.page.getByTestId("vote-hand-up").click();
