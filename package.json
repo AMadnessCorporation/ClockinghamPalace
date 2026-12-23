@@ -24,6 +24,7 @@
 		"scenario": "node scripts/scenario.mjs",
 		"test:unit": "vitest run",
 		"test:e2e": "playwright test",
+		"test:screens": "node scripts/screens.mjs",
 		"test": "npm run test:unit && npm run test:e2e"
 	},
 	"devDependencies": {
