@@ -577,17 +577,20 @@ function layoutDesktopReminders(
 		let firstRowEnd = data.tokenSupport + 5;
 		let lastChipT: number | null = null;
 		let farthestChipT = 0;
-		const placeInLanes = (list: Item[]): void => {
+		// laneScale shrinks the space between lanes, so a crowded line can be searched between them.
+		const placeInLanes = (list: Item[], laneScale = 1): void => {
 			let itemIndex = 0;
 			for (let pass = 0; pass < 2 && itemIndex < list.length; pass += 1) {
-				const limit = pass === 0 ? maxT : tokenDist - 8;
-				const maxLanes = pass === 0 ? 6 : 14;
+				// Only the search between the lanes may reach the board centre.
+				const limit =
+					pass === 0 ? maxT : laneScale < 1 ? tokenDist : tokenDist - 8;
+				const maxLanes = pass === 0 ? 6 : laneScale < 1 ? 28 : 14;
 				for (
 					let laneIndex = 0;
 					laneIndex < maxLanes && itemIndex < list.length;
 					laneIndex += 1
 				) {
-					const laneOffset = laneOffsetFor(laneIndex);
+					const laneOffset = laneOffsetFor(laneIndex) * laneScale;
 					let cursor = data.tokenSupport + 5;
 					while (itemIndex < list.length) {
 						const item = list[itemIndex];
@@ -633,6 +636,8 @@ function layoutDesktopReminders(
 			);
 			if (placeFrom(addSlot, t, Math.max(t, maxT), 0) === null) {
 				placeInLanes([addSlot]);
+				// Last resort on a crowded board: between the lanes, so the slot never covers a reminder.
+				if (!addSlot.el.style.transform) placeInLanes([addSlot], 0.5);
 			}
 		}
 	}
