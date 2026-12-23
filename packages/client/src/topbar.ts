@@ -283,7 +283,6 @@ export function renderTopbar(
 		});
 		items.push(users);
 	}
-	for (const item of items) item.dataset.topbarItem = "";
 	app.topbarItems = items.map((item) => item.id);
 	(moreMenu ?? right).append(...items);
 	if (moreMenu) right.append(moreMenu);
