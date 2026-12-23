@@ -528,6 +528,8 @@ const SWEEPING = {
 };
 const VIEW_ROWS: Array<{
 	name: string;
+	action?: string;
+	target?: PermissionTarget;
 	state: ReturnType<typeof view>;
 	by: readonly [Answer, Answer, Answer, Answer];
 }> = [
@@ -571,6 +573,29 @@ const VIEW_ROWS: Array<{
 		by: [NO, GHOST_VOTE, "ok", NO],
 	},
 	{
+		name: "your ghost vote is spent and your vote was counted: lowering your hand is still locked",
+		action: "nomination.hand",
+		target: { raising: false },
+		state: view({
+			nomination: {
+				...SWEEPING,
+				votes: { ...SWEEPING.votes, 1: { raised: true, counted: true } },
+			},
+			seats: [SEAT(1, { ghostVoteUsed: true }), SEAT(2), SEAT(3), SEAT(4), SEAT(5)],
+		}),
+		by: [NO, HAND_LOCKED, "ok", NO],
+	},
+	{
+		name: "your ghost vote is spent and the sweep is open: you may lower your hand",
+		action: "nomination.hand",
+		target: { raising: false },
+		state: view({
+			nomination: SWEEPING,
+			seats: [SEAT(1, { ghostVoteUsed: true }), SEAT(2), SEAT(3), SEAT(4), SEAT(5)],
+		}),
+		by: [NO, "ok", "ok", NO],
+	},
+	{
 		name: "your ghost vote is spent, but this is an exile",
 		state: view({
 			nomination: { ...SWEEPING, exile: true },
@@ -603,9 +628,10 @@ const VIEW_ACTIONS: Record<string, string | undefined> = {
 
 describe("can() in states a unit test cannot reach by commands", () => {
 	it.each(VIEW_ROWS)("$name", (row) => {
-		const action = VIEW_ACTIONS[row.name] ?? "";
+		const action = row.action ?? VIEW_ACTIONS[row.name] ?? "";
 		const target =
-			action === "room.enter" ? ({ room: "kitchen" } as PermissionTarget) : undefined;
+			row.target ??
+			(action === "room.enter" ? ({ room: "kitchen" } as PermissionTarget) : undefined);
 		PEOPLE.forEach((person, index) => {
 			const seatNumber = person === "player" ? 1 : person === "other" ? 2 : null;
 			const role =
