@@ -17,7 +17,7 @@ Storytellers run the game through manual table operations. The software never ad
 - Supports random draw from the bag, direct manual drag/assignment, or random draw followed by manual edits. Seats can be reordered, shuffled, added (up to 20) or removed (`1` opens the seat editor). Removing a seat takes the highest-numbered seat nobody occupies, shifts occupied seats above it down by one with their game state, and is refused with a message when every seat is occupied.
 - Every seat has one character token: the real character on the storyteller board (e.g., seat 3: Alcoholic). When a player should believe they are another character (e.g., Peeping Tom), the storyteller sends them a night card with a `You are` character card for the character they should see; the reminder token marks the truth.
 - The storyteller toolbar has one **Storytelling controls** button. Its menu lists **Clear game**, **Pointing** (hidden while pointing is open), **Assign roles** and **Shuffle seats** (both between games only), then **Undo last action**. **Assign roles** opens this setup screen; during the game the toolbar shows **Reveal grimoire** instead.
-- **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically. After distribution a **Finish** button appears for the storyteller; clicking it closes setup and returns to the board.
+- **Distribution** is an explicit storyteller button (`Distribute characters`). Nothing reaches players until triggered; distribution also locks seating automatically. **Distribute characters** closes setup and returns the storyteller to the board when the host confirms the distribution; there is no **Finish** button. Setup stays reachable for later changes from **Storytelling controls** > **Assign roles** (between games) or `5`, and `Esc` returns to the board.
 - On Distribute characters each player privately sees the character of the latest `You are` card sent to them, or their seat's real token if the storyteller sent no such card, in their **Your character** panel; there is no acknowledgement step. Grimoire copies use the real tokens. After distribution a Drifter's token is face up for everyone, while other tokens stay hidden from players and spectators.
 - Storytellers can change a player's character token or alignment at any time during play and choose whether to notify the player.
 
@@ -51,7 +51,7 @@ Enabled by a character's pointing flag (adding `"<Character>: Choose player"` to
 1. Storyteller sets up any board state by hand first, then opens pointing mode (optionally narrowing eligible seats, defaulting to everyone seated).
 2. Eligible seats show an `X` until they click a target seat; pointing seats show a hand rotated toward their target and can change or withdraw until freeze.
 3. Everyone sees the live **Current selection** line (leader or tied leaders). Storytellers also have **Countdown** and **Close**.
-4. **Countdown** shows `3`, `2`, `1` (configurable Game setting, default 3 s) then **FREEZE**, locking choices and showing **Chosen player(s)**.
+4. **Countdown** shows `10` down to `1` (configurable, 1 to 60 s, default 10 s) then **FREEZE**, locking choices and showing **Chosen player(s)**.
 5. Storyteller resolves the outcome by hand and presses **Close** (Close before freeze cancels with no result).
 
 ## Grimoire reveal
