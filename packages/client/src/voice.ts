@@ -289,7 +289,7 @@ export function renderVoicePanel(state: PublicTableState, me: PublicParticipant)
 		row.type = "button";
 		row.id = `room-row-${encodeURIComponent(room)}`;
 		row.dataset.action = `room-${room}`;
-		if (me.role === "player" && state.phase === "night" && room !== "square") {
+		if (me.role !== "storyteller" && state.phase === "night" && room !== "square") {
 			row.disabled = true;
 		}
 		const members = state.participants
