@@ -11,7 +11,7 @@ const tokensFile = "styles/tokens.css";
 
 // A hex or rgb/hsl colour: a # and 3 to 8 hex digits, or an rgb()/hsl() call.
 const COLOUR =
-	/(?<![\w-])#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\(|hsla?\(/;
+	/(?<![\w-])#[0-9a-fA-F]{3,8}(?![\w-])|rgba?\(|hsla?\(/i;
 
 function textFiles(dir: string, prefix = ""): string[] {
 	const files: string[] = [];
@@ -40,7 +40,9 @@ function colourOffenders(base: string, files: string[]): string[] {
 		let text = readFileSync(join(base, file), "utf8");
 		// The browser UI colour cannot read a variable; it is checked against
 		// the page surface token below.
-		text = text.replace(/<meta name="theme-color"[^>]*>/, "");
+		if (file === "index.html") {
+			text = text.replace(/<meta name="theme-color"[^>]*>/, "");
+		}
 		text.split("\n").forEach((line, index) => {
 			if (COLOUR.test(line)) offenders.push(`${file}:${index + 1}`);
 		});
