@@ -18,25 +18,30 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	panel.setAttribute("role", "dialog");
 	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
 	panel.setAttribute("aria-label", "You are a woke");
-	const header = el("div", "player-night-card-header");
-	header.id = "player-night-card-header";
-	header.dataset.movableHandle = "";
-	// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
-	const title = el("h2", "player-night-card-title", "You are a woke");
-	title.id = "player-night-card-title";
-	title.dataset.testid = "player-night-card-title";
-	const close = el("button", "player-night-card-close", "×");
-	close.type = "button";
-	close.id = "player-night-card-close";
-	close.dataset.testid = "player-night-card-close";
-	close.setAttribute("aria-label", "Close");
-	close.addEventListener("click", () => {
-		app.playerNightPanelOpen = false;
-		app.playerNightPickMode = false;
-		renderJoinedView();
-	});
-	header.append(title, close);
-	panel.append(header);
+	const picking = app.playerNightPickMode;
+	if (picking) panel.classList.add("picking");
+	if (!picking && app.playerNightCustomOpen) panel.classList.add("custom-open");
+	if (!picking) {
+		const header = el("div", "player-night-card-header");
+		header.id = "player-night-card-header";
+		header.dataset.movableHandle = "";
+		// "You are a woke" is the exact wording the engineer asked for; it is not a typo.
+		const title = el("h2", "player-night-card-title", "You are a woke");
+		title.id = "player-night-card-title";
+		title.dataset.testid = "player-night-card-title";
+		const close = el("button", "player-night-card-close", "×");
+		close.type = "button";
+		close.id = "player-night-card-close";
+		close.dataset.testid = "player-night-card-close";
+		close.setAttribute("aria-label", "Close");
+		close.addEventListener("click", () => {
+			app.playerNightPanelOpen = false;
+			app.playerNightPickMode = false;
+			renderJoinedView();
+		});
+		header.append(title, close);
+		panel.append(header);
+	}
 
 	const makeReceivedChip = (
 		chip: CardChip,
@@ -66,6 +71,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		return node;
 	};
 
+	if (!picking) {
 	const cards = state.nightCards ?? [];
 	const history = el("div", "player-night-history");
 	history.id = "player-night-history";
@@ -153,6 +159,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		history.append(group);
 	}
 	panel.append(history);
+	}
 
 	const palette = el("div", "player-night-palette");
 	palette.id = "player-night-palette";
@@ -189,7 +196,10 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 				}
 			} else if (def.reply === "custom") {
 				app.playerNightCustomOpen = !app.playerNightCustomOpen;
-				if (app.playerNightCustomOpen) app.playerNightCharacterPickerOpen = false;
+				if (app.playerNightCustomOpen) {
+					app.playerNightCharacterPickerOpen = false;
+					app.focusNightCustomInput = true;
+				}
 			}
 			renderJoinedView();
 		});
@@ -219,7 +229,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		panel.append(pickRow);
 	}
 
-	if (app.playerNightCharacterPickerOpen) {
+	if (!picking && app.playerNightCharacterPickerOpen) {
 		const options = el("div", "player-night-character-options");
 		options.id = "player-night-character-options";
 		for (const character of app.referenceCharacters) {
@@ -242,7 +252,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		panel.append(options);
 	}
 
-	if (app.playerNightCustomOpen) {
+	if (!picking && app.playerNightCustomOpen) {
 		const custom = el("div", "player-night-custom");
 		custom.id = "player-night-custom";
 		const input = el("input", "player-night-custom-input") as HTMLInputElement;
@@ -250,17 +260,30 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		input.id = "player-night-custom-input";
 		input.dataset.testid = "player-night-custom-input";
 		input.setAttribute("aria-label", "Custom reply");
-		const add = el("button", "player-night-custom-add", "Add");
-		add.type = "button";
-		add.id = "player-night-custom-add";
-		add.dataset.testid = "player-night-custom-add";
-		add.addEventListener("click", () => {
+		input.setAttribute("autocomplete", "off");
+		const addText = () => {
 			const text = input.value.trim();
 			if (!text) return;
 			app.playerNightResponse.push({ kind: "text", text });
 			app.playerNightCustomOpen = false;
 			renderJoinedView();
+		};
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				addText();
+			} else if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				app.playerNightCustomOpen = false;
+				renderJoinedView();
+			}
 		});
+		const add = el("button", "player-night-custom-add", "Add");
+		add.type = "button";
+		add.id = "player-night-custom-add";
+		add.dataset.testid = "player-night-custom-add";
+		add.addEventListener("click", addText);
 		custom.append(input, add);
 		panel.append(custom);
 	}
@@ -271,6 +294,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 	const responseLabel = el("span", "player-night-response-label", "Response");
 	responseLabel.id = "player-night-response-label";
 	responseRow.append(responseLabel);
+	const chipNodes: HTMLElement[] = [];
 	for (const [index, chip] of app.playerNightResponse.entries()) {
 		const label = nightChipLabel(chip);
 		const node = el("span", "player-night-response-chip", label);
@@ -278,8 +302,17 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		node.dataset.testid = "player-night-response-chip";
 		node.dataset.kind = chip.kind;
 		node.dataset.chipLabel = label;
-		if (chip.kind === "player") node.dataset.name = chip.name;
-		responseRow.append(node);
+		if (chip.kind === "player" || chip.kind === "character") {
+			node.dataset.name = chip.name;
+		}
+		chipNodes.push(node);
+	}
+	if (picking) {
+		const chips = el("div", "player-night-response-chips");
+		chips.append(...chipNodes);
+		responseRow.append(chips);
+	} else {
+		responseRow.append(...chipNodes);
 	}
 	const clear = el("button", "player-night-response-clear", "🗑");
 	clear.type = "button";
@@ -291,10 +324,7 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		renderJoinedView();
 	});
 	responseRow.append(clear);
-	panel.append(responseRow);
 
-	const footer = el("div", "player-night-footer");
-	footer.id = "player-night-footer";
 	const send = el("button", "primary player-night-send", "Send");
 	send.type = "button";
 	send.id = "player-night-send";
@@ -318,6 +348,15 @@ export function renderPlayerNightCard(state: PublicTableState): HTMLElement {
 		});
 		send.disabled = true;
 	});
+	if (picking) {
+		responseRow.append(send);
+		panel.append(responseRow);
+		return panel;
+	}
+	panel.append(responseRow);
+
+	const footer = el("div", "player-night-footer");
+	footer.id = "player-night-footer";
 	footer.append(send);
 	panel.append(footer);
 	return panel;

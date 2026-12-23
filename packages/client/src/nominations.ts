@@ -413,6 +413,21 @@ export function renderNominationsPanel(state: PublicTableState): HTMLElement {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+let clockRx = 1;
+let clockRy = 1;
+
+export function clockHandAngle(
+	seatNumber: number,
+	seatCount: number,
+	rx: number,
+	ry: number,
+): number {
+	const a = ((seatNumber - 1) / seatCount) * Math.PI * 2;
+	const degrees =
+		(Math.atan2(rx * Math.sin(a), ry * Math.cos(a)) * 180) / Math.PI;
+	return ((degrees % 360) + 360) % 360;
+}
+
 const pulsedSeats = new Set<number>();
 
 export function prepareVoteLockPulses(
@@ -492,6 +507,30 @@ function progressArcPath(
 	return `M ${sx} ${sy} A ${radius} ${radius} 0 ${large} 1 ${ex} ${ey}`;
 }
 
+function clockRingDistance(
+	seatNumber: number,
+	seatCount: number,
+	rx: number,
+	ry: number,
+): number {
+	const angle = ((seatNumber - 1) / seatCount) * Math.PI * 2;
+	const sin = Math.sin(angle);
+	const cos = Math.cos(angle);
+	return 1 / Math.sqrt((sin / rx) ** 2 + (cos / ry) ** 2);
+}
+
+function clockHandLength(
+	seatNumber: number,
+	seatCount: number,
+	rx: number,
+	ry: number,
+	kind: "short" | "long",
+): number {
+	const ringDistance = clockRingDistance(seatNumber, seatCount, rx, ry);
+	if (!Number.isFinite(ringDistance)) return 0;
+	return Math.max(1, ringDistance * (kind === "short" ? 0.55 : 0.85));
+}
+
 export function layoutVoteClock(
 	board: HTMLElement,
 	rx: number,
@@ -501,6 +540,8 @@ export function layoutVoteClock(
 	if (!Number.isFinite(rx) || !Number.isFinite(ry) || rx <= 0 || ry <= 0) {
 		return;
 	}
+	clockRx = rx;
+	clockRy = ry;
 	for (const kind of ["short", "long"] as const) {
 		const hand = board.querySelector<HTMLElement>(
 			`[data-testid="clock-hand-${kind}"]`,
@@ -508,16 +549,11 @@ export function layoutVoteClock(
 		if (!hand || hand.dataset.seat === undefined) continue;
 		const seatNumber = Number(hand.dataset.seat);
 		if (!Number.isFinite(seatNumber)) continue;
-		const angle = ((seatNumber - 1) / seatCount) * Math.PI * 2;
-		const sin = Math.sin(angle);
-		const cos = Math.cos(angle);
-		const ringDistance =
-			1 / Math.sqrt((sin / rx) ** 2 + (cos / ry) ** 2);
-		if (!Number.isFinite(ringDistance)) continue;
-		const length = Math.max(
-			1,
-			ringDistance * (kind === "short" ? 0.55 : 0.85),
-		);
+		const length = clockHandLength(seatNumber, seatCount, rx, ry, kind);
+		if (length <= 0) continue;
+		const aimed = clockHandAngle(seatNumber, seatCount, rx, ry);
+		hand.style.transform = `rotate(${aimed}deg)`;
+		hand.dataset.rotation = String(aimed);
 		hand.style.height = `${length}px`;
 		hand.style.marginTop = `-${length}px`;
 		const svg = hand.querySelector("svg");
@@ -630,7 +666,12 @@ export function renderNominationClock(
 		hand.id = `clock-hand-${kind}`;
 		hand.dataset.testid = `clock-hand-${kind}`;
 		ensureHandSvg(hand, kind);
-		const angle = ((seatNumber - 1) / state.seatCount) * 360;
+		const angle = clockHandAngle(
+			seatNumber,
+			state.seatCount,
+			clockRx,
+			clockRy,
+		);
 		const prevSeat =
 			existing?.dataset.seat !== undefined
 				? Number(existing.dataset.seat)
@@ -650,7 +691,20 @@ export function renderNominationClock(
 				const steps =
 					(seatNumber - prevSeat + state.seatCount) % state.seatCount;
 				if (steps > 0) {
-					rotation = prevRotation + (steps / state.seatCount) * 360;
+					const aimed = clockHandAngle(
+						seatNumber,
+						state.seatCount,
+						clockRx,
+						clockRy,
+					);
+					const previousAimed = clockHandAngle(
+						prevSeat,
+						state.seatCount,
+						clockRx,
+						clockRy,
+					);
+					rotation =
+						prevRotation + ((aimed - previousAimed + 360) % 360);
 					animate = !reducedMotion;
 				}
 			}

@@ -2,6 +2,38 @@ import { parseAnswerShape } from "../helpers.js";
 import type { Participant } from "../types.js";
 import type { CommandHandlers, HandlerContext } from "./context.js";
 
+const NIGHT_CARD_TEXT_LIMIT = 300;
+const NIGHT_CARD_CHIP_KINDS = new Set([
+	"icon",
+	"card",
+	"player",
+	"character",
+	"text",
+	"grimoire",
+]);
+
+function validNightCardText(value: unknown): boolean {
+	return (
+		typeof value === "string" &&
+		value.trim().length > 0 &&
+		value.length <= NIGHT_CARD_TEXT_LIMIT
+	);
+}
+
+function validNightCardMessage(value: unknown): boolean {
+	if (!Array.isArray(value) || value.length === 0) return false;
+	return value.every((item) => {
+		if (typeof item !== "object" || item === null || Array.isArray(item)) {
+			return false;
+		}
+		const chip = item as Record<string, unknown>;
+		if (typeof chip.kind !== "string" || !NIGHT_CARD_CHIP_KINDS.has(chip.kind)) {
+			return false;
+		}
+		return chip.kind !== "text" || validNightCardText(chip.text);
+	});
+}
+
 export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, "night-card.open" | "night-card.reply" | "night-card.send" | "recall.gong" | "seat.wake"> {
 	const { state, recordEvent, withClientMessageId } = ctx;
 	return {
@@ -78,16 +110,7 @@ export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 					}
 				}
 				const rawMessage = payload.message;
-				if (
-					!Array.isArray(rawMessage) ||
-					rawMessage.length === 0 ||
-					!rawMessage.every(
-						(item) =>
-							typeof item === "object" &&
-							item !== null &&
-							!Array.isArray(item),
-					)
-				) {
+				if (!validNightCardMessage(rawMessage)) {
 					return {
 						ok: false,
 						code: "INVALID_MESSAGE",
@@ -230,10 +253,7 @@ export function createNightHandlers(ctx: HandlerContext): Pick<CommandHandlers, 
 							return invalidAnswer();
 						}
 					} else if (chip.kind === "text") {
-						if (
-							typeof chip.text !== "string" ||
-							chip.text.trim().length === 0
-						) {
+						if (!validNightCardText(chip.text)) {
 							return invalidAnswer();
 						}
 					} else {

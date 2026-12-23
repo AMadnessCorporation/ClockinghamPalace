@@ -341,14 +341,13 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				);
 				statusEl.id = `night-card-entry-status-${encodeURIComponent(sent.id)}`;
 				statusEl.dataset.testid = "night-card-entry-status";
-				entry.append(
-					statusEl,
-					el(
-						"span",
-						"night-card-entry-message",
-						sent.message.map(nightChipDisplay).join(" "),
-					),
+				const messageText = el(
+					"span",
+					"night-card-entry-message",
+					sent.message.map(nightChipDisplay).join(" "),
 				);
+				messageText.dataset.testid = "night-card-entry-message";
+				entry.append(statusEl, messageText);
 				for (const [answerIndex, answer] of (sent.answers ?? []).entries()) {
 					const reply = el(
 						"div",
@@ -438,12 +437,56 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		button.setAttribute("aria-label", icon.label);
 		button.addEventListener("click", () => {
 			if (!app.nightCardDialog) return;
+			if (icon.id === "custom") {
+				app.nightCardDialog.customOpen = !app.nightCardDialog.customOpen;
+				if (app.nightCardDialog.customOpen) app.focusNightCustomInput = true;
+				renderJoinedView();
+				return;
+			}
 			app.nightCardDialog.message.push({ kind: "icon", icon: icon.id });
 			renderJoinedView();
 		});
 		iconRow.append(button);
 	}
 	card.append(iconRow);
+
+	if (dialog.customOpen) {
+		const custom = el("div", "night-custom");
+		custom.id = "night-custom";
+		const input = el("input", "night-custom-input") as HTMLInputElement;
+		input.type = "text";
+		input.id = "night-custom-input";
+		input.dataset.testid = "night-custom-input";
+		input.setAttribute("aria-label", "Custom message");
+		input.setAttribute("autocomplete", "off");
+		const addText = () => {
+			if (!app.nightCardDialog) return;
+			const text = input.value.trim();
+			if (!text) return;
+			app.nightCardDialog.message.push({ kind: "text", text });
+			app.nightCardDialog.customOpen = false;
+			renderJoinedView();
+		};
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				addText();
+			} else if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				if (!app.nightCardDialog) return;
+				app.nightCardDialog.customOpen = false;
+				renderJoinedView();
+			}
+		});
+		const add = el("button", "night-custom-add", "Add");
+		add.type = "button";
+		add.id = "night-custom-add";
+		add.dataset.testid = "night-custom-add";
+		add.addEventListener("click", addText);
+		custom.append(input, add);
+		card.append(custom);
+	}
 
 	if (official && hasSpecial(packCharacter, "signal", "grimoire")) {
 		const showGrimoire = el(

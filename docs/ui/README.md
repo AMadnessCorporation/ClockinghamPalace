@@ -26,7 +26,7 @@ Claiming a seat. Empty seats are clickable; a player can move until the storytel
 
 ## Storyteller setup: bag and seats
 
-Storyteller setup. Left: the script's characters by type with + and remove (−) buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with one character token per seat (for example the Alcoholic; a player who believes they are the Peeping Tom is sent a `You are` Peeping Tom night card). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed.
+Storyteller setup. Left: the script's characters by type with + and remove (−) buttons; centre: the bag with counts per type against the standard counts for this many players (reference only, never enforced); Demon bluffs picked by hand; right: the seat table with one character token per seat (for example the Alcoholic; a player who believes they are the Peeping Tom is sent a `You are` Peeping Tom night card). Players see nothing until Distribute characters. Manual assignment is direct, with no extra character needed. A close button (×) at the top right of the screen returns to the board on every layout; it stays visible when the screen scrolls.
 
 Under the script's name the role assignment screen has a Script dropdown listing every script on the host with the current one shown. Choosing a script switches to it and every character list follows; it asks for confirmation when the bag, a bluff or an assigned character would be cleared. After Distribute characters the dropdown stays visible but locked (disabled and dimmed, with a line saying the script cannot be changed), while the rest of the screen keeps working.
 
@@ -62,7 +62,7 @@ Player view during a vote (updated). No centre panel: the clock shows who nomina
 
 ## Storyteller vote panel before the count
 
-Storyteller vote panel before the count (new). The storyteller opens a nomination by clicking the nominator's seat, choosing Nominate, then clicking the nominee. Both appear in the panel and as clock hands. Until Countdown starts, either can be changed (Change, or drag a hand) and No nominator hides the short hand. Majority is editable. Secret vote appears only when the script has a character whose pack data sets the secret-vote flag: with it on, players see the hand sweep but no hands and no count; storytellers still see both. Countdown locks the hands; Restart clears raised hands; Close cancels. Mark (after the count) sets the execution mark.
+Storyteller vote panel before the count (new). The storyteller opens a nomination by clicking the nominator's seat, choosing Nominate, then clicking the nominee. Both appear in the panel and as clock hands, and each hand points at its seat's actual position on the table, so on a stretched table it never falls between two seats. Until Countdown starts, either can be changed (Change, or drag a hand) and No nominator hides the short hand. Majority is editable. Secret vote appears only when the script has a character whose pack data sets the secret-vote flag: with it on, players see the hand sweep but no hands and no count; storytellers still see both. Countdown locks the hands; Restart clears raised hands; Close cancels. Mark (after the count) sets the execution mark.
 
 The engineer removed the drag-hand hint under the nomination buttons on purpose.
 The engineer removed the hint under No nominator on purpose.
@@ -87,11 +87,11 @@ Storyteller view at night with a seat menu open (updated). The seat menu: Wake (
 
 ## Storyteller night card for a woken player
 
-Storyteller night card (new). One card per woken player for the night, shared by all storytellers. Header: Wake + recipients (+ adds another player to the same card). Gold line: the script's night reminder text with keywords highlighted. If a reminder says the player is drunk or poisoned, a red warning line appears here. Sent and Received rows keep the card's history. New message holds chips in order, with a trash button. Icon row: Got it, Yes, No, Good, Evil, Clockwise, Anticlockwise, 0 to 5, Player, Character, Custom. Card row: the default headings (Use your ability?, Make a choice, Not in play, This is the Demon, These are your Minions, You are, This player is, This character selected you); "not in play" and "this is the Demon" fill themselves from the bluffs and the grimoire, and `You are` opens a character picker to choose which character's card to send. Distribution uses the character on the latest `You are` card sent to the player, or the seat's real token; grimoire copies use real tokens. A character with the grimoire signal flag adds a "<Character>: Show Grimoire" button next to Player/Character/Custom. Token overlays: purple = sent and waiting, gold thumb = replied. Clicking a purple waiting overlay on the board opens that player's card at once. Closing keeps the card; clicking the seat reopens it. The card is a movable panel (see Movable panels) that leaves the board usable.
+Storyteller night card (new). One card per woken player for the night, shared by all storytellers. Header: Wake + recipients (+ adds another player to the same card). Gold line: the script's night reminder text with keywords highlighted. If a reminder says the player is drunk or poisoned, a red warning line appears here. Sent and Received rows keep the card's history. New message holds chips in order, with a trash button. Icon row: Got it, Yes, No, Good, Evil, Clockwise, Anticlockwise, 0 to 5, Player, Character, Custom. Custom opens a message field instead of adding a chip: the typed message becomes its own text chip when Enter or Add is pressed, and Esc closes the field alone. Card row: the default headings (Use your ability?, Make a choice, Not in play, This is the Demon, These are your Minions, You are, This player is, This character selected you); "not in play" and "this is the Demon" fill themselves from the bluffs and the grimoire, and `You are` opens a character picker to choose which character's card to send. Distribution uses the character on the latest `You are` card sent to the player, or the seat's real token; grimoire copies use real tokens. A character with the grimoire signal flag adds a "<Character>: Show Grimoire" button next to Player/Character/Custom. Token overlays: purple = sent and waiting, gold thumb = replied. Clicking a purple waiting overlay on the board opens that player's card at once. Closing keeps the card; clicking the seat reopens it. The card is a movable panel (see Movable panels) that leaves the board usable.
 
 ## Player woken at night
 
-Player woken at night (updated). The card shows who woke you, the Received row (here Make a choice, 2 players) and your Response, built with the same icons (Got it, Yes, No, Player, Character, Custom). With Player on, you click seats on the board, your own seat included (click it again to remove the pick); picks appear as chips with a trash button. Send closes the card; there is no separate sleep step. N reopens tonight's card. At night a storyteller chat moves you out of the square until you leave it.
+Player woken at night (updated). The card shows who woke you, the Received row (here Make a choice, 2 players) and your Response, built with the same icons (Got it, Yes, No, Player, Character, Custom). With Player on, you click seats on the board, your own seat included (click it again to remove the pick); picks appear as chips with a trash button. While picking, the card shrinks to a small strip (over the middle of the table on desktop, just above the bottom tabs on a phone) so every seat stays visible and clickable; the strip shows the hint with Cancel, the picks and Send. Custom opens a message field: Enter or Add adds the text, Esc closes the field. Send closes the card; there is no separate sleep step. N reopens tonight's card. At night a storyteller chat moves you out of the square until you leave it.
 
 ## Storyteller text box, Kit thread
 
@@ -123,7 +123,7 @@ Settings, Scripts and packs tab (storytellers only, V1.1). Use custom pack loads
 
 ## Phone, day
 
-Phone, day. Same table component as desktop; side panels become bottom tabs. Tap a token to open its reminders; long-press a seat for its menu. The table ring is a circle sized to the board's width and centred in the board area; only when tiles would overlap may it grow taller, up to 1.25 times its width. The spare height stays free above and below the table for bottom sheets such as the vote panel and the night card; the vote clock, centre text and reminder slots follow the same centre.
+Phone, day. Same table component as desktop; side panels become bottom tabs. Each sheet closes with its own › button or by tapping Board, and closing one never changes the size of the board or the tabs. Tap a token to open its reminders; long-press a seat for its menu. The table ring is a circle sized to the board's width and centred in the board area; only when tiles would overlap may it grow taller, up to 1.25 times its width. The spare height stays free above and below the table for bottom sheets such as the vote panel and the night card; the vote clock, centre text and reminder slots follow the same centre.
 
 ## Phone, voice panel open
 
@@ -141,7 +141,7 @@ The engineer removed the instruction card above the vote controls on purpose.
 
 ## Phone, woken at night
 
-Phone, woken at night (updated). Bottom sheet version of the night card: Received row, Response chips, icon grid, Send.
+Phone, woken at night (updated). Bottom sheet version of the night card: Received row, Response chips, icon grid, Send. While picking players the sheet becomes a small strip above the bottom tabs so the whole table stays visible; the message field for Custom is brought into view when it opens.
 
 ## Phone, settings
 
