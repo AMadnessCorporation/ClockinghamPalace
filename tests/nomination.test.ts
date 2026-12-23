@@ -704,7 +704,13 @@ describe("PT4 nomination requests", () => {
 			expect(view.nominationRequests).toEqual(waiting);
 			expect(JSON.stringify(view)).not.toContain("declinedNominations");
 		}
-		expect(reject(table, stToken, inesRequest)).toMatchObject({
+		expect(
+			table.command(stToken, {
+				type: "nomination.reject",
+				payload: { requestId: inesRequest },
+				clientMessageId: "pt4-reject-again",
+			}),
+		).toMatchObject({
 			ok: false,
 			code: "INVALID_NOMINATION",
 		});
@@ -768,36 +774,44 @@ describe("PT4 nomination requests", () => {
 			(viewOf(table, stToken).nominationRequests ?? [])[0]?.id ?? "";
 		expect(reject(table, stToken, requestId)).toMatchObject({ ok: true });
 		table.close();
-		const reopened = createTable({ dataDir });
-		expect(viewOf(reopened, stToken).nominationRequests ?? []).toEqual([]);
-		expect(viewOf(reopened, inesToken).declinedNominations).toEqual([
+
+		// The decline is in the log, so a restarted host rebuilds it.
+		const restarted = createTable({ dataDir });
+		const restartedToken = stToken;
+		expect(viewOf(restarted, restartedToken).nominationRequests ?? []).toEqual(
+			[],
+		);
+		expect(viewOf(restarted, inesToken).declinedNominations).toEqual([
 			{ nomineeSeat: 3 },
 		]);
-		reopened.close();
 
 		// Confirming another request opens the nomination and leaves the notice.
-		expect(request(table, priyaToken, 4, "pt4-other")).toMatchObject({
+		expect(request(restarted, priyaToken, 4, "pt4-other")).toMatchObject({
 			ok: true,
 		});
-		expect(openNomination(table, stToken, 2, 4, "pt4-confirm-other")).toMatchObject({
-			ok: true,
-		});
-		expect(viewOf(table, stToken).nominationRequests ?? []).toEqual([]);
-		expect(viewOf(table, inesToken).declinedNominations).toEqual([
+		expect(
+			openNomination(restarted, restartedToken, 2, 4, "pt4-confirm-other"),
+		).toMatchObject({ ok: true });
+		expect(viewOf(restarted, restartedToken).nominationRequests ?? []).toEqual(
+			[],
+		);
+		expect(viewOf(restarted, inesToken).declinedNominations).toEqual([
 			{ nomineeSeat: 3 },
 		]);
 		expect(
-			table.command(stToken, {
+			restarted.command(restartedToken, {
 				type: "nomination.close",
 				payload: {},
 				clientMessageId: "pt4-close",
 			}),
 		).toMatchObject({ ok: true });
-		expect(request(table, inesToken, 5, "pt4-again-2")).toMatchObject({ ok: true });
-		expect(viewOf(table, inesToken).declinedNominations).toBeUndefined();
-		expect(viewOf(table, stToken).nominationRequests).toEqual([
+		expect(request(restarted, inesToken, 5, "pt4-again-2")).toMatchObject({
+			ok: true,
+		});
+		expect(viewOf(restarted, inesToken).declinedNominations).toBeUndefined();
+		expect(viewOf(restarted, restartedToken).nominationRequests).toEqual([
 			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 5 }),
 		]);
-		table.close();
+		restarted.close();
 	});
 });

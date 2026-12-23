@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { type CapturedTraffic } from "./helpers/conversations.js";
+import type { CapturedTraffic } from "./helpers/conversations.js";
 import { startTable } from "./helpers/table.js";
 import { clickSeatTile } from "./helpers/ui.js";
 
 // Storyteller-only nomination request data that must never reach this viewer.
-function nominationLeaks(capture: CapturedTraffic): string[] {
+function nominationLeaks(
+	capture: CapturedTraffic,
+	allowed: string[] = [],
+): string[] {
 	const leaks: string[] = [];
 	const inspect = (value: unknown, path: string) => {
 		if (Array.isArray(value)) {
@@ -16,7 +19,11 @@ function nominationLeaks(capture: CapturedTraffic): string[] {
 		if (!value || typeof value !== "object") return;
 		const object = value as Record<string, unknown>;
 		for (const key of ["nominationRequests", "declinedNominations"]) {
-			if (Array.isArray(object[key]) && object[key].length > 0) {
+			if (
+				Array.isArray(object[key]) &&
+				object[key].length > 0 &&
+				!allowed.includes(key)
+			) {
 				leaks.push(`${path}.${key}=${JSON.stringify(object[key])}`);
 			}
 		}
@@ -75,7 +82,11 @@ test("PT4 nomination requests: Reject tells only the nominator, Undo brings the 
 			);
 			expect(nominationLeaks(outsider.capture), `${outsider.name} leak`).toEqual([]);
 		}
-		expect(nominationLeaks(ines.capture), "Ines leak").toEqual([]);
+		// The nominator is told of the decline and nothing else.
+		expect(
+			nominationLeaks(ines.capture, ["declinedNominations"]),
+			"Ines leak",
+		).toEqual([]);
 
 		// Undo brings the request back for everyone and takes the notice away.
 		await rae.undoLastAction();
@@ -88,9 +99,12 @@ test("PT4 nomination requests: Reject tells only the nominator, Undo brings the 
 
 		// Confirm still opens the nomination.
 		await rae.confirmNomination();
-		for (const person of [rae, wren, ines]) {
+		for (const person of [rae, wren]) {
 			await expect(person.page.getByTestId("nomination-panel")).toBeVisible();
 		}
+		// Players see the nomination clock, never the storyteller's panel.
+		await expect(ines.page.getByTestId("clock-hand-long")).toBeVisible();
+		await expect(ines.page.getByTestId("nomination-panel")).toHaveCount(0);
 		await expect(rae.page.getByTestId("nomination-request")).toHaveCount(0);
 
 		// At night the seat menu offers no I nominate.
