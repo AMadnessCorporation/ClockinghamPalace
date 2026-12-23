@@ -6,10 +6,11 @@ type Viewport = { width: number; height: number };
 
 // The sizes where the layout changes: a short wide window, the shortest
 // height, each side of the 1100 px panel rule, each side of the phone
-// breakpoint, and a phone.
+// breakpoint, and a phone. The window starts at 1440x900 and returns there.
 const SIZES: Viewport[] = [
 	{ width: 1920, height: 600 },
 	{ width: 1200, height: 450 },
+	{ width: 1100, height: 800 },
 	{ width: 1000, height: 900 },
 	{ width: 769, height: 700 },
 	{ width: 768, height: 700 },

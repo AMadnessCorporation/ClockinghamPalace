@@ -35,8 +35,11 @@ async function boot(): Promise<void> {
 	// looks the same whether the window was resized to it or loaded there.
 	let width = { phone: isPhoneViewport(), collapsed: sidePanelsCollapsed() };
 	window.addEventListener("resize", () => {
-		if (!app.current) return;
 		const next = { phone: isPhoneViewport(), collapsed: sidePanelsCollapsed() };
+		if (!app.current) {
+			width = next;
+			return;
+		}
 		if (next.collapsed !== width.collapsed) {
 			app.sidebarHidden = next.collapsed;
 			app.rightPanelHidden = next.collapsed;

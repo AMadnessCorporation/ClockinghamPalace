@@ -4,7 +4,7 @@
 // The oval is never more than this many times as wide as it is tall.
 export const OVAL_WIDEST = 1.6;
 // Below this a tile can no longer be read; the layout gives up shrinking.
-const MIN_TILE = 32;
+const MIN_TILE = 36;
 
 // The tile size a roomy board uses.
 export function nominalTile(seatCount: number, phone: boolean): number {

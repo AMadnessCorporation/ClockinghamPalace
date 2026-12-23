@@ -85,16 +85,18 @@ describe("C9 board layout", () => {
 
 	it("holds across a sweep of board shapes and seat counts", () => {
 		for (let seatCount = 5; seatCount <= 20; seatCount += 1) {
-			for (let width = 380; width <= 1500; width += 40) {
-				for (let height = 440; height <= 1000; height += 40) {
-					expect(
-						problems(width, height, seatCount, false),
-						`${width}x${height} ${seatCount}`,
-					).toEqual([]);
-					expect(
-						problems(width, height, seatCount, true),
-						`phone ${width}x${height} ${seatCount}`,
-					).toEqual([]);
+			// The narrowest desktop board is a 769 px window; a phone board is 390 px wide.
+			for (const [phone, narrowest] of [
+				[false, 769],
+				[true, 380],
+			] as const) {
+				for (let width = narrowest; width <= 1500; width += 40) {
+					for (let height = 440; height <= 1000; height += 40) {
+						expect(
+							problems(width, height, seatCount, phone),
+							`${phone ? "phone " : ""}${width}x${height} ${seatCount}`,
+						).toEqual([]);
+					}
 				}
 			}
 		}
