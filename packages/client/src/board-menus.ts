@@ -19,11 +19,6 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 	menu.id = `seat-menu-${seatNumber}`;
 	menu.dataset.seat = String(seatNumber);
 	menu.setAttribute("role", "menu");
-	if (isPhoneViewport()) {
-		const closeButton = overlayCloseButton("seat-menu", "seat menu");
-		closeButton.classList.add("seat-menu-item");
-		menu.append(closeButton);
-	}
 	const close = () => {
 		closeOverlay("seat-menu");
 	};
