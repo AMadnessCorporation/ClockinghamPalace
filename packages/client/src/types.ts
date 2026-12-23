@@ -243,6 +243,7 @@ export type PublicTableState = {
 	nightCards?: NightCardView[];
 	nomination?: NominationView;
 	nominationRequests?: NominationRequestView[];
+	declinedNominations?: { nomineeSeat: number }[];
 	timer?: TimerView;
 	pointing?: PointingView;
 	votingSpeed?: number;

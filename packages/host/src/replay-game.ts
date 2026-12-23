@@ -74,7 +74,9 @@ export function applyGameEvent(
 				majority: Math.ceil(livingSeated / 2),
 				locked: false,
 			};
-			draft.nominationRequests = [];
+			draft.nominationRequests = draft.nominationRequests.filter(
+				(request) => request.declined,
+			);
 		}
 	} else if (!draft.staleNomination && event.type === "nomination.secret") {
 		const current = draft.nomination as NominationState | null;
@@ -415,7 +417,10 @@ export function applyGameEvent(
 			Number.isInteger(nomineeSeat)
 		) {
 			draft.nominationRequests = [
-				...draft.nominationRequests,
+				...draft.nominationRequests.filter(
+					(request) =>
+						!request.declined || request.nominatorSeat !== nominatorSeat,
+				),
 				{
 					id: `nomination-request-${event.seq}`,
 					nominatorSeat,
@@ -423,6 +428,13 @@ export function applyGameEvent(
 				},
 			];
 		}
+	} else if (event.type === "nomination.reject") {
+		const requestId = event.payload.requestId;
+		draft.nominationRequests = draft.nominationRequests.map((request) =>
+			request.id === requestId && !request.declined
+				? { ...request, declined: true }
+				: request,
+		);
 	} else if (event.type === "ghost-votes") {
 		const action = event.payload.action;
 		if (action === "return") {

@@ -187,6 +187,7 @@ export type NominationRequestState = {
 	id: string;
 	nominatorSeat: number;
 	nomineeSeat: number;
+	declined?: true;
 };
 
 export type TimerState = {
@@ -406,6 +407,7 @@ export type ProjectedTableView = {
 	nightCards?: ProjectedNightCard[];
 	nomination?: NominationState;
 	nominationRequests?: NominationRequestState[];
+	declinedNominations?: Array<{ nomineeSeat: number }>;
 	timer?: ProjectedTimer;
 	pointing?: PointingView;
 	votingSpeed?: number;
@@ -724,14 +726,26 @@ export function projectTableView(
 	if (viewer.role === "storyteller" && typeof state.votingSpeed === "number") {
 		view.votingSpeed = state.votingSpeed;
 	}
+	if (viewer.role === "storyteller" && state.nominationRequests) {
+		const waiting = state.nominationRequests.filter(
+			(request) => !request.declined,
+		);
+		if (waiting.length > 0) {
+			view.nominationRequests = waiting.map((request) => ({ ...request }));
+		}
+	}
 	if (
-		viewer.role === "storyteller" &&
-		state.nominationRequests &&
-		state.nominationRequests.length > 0
+		viewer.role === "player" &&
+		typeof viewer.seatNumber === "number" &&
+		state.nominationRequests
 	) {
-		view.nominationRequests = state.nominationRequests.map((request) => ({
-			...request,
-		}));
+		const declined = state.nominationRequests
+			.filter(
+				(request) =>
+					request.declined && request.nominatorSeat === viewer.seatNumber,
+			)
+			.map((request) => ({ nomineeSeat: request.nomineeSeat }));
+		if (declined.length > 0) view.declinedNominations = declined;
 	}
 	if (
 		viewer.role === "player" &&

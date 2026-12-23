@@ -51,6 +51,7 @@ import {
 	renderNewGameDialog,
 } from "./reveal-victory.js";
 import { loadPack, renderSetupScreen } from "./setup.js";
+import { seatPlayerName } from "./shared.js";
 import {
 	renderSettingsPanel,
 	renderShortcutsOverlay,
@@ -381,6 +382,25 @@ export function renderJoinedViewInner(): void {
 			for (const request of requests) {
 				stack.append(renderNominationRequest(state, request));
 			}
+			view.append(stack);
+		}
+	}
+	if (me.role === "player") {
+		const declined = state.declinedNominations ?? [];
+		if (declined.length > 0) {
+			const stack = el("div", "nomination-request-stack");
+			const notice = el("div", "nomination-request");
+			notice.dataset.testid = "nomination-declined-notice";
+			notice.setAttribute("role", "status");
+			const last = declined[declined.length - 1];
+			notice.append(
+				el(
+					"span",
+					"nomination-request-text",
+					`The storyteller declined your request to nominate ${seatPlayerName(state, last?.nomineeSeat ?? null)}.`,
+				),
+			);
+			stack.append(notice);
 			view.append(stack);
 		}
 	}

@@ -38,8 +38,8 @@ Game and signaling traffic runs as JSON over WebSocket (a few KB per minute per 
 
 ### Command categories
 
-- **Player commands:** claim or move seat, raise/lower hand, nominate (if enabled), vote, point, answer a prompt or night card, send whisper, request/accept/decline private chat, join/leave room, request storyteller visit, update profile (name/pronouns).
-- **Storyteller commands:** choose the script before distribution, edit bag, assign and distribute characters, place/swap/remove tokens and reminders, wake players, compose and send night cards, send grimoire copy, kill/shroud, execute, open/run/mark/close nominations and votes, run pointing countdowns, start/cancel/halt/resume grimoire reveal, trigger victory reveal, manage timer, manage seats/roles/kicks, undo, start New game.
+- **Player commands:** claim or move seat, raise/lower hand, ask to nominate by day (if enabled), vote, point, answer a prompt or night card, send whisper, request/accept/decline private chat, join/leave room, request storyteller visit, update profile (name/pronouns).
+- **Storyteller commands:** choose the script before distribution, edit bag, assign and distribute characters, place/swap/remove tokens and reminders, wake players, compose and send night cards, send grimoire copy, kill/shroud, execute, open/run/mark/close nominations and votes, confirm or reject nomination requests, run pointing countdowns, start/cancel/halt/resume grimoire reveal, trigger victory reveal, manage timer, manage seats/roles/kicks, undo, start New game.
 - **Comms (audio-only mode):** the host provides both tunnel addresses and ICE server configuration (free public STUN by default, or TURN servers / short-lived host-minted credentials when configured, never the host's TURN key), relays WebRTC offers, answers and ICE candidates between peers, and pushes each client its allowed peer list from the communication policy. When a pair falls back to relay, clients send Opus packets (WebCodecs, DTX on) over the WebSocket and the host forwards them only to policy-allowed listeners. Replacement tunnel addresses are sent over the WebRTC data channels.
 
 ## Per-viewer projection

@@ -122,6 +122,9 @@ function describeStorytellerAction(
 	if (type === "nomination.close") {
 		return `${actorName} closed the nomination`;
 	}
+	if (type === "nomination.reject") {
+		return `${actorName} rejected a nomination request`;
+	}
 	if (type === "nomination.turn-hand") {
 		return payload.raised === true
 			? `${actorName} raised the hand for the current seat`

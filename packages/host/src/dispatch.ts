@@ -367,6 +367,13 @@ export function createDispatch(ctx: DispatchContext) {
 						clientMessageId,
 					);
 					break;
+				case "nomination.reject":
+					result = commandHandlers["nomination.reject"](
+						auth.participant,
+						payload,
+						clientMessageId,
+					);
+					break;
 				case "nomination.request":
 					result = commandHandlers["nomination.request"](
 						auth.participant,
