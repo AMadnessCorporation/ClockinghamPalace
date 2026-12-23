@@ -4,6 +4,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 ## Private conversations
 
+- **Night:** at night players cannot request or accept a private conversation with another player or enter a room, and leaving still works. When night starts every player conversation and room ends and its members return to the town square; storyteller chats are not affected. The host refuses these at night, and the request buttons and room entries are hidden or disabled on players' screens.
 - **Requesting:** a player requests a private chat from another player's seat menu, from a storyteller's fixed tile menu, or with `Enter`. Hovering a tile never shows the chat or whisper icons; `Enter` shows a chat bubble and an envelope on every other player's tile, never on the player's own tile (for storytellers: both icons on every player's seat), clicking the chat bubble sends the request and clicking the envelope opens a whisper. On a player's screen, `Enter` also shows an envelope on each storyteller's tile; clicking it opens that player's thread with that storyteller. Storytellers and spectators get no icon on storyteller tiles. A storyteller clicks another storyteller's tile (never their own) to open its menu with **Request private chat** and **Message**. A player may have multiple outgoing and incoming requests simultaneously.
 - **Expiry:** every request lasts 10 seconds with a visible countdown, then expires.
 - **Accepting:** accepting a request places both players into a private conversation immediately, declines the acceptor's other incoming requests, and cancels their outgoing requests. When your outgoing request is accepted, your other outgoing requests are cancelled.
@@ -15,7 +16,7 @@ Players have two ways to talk away from the town square — **private conversati
 
 ## Named rooms
 
-- Rooms are named locations supplied by the content pack's theme (for example Tavern, Hut, Swamp).
+- Rooms are named locations supplied by the content pack's theme (for example Tavern, Hut, Swamp). At night players and spectators cannot enter a room (the entries are disabled); leaving always works and night returns everyone in a room to the town square.
 - Anyone can click a room to enter or leave freely with no request.
 - While in a room, the same translucent overlay a private conversation uses shows the people in that room as video squares arranged facing each other over the dimmed board, with no tokens or reminders and the amber border on whoever is speaking. There is no **Add player** button; a **Leave** button sits under the squares.
 - Unlike a private conversation, a room stays open when one person leaves; everyone else remains inside.
@@ -23,20 +24,20 @@ Players have two ways to talk away from the town square — **private conversati
 ## Visibility and town-square recall
 
 - The left **Voice** tab lists every active conversation and room with its current members (excluding spectators). Private conversations among players are visible to everyone; a conversation containing only storytellers is listed only to its members, never to players, spectators or other storytellers, and a storyteller chat with a player is listed to its members and spectators. Members and listening spectators hear the audio.
-- Tiles of players currently in a room are dimmed in the town square; private conversations and storyteller chats do not dim tiles and are listed only in the Voice tab.
+- A player in a private conversation has an amber outline and tint on their tile for every screen that can see the conversation in the Voice tab; players outside a storyteller chat get no mark. Rooms do not change tiles.
 - Pressing `R` (storyteller) rings a gong and displays a "return to the town square" indicator. The storyteller can ring it repeatedly, but it does not forcibly pull players out of rooms or conversations.
 
 ## Storyteller chats
 
 - A storyteller chat is a private conversation that includes a storyteller, using the same request, 10-second expiry, accept, join and leave rules. Players request a storyteller from the storyteller's tile menu like any chat; storytellers get a Chat requests panel with countdowns and `1`, `2` and `3` accept through the shared keymap.
 - Accepting or starting a storyteller chat always opens a new conversation with the requester and the storyteller, and the storyteller leaves whatever conversation they were in — a player is never pulled into another player's storyteller chat. Co-storytellers can run separate chats at the same time.
-- Other players see nothing of a storyteller chat: no dimmed tile and no entry in their Voice tab. Only its members and spectators see it in the Voice tab.
+- Other players see nothing of a storyteller chat: no tile mark and no entry in their Voice tab. Only its members and spectators see it in the Voice tab.
 - At night the town square still hears everyone in it; a storyteller chat takes the player out of the square until they leave.
-- **Storyteller-to-storyteller conversations:** a storyteller requests another storyteller from that storyteller's tile menu (never their own tile), with the same 10-second countdown, accept and decline. Accepting opens a new conversation for the two and both leave any prior conversation. The conversation is private to its members: it is not listed to players, spectators or other storytellers, nobody else can join or listen to it (a spectator already listening stops hearing it), and its audio is heard only by its members. Dusk ends it like other private conversations.
+- **Storyteller-to-storyteller conversations:** a storyteller requests another storyteller from that storyteller's tile menu (never their own tile), with the same 10-second countdown, accept and decline. Accepting opens a new conversation for the two and both leave any prior conversation. The conversation is private to its members: it is not listed to players, spectators or other storytellers, nobody else can join or listen to it (a spectator already listening stops hearing it), and its audio is heard only by its members. Night does not end it.
 
 ## Text chat and whispers
 
-All text — public chat, neighbour whispers, storyteller messages, spectator chat and table events — routes through the host so the communication policy and per-viewer redaction apply consistently. All messages are stored in the game log so storyteller threads and the whisper stream survive reloads and host transfers.
+All text — public chat, neighbour whispers, storyteller messages, spectator chat and table events — routes through the host so the communication policy and per-viewer redaction apply consistently. All messages are stored in the game log so storyteller threads and the whisper stream survive reloads and host transfers. Every message shows its sender's name, Public and Spectators messages included.
 
 Every text message a player, spectator or storyteller sends is limited to 300 characters, with no exception: whispers, Public chat, Spectators chat and storyteller threads. The text box stops at 300 characters and shows the count as the limit nears. Custom notes keep their existing 16-character limit.
 
