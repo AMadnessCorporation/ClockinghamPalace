@@ -7,6 +7,7 @@ const root = resolve(import.meta.dirname, "..");
 
 interface WorkflowStep {
 	name?: string;
+	if?: string;
 	"continue-on-error"?: boolean;
 	run?: string;
 	uses?: string;
@@ -94,7 +95,7 @@ describe("CI workflow", () => {
 		const mergeRuns = (merge?.steps ?? [])
 			.map((s) => s.run ?? "")
 			.join("\n");
-		expect(mergeRuns).toContain("npx playwright merge-reports");
+		expect(mergeRuns).toMatch(/playwright(@[\d.]+)? merge-reports/);
 	});
 
 	it("times the audio project only on tags and by hand", () => {

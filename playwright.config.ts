@@ -8,6 +8,8 @@ export default defineConfig({
 	globalSetup: "./tests/global-setup.ts",
 	snapshotPathTemplate: "tests/baselines/{testFileName}/{arg}-{platform}{ext}",
 	ignoreSnapshots: !pictures,
+	// The ten slowest spec files, so the next speed-up has a target.
+	reportSlowTests: { max: 10, threshold: 0 },
 	expect: {
 		toHaveScreenshot: {
 			// Linux headless Chromium can leave stale tiles in the phone bottom bar
