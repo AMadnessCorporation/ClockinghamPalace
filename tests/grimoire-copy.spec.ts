@@ -564,7 +564,7 @@ test("the grimoire copy editor moves by its title, leaves the board usable, keep
 				"data-seat",
 				"2",
 			);
-			await page.keyboard.press("Escape");
+			await clickSeatTile(page, 2);
 			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 			await expect(panel).toBeVisible();
 
