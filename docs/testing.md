@@ -7,7 +7,7 @@ The rules engine is complete when a conformance suite of the hardest software be
 - Engine and host changes: tests first, run and seen failing, committed on their own, then code.
 - Interface changes: build first, then a real-click test of what a person does.
 - Test at the lowest level that would catch the bug: engine or host unit tests for rules, permissions, replay and what each viewer receives; browser tests only for clicks, layout and the actual media path.
-- Browser tests drive the page with real clicks and typing (tests/helpers/table.ts once it exists), never by sending commands.
+- Browser tests drive the page with real clicks and typing (through `tests/helpers/table.ts`), never by sending commands.
 - Don't repeat a test across sizes, seat counts or audio modes unless the code path differs.
 - No fixed waits: wait for a condition or use the fake clock.
 - No new screenshot unless the chunk names a key screen.

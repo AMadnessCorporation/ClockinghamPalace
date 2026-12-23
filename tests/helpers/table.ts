@@ -43,7 +43,7 @@ export type Person = {
 	startPointing(): Promise<void>;
 	closePointing(): Promise<void>;
 	startVote(): Promise<void>;
-	leaveSeat(seatNumber: number): Promise<void>;
+	leaveSeat(seatNumber?: number): Promise<void>;
 	confirmNomination(): Promise<void>;
 	nominate(targetName: string): Promise<void>;
 	nominate(nominatorSeat: number, nomineeSeat: number): Promise<void>;
@@ -215,15 +215,18 @@ function makePerson(
 			await expect(indicator).toHaveAttribute("data-phase", phase);
 		},
 		async sendNightCard(targetSeatNumber, chips) {
-			await clickSeatTile(page, targetSeatNumber);
-			const menu = page.getByTestId("seat-menu");
-			await expect(menu).toBeVisible();
-			await menu.getByTestId("menu-wake").click();
-			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 			const eye = seatLocator(page, targetSeatNumber).getByTestId(
 				"awake-eye",
 			);
-			await expect(eye).toBeVisible();
+			// A seat already woken opens its card from the eye on its tile.
+			if (!(await eye.isVisible().catch(() => false))) {
+				await clickSeatTile(page, targetSeatNumber);
+				const menu = page.getByTestId("seat-menu");
+				await expect(menu).toBeVisible();
+				await menu.getByTestId("menu-wake").click();
+				await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+				await expect(eye).toBeVisible();
+			}
 			await eye.click();
 			const card = page.getByTestId("night-card");
 			await expect(card).toBeVisible();
@@ -265,22 +268,29 @@ function makePerson(
 			await expect(page.getByTestId("vote-card")).toBeVisible();
 		},
 		async leaveSeat(targetSeatNumber) {
-			await clickSeatTile(page, targetSeatNumber);
+			// A player leaves their own seat from its menu before distribution; a
+			// storyteller unseats anyone from the seat's menu.
+			const seatNumber = targetSeatNumber ?? person.seatNumber;
+			if (seatNumber === null) throw new Error("No seat to leave");
+			await clickSeatTile(page, seatNumber);
 			const menu = page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
-			await menu.getByTestId("menu-unseat").click();
-			const confirm = page.getByTestId("unseat-confirm");
-			if ((await confirm.count()) > 0) {
-				await confirm.getByTestId("confirm-unseat").click();
+			const own = menu.getByTestId("menu-leave-seat");
+			if (await own.count()) {
+				await own.click();
+			} else {
+				await menu.getByTestId("menu-unseat").click();
+				const confirm = page.getByTestId("unseat-confirm");
+				if (await confirm.isVisible().catch(() => false)) {
+					await confirm.getByTestId("confirm-unseat").click();
+				}
 			}
-			await expect(seatLocator(page, targetSeatNumber)).toHaveAttribute(
+			await expect(seatLocator(page, seatNumber)).toHaveAttribute(
 				"data-occupied",
 				"false",
 			);
-			for (const person of Object.values(people)) {
-				if (person.seatNumber === targetSeatNumber) {
-					person.seatNumber = null;
-				}
+			for (const other of Object.values(people)) {
+				if (other.seatNumber === seatNumber) other.seatNumber = null;
 			}
 		},
 		async confirmNomination() {
