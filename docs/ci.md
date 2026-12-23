@@ -8,7 +8,8 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 - **Type checking:** TypeScript (`npm run typecheck`)
 - **Lint & format:** Biome (`npm run lint`)
 - **Unit & property tests:** Vitest (`npm run test:unit`)
-- **Browser functional & visual tests:** Playwright (`npm run test:e2e`)
+- **Browser functional & visual tests:** Playwright (`npm run test:e2e`; picture comparisons are skipped outside the Playwright Linux image and CI)
+- **Pictures in the Playwright Linux image:** `npm run test:screens` through Docker on a developer machine (`-- --update-snapshots` to regenerate)
 - **Full local test suite:** `npm test` (runs unit + e2e)
 
 ## Workflows
@@ -17,12 +18,12 @@ CI runs on GitHub Actions at zero cost on a public repository using GitHub's fre
 
 | Job | Runs on | Trigger | Steps | Required to merge |
 | --- | --- | --- | --- | --- |
-| `test` | `ubuntu-latest` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
+| `test` | `ubuntu-24.04-arm` inside `mcr.microsoft.com/playwright:v1.66.1-noble` | every PR (`opened`, `synchronize`, `reopened`, `labeled`, `unlabeled`) and push to `main` | `actions/checkout@v4` (`fetch-depth: 0`), Node 22, `npm ci`, `npx playwright install --with-deps webkit`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e`, `node scripts/check-tests-changed.mjs` (PRs only), `node scripts/name-scan.mjs` | yes |
 | `smoke` | `macos-latest`, `windows-latest` | push to `main` | checkout, Node 22, `npm ci`, `npm run build` (later chunks expand this to start the host binary, join via Playwright, claim a seat, restart and verify SQLite recovery) | no (failures become the next chunk) |
 
 ### `.github/workflows/baselines.yml`
 
-Manual (`workflow_dispatch`) workflow that regenerates the Linux screenshot baselines (`tests/baselines/<spec>/<name>-linux.png`) inside the same Playwright Linux image as the `test` job and uploads `tests/baselines` as an artifact. GitHub only dispatches workflows that exist on the default branch, so this file must be on `main` before running it on another branch.
+Runs when a PR gets the label `update-pictures`. Inside the same Playwright Linux image on `ubuntu-24.04-arm`, it checks out the PR branch, runs only the specs that take pictures (`node scripts/screens.mjs --list`) with `--update-snapshots`, commits the pictures to the PR branch and pushes them back, then removes the label. Behaviour failures do not stop the pictures that were taken from being committed. To regenerate pictures locally on a machine with Docker, use `npm run test:screens`; add `-- --update-snapshots` when you intend to update them, and commit the `-linux` pictures in the same PR. Baselines are only created or updated with the engineer's approval.
 
 ### `.github/workflows/desktop.yml`
 
@@ -44,7 +45,7 @@ Publishes the static `site/` download page to GitHub Pages on pushes to `main` (
 
 ## Visual baselines and repository settings
 
-- **Visual baselines:** kept per platform. Each picture is stored as `<name>-<platform>.png`, each set is generated and compared on its own platform (font rendering differs between macOS, Linux and Windows), and `npx playwright test` reads and writes only its own platform's files. CI compares the `-linux` files inside the same Playwright Docker image they were made in; the Linux set comes from the `Baselines` workflow: run it by hand on the branch, download the artifact, review the pictures against the notes in `docs/ui/README.md`, and commit the `-linux` files exactly as produced. A chunk that changes `packages/client` regenerates the baselines of the specs it affects in the same PR: its own platform's set locally, and the `-linux` set through the `Baselines` workflow. A picture passes when at most 20 pixels differ (`maxDiffPixels: 20`). A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved.
+- **Visual baselines:** pictures are made and compared only in the Playwright Linux image, and only `-linux` pictures are kept. On a developer machine with Docker, `npm run test:screens` runs the specs that take pictures in that image with the repo mounted at `/work` and `node_modules` in a Docker volume; add `-- --update-snapshots` to regenerate them. Outside that image and CI, `playwright test` skips picture comparisons and checks behaviour only. CI's `test` job runs on `ubuntu-24.04-arm` inside the image and compares the pictures. The `Baselines` workflow runs when a PR gets the label `update-pictures`, runs only the specs that take pictures with `--update-snapshots`, commits the pictures to the PR branch and removes the label; behaviour failures do not stop it. A chunk that changes `packages/client` regenerates its pictures with `npm run test:screens` and commits them in the same PR. Review changed pictures against the notes in `docs/ui/README.md`. A picture passes when at most 20 pixels differ (`maxDiffPixels: 20`). A `CODEOWNERS` entry requires the engineer's review on the baseline folder so no baseline merges unapproved, and baselines are only created or updated with the engineer's approval.
 - **Branch protection on `main`:** pull requests only, `test` job required, rebase merging only (preserving the `test:` commit before the `feat:` commit in history). Dependabot security alerts are enabled.
 - **Intentionally left out of CI for now:** the 15-browser audio timing test runs locally during M2 sign-off; no nightly runs.
 

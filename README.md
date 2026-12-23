@@ -108,4 +108,4 @@ The launch window checks GitHub Releases for updates at launch and from Check fo
 
 ## Tests
 
-Run the tests with `npm test`.
+Run the tests with `npm test`. Picture comparisons are skipped outside the Playwright Linux image and CI, which checks behaviour only. On a machine with Docker, run `npm run test:screens` to compare pictures inside that image; add `-- --update-snapshots` to regenerate them. The `Baselines` workflow does the same when a PR gets the `update-pictures` label and commits the pictures to the PR branch.
