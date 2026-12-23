@@ -39,6 +39,10 @@ const NO_POINTING: Answer = ["NO_POINTING", "Pointing is not open."];
 const CANNOT_POINT: Answer = ["FORBIDDEN", "You cannot point right now."];
 const FROZEN: Answer = ["POINTING_LOCKED", "Choices are frozen."];
 const HAND_LOCKED: Answer = ["VOTE_LOCKED", "Your hand is locked."];
+const VOTE_NOT_STARTED: Answer = [
+	"VOTE_NOT_STARTED",
+	"The vote has not started.",
+];
 const CANNOT_VOTE: Answer = [
 	"FORBIDDEN",
 	"You cannot vote in this nomination.",
@@ -81,6 +85,8 @@ type Row = {
 	canOnly?: boolean;
 	/** The answer for the storyteller, the player, the other player and the unseated player. */
 	by: readonly [Answer, Answer, Answer, Answer];
+	/** What can() answers when the host adds a check that is not a permission (such as who a request was sent to). */
+	can?: readonly [Answer, Answer, Answer, Answer];
 };
 
 /** A text chip is all a night card needs. */
@@ -97,7 +103,8 @@ const ROWS: Row[] = [
 	{ action: "chat.request", target: "Bram", by: ["ok", "ok", "ok", NO] },
 	{ action: "chat.request", target: "Ada", by: ["ok", "ok", "ok", NO] },
 	{ action: "chat.request", target: "Sora", by: [NO, NO, NO, NO] },
-	{ steps: ["request"], action: "chat.accept", target: "Ines", by: [NO, NO, "ok", NO] },
+	// Only the person asked may accept: the host checks that itself, so can() allows everyone by day.
+	{ steps: ["request"], action: "chat.accept", target: "Ines", by: [NO, NO, "ok", NO], can: ALL_OK },
 	// Only a storyteller joins a conversation that is not theirs.
 	{ steps: ["converse"], action: "chat.join", by: STORYTELLER_ONLY },
 	// Leaving a conversation and changing rooms are open to everyone; the socket handles them, so can() alone answers.
@@ -138,7 +145,13 @@ const ROWS: Row[] = [
 	{ steps: ["night"], action: "seat.kick", target: "1", by: STORYTELLER_ONLY },
 	{ steps: ["night"], action: "chat.request", target: "Bram", by: ["ok", NIGHT_REQUEST, NIGHT_REQUEST, NO] },
 	{ steps: ["night"], action: "chat.request", target: "Ada", by: ["ok", "ok", "ok", NO] },
-	{ steps: ["request", "night"], action: "chat.accept", target: "Ines", by: [NO, NO, NIGHT_ACCEPT, NO] },
+	{
+		steps: ["request", "night"],
+		action: "chat.accept",
+		target: "Ines",
+		by: [NO, NO, NIGHT_ACCEPT, NO],
+		can: ["ok", NIGHT_ACCEPT, NIGHT_ACCEPT, "ok"],
+	},
 	{ steps: ["converse", "night"], action: "chat.join", by: STORYTELLER_ONLY },
 	{ steps: ["converse", "night"], action: "chat.leave", by: ALL_OK, canOnly: true },
 	{ steps: ["night"], action: "room.enter", target: "kitchen", by: ["ok", NIGHT_ROOM, NIGHT_ROOM, NIGHT_ROOM], canOnly: true },
@@ -469,7 +482,7 @@ describe.each(NAMED)("can(): $label", (row) => {
 			if (!view) throw new Error("view missing");
 			const target = permissionTarget(row, targetOf(f, row));
 			const answer = can(actor, row.action as PermissionAction, view, target);
-			const expected = row.by[PEOPLE.indexOf(person)];
+			const expected = (row.can ?? row.by)[PEOPLE.indexOf(person)];
 			expect(answer.ok ? "ok" : [answer.code, answer.message]).toEqual(expected);
 		} finally {
 			f.table.close();
@@ -506,7 +519,12 @@ const SWEEPING = {
 	noNominator: false,
 	majority: 3,
 	locked: true,
-	votes: { 1: { raised: false, counted: false } },
+	votes: Object.fromEntries(
+		[1, 2, 3, 4, 5].map((seatNumber) => [
+			seatNumber,
+			{ raised: false, counted: false },
+		]),
+	),
 };
 const VIEW_ROWS: Array<{
 	name: string;
@@ -517,6 +535,13 @@ const VIEW_ROWS: Array<{
 		name: "the sweep is over: a hand no longer moves",
 		state: view({ nomination: { ...SWEEPING, complete: true } }),
 		by: [NO, HAND_LOCKED, HAND_LOCKED, NO],
+	},
+	{
+		name: "the sweep has no vote for your seat",
+		state: view({
+			nomination: { ...SWEEPING, votes: { 2: { raised: false, counted: false } } },
+		}),
+		by: [NO, VOTE_NOT_STARTED, "ok", NO],
 	},
 	{
 		name: "your vote has been counted",
@@ -556,6 +581,7 @@ const VIEW_ROWS: Array<{
 ];
 const VIEW_ACTIONS: Record<string, string | undefined> = {
 	"the sweep is over: a hand no longer moves": "nomination.hand",
+	"the sweep has no vote for your seat": "nomination.hand",
 	"your vote has been counted": "nomination.hand",
 	"your ghost vote is spent": "nomination.hand",
 	"your ghost vote is spent, but this is an exile": "nomination.hand",
