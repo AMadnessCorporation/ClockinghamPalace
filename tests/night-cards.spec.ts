@@ -1391,8 +1391,26 @@ for (const layout of [
 			await expect(field).toBeFocused();
 			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
 			await expectAboveKeyboard(st.page, field);
+			// A draft survives the next table update instead of being wiped by it.
+			await field.pressSequentially(first.slice(0, 9));
+			const framesBefore = st.capture.wsFrames.length;
+			await apiJoin(host, { name: "Sora", role: "player" });
+			await expect
+				.poll(() => st.capture.wsFrames.length)
+				.toBeGreaterThan(framesBefore);
+			await expect(field).toHaveValue(first.slice(0, 9));
+			await field.press("End");
+			await field.pressSequentially(first.slice(9));
+			// The text box keeps its own focus while the field is open.
+			if (layout.name === "desktop") {
+				const composer = st.page.getByTestId("text-input");
+				await composer.click();
+				await expect(composer).toBeFocused();
+				await expect(field).toHaveValue(first);
+				await field.click();
+			}
 			// Letters and digits typed in the field fire no shortcut: n keeps the night and 5 opens no setup.
-			await field.pressSequentially(first);
+			expect(await field.inputValue()).toBe(first);
 			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
 				"data-phase",
 				"night",
@@ -1450,7 +1468,16 @@ for (const layout of [
 			await expect(input).toBeVisible();
 			await expect(input).toBeFocused();
 			await expectAboveKeyboard(ines.page, input);
-			await input.pressSequentially(replyFirst);
+			await input.pressSequentially(replyFirst.slice(0, 8));
+			const playerFramesBefore = ines.capture.wsFrames.length;
+			await apiJoin(host, { name: "Wren", role: "player" });
+			await expect
+				.poll(() => ines.capture.wsFrames.length)
+				.toBeGreaterThan(playerFramesBefore);
+			await expect(input).toHaveValue(replyFirst.slice(0, 8));
+			await input.press("End");
+			await input.pressSequentially(replyFirst.slice(8));
+			expect(await input.inputValue()).toBe(replyFirst);
 			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
 				"data-phase",
 				"night",

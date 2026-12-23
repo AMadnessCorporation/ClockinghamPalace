@@ -590,3 +590,66 @@ describe("M1c.2 night cards: command list and sending", () => {
 		expect(publicView).not.toMatch(/nightCards|cardWaiting|p-ines/);
 	});
 });
+
+describe("PT2 custom messages on night cards", () => {
+	const limit = 300;
+
+	it("a sent card carries text chips up to the text limit and refuses longer text or unknown chips", () => {
+		const dataDir = tempDataDir();
+		const { table, st, ines } = setup({ dataDir });
+		startNight(table, st);
+		const send = (message: unknown, id: string) =>
+			table.command(st.token, {
+				type: "night-card.send",
+				payload: { recipientNames: [ines.name], message },
+				clientMessageId: id,
+			});
+
+		expect(send([{ kind: "text", text: "a".repeat(limit) }], "at-limit")).toMatchObject({
+			ok: true,
+		});
+		expect(
+			send([{ kind: "text", text: "a".repeat(limit + 1) }], "too-long"),
+		).toMatchObject({ ok: false, code: "INVALID_MESSAGE" });
+		expect(send([{ kind: "nonsense" }], "unknown-kind")).toMatchObject({
+			ok: false,
+			code: "INVALID_MESSAGE",
+		});
+		expect(send([{ kind: "text", text: "   " }], "blank")).toMatchObject({
+			ok: false,
+			code: "INVALID_MESSAGE",
+		});
+		expect(viewOf(table, ines.token).nightCards).toHaveLength(1);
+	});
+
+	it("a reply carries text chips up to the text limit and refuses longer text", () => {
+		const dataDir = tempDataDir();
+		const { table, st, ines } = setup({ dataDir });
+		startNight(table, st);
+		expect(
+			table.command(st.token, {
+				type: "night-card.send",
+				payload: {
+					recipientNames: [ines.name],
+					message: [{ kind: "icon", icon: "yes" }],
+				},
+				clientMessageId: "send",
+			}),
+		).toMatchObject({ ok: true });
+		const cardId = String(viewOf(table, ines.token).nightCards?.[0]?.id);
+		const reply = (message: unknown, id: string) =>
+			table.command(ines.token, {
+				type: "night-card.reply",
+				payload: { cardId, message },
+				clientMessageId: id,
+			});
+
+		expect(
+			reply([{ kind: "text", text: "b".repeat(limit) }], "at-limit"),
+		).toMatchObject({ ok: true });
+		expect(
+			reply([{ kind: "text", text: "b".repeat(limit + 1) }], "too-long"),
+		).toMatchObject({ ok: false });
+	});
+});
+
