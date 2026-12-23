@@ -438,9 +438,9 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 
 			// The host lets a player unseat only themselves.
 			const other = await commandOverSocket(rae.page, host.tableId, inesToken, "seat.leave", { seatNumber: 2 });
-			expect(other).toMatchObject({ ok: false, code: "NOT_YOUR_SEAT" });
+			expect(other).toMatchObject({ type: "reject", code: "NOT_YOUR_SEAT" });
 			const storytellerOnly = await commandOverSocket(rae.page, host.tableId, inesToken, "seat.unseat", { seatNumber: 1 });
-			expect(storytellerOnly).toMatchObject({ ok: false, code: "FORBIDDEN" });
+			expect(storytellerOnly).toMatchObject({ type: "reject", code: "FORBIDDEN" });
 			await expect(seatLocator(rae.page, 1)).toHaveAttribute("data-occupied", "true");
 
 			// Leave seat from the player's own seat menu.
@@ -468,7 +468,7 @@ test.describe("PT1 playtest fixes: chat and seats", () => {
 			await expect(ines.page.getByTestId("seat-menu")).toBeVisible();
 			await expect(ines.page.getByTestId("menu-leave-seat")).toHaveCount(0);
 			const afterDistribute = await commandOverSocket(rae.page, host.tableId, inesToken, "seat.leave", { seatNumber: 1 });
-			expect(afterDistribute).toMatchObject({ ok: false });
+			expect(afterDistribute).toMatchObject({ type: "reject" });
 			await expect(seatLocator(rae.page, 1)).toHaveAttribute("data-occupied", "true");
 
 			for (const participant of [ines, teo, rae]) {
