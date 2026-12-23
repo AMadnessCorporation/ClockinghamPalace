@@ -2119,3 +2119,108 @@ test.describe("M1i.1 UI fixes", () => {
 		}
 	});
 });
+
+test("PT2: on the phone, switching between every tab and back to Board, hiding each sheet with its own button, leaves the layout as loaded", async ({
+	browser,
+}) => {
+	test.setTimeout(90_000);
+	const host = await startHost({ name: "Thornfield", seats: 7 });
+	const contexts: BrowserContext[] = [];
+	try {
+		const phone = await joinPlayer(browser, host, "Ines", 1, PHONE, {
+			hasTouch: true,
+			isMobile: true,
+		});
+		contexts.push(phone.context);
+		const page = phone.page;
+		const layout = () =>
+			page.evaluate(() => {
+				const box = (element: Element | null) => {
+					if (!element) return null;
+					const rect = element.getBoundingClientRect();
+					return [
+						Math.round(rect.x),
+						Math.round(rect.y),
+						Math.round(rect.width),
+						Math.round(rect.height),
+					];
+				};
+				return {
+					view: document.querySelector("#table-view")?.className,
+					board: box(document.querySelector('[data-testid="board"]')),
+					topbar: box(document.querySelector('[data-testid="topbar"]')),
+					tabs: box(document.querySelector('[data-testid="bottom-tabs"]')),
+					handCard: box(document.querySelector('[data-testid="hand-card"]')),
+					seats: Array.from(
+						document.querySelectorAll('[data-testid="seat"]'),
+					).map((seat) => box(seat.querySelector('[data-testid="seat-tile"]'))),
+				};
+			});
+		const loaded = await layout();
+		expect(loaded.board?.[2]).toBe(390);
+		expect(loaded.tabs?.[2]).toBe(390);
+		const tab = (label: string) =>
+			page
+				.getByTestId("bottom-tabs")
+				.getByRole("button", { name: label, exact: true })
+				.tap();
+		const expectBoard = async () => {
+			await expect(page.getByTestId("bottom-tabs")).toContainText("Board");
+			expect(await layout(), "board after returning").toEqual(loaded);
+		};
+
+		const sheets: Array<[string, string, string]> = [
+			["Characters", "#right-panel-hide", "#character-reference"],
+			["Night order", "#right-panel-hide", "#night-order"],
+			[
+				"Voice",
+				'[data-testid="voice-panel"] [data-action="hide-panel"]',
+				'[data-testid="voice-panel"]',
+			],
+		];
+		// Open each sheet, close it with the button inside it, return to Board.
+		for (const [label, hideSelector, contentSelector] of sheets) {
+			await tab(label);
+			await expect(page.locator(contentSelector)).toBeVisible();
+			await expect
+				.poll(async () => (await layout()).view)
+				.toContain(label === "Voice" ? "sheet-open" : "right-sheet-open");
+			await page.locator(hideSelector).tap();
+			await expect(page.locator(contentSelector)).toBeHidden();
+			await tab("Board");
+			await expectBoard();
+		}
+		// Text has no button of its own: the Board tab leaves it.
+		await tab("Text");
+		await expect(page.getByTestId("text-input")).toBeVisible();
+		await tab("Board");
+		await expectBoard();
+
+		// Every sheet still opens after being hidden once.
+		await tab("Characters");
+		await expect(page.locator("#character-reference")).toBeVisible();
+		await tab("Night order");
+		await expect(page.locator("#night-order")).toBeVisible();
+		await tab("Voice");
+		await expect(page.locator('[data-testid="voice-panel"]')).toBeVisible();
+		await tab("Text");
+		await expect(page.getByTestId("text-input")).toBeVisible();
+		await tab("Characters");
+		await expect(page.locator("#character-reference")).toBeVisible();
+		await tab("Board");
+		await expectBoard();
+
+		// A wider window and back keeps it too.
+		await page.setViewportSize({ width: 900, height: 844 });
+		await tab("Characters");
+		await expect(page.locator("#character-reference")).toBeVisible();
+		await page.setViewportSize(PHONE);
+		await tab("Board");
+		await expectBoard();
+		expect(phone.capture.errors).toEqual([]);
+	} finally {
+		for (const context of contexts) await context.close();
+		await host.stop();
+	}
+});
+

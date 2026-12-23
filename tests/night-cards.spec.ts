@@ -141,10 +141,12 @@ async function joinStorytellerPage(
 	options: {
 		name?: string;
 		viewport?: { width: number; height: number };
+		device?: Record<string, unknown>;
 	} = {},
 ) {
 	const context = await browser.newContext({
 		viewport: options.viewport ?? { width: 1440, height: 900 },
+		...options.device,
 	});
 	const page = await context.newPage();
 	const capture = attachCapture(page);
@@ -163,9 +165,14 @@ async function joinPlayerPage(
 	host: RunningHost,
 	name: string,
 	seatNumber: number,
+	options: {
+		viewport?: { width: number; height: number };
+		device?: Record<string, unknown>;
+	} = {},
 ) {
 	const context = await browser.newContext({
-		viewport: { width: 1440, height: 900 },
+		viewport: options.viewport ?? { width: 1440, height: 900 },
+		...options.device,
 	});
 	const page = await context.newPage();
 	const capture = attachCapture(page);
@@ -1313,3 +1320,202 @@ test.describe("M1c.2 composing and sending night cards", () => {
 		}
 	});
 });
+
+function replyButton(panel: Locator, reply: string): Locator {
+	return panel.locator(
+		`[data-testid="player-night-reply"][data-reply="${reply}"]`,
+	);
+}
+
+for (const layout of [
+	{ name: "desktop", viewport: { width: 1440, height: 900 }, device: {} },
+	{
+		name: "phone",
+		viewport: { width: 390, height: 844 },
+		device: { hasTouch: true, isMobile: true },
+	},
+] as const) {
+	test(`PT2: Custom opens a message field for the storyteller and the player on the ${layout.name} layout: Enter or Add adds the text, Esc closes the field, letters and digits fire no shortcut, several messages fit on one card, and both sides see them in history`, async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		const first = "Meet n5 by the old well";
+		const second = "Look at seat 2 twice";
+		const replyFirst = "I choose n7 twice";
+		const replySecond = "Also 3 of them";
+		try {
+			await seededTable(host, [["Teo", 2]]);
+			const st = await joinStorytellerPage(browser, host, {
+				viewport: layout.viewport,
+				device: { ...layout.device },
+			});
+			contexts.push(st.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1, {
+				viewport: layout.viewport,
+				device: { ...layout.device },
+			});
+			contexts.push(ines.context);
+			const press = async (locator: Locator) =>
+				layout.name === "phone" ? locator.tap() : locator.click();
+			/** A phone keyboard takes the lower half of the screen: the field must stay inside what is left. */
+			const expectAboveKeyboard = async (page: Page, field: Locator) => {
+				if (layout.name !== "phone") return;
+				const size = page.viewportSize();
+				if (!size) return;
+				await page.setViewportSize({ width: size.width, height: 500 });
+				await expect(field).toBeVisible();
+				const box = await field.boundingBox();
+				expect(box).not.toBeNull();
+				if (box) {
+					expect(box.y).toBeGreaterThanOrEqual(0);
+					expect(box.y + box.height).toBeLessThanOrEqual(500);
+				}
+				await page.setViewportSize(size);
+				await expect(field).toBeFocused();
+			};
+
+			await st.page.keyboard.press("n");
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await wakeSeat(st.page, 1);
+			const card = await openNightCard(st.page, 1);
+
+			// The storyteller's Custom opens a focused field instead of adding a chip.
+			await press(iconButton(card, "custom"));
+			const field = card.getByTestId("night-custom-input");
+			await expect(field).toBeVisible();
+			await expect(field).toBeFocused();
+			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
+			await expectAboveKeyboard(st.page, field);
+			// Letters and digits typed in the field fire no shortcut: n keeps the night and 5 opens no setup.
+			await field.pressSequentially(first);
+			await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(st.page.getByTestId("setup-screen")).toHaveCount(0);
+			await field.press("Enter");
+			await expect(field).toHaveCount(0);
+			const chips = card.getByTestId("night-message-chip");
+			await expect(chips).toHaveCount(1);
+			await expect(chips).toHaveAttribute("data-chip-label", first);
+
+			// A second message with the Add button.
+			await press(iconButton(card, "custom"));
+			await expect(field).toBeFocused();
+			await field.fill(second);
+			await press(card.getByTestId("night-custom-add"));
+			await expect(field).toHaveCount(0);
+			await expect(chips).toHaveCount(2);
+			await expect(chips.nth(1)).toHaveAttribute("data-chip-label", second);
+
+			// Esc closes the field alone: the text is dropped and the card stays.
+			await press(iconButton(card, "custom"));
+			await expect(field).toBeFocused();
+			await field.fill("Discard this one");
+			await field.press("Escape");
+			await expect(field).toHaveCount(0);
+			await expect(chips).toHaveCount(2);
+			await expect(card).toBeVisible();
+			await expect(chips).not.toContainText(["Discard this one"]);
+
+			await headingButton(card, "make-a-choice").click();
+			await press(card.getByTestId("night-card-send"));
+			await expect(st.page.getByTestId("night-card")).toHaveCount(0);
+			await expect
+				.poll(() => ackedCommands(st.capture, "night-card.send").length)
+				.toBe(1);
+			const sent = ackedCommands(st.capture, "night-card.send")[0]
+				?.payload as { message?: unknown };
+			expect(sent.message).toEqual([
+				{ kind: "text", text: first },
+				{ kind: "text", text: second },
+				{ kind: "card", heading: "Make a choice", values: [] },
+			]);
+
+			// The player reads both messages exactly as written.
+			const panel = ines.page.getByTestId("player-night-card");
+			await expect(panel).toBeVisible();
+			const received = panel.getByTestId("player-night-received").getByTestId("player-night-chip");
+			await expect(received.filter({ hasText: first })).toHaveText(first);
+			await expect(received.filter({ hasText: second })).toHaveText(second);
+
+			// The player's Custom field: Enter adds, Add adds, Esc closes, no shortcut fires.
+			await press(replyButton(panel, "custom"));
+			const input = panel.getByTestId("player-night-custom-input");
+			await expect(input).toBeVisible();
+			await expect(input).toBeFocused();
+			await expectAboveKeyboard(ines.page, input);
+			await input.pressSequentially(replyFirst);
+			await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+			await expect(ines.page.getByTestId("setup-screen")).toHaveCount(0);
+			await input.press("Enter");
+			await expect(input).toHaveCount(0);
+			const response = panel.getByTestId("player-night-response-chip");
+			await expect(response).toHaveCount(1);
+			await expect(response).toHaveAttribute("data-chip-label", replyFirst);
+			await press(replyButton(panel, "custom"));
+			await expect(input).toBeFocused();
+			await input.fill(replySecond);
+			await press(panel.getByTestId("player-night-custom-add"));
+			await expect(input).toHaveCount(0);
+			await expect(response).toHaveCount(2);
+			await press(replyButton(panel, "custom"));
+			await expect(input).toBeFocused();
+			await input.fill("Discard my reply");
+			await input.press("Escape");
+			await expect(input).toHaveCount(0);
+			await expect(response).toHaveCount(2);
+			await expect(panel).toBeVisible();
+			await press(panel.getByTestId("player-night-send"));
+			await expect
+				.poll(() => ackedCommands(ines.capture, "night-card.reply").length)
+				.toBe(1);
+			const replied = ackedCommands(ines.capture, "night-card.reply")[0]
+				?.payload as { message?: unknown };
+			expect(replied.message).toEqual([
+				{ kind: "text", text: replyFirst },
+				{ kind: "text", text: replySecond },
+			]);
+			await expect(panel).toHaveCount(0);
+
+			// History on the storyteller's side: the messages sent and the reply as written.
+			const reopened = await openNightCard(st.page, 1);
+			const entry = reopened.getByTestId("night-card-sent-entry");
+			await expect(entry).toHaveAttribute("data-status", "answered");
+			const sentMessage = entry.getByTestId("night-card-entry-message");
+			await expect(sentMessage).toContainText(first);
+			await expect(sentMessage).toContainText(second);
+			const reply = entry.getByTestId("night-card-reply-entry");
+			await expect(reply).toHaveAttribute("data-from", "Ines");
+			await expect(reply).toContainText(replyFirst);
+			await expect(reply).toContainText(replySecond);
+			await expect(reply).not.toContainText("Discard");
+			await expect(reopened.getByTestId("night-message-chip")).toHaveCount(0);
+
+			// History on the player's side: Received keeps both messages and Sent shows the reply.
+			await clickSeatTile(ines.page, 1);
+			await expect(panel).toBeVisible();
+			const sentRow = panel.getByTestId("player-night-sent");
+			await expect(sentRow).toContainText(replyFirst);
+			await expect(sentRow).toContainText(replySecond);
+			await expect(sentRow).not.toContainText("Discard");
+			await expect(
+				panel.getByTestId("player-night-received").getByTestId("player-night-chip").filter({ hasText: first }),
+			).toBeVisible();
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+}
+

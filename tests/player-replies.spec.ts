@@ -135,8 +135,9 @@ async function joinPlayerWithCapture(
 	name: string,
 	seatNumber: number,
 	viewport = DESKTOP,
+	device: Record<string, unknown> = {},
 ) {
-	const context = await browser.newContext({ viewport });
+	const context = await browser.newContext({ viewport, ...device });
 	const page = await context.newPage();
 	const capture = attachCapture(page);
 	await page.goto(host.joinUrl);
@@ -1601,3 +1602,187 @@ test("the player's night card panel moves by its header on desktop, keeps its pl
 		}
 	});
 });
+
+type PlaytestTable = {
+	rae: Awaited<ReturnType<typeof joinStorytellerWithCapture>>;
+	player: Awaited<ReturnType<typeof joinPlayerWithCapture>>;
+};
+
+/** Seven seats with characters dealt, as in a real game: six players joined by API, the browser player in seat 1. */
+const PLAYTEST_PLAYERS: ReadonlyArray<[string, number]> = [
+	["Juno", 2],
+	["Teo", 3],
+	["Bram", 4],
+	["Odile", 5],
+	["Cato", 6],
+	["Sable", 7],
+];
+
+async function playtestNightCard(
+	browser: Browser,
+	host: RunningHost,
+	viewport = DESKTOP,
+	device: Record<string, unknown> = {},
+): Promise<PlaytestTable> {
+	for (const [name, seatNumber] of PLAYTEST_PLAYERS) {
+		await apiJoinClaim(host, name, seatNumber);
+	}
+	const rae = await joinStorytellerWithCapture(browser, host);
+	const player = await joinPlayerWithCapture(
+		browser,
+		host,
+		"Mira",
+		1,
+		viewport,
+		device,
+	);
+	const tokens = [
+		"clairvoyant",
+		"devil",
+		"alcoholic",
+		"aristocrat",
+		"introvert",
+		"cook",
+		"friar",
+	];
+	for (const [index, id] of tokens.entries()) {
+		await assignCharacterOnBoard(rae.page, index + 1, id);
+	}
+	await rae.page.keyboard.press("5");
+	const setup = rae.page.getByTestId("setup-screen");
+	await expect(setup).toBeVisible();
+	await setup.getByTestId("distribute-characters").click();
+	await expect(setup).toHaveCount(0);
+	await rae.page.keyboard.press("n");
+	await expect(rae.page.getByTestId("phase-indicator")).toHaveAttribute(
+		"data-phase",
+		"night",
+	);
+	await wakeSeat(rae.page, 1);
+	await sendCardFromStoryteller(rae.page, 1, { heading: "this-player-is" });
+	return { rae, player };
+}
+
+for (const layout of [
+	{ name: "desktop", viewport: DESKTOP, device: {} },
+	{
+		name: "phone",
+		viewport: PHONE,
+		device: { hasTouch: true, isMobile: true },
+	},
+] as const) {
+	test(`PT2 playtest: with seven players and characters dealt, a player picks any seat (their own included) and a character through real clicks on the ${layout.name} layout, and Send delivers both to the storyteller`, async ({
+		browser,
+	}) => {
+		test.setTimeout(120_000);
+		const host = await startHost({ name: "Thornfield", seats: 7 });
+		let raeContext: BrowserContext | null = null;
+		let playerContext: BrowserContext | null = null;
+		try {
+			const { rae, player } = await playtestNightCard(
+				browser,
+				host,
+				layout.viewport,
+				{ ...layout.device },
+			);
+			raeContext = rae.context;
+			playerContext = player.context;
+			const page = player.page;
+			page.setDefaultTimeout(10_000);
+			const press = async (locator: Locator) =>
+				layout.name === "phone" ? locator.tap() : locator.click();
+			const panel = page.getByTestId("player-night-card");
+			await expect(panel).toBeVisible();
+			await expect(panel.getByTestId("player-night-chip").filter({ hasText: "This player is" })).toBeVisible();
+
+			await press(replyButton(panel, "player"));
+			await expect(panel.getByTestId("player-night-pick-hint")).toBeVisible();
+
+			// Every seat tile takes the click: the panel covers none of them.
+			const picks: Array<[number, string]> = [
+				[2, "Juno"],
+				[3, "Teo"],
+				[4, "Bram"],
+				[5, "Odile"],
+				[6, "Cato"],
+				[7, "Sable"],
+				[1, "Mira"],
+			];
+			for (const [seatNumber, name] of picks) {
+				await press(seatLocator(page, seatNumber).getByTestId("seat-tile"));
+				await expect(
+					panel.locator(
+						`[data-testid="player-night-response-chip"][data-kind="player"][data-name="${name}"]`,
+					),
+				).toBeVisible();
+			}
+			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(
+				7,
+			);
+			// A picked seat clicked again removes the pick.
+			await press(seatLocator(page, 4).getByTestId("seat-tile"));
+			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(
+				6,
+			);
+			await expect(
+				panel.locator(
+					'[data-testid="player-night-response-chip"][data-name="Bram"]',
+				),
+			).toHaveCount(0);
+			await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+
+			await press(replyButton(panel, "character"));
+			await press(
+				panel.getByTestId("player-night-character-option").filter({ hasText: "Cook" }),
+			);
+			await expect(
+				panel.locator(
+					'[data-testid="player-night-response-chip"][data-kind="character"][data-name="Cook"]',
+				),
+			).toBeVisible();
+			await expect(panel.getByTestId("player-night-response-chip")).toHaveCount(
+				7,
+			);
+
+			await press(panel.getByTestId("player-night-send"));
+			await expect
+				.poll(() => ackedCommands(player.capture, "night-card.reply").length)
+				.toBe(1);
+			await expect(panel).toHaveCount(0);
+			const payload = ackedCommands(player.capture, "night-card.reply")[0]
+				?.payload as { message?: unknown };
+			expect(payload.message).toEqual([
+				{ kind: "player", name: "Juno" },
+				{ kind: "player", name: "Teo" },
+				{ kind: "player", name: "Odile" },
+				{ kind: "player", name: "Cato" },
+				{ kind: "player", name: "Sable" },
+				{ kind: "player", name: "Mira" },
+				{ kind: "character", name: "Cook" },
+			]);
+			await expect(page.getByTestId("phase-indicator")).toHaveAttribute(
+				"data-phase",
+				"night",
+			);
+
+			// The storyteller's card shows the reply with every pick.
+			const card = await openNightCard(rae.page, 1);
+			const entry = card.getByTestId("night-card-sent-entry");
+			await expect(entry).toHaveAttribute("data-status", "answered");
+			const reply = entry.getByTestId("night-card-reply-entry");
+			await expect(reply).toHaveAttribute("data-from", "Mira");
+			await expect(reply).toContainText("Juno");
+			await expect(reply).toContainText("Sable");
+			await expect(reply).toContainText("Mira");
+			await expect(reply).toContainText("Cook");
+			await expect(reply).not.toContainText("Bram");
+			expect(rae.capture.errors).toEqual([]);
+			expect(player.capture.errors).toEqual([]);
+		} finally {
+			await raeContext?.close();
+			await playerContext?.close();
+			await host.stop();
+		}
+	});
+}
+
