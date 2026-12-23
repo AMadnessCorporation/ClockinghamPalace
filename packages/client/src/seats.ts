@@ -155,9 +155,10 @@ function handlePlayerTileClick(seatNumber: number): void {
 	if (
 		pointing &&
 		mySeat !== null &&
-		pointing.eligibleSeats.includes(mySeat) &&
-		!pointingFrozen(pointing)
+		pointing.eligibleSeats.includes(mySeat)
 	) {
+		// A frozen round ignores the click instead of opening a seat menu.
+		if (pointingFrozen(pointing)) return;
 		const mine = pointing.points.find(
 			(point) => point.seatNumber === mySeat,
 		);
