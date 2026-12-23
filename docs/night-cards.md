@@ -9,6 +9,11 @@ Night interactions: storytellers compose and send night cards, and players read 
 - When a player is woken, nothing on the board says so; their night card is titled **"You are a woke"** (keep this exact wording through copy edits and translations; the wording is deliberate and must not be corrected). Nothing replaces the old board banner once the night card is closed.
 - Nobody except storytellers and grimoire-access spectators sees who is awake.
 
+## Chats, rooms and the night
+
+- When night starts, every private conversation between players and every room ends; the members return to the town square. Storyteller chats stay open.
+- At night players cannot request or accept a private conversation with another player or enter a room. The host refuses these, and players' screens hide the request buttons and disable the room entries. A player can still request a storyteller, and leaving a conversation or room always works.
+
 ## Shared night card model
 
 - Each player has **one persistent night card** holding the chronological history of everything storytellers sent them and every reply they sent back, grouped under a heading per night.
