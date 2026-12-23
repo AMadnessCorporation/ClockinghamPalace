@@ -59,6 +59,10 @@ describe("repo workspaces and build", () => {
 		}).not.toThrow();
 	});
 
+	it("lists the ten slowest spec files after a run", () => {
+		expect(config.reportSlowTests).toEqual({ max: 10, threshold: 0 });
+	});
+
 	it("configures Playwright screenshot baselines under tests/baselines/", () => {
 		const configPath = resolve(root, "playwright.config.ts");
 		expect(existsSync(configPath)).toBe(true);

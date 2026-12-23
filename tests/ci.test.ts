@@ -11,13 +11,15 @@ interface WorkflowStep {
 	run?: string;
 	uses?: string;
 	env?: Record<string, string>;
+	with?: Record<string, string>;
 }
 
 interface WorkflowJob {
 	"runs-on"?: string;
 	if?: string;
 	container?: string | { image?: string };
-	strategy?: { matrix?: { os?: string[] } };
+	strategy?: { matrix?: { os?: string[]; shard?: number[] } };
+	needs?: string[];
 	env?: Record<string, string>;
 	steps?: WorkflowStep[];
 }
@@ -25,7 +27,7 @@ interface WorkflowJob {
 interface Workflow {
 	on?: {
 		pull_request?: unknown;
-		push?: { branches?: string[] };
+		push?: { branches?: string[]; tags?: string[] };
 		workflow_dispatch?: unknown;
 	};
 	jobs?: Record<string, WorkflowJob>;
@@ -67,6 +69,46 @@ describe("CI workflow", () => {
 		expect(runs).toMatch(/playwright|test:e2e/);
 		expect(runs).toContain("check-tests-changed");
 		expect(runs).toContain("name-scan");
+	});
+
+	it("runs the browser tests in four parallel shards and merges their reports", () => {
+		const wf = loadWorkflow("ci.yml");
+		const shards = wf.jobs?.test?.strategy?.matrix?.shard;
+		expect(shards).toEqual([1, 2, 3, 4]);
+
+		const e2e = (wf.jobs?.test?.steps ?? []).find((step) =>
+			/--shard=/.test(step.run ?? ""),
+		);
+		expect(e2e?.run).toMatch(/--shard=\$\{\{ matrix\.shard \}\}\/4/);
+		// One report per shard, merged into one once every shard has finished.
+		expect(e2e?.run).toMatch(/--reporter=dot,blob/);
+		const upload = (wf.jobs?.test?.steps ?? []).find((step) =>
+			/upload-artifact/.test(step.uses ?? ""),
+		);
+		expect(upload?.["if"]).toContain("!cancelled()");
+		expect(upload?.with?.path).toBe("blob-report");
+
+		const merge = wf.jobs?.["merge-reports"];
+		expect(merge?.needs).toEqual(["changes", "test"]);
+		expect(merge?.if).toBe(wf.jobs?.test?.if);
+		const mergeRuns = (merge?.steps ?? [])
+			.map((s) => s.run ?? "")
+			.join("\n");
+		expect(mergeRuns).toContain("npx playwright merge-reports");
+	});
+
+	it("times the audio project only on tags and by hand", () => {
+		const wf = loadWorkflow("ci.yml");
+		expect(wf.on?.push?.tags).toEqual(["v*"]);
+		expect(wf.on).toHaveProperty("workflow_dispatch");
+
+		const e2e = (wf.jobs?.test?.steps ?? []).find((step) =>
+			/--shard=/.test(step.run ?? ""),
+		);
+		expect(e2e?.run).toMatch(/--project=e2e /);
+		expect(e2e?.run).toMatch(
+			/github\.event_name == 'workflow_dispatch' \|\| startsWith\(github\.ref, 'refs\/tags\/'\)\) && '--project=audio-timing'/,
+		);
 	});
 
 	it("defines a macOS and Windows smoke job on pushes to main that only builds", () => {
