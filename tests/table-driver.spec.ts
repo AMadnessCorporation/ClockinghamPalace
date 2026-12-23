@@ -48,8 +48,7 @@ test("R1 table driver: every action works through clicks and typing on the page"
 			"data-occupied",
 			"true",
 		);
-		// Only the storyteller's seat menu has Unseat.
-		await rae.leaveSeat(4);
+		await sora.leaveSeat();
 		await expect(seatLocator(rae.page, 4)).toHaveAttribute(
 			"data-occupied",
 			"false",
@@ -103,6 +102,13 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(
 			seatLocator(rae.page, 1).getByTestId("card-replied"),
 		).toBeVisible();
+
+		// Players ask for a private chat by day only.
+		await rae.setPhase("day");
+		await expect(ines.page.getByTestId("phase-indicator")).toHaveAttribute(
+			"data-phase",
+			"day",
+		);
 
 		// Request, accept and leave a private chat.
 		await ines.requestChat("Teo");
