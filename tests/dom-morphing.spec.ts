@@ -100,7 +100,7 @@ test.describe("C5 DOM morphing", () => {
 			players: ["Ines"],
 		});
 		try {
-			const ines = table.player("Ines");
+			const ines = table.person("Ines");
 			const rae = table.storyteller;
 			await selectTextTab(ines.page, "Public");
 			await selectTextTab(rae.page, "Public");
@@ -361,7 +361,7 @@ test.describe("C5 DOM morphing", () => {
 			spectators: ["Teo"],
 		});
 		try {
-			const ines = table.player("Ines");
+			const ines = table.person("Ines");
 			const teo = table.person("Teo");
 			const rae = table.storyteller;
 			const setup = await rae.openSetup();

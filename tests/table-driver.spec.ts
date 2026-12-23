@@ -14,9 +14,9 @@ test("R1 table driver: every action works through clicks and typing on the page"
 	});
 	try {
 		const rae = table.storyteller;
-		const ines = table.player("Ines");
-		const teo = table.player("Teo");
-		const bram = table.player("Bram");
+		const ines = table.person("Ines");
+		const teo = table.person("Teo");
+		const bram = table.person("Bram");
 		const sora = table.person("Sora");
 
 		// Everyone is joined and the players are seated in order.
@@ -166,7 +166,7 @@ test("R1 table driver: every action works through clicks and typing on the page"
 		await expect(
 			seatLocator(rae.page, 2).getByTestId("seat-vote-hand"),
 		).toBeVisible();
-		// A lowered hand leaves no hand marker; the sweep marks it with an X.
+		// A lowered hand leaves no hand marker on the voter's seat.
 		await expect(
 			seatLocator(rae.page, 1).getByTestId("seat-vote-hand"),
 		).toHaveCount(0);

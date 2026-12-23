@@ -21,7 +21,6 @@ import {
 	seatLocator,
 } from "./ui.js";
 
-const PHONE_DEVICE = { hasTouch: true, isMobile: true };
 
 export type NightCardChip = { icon: string } | { heading: string };
 
@@ -63,7 +62,6 @@ export type Table = {
 	players: Person[];
 	spectators: Person[];
 	people: Record<string, Person>;
-	player(name: string): Person;
 	person(name: string): Person;
 	stop(): Promise<void>;
 };
@@ -393,17 +391,15 @@ export async function startTable(
 	const players: Person[] = [];
 	const spectators: Person[] = [];
 	const contexts: BrowserContext[] = [];
-	const deviceFor = (personName: string) =>
-		phone.has(personName)
-			? { viewport: PHONE, device: PHONE_DEVICE }
-			: { viewport: DESKTOP, device: {} };
 	const openPage = async (
 		personName: string,
 		url: string,
 		fill: (page: Page) => Promise<void>,
 	) => {
-		const { viewport, device } = deviceFor(personName);
-		const context = await browser.newContext({ viewport, ...device });
+		// The same contexts the existing specs open, so pictures do not move.
+		const context = await browser.newContext({
+			viewport: phone.has(personName) ? PHONE : DESKTOP,
+		});
 		const page = await context.newPage();
 		const capture = attachCapture(page);
 		contexts.push(context);
@@ -502,11 +498,6 @@ export async function startTable(
 			players,
 			spectators,
 			people,
-			player(personName) {
-				const person = people[personName];
-				if (!person) throw new Error(`Unknown person ${personName}`);
-				return person;
-			},
 			person(personName) {
 				const person = people[personName];
 				if (!person) throw new Error(`Unknown person ${personName}`);
