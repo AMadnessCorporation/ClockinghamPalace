@@ -604,3 +604,200 @@ describe("M1d.1 opening a nomination", () => {
 		table.close();
 	});
 });
+
+describe("PT4 nomination requests", () => {
+	function request(
+		table: Table,
+		token: string,
+		nomineeSeat: number,
+		clientMessageId: string,
+	) {
+		return table.command(token, {
+			type: "nomination.request",
+			payload: { nomineeSeat },
+			clientMessageId,
+		});
+	}
+
+	function reject(table: Table, token: string, requestId: string) {
+		return table.command(token, {
+			type: "nomination.reject",
+			payload: { requestId },
+			clientMessageId: `reject-${requestId}`,
+		});
+	}
+
+	it("refuses a nomination request at night and records nothing", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken } = setup({ dataDir });
+
+		expect(
+			table.command(stToken, {
+				type: "phase.set",
+				payload: { phase: "night" },
+				clientMessageId: "pt4-night",
+			}),
+		).toMatchObject({ ok: true });
+		expect(request(table, inesToken, 3, "pt4-night-request")).toMatchObject({
+			ok: false,
+			code: "NOMINATION_LOCKED",
+		});
+		expect(viewOf(table, stToken).nominationRequests ?? []).toEqual([]);
+
+		expect(
+			table.command(stToken, {
+				type: "phase.set",
+				payload: { phase: "day" },
+				clientMessageId: "pt4-dawn",
+			}),
+		).toMatchObject({ ok: true });
+		expect(request(table, inesToken, 3, "pt4-day-request")).toMatchObject({
+			ok: true,
+		});
+		expect(viewOf(table, stToken).nominationRequests).toEqual([
+			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 3 }),
+		]);
+		table.close();
+
+		const events = storedEvents(dataDir);
+		expect(events.filter((event) => event.type === "nomination.request")).toHaveLength(
+			1,
+		);
+	});
+
+	it("Reject removes the request from every storyteller, tells only the nominator, and Undo brings it back", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken, priyaToken, teoToken } = setup({
+			dataDir,
+		});
+		const second = table.join({
+			name: "Wren",
+			role: "storyteller",
+			hostToken: table.hostToken,
+		});
+		if (!second.ok) throw new Error("second storyteller failed to join");
+		const others = [priyaToken, teoToken];
+
+		expect(request(table, inesToken, 3, "pt4-ines")).toMatchObject({ ok: true });
+		expect(request(table, priyaToken, 4, "pt4-priya")).toMatchObject({ ok: true });
+		const before = viewOf(table, stToken).nominationRequests ?? [];
+		expect(before.map((item) => item.nominatorSeat)).toEqual([1, 2]);
+		const inesRequest = before[0]?.id;
+		if (!inesRequest) throw new Error("request id missing");
+
+		// Only a storyteller rejects, and only a waiting request.
+		expect(reject(table, teoToken, inesRequest)).toMatchObject({
+			ok: false,
+			code: "FORBIDDEN",
+		});
+		expect(reject(table, stToken, "nomination-request-none")).toMatchObject({
+			ok: false,
+			code: "INVALID_NOMINATION",
+		});
+
+		expect(reject(table, stToken, inesRequest)).toMatchObject({ ok: true });
+		const waiting = [
+			expect.objectContaining({ nominatorSeat: 2, nomineeSeat: 4 }),
+		];
+		for (const storyteller of [stToken, second.token]) {
+			const view = viewOf(table, storyteller);
+			expect(view.nominationRequests).toEqual(waiting);
+			expect(JSON.stringify(view)).not.toContain("declinedNominations");
+		}
+		expect(reject(table, stToken, inesRequest)).toMatchObject({
+			ok: false,
+			code: "INVALID_NOMINATION",
+		});
+
+		// The nominator learns of it; nobody else does.
+		expect(viewOf(table, inesToken).declinedNominations).toEqual([
+			{ nomineeSeat: 3 },
+		]);
+		expect(JSON.stringify(viewOf(table, inesToken))).not.toContain(
+			"nominationRequests",
+		);
+		for (const token of others) {
+			const view = viewOf(table, token);
+			expect(JSON.stringify(view)).not.toContain("declinedNominations");
+			expect(JSON.stringify(view)).not.toContain("nominationRequests");
+		}
+
+		// Rejecting is a logged storyteller action that Undo reverts for everyone.
+		const pending = table.pendingUndo(stToken);
+		if (!pending.ok || !pending.action) {
+			throw new Error("expected a pending undo action");
+		}
+		expect(pending.action).toMatchObject({
+			type: "nomination.reject",
+			actorName: "Rae",
+			description: "Rae rejected a nomination request",
+		});
+		expect(
+			table.command(stToken, {
+				type: "undo",
+				payload: { seq: pending.action.seq },
+				clientMessageId: "pt4-undo-reject",
+			}),
+		).toMatchObject({ ok: true });
+		const restored = [
+			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 3 }),
+			expect.objectContaining({ nominatorSeat: 2, nomineeSeat: 4 }),
+		];
+		for (const storyteller of [stToken, second.token]) {
+			expect(viewOf(table, storyteller).nominationRequests).toEqual(restored);
+		}
+		expect(viewOf(table, inesToken).declinedNominations).toBeUndefined();
+		table.close();
+
+		const rejectEvents = storedEvents(dataDir).filter(
+			(event) => event.type === "nomination.reject",
+		);
+		expect(rejectEvents).toHaveLength(1);
+		expect(rejectEvents[0]?.payload).toMatchObject({
+			actorName: "Rae",
+			requestId: inesRequest,
+		});
+	});
+
+	it("a decline is rebuilt from the log, outlives confirming another request, and clears when the player asks again", () => {
+		const dataDir = tempDataDir();
+		const { table, stToken, inesToken, priyaToken } = setup({ dataDir });
+
+		expect(request(table, inesToken, 3, "pt4-again-1")).toMatchObject({ ok: true });
+		const requestId =
+			(viewOf(table, stToken).nominationRequests ?? [])[0]?.id ?? "";
+		expect(reject(table, stToken, requestId)).toMatchObject({ ok: true });
+		table.close();
+		const reopened = createTable({ dataDir });
+		expect(viewOf(reopened, stToken).nominationRequests ?? []).toEqual([]);
+		expect(viewOf(reopened, inesToken).declinedNominations).toEqual([
+			{ nomineeSeat: 3 },
+		]);
+		reopened.close();
+
+		// Confirming another request opens the nomination and leaves the notice.
+		expect(request(table, priyaToken, 4, "pt4-other")).toMatchObject({
+			ok: true,
+		});
+		expect(openNomination(table, stToken, 2, 4, "pt4-confirm-other")).toMatchObject({
+			ok: true,
+		});
+		expect(viewOf(table, stToken).nominationRequests ?? []).toEqual([]);
+		expect(viewOf(table, inesToken).declinedNominations).toEqual([
+			{ nomineeSeat: 3 },
+		]);
+		expect(
+			table.command(stToken, {
+				type: "nomination.close",
+				payload: {},
+				clientMessageId: "pt4-close",
+			}),
+		).toMatchObject({ ok: true });
+		expect(request(table, inesToken, 5, "pt4-again-2")).toMatchObject({ ok: true });
+		expect(viewOf(table, inesToken).declinedNominations).toBeUndefined();
+		expect(viewOf(table, stToken).nominationRequests).toEqual([
+			expect.objectContaining({ nominatorSeat: 1, nomineeSeat: 5 }),
+		]);
+		table.close();
+	});
+});
