@@ -1260,7 +1260,14 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				50,
 			);
 
+			// A keyboard user focuses the header and presses Enter to put it back.
+			await dragPanel(page, card, "night-card", 60, 40);
+			await panelHandle(page, "night-card").focus();
+			await page.keyboard.press("Enter");
+			expectSamePlace(defaultBox, await card.boundingBox());
+
 			// Double-clicking the header puts it back in its default place.
+			await dragPanel(page, card, "night-card", 60, 40);
 			await panelHandle(page, "night-card").dblclick();
 			expectSamePlace(defaultBox, await card.boundingBox());
 			expect(

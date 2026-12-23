@@ -536,6 +536,39 @@ test("the pointing panel moves by its title, cannot leave the screen, keeps its 
 		}
 	});
 
+test("a player clicking their own seat while pointing does not point at themselves: the click keeps its usual meaning", async ({
+		browser,
+	}) => {
+		const host = await startHost({ name: "Thornfield", seats: 5 });
+		const contexts: BrowserContext[] = [];
+		try {
+			await seededTable(host, [["Teo", 3]]);
+			const st = await joinStorytellerPage(browser, host);
+			contexts.push(st.context);
+			const ines = await joinPlayerPage(browser, host, "Ines", 1);
+			contexts.push(ines.context);
+			await openPointingFromControls(st.page);
+			await expect(xAt(st.page, 1)).toBeVisible();
+
+			await clickSeatTile(ines.page, 1);
+			await ines.page.waitForTimeout(300);
+			await expect(handAt(st.page, 1)).toHaveCount(0);
+			await expect(xAt(st.page, 1)).toBeVisible();
+			await expect(currentSelection(st.page)).toHaveText(
+				"Current selection: —",
+			);
+
+			// Another seat is still a point.
+			await clickSeatTile(ines.page, 3);
+			await expect(handAt(st.page, 1)).toHaveAttribute("data-target-seat", "3");
+			expect(st.capture.errors).toEqual([]);
+			expect(ines.capture.errors).toEqual([]);
+		} finally {
+			for (const context of contexts) await context.close();
+			await host.stop();
+		}
+	});
+
 	test("the storyteller can narrow eligible seats and a player who joined without a microphone can still point", async ({
 		browser,
 	}) => {
