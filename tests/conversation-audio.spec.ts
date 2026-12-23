@@ -20,8 +20,9 @@ import { seatLocator } from "./helpers/ui.js";
 
 const AUDIBLE_THRESHOLD = 0.02;
 // One distinct tone per participant so the probes can tell who is heard.
-// Wide spacing keeps spectral leakage between tones well below the threshold.
-const TONE_FREQUENCIES = [440, 840, 1240, 1640, 2040, 2440] as const;
+// Wide spacing keeps spectral leakage between tones well below the threshold,
+// and no 2A−B, A+B or A+B−C mixing product lands within 60 Hz of another tone.
+const TONE_FREQUENCIES = [920, 1470, 1860, 2530, 2720, 2990] as const;
 type Mode = "direct" | "relayed";
 
 test.use({
@@ -92,7 +93,7 @@ function installFakeMicTone(frequency: number): void {
 		gain.connect(destination);
 		oscillator.start();
 		holder.__setFakeMicTone = (on: boolean) => {
-			gain.gain.value = on ? 0.4 : 0;
+			gain.gain.value = on ? 0.15 : 0;
 		};
 		return destination.stream;
 	};
@@ -474,7 +475,7 @@ async function expectNeverHears(
 		for (const frequency of frequencies) {
 			expect(
 				peaks[String(frequency)] ?? 0,
-				`frequency ${frequency} should not be heard`,
+				`frequency ${frequency} should not be heard: ${JSON.stringify(peaks)}`,
 			).toBeLessThan(AUDIBLE_THRESHOLD);
 		}
 		await page.waitForTimeout(100);
@@ -483,7 +484,7 @@ async function expectNeverHears(
 	for (const frequency of frequencies) {
 		expect(
 			peaks[String(frequency)] ?? 0,
-			`frequency ${frequency} should not be heard`,
+			`frequency ${frequency} should not be heard: ${JSON.stringify(peaks)}`,
 		).toBeLessThan(AUDIBLE_THRESHOLD);
 	}
 }
@@ -1344,6 +1345,11 @@ test.describe("M1f.5 conversation audio", () => {
 							silent: [],
 						},
 					]);
+				if (mode === "relayed") {
+					for (const page of [pageInes, pageTeo, pageRae, pageQuinn]) {
+						expect(framesFrom(table, page, [ids.Sora])).toEqual([]);
+					}
+				}
 					await setTones(pages, false);
 					expect(table.errors).toEqual([]);
 				} finally {
