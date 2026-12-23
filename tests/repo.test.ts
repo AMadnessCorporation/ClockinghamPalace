@@ -59,8 +59,8 @@ describe("repo workspaces and build", () => {
 		}).not.toThrow();
 	});
 
-	it("lists the ten slowest spec files after a run", () => {
-		expect(config.reportSlowTests).toEqual({ max: 10, threshold: 0 });
+	it("lists the 15 slowest spec files after a run", () => {
+		expect(config.reportSlowTests).toEqual({ max: 15, threshold: 0 });
 	});
 
 	it("configures Playwright screenshot baselines under tests/baselines/", () => {
@@ -237,6 +237,38 @@ registerHooks({
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("testing rules", () => {
+	const agents = readFileSync(resolve(root, "AGENTS.md"), "utf8");
+	const testing = readFileSync(resolve(root, "docs/testing.md"), "utf8");
+	const rules: Array<[string, RegExp]> = [
+		["engine and host tests first", /engine and host changes:[^.]*tests first, [^.]*committed on their own, then code/i],
+		["interface built then clicked", /interface changes: build first, then a real-click test/i],
+		["lowest level", /lowest level that would catch the bug/i],
+		["real clicks, never commands", /real clicks and typing \([^)]*\), never by sending commands/i],
+		["no repeated tests", /don't repeat a test across sizes, seat counts or audio modes unless the code path differs/i],
+		["no fixed waits", /no fixed waits/i],
+		["no new screenshot", /no new screenshot unless the chunk names a key screen/i],
+		["browser suite under 5 minutes", /stays under 5 minutes/i],
+		["30 seconds of browser time", /more than 30 seconds of browser time removes as much, or says why it can't/i],
+		["playtest bugs", /every playtest bug gets a regression test at the lowest level that reproduces it/i],
+	];
+	for (const [name, rule] of rules) {
+		it(`AGENTS.md and docs/testing.md agree on: ${name}`, () => {
+			expect(agents).toMatch(rule);
+			expect(testing).toMatch(rule);
+		});
+	}
+
+	it("tells agents to run their own spec files while working and the full suite before merging", () => {
+		expect(testing).toMatch(/only the spec files for what they changed/i);
+		expect(testing).toMatch(/full suite once before merging/i);
+	});
+
+	it("says the browser suite is kept small on purpose", () => {
+		expect(testing).toMatch(/kept small on purpose/i);
 	});
 });
 
