@@ -298,6 +298,12 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 				token.style.transform = `translate(-50%, -50%) translate(${(dx / dist) * tile * tokenOffset}px, ${(dy / dist) * tile * tokenOffset}px)`;
 			}
 		});
+		const muted = seat.querySelector<HTMLElement>(".muted-marker");
+		if (muted) {
+			muted.style.left = "50%";
+			muted.style.top = "50%";
+			muted.style.transform = `translate(-50%, -50%) translate(${(-dx / dist) * (tile * 0.5 + 8)}px, ${(-dy / dist) * (tile * 0.5 + 8)}px)`;
+		}
 		geometries.push({ seat, x, y, dx, dy, dist, tokens });
 	});
 

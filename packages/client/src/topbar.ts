@@ -152,15 +152,20 @@ export function renderTopbar(
 				});
 				items.push(revealButton);
 			}
-			if (!phoneStoryteller && phase === "night") {
-				const dawn = el("button", "topbar-button", "Dawn");
-				dawn.type = "button";
-				dawn.id = "topbar-dawn";
-				dawn.dataset.testid = "dawn-button";
-				dawn.addEventListener("click", () => {
-					sendCommand("phase.set", { phase: "day" });
+			if (!phoneStoryteller && (phase === "night" || phase === "day")) {
+				const isNight = phase === "night";
+				const phaseButton = el(
+					"button",
+					"topbar-button",
+					isNight ? "Dawn" : "Night",
+				);
+				phaseButton.type = "button";
+				phaseButton.id = isNight ? "topbar-dawn" : "topbar-night";
+				phaseButton.dataset.testid = isNight ? "dawn-button" : "night-button";
+				phaseButton.addEventListener("click", () => {
+					sendCommand("phase.set", { phase: isNight ? "day" : "night" });
 				});
-				items.push(dawn);
+				items.push(phaseButton);
 			}
 			const remove = el("button", "topbar-button", "Remove seat");
 			remove.type = "button";

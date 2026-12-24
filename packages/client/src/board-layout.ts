@@ -2,7 +2,7 @@
 // maths, so the same board size always gives the same layout.
 
 // The oval is never more than this many times as wide as it is tall.
-export const OVAL_WIDEST = 1.6;
+export const OVAL_WIDEST = 1;
 // Below this a tile can no longer be read; the layout gives up shrinking.
 const MIN_TILE = 36;
 
@@ -77,7 +77,7 @@ export function boardLayout(
 	const cx = width / 2;
 	const cy = height / 2;
 	const gapX = phone ? 0.5 : 12;
-	const verticalMargin = seatCount >= 14 ? 38 : 52;
+	const verticalMargin = seatCount >= 14 ? 12 : 52;
 	// The oval takes the largest size that fits the board with this tile; the
 	// tile shrinks until no two seats overlap.
 	const ovalFor = (tile: number) => {

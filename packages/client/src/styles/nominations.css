@@ -177,6 +177,22 @@
 	color: var(--text);
 	font: inherit;
 }
+.vote-speed-slider-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.vote-speed-slider-label {
+	flex: 1 1 auto;
+	color: var(--text-muted);
+	font-size: 11.5px;
+}
+.vote-speed-slider-row input[type="range"] {
+	flex: 1 1 100%;
+	min-width: 0;
+	accent-color: var(--accent);
+}
 .nomination-actions {
 	display: flex;
 	gap: 6px;

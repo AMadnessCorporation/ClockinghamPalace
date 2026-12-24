@@ -151,9 +151,6 @@
 }
 .seat-tile .muted-marker {
 	position: absolute;
-	bottom: -8px;
-	left: 50%;
-	transform: translateX(-50%);
 	z-index: 7;
 }
 .room-marker {

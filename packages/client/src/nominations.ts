@@ -757,6 +757,54 @@ export function renderNominationClock(
 	return clock;
 }
 
+export function renderVoteSpeedSlider(
+	state: PublicTableState,
+	idPrefix: string,
+): HTMLElement {
+	const row = el("div", "vote-speed-slider-row");
+	const slider = document.createElement("input");
+	slider.type = "range";
+	slider.min = "1";
+	slider.max = "16";
+	slider.step = "1";
+	slider.id = `${idPrefix}-vote-speed-slider`;
+	slider.dataset.testid = "vote-speed-slider";
+	slider.setAttribute("aria-label", "Vote speed");
+	slider.value = String(
+		Math.max(
+			1,
+			Math.min(16, 17 - Math.round((state.votingSpeed ?? 1) * 4)),
+		),
+	);
+	const label = document.createElement("label");
+	label.className = "vote-speed-slider-label";
+	label.htmlFor = slider.id;
+	const valueLabel = el("span", "vote-speed-slider-value");
+	label.append(document.createTextNode("Vote speed "), valueLabel);
+	const secondsFor = (value: number) => (17 - value) / 4;
+	let lastSent: number | null = null;
+	const update = () => {
+		valueLabel.textContent = `${Number(secondsFor(Number(slider.value)).toFixed(2))}s`;
+	};
+	const send = () => {
+		const seconds = secondsFor(Number(slider.value));
+		if (lastSent === seconds) return;
+		lastSent = seconds;
+		sendCommand("nomination.speed", { seconds });
+	};
+	update();
+	slider.addEventListener("input", () => {
+		update();
+		send();
+	});
+	slider.addEventListener("change", () => {
+		update();
+		send();
+	});
+	row.append(label, slider);
+	return row;
+}
+
 export function renderNominationPanel(state: PublicTableState): HTMLElement {
 	const nomination = state.nomination;
 	const panel = el("section", "nomination-panel");
@@ -902,6 +950,7 @@ export function renderNominationPanel(state: PublicTableState): HTMLElement {
 		majorityRow.append(input, save);
 	}
 	panel.append(majorityRow);
+	panel.append(renderVoteSpeedSlider(state, "nomination"));
 	const actions = el("div", "nomination-actions");
 	actions.id = "nomination-actions";
 	const countdown = button("Countdown", "nomination-countdown", () => {
@@ -999,7 +1048,7 @@ export function renderVoteCard(
 			renderJoinedView();
 		});
 		actions.append(pause, restart, mark, close);
-		card.append(actions);
+		card.append(renderVoteSpeedSlider(state, "vote-card"), actions);
 	} else if (me.role === "player" && me.seatNumber !== null) {
 		const ownVote = nomination.votes?.[me.seatNumber];
 		const ownCounted =

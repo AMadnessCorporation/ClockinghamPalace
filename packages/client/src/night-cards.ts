@@ -436,6 +436,16 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			renderJoinedView();
 		});
 		chip.append(el("span", "night-message-chip-label", label));
+		const chipRemove = el("button", "night-card-suggestion-remove", "×");
+		chipRemove.type = "button";
+		chipRemove.setAttribute("aria-label", "Remove " + label);
+		chipRemove.addEventListener("click", () => {
+			const current = overlayValue("night-card");
+			if (!current) return;
+			current.message.splice(chipIndex, 1);
+			renderJoinedView();
+		});
+		chip.append(chipRemove);
 		if (messageChip.kind === "card") {
 			for (const [valueIndex, value] of messageChip.values.entries()) {
 				if (value.kind !== "player" && value.kind !== "character") continue;
