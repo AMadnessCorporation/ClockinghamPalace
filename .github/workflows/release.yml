@@ -24,7 +24,7 @@ jobs:
       matrix:
         include:
           - platform: macos-arm64
-            os: macos-15
+            os: macos-15-intel
             target: aarch64-apple-darwin
             asset: clockingham-palace_macos-arm64.dmg
             bundles: app,dmg
@@ -61,7 +61,7 @@ jobs:
       - name: Install Tauri CLI
         run: npm install --no-save --package-lock=false @tauri-apps/cli@^2
       - run: npm run build
-      - run: node scripts/desktop/prepare.mjs
+      - run: node scripts/desktop/prepare.mjs --target ${{ matrix.target }}
       - run: node scripts/desktop/release-config.mjs --base desktop/src-tauri/tauri.conf.json --release desktop/tauri.release.conf.json --out desktop/src-tauri/target/tauri.release.conf.json
       - name: Ad-hoc sign host and tunnel
         if: runner.os == 'macOS'

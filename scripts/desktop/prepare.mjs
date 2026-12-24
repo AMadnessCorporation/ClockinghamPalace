@@ -50,13 +50,29 @@ if (build.status !== 0) {
 	);
 }
 
+const args = process.argv.slice(2);
+const targetIndex = args.indexOf("--target");
+const targetArg = targetIndex >= 0 ? args[targetIndex + 1] : undefined;
+if (targetIndex >= 0 && (!targetArg || targetArg.startsWith("--"))) {
+	throw new Error("Missing triple after --target");
+}
+const triple = targetArg ?? hostTriple();
+const arch =
+	{ aarch64: "arm64", x86_64: "x64" }[triple.split("-")[0]] ??
+	triple.split("-")[0];
+
 execFileSync(
 	process.execPath,
-	[join(root, "scripts/desktop/build.mjs"), "--out", "dist/desktop"],
+	[
+		join(root, "scripts/desktop/build.mjs"),
+		"--out",
+		"dist/desktop",
+		"--arch",
+		arch,
+	],
 	{ cwd: root, env, stdio: "inherit" },
 );
 
-const triple = hostTriple();
 const suffix = process.platform === "win32" ? ".exe" : "";
 const outDir = join(root, "dist/desktop");
 const binDir = join(root, "desktop/src-tauri/binaries");

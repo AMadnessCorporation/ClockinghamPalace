@@ -216,6 +216,82 @@ describe("desktop packaging workflow", () => {
 		},
 	);
 
+	it.skipIf(process.platform === "win32")(
+		"passes --arch to build.mjs and names binaries for --target when cross-compiling",
+		() => {
+			const tempRoot = mkdtempSync(join(tmpdir(), "cp-prepare-target-"));
+			try {
+				mkdirSync(join(tempRoot, "scripts/desktop"), { recursive: true });
+				mkdirSync(join(tempRoot, "dist/desktop"), { recursive: true });
+				const fakeBin = join(tempRoot, "bin");
+				const fakeHome = join(tempRoot, "home");
+				mkdirSync(fakeBin);
+				mkdirSync(fakeHome);
+				const rustc = join(fakeBin, "rustc");
+				writeFileSync(rustc, "#!/bin/sh\necho x86_64-apple-darwin\n");
+				chmodSync(rustc, 0o755);
+				copyFileSync(
+					resolve(root, "scripts/desktop/prepare.mjs"),
+					join(tempRoot, "scripts/desktop/prepare.mjs"),
+				);
+				const argsFile = join(tempRoot, "build-args.json");
+				writeFileSync(
+					join(tempRoot, "package.json"),
+					JSON.stringify({
+						name: "stub",
+						private: true,
+						scripts: { build: "node -e ''" },
+					}),
+				);
+				writeFileSync(
+					join(tempRoot, "scripts/desktop/build.mjs"),
+					`import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\n`,
+				);
+				for (const name of ["clockingham-palace", "cloudflared"]) {
+					writeFileSync(join(tempRoot, `dist/desktop/${name}`), "");
+				}
+				execFileSync(
+					process.execPath,
+					[
+						join(tempRoot, "scripts/desktop/prepare.mjs"),
+						"--target",
+						"aarch64-apple-darwin",
+					],
+					{
+						cwd: tempRoot,
+						env: {
+							...process.env,
+							HOME: fakeHome,
+							PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}`,
+						},
+						stdio: "pipe",
+					},
+				);
+				const buildArgs = JSON.parse(readFileSync(argsFile, "utf8")) as string[];
+				expect(buildArgs).toContain("--arch");
+				expect(buildArgs[buildArgs.indexOf("--arch") + 1]).toBe("arm64");
+				expect(
+					existsSync(
+						join(
+							tempRoot,
+							"desktop/src-tauri/binaries/clockingham-palace-aarch64-apple-darwin",
+						),
+					),
+				).toBe(true);
+				expect(
+					existsSync(
+						join(
+							tempRoot,
+							"desktop/src-tauri/binaries/cloudflared-aarch64-apple-darwin",
+						),
+					),
+				).toBe(true);
+			} finally {
+				rmSync(tempRoot, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("runs the workspace build before packaging in the desktop build and app scripts", () => {
 		const scripts = readRootPackage().scripts ?? {};
 		const desktopBuild = scripts["desktop:build"] ?? "";

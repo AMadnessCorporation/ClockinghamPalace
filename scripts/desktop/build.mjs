@@ -26,6 +26,12 @@ if (outIndex >= 0 && (!outArg || outArg.startsWith("--"))) {
 	throw new Error("Missing path after --out");
 }
 const outDir = resolve(process.cwd(), outArg ?? "dist/desktop");
+const archIndex = args.indexOf("--arch");
+const archArg = archIndex >= 0 ? args[archIndex + 1] : undefined;
+if (archIndex >= 0 && (!archArg || archArg.startsWith("--"))) {
+	throw new Error("Missing arch after --arch");
+}
+const arch = archArg ?? process.arch;
 
 function walk(dir) {
 	const files = [];
@@ -110,7 +116,33 @@ try {
 	const hostName =
 		process.platform === "win32" ? "clockingham-palace.exe" : "clockingham-palace";
 	const hostExe = join(outDir, hostName);
-	copyFileSync(process.execPath, hostExe);
+	if (arch === process.arch) {
+		copyFileSync(process.execPath, hostExe);
+	} else {
+		const base = `node-${process.version}-${process.platform}-${arch}`;
+		const tarball = join(workDir, `${base}.tar.gz`);
+		const url = `https://nodejs.org/dist/${process.version}/${base}.tar.gz`;
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`Failed to download ${url}: ${response.status}`);
+		}
+		writeFileSync(tarball, Buffer.from(await response.arrayBuffer()));
+		const extractDir = join(workDir, "node");
+		mkdirSync(extractDir, { recursive: true });
+		execFileSync(
+			"tar",
+			[
+				"-xzf",
+				tarball,
+				"-C",
+				extractDir,
+				"--strip-components=1",
+				`${base}/bin/node`,
+			],
+			{ stdio: "pipe" },
+		);
+		copyFileSync(join(extractDir, "bin/node"), hostExe);
+	}
 	if (process.platform !== "win32") chmodSync(hostExe, 0o755);
 	if (process.platform === "darwin") {
 		try {
@@ -132,7 +164,7 @@ try {
 	const manifest = JSON.parse(
 		readFileSync(join(root, "desktop/tunnel.json"), "utf8"),
 	);
-	const target = `${process.platform}-${process.arch}`;
+	const target = `${process.platform}-${arch}`;
 	await downloadTunnel(target, outDir, {
 		manifest,
 		baseUrl: "https://github.com/cloudflare/cloudflared/releases/download",

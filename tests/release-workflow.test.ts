@@ -39,7 +39,7 @@ interface Workflow {
 const expectedTargets = {
 	"macos-arm64": {
 		target: "aarch64-apple-darwin",
-		runner: /^(?:macos-15|macos-26|macos-latest)$/,
+		runner: /^(?:macos-15-intel|macos-26-intel)$/,
 	},
 	"macos-x64": {
 		target: "x86_64-apple-darwin",
@@ -127,7 +127,7 @@ describe("release workflow", () => {
 		expect(runs).toMatch(/tauri\s+build|desktop:app|desktop:bundle|tauri:build/);
 		expect(runs).toContain(`\${{ matrix.target }}`);
 		expect(runs).toContain("tauri.release.conf.json");
-		expect(runs).toContain("scripts/desktop/prepare.mjs");
+		expect(runs).toContain("scripts/desktop/prepare.mjs --target ${{ matrix.target }}");
 		expect(runs).toContain("scripts/desktop/release-config.mjs");
 		expect(runs).toMatch(/@tauri-apps\/cli|tauri-cli/);
 		expect(
