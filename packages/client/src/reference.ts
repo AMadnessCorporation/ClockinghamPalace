@@ -1,5 +1,6 @@
 import { sendCommand } from "./commands.js";
 import { el } from "./dom.js";
+import { openNightCardForSeat } from "./night-cards.js";
 import { isOpen, overlay } from "./overlays.js";
 import { renderJoinedView } from "./render-bus.js";
 import { characterGroups, initials } from "./shared.js";
@@ -329,11 +330,12 @@ export function renderNightOrder(
 				holder.id = `night-order-holder-${encodeURIComponent(character.id)}-${seat.seatNumber}`;
 				holder.dataset.testid = "night-order-holder";
 				holder.dataset.seat = String(seat.seatNumber);
-				holder.addEventListener("click", () =>
+				holder.addEventListener("click", () => {
 					sendCommand("seat.wake", {
 						seatNumbers: [seat.seatNumber],
-					}),
-				);
+					});
+					openNightCardForSeat(seat.seatNumber);
+				});
 				step.append(holder);
 			}
 			if (complete) {

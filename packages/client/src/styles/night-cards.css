@@ -296,6 +296,27 @@
 	overflow-wrap: normal;
 	word-break: normal;
 }
+.night-card-character-picker {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	max-height: 160px;
+	overflow-y: auto;
+}
+.night-card-character-option,
+.night-card-player-option {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 4px 10px;
+	border-radius: var(--radius-pill);
+	background: var(--surface-card);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-size: 11px;
+	line-height: 1.15;
+	overflow-wrap: normal;
+	word-break: normal;
+}
 .night-card-heading-row {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));

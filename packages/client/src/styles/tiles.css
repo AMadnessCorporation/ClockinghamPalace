@@ -1,9 +1,9 @@
 .seat-character {
 	font-family: var(--font-heading);
 	font-variant-caps: all-small-caps;
-	font-size: 8px;
-	font-weight: 600;
-	line-height: 1;
+	font-size: clamp(10px, 22cqi, 15px);
+	font-weight: 700;
+	line-height: 1.05;
 	color: var(--text);
 	word-break: normal;
 	overflow-wrap: normal;
