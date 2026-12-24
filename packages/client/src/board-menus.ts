@@ -1,6 +1,7 @@
 import { can, hasSpecial } from "@clockingham/palace-engine";
 import { sendChat, sendCommand } from "./commands.js";
 import { el, isPhoneViewport, notifyToggle } from "./dom.js";
+import { openNightCardForSeat } from "./night-cards.js";
 import { showNotice } from "./notices.js";
 import {
 	closeOverlay,
@@ -215,6 +216,7 @@ export function seatMenuElement(seatNumber: number, gameStarted: boolean): HTMLE
 		menu.append(
 			item("Wake", "menu-wake", false, () => {
 				act("seat.wake", { seatNumbers: [seatNumber] });
+				openNightCardForSeat(seatNumber);
 			}),
 		);
 	}

@@ -220,7 +220,9 @@ function makePerson(
 			const eye = seatLocator(page, targetSeatNumber).getByTestId(
 				"awake-eye",
 			);
-			// A seat already woken opens its card from the eye on its tile.
+			const card = page.getByTestId("night-card");
+			// A seat already woken opens its card from the eye on its tile;
+			// waking a sleeping seat opens its night card immediately.
 			if (!(await eye.isVisible().catch(() => false))) {
 				await clickSeatTile(page, targetSeatNumber);
 				const menu = page.getByTestId("seat-menu");
@@ -228,9 +230,15 @@ function makePerson(
 				await menu.getByTestId("menu-wake").click();
 				await expect(page.getByTestId("seat-menu")).toHaveCount(0);
 				await expect(eye).toBeVisible();
+			} else if (
+				!(await card.isVisible().catch(() => false)) ||
+				!(await card
+					.locator(`#night-card-recipient-${targetSeatNumber}`)
+					.isVisible()
+					.catch(() => false))
+			) {
+				await eye.click();
 			}
-			await eye.click();
-			const card = page.getByTestId("night-card");
 			await expect(card).toBeVisible();
 			for (const chip of chips) {
 				if ("icon" in chip) {

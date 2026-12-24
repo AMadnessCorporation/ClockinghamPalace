@@ -246,11 +246,19 @@ async function wakeSeat(page: Page, seatNumber: number): Promise<void> {
 }
 
 async function openNightCard(page: Page, seatNumber: number): Promise<Locator> {
-	const eye = seatLocator(page, seatNumber).getByTestId("awake-eye");
-	await expect(eye).toBeVisible();
-	await eye.click();
 	const card = page.getByTestId("night-card");
-	await expect(card).toBeVisible();
+	if (
+		!(await card.isVisible().catch(() => false)) ||
+		!(await card
+			.locator(`#night-card-recipient-${seatNumber}`)
+			.isVisible()
+			.catch(() => false))
+	) {
+		const eye = seatLocator(page, seatNumber).getByTestId("awake-eye");
+		await expect(eye).toBeVisible();
+		await eye.click();
+		await expect(card).toBeVisible();
+	}
 	return card;
 }
 

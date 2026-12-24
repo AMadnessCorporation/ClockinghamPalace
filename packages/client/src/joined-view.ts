@@ -706,11 +706,19 @@ export function renderJoinedViewInner(): void {
 		const customField = app.focusNightCustomInput
 			? table.querySelector<HTMLInputElement>(customFieldSelector)
 			: null;
+		const allowFallback =
+			app.focusTextInput ||
+			(!app.focusNightCustomInput &&
+				typingBefore &&
+				!focusSelector &&
+				!customBefore);
 		const field =
 			customField ??
-			table.querySelector<HTMLInputElement>(
-				'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
-			);
+			(allowFallback
+				? table.querySelector<HTMLInputElement>(
+						'[data-testid="text-input"], [data-testid="whisper-composer"] input, [data-testid="whisper-composer"] textarea',
+					)
+				: null);
 		if (field && document.activeElement !== field) {
 			field.focus();
 			if (customField) field.scrollIntoView({ block: "nearest" });

@@ -14,6 +14,7 @@ import {
 	pointingAngle,
 	prepareVoteLockPulses,
 } from "./nominations.js";
+import { openNightCardForSeat } from "./night-cards.js";
 import { closeOverlay, openOverlay, overlay } from "./overlays.js";
 import { ensureReferenceLoaded, guessedCharacterForSeat } from "./reference.js";
 import { renderJoinedView } from "./render-bus.js";
@@ -65,30 +66,6 @@ export function appendStorytellerTokens(
 	);
 	official.classList.add("clickable");
 	tile.append(official);
-}
-
-function openNightCardForSeat(
-	seatNumber: number,
-	fallbackName?: string,
-): void {
-	const latestName =
-		app.current?.state.participants.find(
-			(participant) =>
-				participant.role === "player" &&
-				participant.seatNumber === seatNumber,
-		)?.name ??
-		fallbackName ??
-		"";
-	openOverlay("night-card", {
-		seatNumber,
-		recipients: [{ name: latestName, seatNumber }],
-		message: [],
-		pickerOpen: false,
-		characterPickerOpen: false,
-		customOpen: false,
-	});
-	ensureReferenceLoaded();
-	renderJoinedView();
 }
 
 function toggleSeatMenu(seatNumber: number): void {
