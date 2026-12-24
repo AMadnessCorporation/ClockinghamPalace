@@ -609,38 +609,41 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await expect(card.getByTestId("night-message-chip")).toHaveCount(0);
 
 			await headingButton(card, "these-are-your-minions").click();
-			let chip = card.getByTestId("night-message-chip").last();
-			await expect(chip).toHaveAttribute(
-				"data-chip-label",
-				"These are your Minions",
-			);
-			expect(await suggestionNames(chip)).toEqual(["Teo", "Bram"]);
-			await chip
-				.locator(
-					'[data-testid="night-card-suggestion"][data-name="Bram"]',
-				)
-				.getByTestId("night-card-suggestion-remove")
+			await expect(
+				card.getByTestId("night-message-chip").evaluateAll((elements) =>
+					elements.map((element) => element.getAttribute("data-chip-label")),
+				),
+			).resolves.toEqual(["These are your Minions", "Teo", "Bram"]);
+			await card
+				.locator('[data-testid="night-message-chip"][data-chip-label="Bram"]')
 				.click();
-			expect(await suggestionNames(chip)).toEqual(["Teo"]);
+			await expect(
+				card.getByTestId("night-message-chip").evaluateAll((elements) =>
+					elements.map((element) => element.getAttribute("data-chip-label")),
+				),
+			).resolves.toEqual(["These are your Minions", "Teo"]);
 
 			await headingButton(card, "this-is-the-demon").click();
-			chip = card.getByTestId("night-message-chip").last();
-			await expect(chip).toHaveAttribute(
-				"data-chip-label",
-				"This is the Demon",
-			);
-			expect(await suggestionNames(chip)).toEqual(["Juno"]);
+			await expect(
+				card.getByTestId("night-message-chip").evaluateAll((elements) =>
+					elements.slice(-2).map((element) =>
+						element.getAttribute("data-chip-label"),
+					),
+				),
+			).resolves.toEqual(["This is the Demon", "Juno"]);
 
 			await headingButton(
 				card,
 				"these-characters-are-not-in-play",
 			).click();
-			chip = card.getByTestId("night-message-chip").last();
-			await expect(chip).toHaveAttribute(
-				"data-chip-label",
+			await expect(
+				card.getByTestId("night-message-chip").evaluateAll((elements) =>
+					elements.slice(-4).map((element) =>
+						element.getAttribute("data-chip-label"),
+					),
+				),
+			).resolves.toEqual([
 				"These characters are not in play",
-			);
-			expect(await suggestionNames(chip)).toEqual([
 				"Hero",
 				"Bookkeeper",
 				"Swordsman",
@@ -657,7 +660,7 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				)
 				.click();
 			await expect(characterPicker).toHaveCount(0);
-			chip = card.getByTestId("night-message-chip").last();
+			let chip = card.getByTestId("night-message-chip").last();
 			await expect(chip).toHaveAttribute("data-chip-label", "You are");
 			expect(await suggestionNames(chip)).toEqual(["Peeping Tom"]);
 			expect(await suggestionNames(chip)).not.toContain("Toxin Mixer");
@@ -674,8 +677,13 @@ test.describe("M1c.2 composing and sending night cards", () => {
 			await iconButton(card, "3").click();
 			expect(await messageChipLabels(card)).toEqual([
 				"These are your Minions",
+				"Teo",
 				"This is the Demon",
+				"Juno",
 				"These characters are not in play",
+				"Hero",
+				"Bookkeeper",
+				"Swordsman",
 				"You are",
 				"Use your ability?",
 				"Good",
@@ -713,22 +721,23 @@ test.describe("M1c.2 composing and sending night cards", () => {
 				{
 					kind: "card",
 					heading: "These are your Minions",
-					values: [{ kind: "player", name: "Teo" }],
+					values: [],
 				},
+				{ kind: "player", name: "Teo" },
 				{
 					kind: "card",
 					heading: "This is the Demon",
-					values: [{ kind: "player", name: "Juno" }],
+					values: [],
 				},
+				{ kind: "player", name: "Juno" },
 				{
 					kind: "card",
 					heading: "These characters are not in play",
-					values: [
-						{ kind: "character", name: "Hero" },
-						{ kind: "character", name: "Bookkeeper" },
-						{ kind: "character", name: "Swordsman" },
-					],
+					values: [],
 				},
+				{ kind: "character", name: "Hero" },
+				{ kind: "character", name: "Bookkeeper" },
+				{ kind: "character", name: "Swordsman" },
 				{
 					kind: "card",
 					heading: "You are",

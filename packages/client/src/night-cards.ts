@@ -427,6 +427,14 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 		chip.id = `night-message-chip-${chipIndex}-${encodeURIComponent(label)}`;
 		chip.dataset.testid = "night-message-chip";
 		chip.dataset.chipLabel = label;
+		chip.title = "Click to remove";
+		chip.addEventListener("click", (event) => {
+			if ((event.target as HTMLElement).closest("button")) return;
+			const current = overlayValue("night-card");
+			if (!current) return;
+			current.message.splice(chipIndex, 1);
+			renderJoinedView();
+		});
 		chip.append(el("span", "night-message-chip-label", label));
 		if (messageChip.kind === "card") {
 			for (const [valueIndex, value] of messageChip.values.entries()) {
@@ -585,11 +593,10 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				return;
 			}
 			const latest = app.current?.state ?? state;
-			current.message.push({
-				kind: "card",
-				heading: heading.label,
-				values: nightHeadingValues(heading.slug, latest),
-			});
+			current.message.push(
+				{ kind: "card", heading: heading.label, values: [] },
+				...nightHeadingValues(heading.slug, latest),
+			);
 			renderJoinedView();
 		});
 		headingRow.append(button);

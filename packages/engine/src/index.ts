@@ -496,6 +496,9 @@ export function projectTableView(
 		{ card: NightCardState; seatId: string }
 	>();
 	for (const card of nightCards) {
+		// Legacy isolated projections omit phase/nightNumber; only filter when present.
+		if (state.phase !== undefined && state.phase !== "night") continue;
+		if (state.nightNumber !== undefined && card.nightNumber !== state.nightNumber) continue;
 		for (const seatId of card.recipientPlayerIds) {
 			const recipient = participantsById.get(seatId);
 			if (recipient && recipient.role === "player" && recipient.seatNumber !== null) {

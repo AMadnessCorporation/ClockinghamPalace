@@ -266,7 +266,7 @@ export function layoutSeats(board: HTMLElement, seats: HTMLElement[]): void {
 					: 0.8;
 		const tokenOffset =
 			tokens.length > 1 ? (phone ? 0.5 : 0.38) : phone ? 0.9 : 0.6;
-		const baseFont = phone ? (n <= 5 ? 9 : 8) : n <= 5 ? 10 : n <= 12 ? 9 : 8;
+		const baseFont = phone ? (n <= 5 ? 12 : 10) : n <= 5 ? 15 : n <= 12 ? 13 : 11;
 		tokens.forEach((token, tokenIndex) => {
 			const tokenPixels = tile * tokenSize;
 			token.style.width = `${tokenPixels}px`;

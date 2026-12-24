@@ -651,5 +651,61 @@ describe("PT2 custom messages on night cards", () => {
 			reply([{ kind: "text", text: "b".repeat(limit + 1) }], "too-long"),
 		).toMatchObject({ ok: false });
 	});
+
+	it("clears cardReplied and cardWaiting when moving from Night 1 to Day and Night 2", () => {
+		const dataDir = tempDataDir();
+		const { table, st, ines } = setup({ dataDir });
+		startNight(table, st);
+		expect(
+			table.command(st.token, {
+				type: "night-card.send",
+				payload: {
+					recipientNames: [ines.name],
+					message: [{ kind: "icon", icon: "yes" }],
+				},
+				clientMessageId: "send-n1",
+			}),
+		).toMatchObject({ ok: true });
+		const cardId = String(viewOf(table, ines.token).nightCards?.[0]?.id);
+		expect(
+			table.command(ines.token, {
+				type: "night-card.reply",
+				payload: { cardId, message: [{ kind: "icon", icon: "got-it" }] },
+				clientMessageId: "reply-n1",
+			}),
+		).toMatchObject({ ok: true });
+		const stSeatN1 = (
+			viewOf(table, st.token) as unknown as {
+				seats?: Array<{ seatNumber: number; cardReplied?: boolean }>;
+			}
+		).seats?.find((s) => s.seatNumber === 1);
+		expect(stSeatN1?.cardReplied).toBe(true);
+
+		expect(
+			table.command(st.token, {
+				type: "phase.set",
+				payload: { phase: "day" },
+				clientMessageId: "to-day",
+			}),
+		).toMatchObject({ ok: true });
+		expect(
+			table.command(st.token, {
+				type: "phase.set",
+				payload: { phase: "night" },
+				clientMessageId: "to-n2",
+			}),
+		).toMatchObject({ ok: true });
+		const stSeatN2 = (
+			viewOf(table, st.token) as unknown as {
+				seats?: Array<{
+					seatNumber: number;
+					cardReplied?: boolean;
+					cardWaiting?: boolean;
+				}>;
+			}
+		).seats?.find((s) => s.seatNumber === 1);
+		expect(stSeatN2?.cardReplied).toBeUndefined();
+		expect(stSeatN2?.cardWaiting).toBeUndefined();
+	});
 });
 
