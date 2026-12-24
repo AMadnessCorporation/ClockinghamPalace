@@ -188,6 +188,7 @@ export function openNightCardForSeat(
 		message: [] as CardChip[],
 		pickerOpen: false,
 		characterPickerOpen: false,
+		playerPickerOpen: false,
 		customOpen: false,
 	};
 	dialog.seatNumber = seatNumber;
@@ -195,6 +196,7 @@ export function openNightCardForSeat(
 	dialog.message = [];
 	dialog.pickerOpen = false;
 	dialog.characterPickerOpen = false;
+	dialog.playerPickerOpen = false;
 	dialog.customOpen = false;
 	openOverlay("night-card", dialog);
 	ensureReferenceLoaded();
@@ -487,6 +489,18 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 				renderJoinedView();
 				return;
 			}
+			if (icon.id === "player") {
+				current.playerPickerOpen = !current.playerPickerOpen;
+				current.characterPickerOpen = false;
+				renderJoinedView();
+				return;
+			}
+			if (icon.id === "character") {
+				current.characterPickerOpen = !current.characterPickerOpen;
+				current.playerPickerOpen = false;
+				renderJoinedView();
+				return;
+			}
 			current.message.push({ kind: "icon", icon: icon.id });
 			renderJoinedView();
 		});
@@ -616,6 +630,37 @@ export function renderNightCard(state: PublicTableState): HTMLElement {
 			characterPicker.append(option);
 		}
 		card.append(characterPicker);
+	}
+	if (dialog.playerPickerOpen) {
+		const playerPicker = el("div", "night-card-character-picker");
+		playerPicker.id = "night-card-player-picker";
+		playerPicker.dataset.testid = "night-card-player-picker";
+		const players = state.participants
+			.filter(
+				(participant): participant is PublicParticipant & { seatNumber: number } =>
+					participant.role === "player" && participant.seatNumber !== null,
+			)
+			.sort((a, b) => a.seatNumber - b.seatNumber);
+		for (const player of players) {
+			const option = el(
+				"button",
+				"night-card-character-option",
+				player.name,
+			);
+			option.type = "button";
+			option.id = `night-card-player-option-${player.seatNumber}`;
+			option.dataset.testid = "night-card-player-option";
+			option.dataset.seat = String(player.seatNumber);
+			option.addEventListener("click", () => {
+				const current = overlayValue("night-card");
+				if (!current) return;
+				current.message.push({ kind: "player", name: player.name });
+				current.playerPickerOpen = false;
+				renderJoinedView();
+			});
+			playerPicker.append(option);
+		}
+		card.append(playerPicker);
 	}
 
 	const footer = el("div", "night-card-footer");

@@ -75,6 +75,7 @@ export interface OverlayValues {
 		message: CardChip[];
 		pickerOpen: boolean;
 		characterPickerOpen: boolean;
+		playerPickerOpen: boolean;
 		customOpen: boolean;
 	};
 	"grimoire-copy-editor": {

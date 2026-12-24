@@ -1557,3 +1557,53 @@ for (const layout of [
 	});
 }
 
+test("Player and Character buttons on the storyteller's night card open their pickers and attach chosen chips", async ({
+	browser,
+}) => {
+	const host = await startHost({ name: "Thornfield", seats: 5 });
+	const contexts: BrowserContext[] = [];
+	try {
+		await seededTable(host, [
+			["Ines", 1],
+			["Teo", 2],
+			["Sora", 3],
+		]);
+		const st = await joinStorytellerPage(browser, host);
+		contexts.push(st.context);
+		await st.page.keyboard.press("n");
+		await expect(st.page.getByTestId("phase-indicator")).toHaveAttribute(
+			"data-phase",
+			"night",
+		);
+		await wakeSeat(st.page, 1);
+		const card = st.page.getByTestId("night-card");
+		await expect(card).toBeVisible();
+
+		await iconButton(card, "player").click();
+		const playerPicker = card.getByTestId("night-card-player-picker");
+		await expect(playerPicker).toBeVisible();
+		await playerPicker
+			.getByTestId("night-card-player-option")
+			.filter({ hasText: "Sora" })
+			.click();
+		await expect(playerPicker).toHaveCount(0);
+		await expect(card.getByTestId("night-message-chip")).toHaveCount(1);
+		await expect(card.getByTestId("night-message-chip")).toHaveAttribute(
+			"data-chip-label",
+			"Sora",
+		);
+
+		await iconButton(card, "character").click();
+		const characterPicker = card.getByTestId("night-card-character-picker");
+		await expect(characterPicker).toBeVisible();
+		await characterPicker.getByTestId("night-card-character-option").first().click();
+		await expect(characterPicker).toHaveCount(0);
+		await expect(card.getByTestId("night-message-chip")).toHaveCount(2);
+		expect(st.capture.errors).toEqual([]);
+	} finally {
+		for (const context of contexts) await context.close();
+		await host.stop();
+	}
+});
+
+
