@@ -240,6 +240,8 @@ async function wakeSeat(page: Page, seatNumber: number): Promise<void> {
 	const menu = await openSeatMenu(page, seatNumber);
 	await menu.getByTestId("menu-wake").click();
 	await expect(page.getByTestId("seat-menu")).toHaveCount(0);
+	await expect(page.getByTestId("night-card")).toBeVisible();
+	await closeNightCardIfOpen(page);
 	await expect(
 		seatLocator(page, seatNumber).getByTestId("awake-eye"),
 	).toBeVisible();
@@ -1575,7 +1577,8 @@ test("Player and Character buttons on the storyteller's night card open their pi
 			"data-phase",
 			"night",
 		);
-		await wakeSeat(st.page, 1);
+		const menu = await openSeatMenu(st.page, 1);
+		await menu.getByTestId("menu-wake").click();
 		const card = st.page.getByTestId("night-card");
 		await expect(card).toBeVisible();
 
