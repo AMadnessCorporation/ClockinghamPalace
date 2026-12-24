@@ -128,6 +128,8 @@ test.describe("spectator requests the grimoire", () => {
 			const menu = rae.page.getByTestId("seat-menu");
 			await expect(menu).toBeVisible();
 			await menu.getByTestId("menu-wake").click();
+			await expect(rae.page.getByTestId("night-card")).toBeVisible();
+			await rae.page.getByTestId("night-card-close").click();
 			await expect(
 				seatLocator(rae.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();

@@ -584,6 +584,8 @@ test.describe("M1c.1 night order and waking", () => {
 			await expect(menu.getByTestId("menu-wake")).toBeEnabled();
 			await menu.getByTestId("menu-wake").click();
 			await expect(st.page.getByTestId("seat-menu")).toHaveCount(0);
+			await expect(st.page.getByTestId("night-card")).toBeVisible();
+			await st.page.getByTestId("night-card-close").click();
 			await expect(
 				seatLocator(st.page, 1).getByTestId("awake-eye"),
 			).toBeVisible();
